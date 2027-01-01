@@ -45,7 +45,7 @@ const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848
 /** …what it lays goes through this create's own door for a frame's: a model that is no model's id is dropped, and the default spawns */
 const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
-const { handedName } = require('./session-name.js');   // PURE: the ladder of names
+const { handedName, goesOnGiven } = require('./session-name.js');   // PURE: the ladder of names
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
 const THIRD = require('./server/interactive-start.js'), INTERACTIVE = require('./server/interactive-road.js');   // row B-1c52: the third mode, Chat (interactive)
@@ -609,7 +609,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           const carry = !restarts ? null : picked.length ? await accounts.besideTheLoop(picked, backend, carryOn) : carryOn();
           if (carry) carry.owes = OPS.stillOwed(itsKey, carry.owes);   // row B-604a: …and of what was ticked for it, only what is offered with it still: a person may have given it, or let it go, since
           let savedSaid = data.savedPicks;   // row B-8604: what the sender says is saved NOW: a pick put off is laid over below as what was saved before it
-          if (carry) { Object.assign(data, carry.data); if (carry.unheard) savedSaid = data.savedPicks; data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
+          const askedName = data.sessionName;
+          if (carry) { Object.assign(data, carry.data); if (goesOnGiven(data.sessionName, { given: carry.nameExplicit, asked: askedName, folder: data.cwd })) delete data.nameGiven; if (carry.unheard) savedSaid = data.savedPicks; data._pickPutOff = carry.putOff; console.log(restartLine(backend, data.resumeId, carry, known)); }
           // row B-22bb: WHO PAYS A FORK IS THIS HUB'S ANSWER (src/server/fork-start.js payerOf), whoever asked for it: one that names no account goes where a Resume of its source would. Its dialog showed that answer, and says so here
           // (`forkTold`): another payer by now starts nothing, and neither does a start on a machine this create found by itself, where that machine's own login may pay (`_hostFound`, 主开发 r17225). An account nobody picked that was removed is the default's to pay, told by the dialog, or once it runs. A picked one refuses the fork by name below; so does a source that may be a run still being read, here. On another machine
           // the dialog may have named that machine's own login in place of the default (`own`): the start is held to that login too (`named`, below)
@@ -1609,7 +1610,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // the message a fork is cut at (the chat's fork-from-here) — the
             // adapter derives the fork flags from these two facts (B-8b7b)
             forkAt: data.fork && data.forkAtUuid ? String(data.forkAtUuid) : null,
-            sessionName: handedName(data, { kept: keptGiven, carried: carry ? carry.nameExplicit : null }),   // a name that nobody gave is handed to no program
+            sessionName: handedName(data, { kept: keptGiven, carried: carry ? carry.nameExplicit : null }),
             effort: data.effort,
             // client value wins; else the instance default (covers every create
             // path uniformly — resume, layout restore, billing switch)

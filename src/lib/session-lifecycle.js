@@ -500,8 +500,8 @@ export function installSessionLifecycle(App, ctx = {}) {
         // source, or retried as a plain resume of it): a fork's refusal is said in its own window and nothing else is made
         if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
-            cwd, name: sessionName, nameGiven, resumeId, mode: sessionMode, model, permission, effort,
-            form, backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
+            cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
+            nameGiven, form, backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
             sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1); its ask for an end is not repeated: this bar stands for hours (B-fb3d, B-a69b)
           });
           // …by the retry ITSELF — the bar closes nothing (r3 N1); a window re-made since (another instance under the id) is not its (r3 N2)

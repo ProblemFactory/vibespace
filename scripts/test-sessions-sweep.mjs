@@ -144,10 +144,10 @@ console.log('③b the held keys\' rows AS DISCOVERED, handed to the resume seam 
   const PAY = { order: ['other'], offLoop: null, others: { other: [B1] }, kept: [], bound: ['other'], signInPids: [] };
   const seam = async (S) => { const o = await S.sweepInThread(PAY); R._noteSweptRows(o.heldDisc); try { return await R.heldAccountOfNow('other', 'b1', { stopped: async () => [] }); } finally { R._noteSweptRows(null); } };
   const SW = fs.readFileSync(path.join(REPO, 'src/sessions-sweep.js'), 'utf8'), AS = fs.readFileSync(path.join(REPO, 'src/sessions-assemble.js'), 'utf8');
-  const RET = 'return { buf, etag, count, held, heldDisc, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
+  const RET = 'return { buf, etag, count, held, heldDisc, titles, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', KEY = "discovered.get(`${h.backend || 'claude'}:${h.backendSessionId || h.sessionId}`)", FLD = 'accountId: r.accountId, ', REQ = "require('./sessions-assemble.js')";
   const M3 = mutantCopies('sessions-sweep-held', REPO);
   const now3 = await seam(require(path.join(REPO, 'src/sessions-sweep.js')));
-  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
+  const noDisc = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, RET, 'return { buf, etag, count, held, titles, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };', "src/sessions-sweep.js"), 'no-heldDisc'));
   const drift = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, KEY, "discovered.get(`${h.backendSessionId || h.sessionId}`)", "src/sessions-sweep.js"), 'key-drift'));
   const asmNoAcct = M3.write('src/sessions-assemble.js', editAnchor(AS, FLD, '', "src/sessions-assemble.js"), 'no-account-field');
   const noAcct = await seam(M3.load('src/sessions-sweep.js', editAnchor(SW, REQ, `require(${JSON.stringify(asmNoAcct)})`, "src/sessions-sweep.js"), 'asm-no-account'));

@@ -24,6 +24,8 @@ const wasGiven = (name, s, customName) => !!oneLine(name) && (oneLine(name) === 
 /** WHAT A START HANDS TO ITS PROGRAM AS A NAME → the name, or undefined (主开发 r20078, r20080; the person's word). A name that nobody gave goes to none: Claude wrote «Session 3» down as the person's own name for it, and Codex took it into its list. `data`: the start as it was asked; of its name the page says that
  *  nobody gave it (`nameGiven`), the form that the folder's stands for a blank row (`untouched`); `kept`, `carried`: whether the one that the conversation's record held, or that the run a restart goes on from had, was given */
 const handedName = (data, { kept = null, carried = null } = {}) => { const untouched = (data.spawnOriginHint || {}).untouched; return data.nameGiven === false || kept === false || carried === false || (Array.isArray(untouched) && untouched.includes('name')) || nobodysName(data.sessionName, '', data.cwd) ? undefined : data.sessionName; };
+/** A RESTART GOES ON UNDER THE NAME THAT ITS RUN HAD, and where somebody gave it that name it stays a given one, whatever the asker's row was called by (`asked`: a hub that restarts by itself knows the first words alone); not where the name is only the beginning of those words: an older release wrote that down as given */
+const goesOnGiven = (name, { given = false, asked = '', folder = '' } = {}) => given === true && !nobodysName(name, asked, folder);
 /** Rungs ①–③ only — a name somebody GAVE the conversation (the user, its creator, the harness), '' when none: a
  *  surface with its own fallbacks (a window title) asks this, then falls back as it always did. */
 function sessionGivenName(s, customName) {
@@ -53,4 +55,4 @@ function nameOfConv(sidebar, s, { own = false } = {}) {
   try { team = (!own && sidebar && sidebar._nameInTeam && sidebar._nameInTeam(s)) || ''; custom = (!team && sidebar && sidebar.getCustomName && sidebar.getCustomName(s)) || ''; } catch { /* a list that is not up yet: the row's own names */ }
   return team || sessionGivenName(s, custom) || s.name || s.webuiName || '';
 }
-module.exports = { nobodysName, namedRow, wasGiven, handedName, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };
+module.exports = { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };

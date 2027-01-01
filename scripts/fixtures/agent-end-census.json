@@ -434,6 +434,10 @@
    "ender": "endDaemonsAndWait",
    "start": "try { await dm.connect(); } finally { process.env.HOME = realHome; }"
   },
+  "scripts/test-program-names.mjs": {
+   "kind": "not-a-start",
+   "why": "spawnSync of agentd.js --discovery-snapshot-child at :53 (and the same of a copy without the lines of a name). That mode is one-shot and returns."
+  },
   "scripts/test-reattach-ladder.mjs": {
    "kind": "not-a-start",
    "why": "stream :131."
