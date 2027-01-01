@@ -488,7 +488,7 @@ console.log('§13 a disk that stops answering holds no act of a person');
     try { const e = await thrownBy(() => k.land([{ id: 'host-a', text: keyText(140) }])); go(); if (met) { await until(() => made); await until(() => ls(dir).length === 0, red ? 1000 : 10000); } return { met, code: e && `${e.code} ${e.errCode}`, left: ls(dir) }; } finally { back(); }
   });
   const copyOf = (tag, from, to) => M.load('src/ssh-key-files.js', anchored(KSRC, from, to, tag), tag);
-  const lk = await lateKey(KF, '13-late'), lr = await lateKey(copyOf('13-late-red', 'if (late) running.then(undo, undo); else await undo();', 'if (late) undo(); else await undo();'), '13-late-red', true);
+  const lk = await lateKey(KF, '13-late'), lr = await lateKey(copyOf('13-late-red', 'if (late) running.then(undo, undo); else await undo();', 'await (undone = undone || takeBack());'), '13-late-red', true);   // the copy is THROUGH with taking back before the disk answers: side by side with the held call, a busy machine now and then removed the file after it was made
   ok(lk.code === 'key-not-written ETIMEDOUT' && lk.left.length === 0 && lr.left.length === 1 && lr.left[0].endsWith('.key'), 'a key whose file is made after the answer goes again, its note with it; RED: taken back at once, the file made later stays with no note to find it', { lk, lr });
   // …and a second press meanwhile never takes the file that is about to go for its own
   const second = (K, tag) => metIn(async (ms) => {
