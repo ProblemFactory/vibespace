@@ -10,7 +10,7 @@
 //      a member with no basis says so (never a made-up percent) while the dollars still show; no K cut (the owner's ruling
 //      2026-11-18). CONTROL: the price read off the wrong field — a patched copy that turns a leg red
 //   §4 the price ROW is the live table's (src/usage-history.js priceRowFor over DEFAULT_PRICING — no second table)
-//   §5 the words, en + zh through the real dictionary: a subscription in percents («5 小时用量已用 61%，恢复后大约 94%»), an account paid by use in
+//   §5 the words, en + zh through the real dictionary: a subscription in percents («5 小时用量已用 61%，光接上这几个就到大约 94%»), an account paid by use in
 //      dollars, what is not known said so; «恢复这 n 个» — no «only the first K»: the owner's ruling 2026-11-18) + the zh/ja census
 //   §6 the ORCH gather (src/server/bulk-resume-routes.js estimateFor) over a fake ledger / cache / sessions: a
 //      conversation's context from ITS sid, a member's window from ITS acct since resetsAt − 5 h up to the reading,
@@ -121,7 +121,7 @@ const tZh = (s, p) => fill(zh[s] !== undefined ? zh[s] : s, p);
 {
   const w = BC.costWords(est, null), z = BC.costWords(est, tZh);
   // the person's word of 2026-12-31: a subscription has percents, and dollars are those that are truly paid; the steps of the reckoning are told nobody
-  ok('a subscription is told in percents, now and after this; where nothing was measured the line says so; no dollar stands on any of them', z.members[0] === 'Max A：5 小时用量已用 61%，恢复后大约 94%' && /^Max C：.*还估不出来$/.test(z.members[2]) && [...w.members, ...z.members, w.passive, z.passive].every((x) => !/[$]|token|cache|缓存|实测/.test(x)), { en: w.members, zh: z.members, passive: [w.passive, z.passive] });
+  ok('a subscription is told in percents, now and after this; where nothing was measured the line says so; no dollar stands on any of them', z.members[0] === 'Max A：5 小时用量已用 61%，光接上这几个就到大约 94%' && /^Max C：.*还估不出来$/.test(z.members[2]) && [...w.members, ...z.members, w.passive, z.passive].every((x) => !/[$]|token|cache|缓存|实测/.test(x)), { en: w.members, zh: z.members, passive: [w.passive, z.passive] });
   ok('zh, the Settings row: «现在全部恢复：大约用掉 5 小时用量的 33%» (the largest share of one account)', z.passive === '现在全部恢复：大约用掉 5 小时用量的 33%', z.passive);
   ok('zh button: «恢复这 4 个» — and no «only the first K» (the owner\'s ruling 2026-11-18: one press starts all N)', z.allButton === '恢复这 4 个' && !('kButton' in z) && !('k' in est) && !('softBandPct' in est), z);
   const paid = Object.fromEntries(Object.entries(members).map(([k, m]) => [k, k === 'm1' ? { ...m, byUse: true, pctNow: null, ratio: null } : m])), two = items.slice(0, 2), p2 = BC.estimateBatch({ items: two, priceOf: () => OPUS, members: paid }), usdP = (two.reduce((n, x) => n + (x.contextTokens || 0), 0) * OPUS.cacheWrite5m + two.length * BC.OUTPUT_ALLOWANCE * OPUS.output) / 1e6, pz = BC.costWords(p2, tZh);

@@ -250,6 +250,7 @@ function refusedWords(why, tIn) { const k = REFUSED_KEYS[why]; return k ? tOf(tI
 function skipWords(s, tIn, { now = Date.now(), clock = isoClock } = {}) {
   const t = tOf(tIn);
   let why = t(SKIP_KEYS[s && s.why] || 'skipped', s && (s.why === 'no-member' || s.why === 'payer-unknown') ? { pool: String(s.pool || '?') } : undefined);
+  if (s && s.why === 'walled' && s.member) why = t('{member} has no usage left', { member: memberWords(s.member, t) });   // on which account (the plan says it): beside «12% is used» of another one the bare word was a riddle
   const named = s && s.member && s.reason ? REFUSED_NAMED_KEYS[s.reason] : null;   // the account BY NAME (form two)
   const r = s && s.reason ? REFUSED_KEYS[s.reason] : null;
   if (named) why = t('{why} ({reason})', { why, reason: t(named, { member: memberWords(s.member, t) }) });
@@ -311,7 +312,7 @@ const WORD_KEYS = Object.freeze([
   'This mark stays until the session runs again.', 'Stopped by a limit or overload ({n})', 'Auto-continue: on · not waiting for this limit', 'Auto-continue: on · continues only if the limit clears early',
   'Will turn on {n} sessions; {m} already on', 'Turn auto-continue on for every session', 'Turn it off for all',
   'Resume every session a usage limit or overload stopped ({n})', 'No sessions stopped by a limit', 'The stopped session cannot be resumed now', 'None of the {m} stopped sessions can be resumed now',
-  ...Object.values(SKIP_KEYS), 'skipped', '{why} until {time}',
+  ...Object.values(SKIP_KEYS), 'skipped', '{why} until {time}', '{member} has no usage left',
   'Resumed {n}', '{n} go by themselves, one after another', LINE_KEYS.ended, LINE_KEYS.record, 'skipped {n} (still inside a limit)', 'skipped {n} ({w} still inside a limit)', 'skipped {n}', 'refused {n}', 'could not deliver {n}', 'not reached {n}',
   ...Object.values(REFUSED_KEYS), ...Object.values(REFUSED_NAMED_KEYS), 'This machine’s own login', '{time} — {planned} planned, cut short by a restart after {continued} continued', 'Your presses today ({n})', '{time} — {planned} planned, {delivered} continued', '{time} — {planned} planned, still running', '{member}: {n}', '{why} ({reason})', '{why} — {n}', 'stopped {n}',
 ]);

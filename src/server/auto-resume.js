@@ -1002,6 +1002,8 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
     const plan = planBatch(rows, { now });
     const byId = new Map(rows.map((r) => [r.id, r]));
     plan.eligible = plan.eligible.map((e) => ({ ...e, identity: byId.get(e.id) ? byId.get(e.id).identity : null }));
+    // OF WHOEVER WAITS FOR USAGE: on which account it stands, and whether it goes on by itself at that hour (a wait that is set and has its hour) or asks for a press then: who read the dialog asked both
+    plan.skipped = plan.skipped.map((e) => { if (e.why !== 'walled') return e; const id = (byId.get(e.id) || {}).identity, st = statusFor(e.id); return { ...e, member: id ? String(id.name || id.key || '').slice(0, 80) || null : null, waits: !!st.armed && !st.watch && !st.held }; });
     // THE ACCOUNT, NOT THE PRESS — SAID BEFORE IT (主开发 2026-11-18 16:20Z): an account the press would be refused on (paid
     // overage, a credential that cannot serve, the spend control) — its conversations leave the eligible set for the skipped
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again

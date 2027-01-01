@@ -117,7 +117,7 @@ function costWords(est, tIn) {
   const members = est.perMember.map((m) => {
     const member = who(m);
     if (m.byUse) return whole(m) ? t('{member}: about ${usd}', { member, usd: money(m.usd) }) : t('{member}: paid by use; how much is not known yet', { member });
-    if (m.basis && m.pctNow !== null) return t('{member}: {now}% of its 5-hour usage is used, about {after}% after this', { member, now: pct(m.pctNow), after: pct(m.afterPct) });
+    if (m.basis && m.pctNow !== null) return t('{member}: {now}% of its 5-hour usage is used, about {after}% as soon as these are back', { member, now: pct(m.pctNow), after: pct(m.afterPct) });
     return m.pctNow !== null ? t('{member}: {now}% of its 5-hour usage is used; how much this adds is not known yet', { member, now: pct(m.pctNow) }) : t('{member}: how much of its usage this takes is not known yet', { member });
   });
   const keys = est.perMember.filter((m) => m.byUse), usd = keys.length && keys.every(whole) ? money(keys.reduce((n, m) => n + m.usd, 0)) : null, share = est.topAddPct !== null ? pct(est.topAddPct) : null;
@@ -126,7 +126,7 @@ function costWords(est, tIn) {
 }
 
 const WORD_KEYS = Object.freeze([
-  '{member}: about ${usd}', '{member}: paid by use; how much is not known yet', '{member}: {now}% of its 5-hour usage is used, about {after}% after this', '{member}: {now}% of its 5-hour usage is used; how much this adds is not known yet',
+  '{member}: about ${usd}', '{member}: paid by use; how much is not known yet', '{member}: {now}% of its 5-hour usage is used, about {after}% as soon as these are back', '{member}: {now}% of its 5-hour usage is used; how much this adds is not known yet',
   '{member}: how much of its usage this takes is not known yet', 'If you resumed them all now: about {pct}% of the 5-hour usage and ${usd}', 'If you resumed them all now: about {pct}% of the 5-hour usage', 'If you resumed them all now: about ${usd}',
   'How much {n} of them need is not known, so they are not in this', 'Resume these ({n})', 'This machine’s own login', 'this account',
 ]);

@@ -131,12 +131,12 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   const n = p.eligible.length;
   const sb = app && app.sidebar, teamOf = (s) => { const row = sb && typeof sb._teamOf === 'function' ? (sb._allSessions || []).find((x) => x.webuiId === s.id) : null; return row ? sb._teamOf(sb._memberKey(row)) : null; };
   // WHO THEY ARE, by name, a team as one line with how many of it (a press shows which); the hour, where it is one for all of them (else each says its own)
-  const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? t('usage resets {time}', { time: at(s) }) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
+  const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? (s.waits === true ? t('goes on by itself at {time}', { time: at(s) }) : s.waits === false ? t('usage resets {time}: resume it then', { time: at(s) }) : t('usage resets {time}', { time: at(s) })) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
   const namesOf = (rows) => {
     const names = el('ul', 'resume-stopped-names');
     for (const x of byTeam(rows, teamOf)) {
       if (!x.team) { names.appendChild(one(x.row)); continue; }
-      const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => at(s) === at(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
+      const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => when(s) === when(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
       const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
       ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
     }
@@ -174,7 +174,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   // WHO GOES ON AT THE PRESS COMES FIRST, by name and how many (the lead, r19916: three who saw the dialog read who is left out and asked who is not); a batch that runs already is followed, and has its own count
   const goes = n && !p.running ? body.appendChild(el('div', 'resume-stopped-goes')) : null;
   if (goes) { const ul = namesOf(p.eligible); ul.classList.add('dialog-list'); goes.append(el('div', 'resume-stopped-sub', t('Will be resumed ({n})', { n })), ul); }
-  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead')); toastWordsInto(lead, [t('They go on where they stopped, one after another, on their own accounts.'), !overKnown ? t('Whether an account in paid overage would be refused could not be read now.') : overAllowed ? t('This instance allows turns in paid overage ({link}), so an account in paid overage bills them.', { link: spendRowLink({ why: 'overage-in-use' }) }) : ''].filter(Boolean).join(' ')); }   // B-d073: the overage row's LINK is its door, on the lead
+  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead')); toastWordsInto(lead, [t('They go on where they stopped.'), !overKnown ? t('Whether an account in paid overage would be refused could not be read now.') : overAllowed ? t('This instance allows turns in paid overage ({link}), so an account in paid overage bills them.', { link: spendRowLink({ why: 'overage-in-use' }) }) : ''].filter(Boolean).join(' ')); }   // B-d073: the overage row's LINK is its door, on the lead
   const cw = costWords(p.estimate, t);
   if (cw) {
     const cost = el('div', 'resume-stopped-cost');

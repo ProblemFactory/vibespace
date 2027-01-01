@@ -1621,6 +1621,9 @@ const fireRecorded = async (ar, sid, ms = 5000) => { const t0 = Date.now(); whil
   } });
   const plan = w.ar.stoppedPlan();
   ok('§8 the PLAN before anything runs: 4 eligible earliest-first (q1, ov, q2, gateNo); walled + busy skipped and named', plan.eligible.map((e) => e.id).join() === 'q1,ov,q2,gateNo' && plan.skipped.map((s) => s.id + ':' + s.why).sort().join() === 'busy:running,walled:walled', JSON.stringify(plan));
+  { // who read the dialog asked of whoever waits for usage: on which account, and does it go on by itself at that hour: both are read off the conversation itself
+    const of = (x) => { const y = x.ar.stoppedPlan().skipped.find((z) => z.id === 'walled'); return y && [y.member, y.waits]; }, off = of(w), x = mkWorld({ sessions: { walled: S('A', quota(2, +2)) } }); x.ar.setEnabled('walled', true); const on = of(x), st = x.ar.statusFor('walled');
+    ok('§8 …whoever waits for usage is named with its account, and «by itself» is said where a wait with its hour is set, and only there', !!off[0] && off[1] === false && on[0] === off[0] && on[1] === true && st.armed === true, { off, on, st }); }
   const t0 = Date.now();
   let rec = w.ar.resumeBatch({ pressed: PRESS });
   ok('§8 the press answers at once with the batch (planned 4) — the continues run after it', gateOf(rec) && rec.planned === 4 && !rec.refused, JSON.stringify(rec));
