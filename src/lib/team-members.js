@@ -7,15 +7,16 @@ import { escHtml } from './utils.js';
 import { t, tc } from './i18n.js';
 import { num } from './page-time.js';
 import { UI_ICONS } from './icons.js';
-import { askedHtml, convHtml, isOf, membersWords, nowSlot } from './team-cast.js';
+import { plainName } from './team-tasks-model.js';
+import { askedHtml, askOf, atIt, convHtml, isOf, membersWords, nowSlot } from './team-cast.js';
 import { tip } from './team-bits.js';
 
 const WIDE = 330, GAP = 16, MOST = 4, LONG = 8, FIND = 12;   // as wide a column is at the least, and as many of them; a list is as long as `LONG` before a second column begins; more members than `FIND` have a field that looks for a name
 
-/** ONE OF THEM: its icon, its name, that it leads, its state in words, and the arrow that says that a press opens it; below that what it asks, or what it is here for. `sel`: its panel is open */
+/** ONE OF THEM: its icon, its name, that it leads, its state in words, and the arrow that says that a press opens it; below that what it asks, or the task it is at, or what it is here for. `sel`: its panel is open */
 export function rowHtml(c, m, { sel = false } = {}) {
-  const is = isOf(m), asks = is === 'you' && m.s ? c.app.sessionAsks?.line?.(m.s) || '' : '';
-  const more = asks ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(asks)}</button>` : m.for && m.for !== m.name ? `<span class="tw-row-for">${escHtml(m.for)}</span>` : '';
+  const is = isOf(m), asks = askOf(c.app, m);
+  const task = is === 'work' ? c.hand(m.key).task : null, more = asks ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(asks)}</button>` : task ? `<span class="tw-row-for tw-row-task"><i>${escHtml(atIt(task))}</i>${escHtml(plainName(task))}</span>` : m.for && m.for !== m.name ? `<span class="tw-row-for">${escHtml(m.for)}</span>` : '';
   return `<li class="tw-row${sel ? ' sel' : ''}${is === 'work' ? ' works' : ''}" data-act="p-conv" data-key="${escHtml(m.key)}">${convHtml(m, { lead: m.lead })}${m.away ? `<span class="tw-dim tw-away">${escHtml(t('archived'))}</span>` : ''}${nowSlot(m)}<span class="tw-go1" aria-hidden="true">${UI_ICONS.chevronRight}</span>${more}</li>`;
 }
 /** how many stand side by side in so much room */

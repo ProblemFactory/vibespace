@@ -1,6 +1,9 @@
 // SMALL THINGS THAT SEVERAL PARTS OF A TEAM'S WINDOW DRAW ALIKE (row B-5418; the owner's words of 2026-12-31): a line with a name and a value, a box that opens at the right end of a line, and what was done with the press that takes it back.
 import { escHtml, showToast, uiScale } from './utils.js';
 import { t } from './i18n.js';
+import { dateOf, pageZone } from './page-time.js';
+import { noonOf } from './team-tasks-model.js';
+import { sinceWords } from './conv-now.js';
 import { UI_ICONS } from './icons.js';
 
 /** the words of a press for who cannot see it: of one whose own words, or the box that it opens, say it already (on a phone the words at the pointer lay over the box that had just opened) */
@@ -14,6 +17,37 @@ export const onward = (act, name, html, on = null) => row(name, `<button type="b
 export const table = (rows) => (rows.length ? `<ul class="tl-vs">${rows.join('')}</ul>` : '');
 /** THE WHOLE LINE IS ITS PRESS: what was pressed in it, `sel`, or the one press at its end where the hand fell on its words or between them (three of three readers pressed the words, and nothing came) → the button | null */
 export const pressOn = (e, sel) => { const b = e.target.closest(sel), line = e.target.closest('.tl-v'); return (b && (!line || line.contains(b)) ? b : line && line.querySelector(':scope > .tl-vv > .tl-val')) || b; };
+
+/** how long, in words, as the states say it («20 min», «3 h 5 min») */
+export const whileWords = (ms) => sinceWords(Math.max(0, ms)) || t('less than a minute'), long = (since) => whileWords(Date.now() - since);
+/** …of a task, whose hours are what one asks for: from an hour on without the minutes */
+export const about = (since) => { const ms = Date.now() - since; return whileWords(ms < 36e5 ? ms : Math.floor(ms / 36e5) * 36e5); };
+/** A REASON OR AN ANSWER THAT IS LONG has three lines, and all of it by a press; one that is not stands whole at every width. By how much is written and not by how many lines it takes: beside a list the panel is narrower than over it, and more room showed less (a sign of Chinese or Japanese counts double) */
+export const isLong = (s) => { let n = 0; for (const ch of String(s || '')) if ((n += ch > '\u2e7f' ? 2 : 1) > 280) return true; return false; };
+/** a day of the page's zone in words: today, yesterday, or its date */
+export const dayWord = (day, today) => { const n = Math.round((Date.parse(today) - Date.parse(day)) / 864e5), at = (x) => noonOf(x, pageZone()); return n === 0 ? t('Today') : n === 1 ? t('Yesterday') : dateOf(at(day), { now: at(today) }); };
+/** what is cut on the screen says itself whole in a tooltip, and nothing else does */
+export function cutTips(root) {
+  for (const over of ['mouseover', 'pointerover']) root.addEventListener(over, (e) => {   // (a finger has no pointer that rests: its touch asks for the words, and is told of first)
+    const el = e.target.closest && e.target.closest('.tc-nm, .tc-tag, .tk-nm, .tc-val'); if (!el || (el.dataset.tip && !el._cut)) return;
+    const cut = [el, ...el.querySelectorAll('span, i')].some((x) => (x.scrollWidth > x.clientWidth + 1 || (x.clientHeight && x.scrollHeight > x.clientHeight + 4)) && getComputedStyle(x).overflowX === 'hidden');   // (one line, or as many as it has)
+    if (cut) { el._cut = true; el.dataset.tip = [...el.childNodes].map((x) => x.textContent.trim()).filter(Boolean).join(' '); } else if (el._cut) { el._cut = false; delete el.dataset.tip; }
+  }, true);
+}
+
+/** Rows are patched one by one: what is unfolded stays, nothing moves under the hand, and the hand stays on the press it held. `node`: an element of its own, put there as it is */
+export function patch(box, lines) {
+  const had = new Map([...box.children].map((e) => [e._k, e])); let at = box.firstChild; const on = document.activeElement, held = on && on !== box && box.contains(on) ? on : null;
+  for (const l of lines) {
+    let e = had.get(l.k); had.delete(l.k); if (l.node) { if (e && e !== l.node) e.remove(); e = l.node; e._k = l.k; } else {
+      if (!e) { e = document.createElement(l.tag || 'button'); if (!l.tag) e.type = 'button'; e._k = l.k; }
+      if (e._html !== l.html) { const mine = held && held !== e && e.contains(held) ? { ...held.dataset } : null; e._html = l.html; e.innerHTML = l.html; if (mine) [...e.querySelectorAll('[data-act]')].find((b) => b.dataset.act === mine.act && b.dataset.key === mine.key && b.dataset.id === mine.id)?.focus({ preventScroll: true }); }
+      if (e.className !== l.cls) e.className = l.cls; for (const [k, v] of Object.entries(l.set || {})) if (e.getAttribute(k) !== String(v)) e.setAttribute(k, v);
+    }
+    if (e === at) at = at.nextSibling; else box.insertBefore(e, at);
+  }
+  for (const e of had.values()) e.remove();
+}
 
 /** a menu or a small box that a press at the right end of a line opened ends where the press does: it lies over its own window, and never over what stands beside that */
 export function endAt(btn, pop) { const r = btn.getBoundingClientRect(), z = uiScale(); if (!pop || !pop.isConnected) return pop; const own = btn.closest('.team-w'), least = own ? own.getBoundingClientRect().left + 8 : 8; pop.style.left = `${Math.max(Math.min(least, innerWidth - 8 - pop.getBoundingClientRect().width), r.right - pop.getBoundingClientRect().width) / z}px`; return pop; }

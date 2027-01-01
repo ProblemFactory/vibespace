@@ -41,6 +41,8 @@ const deviceZone = () => {
   if (!(n >= DZ_AT && n - DZ_AT < ZONE_KEEP_MS)) { try { DZ = Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { DZ = null; } DZ_AT = n; }
   return DZ;
 };
+/** the zone that everything on the page is printed in, for whoever has the hub cut something by days → its name | undefined: nobody knows it */
+export const pageZone = () => PAGE_ZONE || deviceZone() || undefined;
 const zoneOpt = () => (PAGE_ZONE && PAGE_ZONE !== deviceZone() ? { timeZone: PAGE_ZONE } : {});
 const cjk = () => { const l = resolveLang(); return l === 'zh' || l === 'ja'; };
 

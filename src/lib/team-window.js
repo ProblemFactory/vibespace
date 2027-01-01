@@ -25,14 +25,18 @@ import { convNow, nowWords } from './conv-now.js';
 import { answerLine, answersOf, onAnswers } from './lead-asks.js';
 import { techFoldHtml } from './plain-words.js';   // THE door of a fold
 import { clockOf } from './page-time.js';
-import { backAgain, castOf, fillNow } from './team-cast.js';
+import { askOf, backAgain, castOf, fillNow, isOf } from './team-cast.js';
 import { columnsIn, listHtml, membersHtml } from './team-members.js';
 import { panelOf } from './team-panel.js';
 import { accountsHtml, accountsNow, farNow, roomBox } from './team-room.js';
 import { pressOn, sayUndo } from './team-bits.js';
 import { archiveMember, cutsShort, isOn, runsNow } from './team-archive.js';
+import { tasksView } from './team-tasks.js';
+import { tasksFeed } from './team-tasks-feed.js';
+import { handOf, standing } from './team-tasks-model.js';
 
-const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
+const TABS = ['talk', 'tasks', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
+const TAB = { talk: () => tc('team', 'Talk'), tasks: () => tc('team', 'Tasks'), members: () => tc('team', 'Members'), chart: () => tc('team', 'Chart'), settings: () => t('Settings') }, ASIDE = ['tasks', 'members'];   // (beside these two stands the panel of one)
 const LIST_MS = 300, EDGE = 28, PANEL = 336, SHEET = 760;   // a burst of lists is one look · what stands beside the columns of the members · as wide the panel of one is, and up to this width of the window it lies over them as a sheet (public/style.css has both)
 const url = (id, tail = '') => `/api/teams/${encodeURIComponent(id)}${tail}`;
 const ask = (id, tail, body, method = 'POST') => fetchJson(url(id, tail), { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -138,9 +142,14 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (at === 'members') return panel.used(); if (anew) chart?.anew(); return draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
 
   /** who is in it now, as this page has it (./team-cast.js) | null: not known yet */
-  const cast = () => (facts ? castOf(app, facts, (m) => nameOf(app, m)) : null);
+  const cast = () => { const c = facts ? castOf(app, facts, (m) => nameOf(app, m)) : null; if (c) { let d; c.hand = (key) => { if (d === undefined) d = tasksNow(c); return d ? handOf(d, key) : { task: null, n: 0 }; }; } return c; };
+  /** its tasks as they lie now: the hub's list, and over it what this page knows of who is stopped and who asks (./team-tasks-model.js) | null: not read yet */
+  const feed = tasksFeed(app, id), tasksNow = (c = cast()) => { const d = feed.now(); return !d || !c ? null : standing(d, { stopped: new Map(c.members.filter((m) => !m.away && isOf(m) === 'stopped').map((m) => [m.key, m.now.at || 0])), asks: c.members.filter((m) => m.s && isOf(m) === 'you').map((m) => ({ key: m.key, name: m.name, text: askOf(app, m), since: app.sessionAsks?.since?.(m.s) || m.now.at || Date.now() })) }); };
   /** THE PANEL of one of them, beside the members */
-  const panel = panelOf({ cast, uses, says: (m) => saysOf(m.facts, { panel: true }), does: (m, name) => memberDoes(app, facts, m, name, { moved: read }), asks: (m) => archiveAsks(app, m), open: (m) => openRow(app, m.s), card: (m, p) => showContextMenu(p.x, p.y, menuItems('session-card', { ...rowContext(app, m.s), ofTeam: !m.lead, card: null, event: { clientX: p.x, clientY: p.y } })), moved: () => { root.classList.toggle('paneled', !!panel.sel()); if (at === 'members') draw(); } }); mid.append(panel.el);
+  const panel = panelOf({ cast, uses, says: (m) => saysOf(m.facts, { panel: true }), does: (m, name) => memberDoes(app, facts, m, name, { moved: read }), asks: (m) => archiveAsks(app, m), open: (m) => openRow(app, m.s), card: (m, p) => showContextMenu(p.x, p.y, menuItems('session-card', { ...rowContext(app, m.s), ofTeam: !m.lead, card: null, event: { clientX: p.x, clientY: p.y } })), task: (x) => { if (at !== 'tasks') setTab('tasks'); panel.close(); if (tasks.open() !== x) tasks.pick(x); }, its: (key) => { if (at !== 'tasks') setTab('tasks'); panel.close(); tasks.of(key); }, moved: () => { aside(); if (ASIDE.includes(at)) draw(); } });
+  /** …and THE TASKS, whose page stands in the same place and comes back as the panel is shut */
+  const tasks = tasksView({ app, feed, cast, list: () => tasksNow(), conv: (key) => panel.open(key), chat: (m) => openRow(app, m.s), resume: (m) => memberDoes(app, facts, m, 'resume', { moved: read }), menu: (e) => panel.menu(e), picked: ({ itself = false } = {}) => { if (!itself) panel.close(); aside(); }, signal: win._listenerCtl.signal }), aside = () => { const on = !!panel.sel(); root.classList.toggle('paneled', on || (at === 'tasks' && !!tasks.open())); tasks.page.classList.toggle('under', on); }; mid.append(panel.el, tasks.page);
+  feed.on(() => { if (at === 'members' && !closed) draw(); }, win._listenerCtl.signal);
 
   // the talk stands from the window's beginning to its end, whichever part is shown: whoever sits in it is a window (./team-talk.js)
   const talk = talkOf(app, win, id, { room, laid, comes, takes: !!key, guest, spec: openSpec, shows: at === 'talk' }); root.appendChild(talk.el); win._teamTalk = talk;
@@ -168,7 +177,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something. Of one that is archived and runs both, too: it runs on under that mark, which a resume does not take back either. (Its dot stays quiet) */
   const wordsOf = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s), n = nowOf(m), runs = m.runs; return [away ? t('archived') : runs || n.does === 'stopped' ? null : t('stopped'), (runs || !away) && !(away && n.does === 'stopped') ? nowWords(n) : null].filter(Boolean).join(' · '); };
   /** …said anew in place as it moves, and each while, for the times go on: nothing else of the list does */
-  const finer = () => { if (!facts || body.hidden) return; heads(); if (at === 'members') { fillNow(cast(), body); panel.finer(); } else if (at === 'chart') chart?.follow(); };
+  const finer = () => { if (!facts || body.hidden) return; heads(); if (at === 'members') fillNow(cast(), body); else if (at === 'tasks') tasks.draw(); else if (at === 'chart') chart?.follow(); panel.finer(); };
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
@@ -200,13 +209,13 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const beside = () => !!panel.sel() && mid.clientWidth > SHEET, room1 = () => mid.clientWidth - EDGE - (beside() ? panel.el.offsetWidth || PANEL : 0);
   /** the one that the panel is of is brought into sight, once: above it, where it is a sheet over them */
   const covers = () => {
-    const is = panel.sel() || '', sheet = !!is && !beside(); mid.style.setProperty('--tw-under', sheet ? `${panel.el.offsetHeight + 12}px` : ''); if (is === told) return; told = is; const one = is && body.querySelector('.tw-row.sel'); if (!one) return;
-    const z = mid.getBoundingClientRect().width / mid.offsetWidth || 1, at = one.getBoundingClientRect(), of = body.getBoundingClientRect(), down = at.bottom - (sheet ? panel.el.getBoundingClientRect().top : of.bottom), up = at.top - of.top; if (down > 0) body.scrollTop += Math.ceil(down / z) + 6; else if (up < 0) body.scrollTop += Math.floor(up / z) - 6;
+    const over = panel.sel() ? panel.el : at === 'tasks' && tasks.open() ? tasks.page : null, is = panel.sel() || (over ? `task ${tasks.open()}` : ''), sheet = !!over && mid.clientWidth <= SHEET; mid.style.setProperty('--tw-under', sheet ? `${over.offsetHeight + 12}px` : ''); if (is === told) return; told = is; const one = is && body.querySelector('.tw-row.sel, .tk-row.sel'); if (!one) return;
+    const z = mid.getBoundingClientRect().width / mid.offsetWidth || 1, mine = one.getBoundingClientRect(), of = body.getBoundingClientRect(), down = mine.bottom - (sheet ? over.getBoundingClientRect().top : of.bottom), up = mine.top - of.top; if (down > 0) body.scrollTop += Math.ceil(down / z) + 6; else if (up < 0) body.scrollTop += Math.floor(up / z) - 6;
   };
   /** the names that are looked for: the list alone is written anew, for the hand is in the field above it */
   const relist = () => { const c = cast(), old = body.querySelector('.tw-cols'); if (!c || !old) return; const made = document.createElement('div'); made.innerHTML = listHtml(c, { cols, sel: panel.sel(), q: found, works: only }); old.replaceWith(made.firstElementChild); fillNow(c, body); body._html = null; };
   body.addEventListener('input', (e) => { if (!e.target.matches('[data-find]')) return; found = e.target.value.trim(); relist(); covers(); });
-  body.addEventListener('contextmenu', (e) => { if (at === 'members') panel.menu(e); });
+  body.addEventListener('contextmenu', (e) => { if (at === 'members' && !e.defaultPrevented) panel.menu(e); });
   const sized = new ResizeObserver(() => { if (!closed && at === 'members' && columnsIn(room1()) !== cols) draw(); }); sized.observe(mid);
 
   /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, and what the members' part does */
@@ -266,18 +275,19 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); mid.hidden = said; body.hidden = said; talk.el.hidden = !said;
     if (g) { app.wm.setTitle(win.id, g.title); heads(); }
     was = seen();
-    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}</button>`).join(''));
-    root.dataset.at = at; put(noteAt, !wait && at === 'members' ? noteHtml() : ''); panel.el.classList.toggle('off', !!wait || at !== 'members');
+    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(TAB[k]())}</button>`).join(''));
+    root.dataset.at = at; put(noteAt, !wait && at === 'members' ? noteHtml() : ''); panel.el.classList.toggle('off', !!wait || !ASIDE.includes(at)); tasks.page.classList.toggle('off', !!wait || at !== 'tasks');
     const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
     if (said) return void talk.follow();
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
     if (at === 'members') { const c = cast(); if (!c.all.works) only = false; cols = columnsIn(room1()); put(body, membersHtml(c, { cols, sel: panel.sel(), q: found, only })); fillNow(c, body); panel.draw(); covers(); return; }
+    if (at === 'tasks') { if (tasks.el.parentNode !== body) { body._html = null; body.replaceChildren(tasks.el); } tasks.draw(); panel.draw(); covers(); return; }
     if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
     sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow(); if (named && facts) { const k = named; named = null; requestAnimationFrame(() => { const b = closed ? null : sheet.mark(k); if (!b) return; const c = body.getBoundingClientRect(), r = b.getBoundingClientRect(); body.scrollTop += r.top - c.top - Math.max(0, (body.clientHeight - r.height) / 2); }); }   // (a frame later: it may have been put away till now. The page behind the window never scrolls by it)
   }
 
   // ── what a press does ──
-  const setTab = (k, one = null) => { at = k; named = one; if (k !== 'members') panel.close(); if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
+  const setTab = (k, one = null) => { if (k !== at) { panel.close(); if (k === 'tasks') feed.read(); } at = k; named = one; aside(); if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
   let asks = false; const once = async (fn) => { if (asks) return; asks = true; try { if (await fn()) read(); } finally { asks = false; } };   // (who leads: one question at a time, the hub is asked before it opens)
   async function act(name, el) {
     if (name.startsWith('tab-')) { setTab(name.slice(4)); return at === 'talk' ? talk.pressed() : undefined; } if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
@@ -306,7 +316,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); convNow(app).on(finer, win._listenerCtl.signal); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
-  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); sized.disconnect(); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
+  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); sized.disconnect(); feed.drop(); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); talk.begin(); return win;   // (whoever the talk opens comes by the one rule, which asks this window for its parts: it is whole by now)
 }
 

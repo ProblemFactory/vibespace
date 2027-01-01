@@ -13,14 +13,14 @@ const backendOf = (key) => String(key || '').split(':')[0] || 'claude';
 /** what one of them does, in the few kinds that a list of them goes by → 'you' | 'work' | 'stopped' | 'away' | 'rest' */
 export const isOf = (m) => (waits(m.now) ? 'you' : busy(m.now.does) ? 'work' : m.now.does === 'stopped' || m.now.does === 'away' ? m.now.does : 'rest');
 /**
- * THE TEAM NOW → { app, id, lead, members: everybody of it, whoever leads first, the others in the order of the team, which stands still, all: { now, works, waits }, who(key) }; a member's `now` is what it does (../conv-now.js).
+ * THE TEAM NOW → { app, id, lead, members: everybody of it, whoever leads first, the others in the order of the team, which stands still, all: { now, works, waits }, who(key), hand(key) }; a member's `now` is what it does (../conv-now.js).
  * `facts`: the team as GET /api/teams/:id gave it; `called(m)`: what one is called here. One look at the lists for one drawing
  */
 export function castOf(app, facts, called) {
   const sb = app.sidebar, listed = (key) => (sb._allSessions || []).find((s) => sameConversation(sb._memberKey(s), key)) || null, said = ((sb._taskById(facts.id) || {}).led || {}).members || [];
   const all = facts.members.map((f) => { const s = listed(f.key), r = said.find((x) => sameConversation(x.key, f.key)) || {}; return { key: f.key, s, facts: f, name: called(f), lead: !!f.lead, away: !!s && sb.isArchived(s), for: f.for || '', by: f.by || null, at: r.at || 0, backend: (s && s.backend) || backendOf(f.key), cwd: (s && s.cwd) || '', runs: f.runs, now: s ? sb._nowOf(s) : { does: f.runs ? 'on' : 'stopped', at: null } }; });
   const members = [...all.filter((m) => m.lead), ...all.filter((m) => !m.lead)];
-  return { app, id: facts.id, lead: members.find((m) => m.lead) || null, members, all: { now: members.length, works: members.filter((m) => isOf(m) === 'work').length, waits: members.filter((m) => isOf(m) === 'you') }, who: (key) => members.find((m) => sameConversation(m.key, key)) || null };
+  return { app, id: facts.id, lead: members.find((m) => m.lead) || null, members, all: { now: members.length, works: members.filter((m) => isOf(m) === 'work').length, waits: members.filter((m) => isOf(m) === 'you') }, who: (key) => members.find((m) => sameConversation(m.key, key)) || null, hand: () => ({ task: null, n: 0 }) };   // (`hand`: what one has in hand, which the window lays in, for it reads the tasks)
 }
 
 /** so many of a team, in words, and in the ONE word that the list at the left has for them too (three who looked once found «members», «conversations» and «sessions» for the same thirty) */
@@ -36,8 +36,12 @@ export const convHtml = (m, { act = 'p-conv', lead = false } = {}) => {
   // ui-words: the name of an element of the page, not a word on it
   const el = act ? 'button type="button"' : 'span'; return `<${el} class="tw-conv"${act ? ` data-act="${act}"` : ''} data-key="${escHtml(m.key || '')}">${iconHtml(m)}<span class="tw-nm">${escHtml(m.name || '')}</span></${act ? 'button' : 'span'}>${lead ? leadBadge() : ''}`;
 };
+/** WHAT ONE THAT WAITS FOR THE PERSON ASKS, in one line: its question in For you, or that it waits in its conversation, for a yes to a step or for an answer to its program's own question, of which no words are known here (an empty line at the head of the page said nothing: «审查», 2027-01-01) */
+export const askOf = (app, m) => (m.s && isOf(m) === 'you' ? app.sessionAsks?.line?.(m.s) || tc('team', 'Waits in its conversation for your yes or your answer') : '');
 /** what one asks the person, as the press that leads there, and the word that says so (of a question alone two of two asked where it is answered) */
 export const askedHtml = (question) => `<span>${escHtml(question)}</span><b>${escHtml(tc('team', 'Answer'))}</b>`;
+/** the small word before the task that one has in hand: a task by itself read as what it is here for */
+export const atIt = (x) => (x.state === 'none' ? tc('team', 'next') : x.state === 'stopped' ? tc('team', 'in hand') : tc('team', 'at it'));
 /** the place of its state in a line that is written as text, and what stands in it now: painted by the one hand that paints it everywhere. `brief`: without how long one works or rests, for what is asked of a list is who works; the panel of one says it. A press on one that waits for the person leads to what it waits for */
 export const nowSlot = (m) => `<span class="tw-now" data-now="${escHtml(m.key)}"></span>`;
 /** WHAT COMES NEXT OF ITSELF, behind the state in the panel of one (`nextSlot`): «at rest» and «stopped» alone were two words for one thing to most of six who looked once. Of one at work nothing, and of one that has an hour the state says it */

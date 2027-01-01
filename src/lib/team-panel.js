@@ -3,13 +3,14 @@
 // EVERY LINE HAS ONE FORM: its name at the left, its value at the right end, with the arrow of every way on where a press tells more.
 import { createPopover, escHtml, showContextMenu } from './utils.js';
 import { t, tc } from './i18n.js';
-import { dateOf } from './page-time.js';
+import { dateOf, num } from './page-time.js';
 import { UI_ICONS } from './icons.js';
 import { getBackendMeta } from './agent-meta.js';
 import { rightRows } from './team-managing.js';
 import { toldWords } from './team-telling.js';
+import { plainName } from './team-tasks-model.js';
 import { endAt, named, onward, pressOn, row, table, tip } from './team-bits.js';
-import { askedHtml, convHtml, fillNow, isOf, nextSlot, nowSlot } from './team-cast.js';
+import { askedHtml, askOf, atIt, convHtml, fillNow, isOf, nextSlot, nowSlot } from './team-cast.js';
 
 const PARTS = ['top', 'now', 'press', 'may', 'was'];
 /** written only where it is another thing than what stands, and the hand stays on what it held */
@@ -28,10 +29,10 @@ function menuFor(m, at, { does, card = null, asks = () => false }) {
 }
 
 /**
- * `cast()`: who is in the team now (./team-cast.js) | null; `does(m, name)`: what is done to one; `asks(m)`: is asked before it is archived; `open(m)`: its window; `card(m, at)`: the menu of its card; `uses`: what each may use (./team-uses.js); `says(m)`: what is to be said of it, drawn; `moved()`: another one is shown, or nobody
+ * `cast()`: who is in the team now (./team-cast.js) | null; `does(m, name)`: what is done to one; `asks(m)`: is asked before it is archived; `open(m)`: its window; `card(m, at)`: the menu of its card; `uses`: what each may use (./team-uses.js); `says(m)`: what is to be said of it, drawn; `task(id)`: the page of a task; `its(key)`: all that one has; `moved()`: another one is shown, or nobody
  * → { el, sel(): whose it is | null, open(key), close(), draw(), finer(): the state said anew, used(): what may be used was read, act(name, el), menu(e), drop() }
  */
-export function panelOf({ cast, uses, says, does, asks, open: enter, card, moved }) {
+export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, card, moved }) {
   const el = document.createElement('aside'); el.className = 'tw-panel'; el.tabIndex = -1; el.hidden = true; for (const k of PARTS) { const p = document.createElement('div'); p.className = `tw-p-${k}`; p.dataset.p = k; el.append(p); }
   const part = (k) => el.querySelector(`[data-p="${k}"]`); let sel = null, rest = false, box = null;   // `rest`: what hardly anybody asks for stands open; `box`: what one may use, one thing a line
 
@@ -44,13 +45,13 @@ export function panelOf({ cast, uses, says, does, asks, open: enter, card, moved
   /** who opened it, and when; one that the person put in has no such line */
   const byRow = (c, m) => { const by = m.by && c.who(m.by); return by ? [row(tc('team', 'Opened by'), `${convHtml(by, { act: '' })}${m.at ? `<span class="tw-dim">${escHtml(dateOf(m.at))}</span>` : ''}`)] : []; };
   function partsOf(c, m) {
-    const is = isOf(m), question = is === 'you' && m.s ? c.app.sessionAsks?.line?.(m.s) || '' : '', stopped = !m.away && (is === 'stopped' || !m.runs) && m.s;
+    const hand = c.hand(m.key), is = isOf(m), question = askOf(c.app, m), stopped = !m.away && (is === 'stopped' || !m.runs) && m.s;
     return {
       top: `<div class="tw-p-head"><h3>${convHtml(m, { act: '', lead: m.lead })}</h3><button type="button" class="tw-x" data-act="p-shut"${tip(t('Close'))}>${UI_ICONS.close}</button></div>`,
-      now: `${m.away ? `<span class="tw-dim">${escHtml(t('archived'))}</span>` : ''}<div class="tw-p-state">${nowSlot(m)}${nextSlot(m)}</div>${question ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(question)}</button>` : ''}${m.for ? `<p class="tw-p-for">${escHtml(m.for)}</p>` : ''}${notesOf(c, m)}`,
+      now: `${m.away ? `<span class="tw-dim">${escHtml(t('archived'))}</span>` : ''}<div class="tw-p-state">${nowSlot(m)}${nextSlot(m)}</div>${question ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(question)}</button>` : ''}${hand.task ? `<button type="button" class="tw-p-task" data-act="p-task" data-id="${escHtml(hand.task.id)}"><span><i>${escHtml(atIt(hand.task))}</i>${escHtml(plainName(hand.task))}</span>${UI_ICONS.chevronRight}</button>` : ''}${m.for ? `<p class="tw-p-for">${escHtml(m.for)}</p>` : ''}${notesOf(c, m)}`,
       press: `${m.s ? go1('p-open', tc('team', 'Open the conversation'), stopped ? '' : ' primary') : ''}<button type="button" class="tw-x tw-dots" data-act="p-more"${named(t('More'))}>${UI_ICONS.more}</button>${stopped ? go1('p-resume', t('Resume'), ' primary') : ''}`,   // (what comes as it stops stands behind the others: where the dots had been it was pressed unasked. It is the first thing to do with one that is stopped, so it has the colour then: two of three who looked would have opened the chat and written)
       may: m.lead ? table([usesRow(m)]) : `<div class="tw-may">${rightRows(m.facts, (k) => (c.who(k) || {}).name || k)}</div>${toldWords(m.facts.told) ? `<p class="tw-note">${escHtml(toldWords(m.facts.told))}</p>` : ''}${table([usesRow(m)])}`,
-      was: `${table([onward('p-rest', tc('team', 'Who opened it, its program, its folder'), '', rest)])}${rest ? `<div class="tw-p-in">${table([...byRow(c, m), row(tc('team', 'Agent program'), escHtml(getBackendMeta(m.backend).label)), ...(m.cwd ? [row(tc('team', 'Its folder'), escHtml(m.cwd))] : [])])}</div>` : ''}`,
+      was: `${table([...(hand.n ? [onward('p-its', tc('team', 'Its tasks'), escHtml(hand.n === 1 ? t('1 task') : t('{n} tasks', { n: num(hand.n) })))] : []), onward('p-rest', tc('team', 'Who opened it, its program, its folder'), '', rest)])}${rest ? `<div class="tw-p-in">${table([...byRow(c, m), row(tc('team', 'Agent program'), escHtml(getBackendMeta(m.backend).label)), ...(m.cwd ? [row(tc('team', 'Its folder'), escHtml(m.cwd))] : [])])}</div>` : ''}`,
     };
   }
   function draw() {
@@ -69,7 +70,7 @@ export function panelOf({ cast, uses, says, does, asks, open: enter, card, moved
     switch (name) {
       case 'p-conv': return open(m.key); case 'p-asks': return m.s ? c.app.sidebar._toWhatWaits(m.s) : undefined; case 'p-open': return enter(m); case 'p-rest': rest = !rest; return draw(); case 'p-uses': return useBox(b, m);
       case 'p-more': { const r = b.getBoundingClientRect(); return menuOf(m, { x: r.left, y: r.bottom + 4 }); }
-      case 'p-resume': return does(m, 'resume'); default: return undefined;
+      case 'p-resume': return does(m, 'resume'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); default: return undefined;
     }
   }
   const menuOf = (m, at) => menuFor(m, at, { asks, does: (x) => does(m, x), card: m.s ? () => card(m, at) : null });

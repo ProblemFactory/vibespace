@@ -71,6 +71,7 @@ const ROWS = [
   ['task-log.js', "ta.className = 'task-log-edit-detail'", 'a backlog item\'s stored detail (a record field)', 1],
   ['task-log.js', 'const addDetail', 'a new backlog item\'s detail (a record field)', 1],
   ['task-detail.js', 'task-detail-objective', 'a task\'s stored objective (a record field)', 1],
+  ['team-tasks.js', "made.className = 'tk-new'", 'a new task (a record field); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
   ['team-window.js', 'data-f="about"', 'what a team does, as stored with it (a record field, row B-5418)', 1],
   ['sidebar-mounts.js', 'mounts-key-paste', 'an SSH private key paste', 1],
   ['channel-webhook.js', 'chan-wh-paste', 'a pairing code paste (a credential — lane webhook-pair-join)', 1],
