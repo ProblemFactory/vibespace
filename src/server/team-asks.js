@@ -3,6 +3,7 @@
  * WHAT A TEAM ASKS THE PERSON FOR, ONCE (row B-5418; 主开发 r18278 / r18279, lane bl-design). ORCH.
  *   folder    a member shall work in a folder that is not the lead's own and that nobody allowed yet (src/team-opening.js folderFits)
  *   settings  the folder brings settings of its own to the program that is opened there, and somebody of ANOTHER program in the team can change those files with nobody asked (src/server/team-line-read.js)
+ *   member    a conversation that exists outside the team shall come into it (`vibespace-team take-in`): with one press it is a member, and goes on as it is
  * One card each in For you, filed under the conversation that asked, so its chat draws it too. A second ask for the same thing meets the card that is open. THE ANSWER IS THE PERSON'S (src/routes/teams.js). «Allow» is
  * written into the team's record and not asked again: a folder for good, settings as they stood when the card was drawn. «Deny» holds for an hour, then the same may be asked anew. Whoever asked is told at its next turn, at
  * no cost: a press starts no turn. The card is the only record of an open ask, so a restart of VibeSpace loses none.
@@ -14,12 +15,13 @@ const TR = require('../team-record.js');
 const CN = require('../foryou-actions.js');
 const OF = require('./owner-facts.js');
 const TRAIL = require('./trail.js');   // the book of decisions: which card it answered
+const { sameConversation } = require('../task-membership.js');
 const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
 
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
 const i18nKey = (s) => s;
 /** what the page says to the answer. A press starts no turn, so the one who asked may stand still until somebody writes to it: that is said to a yes as well, for a person waits for what comes of it */
-const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again. The agent hears it at its next turn: write to it if it waits.'), settings: i18nKey('Allowed. You are asked again if these settings change. The agent hears it at its next turn: write to it if it waits.'), denied: i18nKey('Not allowed. The agent is told at its next turn.') });
+const SAY = Object.freeze({ folder: i18nKey('Allowed. You are not asked about this folder again. The agent hears it at its next turn: write to it if it waits.'), settings: i18nKey('Allowed. You are asked again if these settings change. The agent hears it at its next turn: write to it if it waits.'), member: i18nKey('It is a member of the team now, and goes on as it was. The agent hears it at its next turn.'), denied: i18nKey('Not allowed. The agent is told at its next turn.') });
 const TYPE = 'team-ask', FROM_NAME = 'VibeSpace teams';   // src/notification-senders.js lists it (the stash's sender prefix law)
 const SAID_NO_MS = 60 * 60 * 1000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -28,7 +30,9 @@ const clean = (v, max = 600) => PT.toAgentText(String(v), { kind: 'line', max })
 const fill = (l) => l.key.replace(/\{(\w+)\}/g, (m, k) => (l.params && l.params[k] !== undefined ? String(l.params[k]) : m));
 
 /** the card of an ask → its lines as { key, params } */
-function wordsOf({ what, folder: path, team, agent, line, others }) {
+function wordsOf({ what, folder: path, team, agent, line, others, memberName = '', labelName = '', why = '' }) {
+  if (what === 'member') return { text: { key: i18nKey('Wants to take “{name}” into the team {team}'), params: { name: clean(memberName, 120), team } },
+    detail: [...(why ? [{ key: i18nKey('Why: {why}'), params: { why: clean(why, 300) } }] : []), ...(labelName ? [{ key: i18nKey('It would stand under the label “{label}”.'), params: { label: clean(labelName, 80) } }] : []), { key: i18nKey('It goes on as it is. From then on whoever leads the team may give it work, change its settings, stop it and put it away.') }] };
   const folder = clean(path);
   const T = { key: i18nKey('Team: {team}'), params: { team } };
   if (what === 'folder') return { text: { key: i18nKey('Wants to open members in {folder}'), params: { folder } }, detail: [T, { key: i18nKey('The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.') }] };
@@ -52,19 +56,19 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
 
   /** ASK FOR IT, or say how the ask for it stands → always a refusal of what was wanted: { ok: false, code, why, asked: 'now' | 'open' | 'refused' | 'not' }.
    *  `by`: { key, name } the conversation it is filed under; `line`, `others`: of settings (src/server/team-line-read.js, and the programs that can change them) */
-  function ask({ T, team, by, what, folder, agent = '', line = null, others = [] }) {
-    const askId = idOf({ T, what, folder, agent, is: line ? line.is : '' }), u = todos(), at = PT.toAgentText(String(folder), { kind: 'line', max: 300 });
-    const why = what === 'folder' ? `${at} is not the lead's own folder nor below it, and the person has not allowed it for this team` : `${at} has settings of its own that give ${labelOf(agent)} more than this team does, and ${others.map(labelOf).join(', ')} in this team can change them without asking`;
-    const say = (asked, then) => no(what === 'folder' ? 'folder_not_allowed' : 'settings_not_allowed', `${why}. ${then}`, { folder, asked, ...(asked === 'not' ? {} : { askId }) });
+  function ask({ T, team, by, what, folder = '', agent = '', line = null, others = [], member = '', memberName = '', lid = null, labelName = '', why: because = '' }) {
+    const askId = idOf({ T, what, folder: what === 'member' ? member : folder, agent, is: line ? line.is : '' }), u = todos(), at = PT.toAgentText(String(folder), { kind: 'line', max: 300 });
+    const why = what === 'member' ? `only the person takes a conversation into a team` : what === 'folder' ? `${at} is not the lead's own folder nor below it, and the person has not allowed it for this team` : `${at} has settings of its own that give ${labelOf(agent)} more than this team does, and ${others.map(labelOf).join(', ')} in this team can change them without asking`;
+    const say = (asked, then) => no(what === 'member' ? 'person_asked' : what === 'folder' ? 'folder_not_allowed' : 'settings_not_allowed', `${why}. ${then}`, { ...(what === 'member' ? { member } : { folder }), asked, ...(asked === 'not' ? {} : { askId }) });
     if (!u) return say('not', 'The person could not be asked now, for the list For you is not read yet: ask again in a moment');
     const of = u.idsWhere((it) => mine(it) && it.action.askId === askId).map((id) => u.get(id)), open = of.find((it) => it.status === 'open'), refused = of.find((it) => it.resolvedBy === 'denied' && now() - (it.resolvedAt || 0) < SAID_NO_MS);
     if (open) return say('open', 'The person was asked and has not answered yet. You are told at your next turn: do not ask again before that');
     if (refused) return say('refused', 'The person said no to it within the last hour, so it is not asked again now. Work where the team may, or say in your own words what it is needed for');
-    const w = wordsOf({ what, folder, team: String(team || '').slice(0, 200), agent: labelOf(agent), line, others: others.map(labelOf).join(', ') });
+    const w = wordsOf({ memberName, labelName, why: because, what, folder, team: String(team || '').slice(0, 200), agent: labelOf(agent), line, others: others.map(labelOf).join(', ') });
     try {
-      const it = u.add(by.key, { origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: by.name || null, text: fill(w.text), detail: w.detail.map(fill).join('\n'), i18n: w, action: { type: TYPE, askId, team: T, what, folder, ...(agent ? { agent } : {}), ...(line ? { is: line.is } : {}) } });
-      log(`${T}: ${by.key} asks the person for ${what === 'folder' ? 'a folder' : `the settings of a folder (${agent})`}`);
-      return say('now', `${CN.filedLine(TYPE, it.id, OF.tray())}. You are told the answer at your next turn: ask again then`);
+      const it = u.add(by.key, { origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: by.name || null, text: fill(w.text), detail: w.detail.map(fill).join('\n'), i18n: w, action: { type: TYPE, askId, team: T, what, ...(what === 'member' ? { member, asked: now(), ...(lid ? { lid } : {}) } : { folder }), ...(agent ? { agent } : {}), ...(line ? { is: line.is } : {}) } });
+      log(`${T}: ${by.key} asks the person for ${what === 'member' ? 'a conversation to come into it' : what === 'folder' ? 'a folder' : `the settings of a folder (${agent})`}`);
+      return say('now', `${CN.filedLine(TYPE, it.id, OF.tray())}. You are told the answer at your next turn${what === 'member' ? '' : ': ask again then'}`);
     } catch (e) { const cause = errWord(e); log(`${T}: the person could not be asked (${cause})`); return say('not', 'The person could not be asked now: ask again in a moment'); }
   }
 
@@ -78,28 +82,33 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
     } catch (e) { const cause = errWord(e); log(`${it.action.team}: the answer was not left for ${key} (${cause})`); }
   }
   const close = (it, end, person = false) => { const u = todos(); if (u) u.resolveAnswered([it.id], end, person ? { decidedBy: 'person', decidedAt: now() } : null); };
+  /** the conversation that was asked for, as it is called now: its id may have changed since (one that cannot be told apart is the one that was named) */
+  const memberNow = (a) => { const i = a.member.indexOf(':'), is = SB.doersNow(namesNow, [{ id: a.member.slice(i + 1), at: a.asked || 0 }])[0]; return is && is.id ? `${a.member.slice(0, i)}:${is.id}` : a.member; };
   /** is what it asks for still a question: its team is there and at work, and nobody allowed it meanwhile */
   const stands = (it) => {
     const tk = tasks(), a = it.action; if (!tk || tk.isHeldUnread()) return true;
     const team = tk.ledOf(a.team), raw = team ? tk.get(a.team) : null; if (!team || raw.archived) return false;
+    if (a.what === 'member') { const m = memberNow(a); return !(raw.sessions || []).some((k) => sameConversation(k, m)) && !tk.teamsWith(m).length; }
     return a.what === 'folder' ? !team.folders.includes(a.folder) : !TR.sawSettings(team, a.agent, a.folder, a.is);
   };
 
+  /** …and that one comes in: on the group's list, under the label it was asked for where that stands still. Its program is told nothing now: it hears its place with its next turn (src/team-told.js) */
+  function takesIn(tk, a) { const now1 = memberNow(a); tk.bind(a.team, now1); const team = tk.ledOf(a.team); if (a.lid && (team.labels || []).some((l) => l.id === a.lid && !l.away)) tk.writeLed(a.team, 'who stands under which label', (led) => TR.withUnder(led, now1, a.lid, now())); }
   /** THE PERSON'S ANSWER (the caller has judged that it is one) → { ok, outcome, say } | { ok: false, code } */
   async function answer(askId, choice) {
     if (!['allow', 'deny'].includes(choice)) return no('bad_answer', 'the answer is allow or deny');
     const u = todos(), tk = tasks(); if (!u || !tk || tk.isHeldUnread()) return no('not_ready', 'VibeSpace is still reading its lists: nothing was changed, press again in a moment');
     const it = u.idsWhere((i) => mine(i) && i.action.askId === askId && i.status === 'open').map((id) => u.get(id))[0]; if (!it) return no('ask_unknown', 'that question is not open any more');
     const a = it.action; if (!stands(it)) { close(it, 'ask-over'); return no('ask_unknown', 'that question is not open any more'); }
-    const isFolder = a.what === 'folder', what = isFolder ? `members may work in ${a.folder}` : `${labelOf(a.agent)} may be opened in ${a.folder} with the settings that stood there`;
+    const isMember = a.what === 'member', isFolder = a.what === 'folder', what = isMember ? 'that conversation is a member now: vibespace-team show has it' : isFolder ? `members may work in ${a.folder}` : `${labelOf(a.agent)} may be opened in ${a.folder} with the settings that stood there`;
     if (choice === 'allow') {
-      try { TRAIL.saying({ how: 'card', ask: it.id }, () => tk.writeLed(a.team, 'what the person allowed a team', (led) => (isFolder ? TR.withFolder(led, a.folder) : TR.withSettings(led, { agent: a.agent, folder: a.folder, is: a.is }, now())))); }
+      try { TRAIL.saying({ how: 'card', ask: it.id }, () => isMember ? takesIn(tk, a) : tk.writeLed(a.team, 'what the person allowed a team', (led) => (isFolder ? TR.withFolder(led, a.folder) : TR.withSettings(led, { agent: a.agent, folder: a.folder, is: a.is }, now())))); }
       catch (e) { const cause = errWord(e); log(`${a.team}: an answer was not written (${cause})`); return no((e && e.code) || 'failed', 'it could not be written down: nothing was changed, press again'); }
     }
-    close(it, choice === 'allow' ? 'allowed' : 'denied', true); log(`${a.team}: the person ${choice === 'allow' ? 'allowed' : 'refused'} ${isFolder ? 'a folder' : 'the settings of a folder'}`);
-    tell(it, choice === 'allow' ? `The person allowed it: ${what}. Ask for the member again.` : `The person said no: ${isFolder ? `no member works in ${a.folder}` : `${labelOf(a.agent)} is not opened in ${a.folder} as its settings stand`}. Work where the team may.`);
+    close(it, choice === 'allow' ? 'allowed' : 'denied', true); log(`${a.team}: the person ${choice === 'allow' ? 'allowed' : 'refused'} ${isMember ? 'a conversation in the team' : isFolder ? 'a folder' : 'the settings of a folder'}`);
+    tell(it, choice === 'allow' ? `The person allowed it: ${what}.${isMember ? '' : ' Ask for the member again.'}` : `The person said no: ${isMember ? 'that conversation stays outside the team. Open one of your own if the work needs it' : isFolder ? `no member works in ${a.folder}` : `${labelOf(a.agent)} is not opened in ${a.folder} as its settings stand`}.${isMember ? '' : ' Work where the team may.'}`);
     const kept = choice !== 'allow' || await tk.persisted(null, { press: true });   // (the card is closed by then: of two devices the first press is the answer. Not on the disk yet: what was allowed stands and is written by itself, and `notOnDisk` has the page say that a restart before it undoes it)
-    return { ok: true, outcome: choice === 'allow' ? 'allowed' : 'denied', say: { key: choice !== 'allow' ? SAY.denied : isFolder ? SAY.folder : SAY.settings }, ...(kept ? {} : { notOnDisk: true }) };
+    return { ok: true, outcome: choice === 'allow' ? 'allowed' : 'denied', say: { key: choice !== 'allow' ? SAY.denied : isMember ? SAY.member : isFolder ? SAY.folder : SAY.settings }, ...(kept ? {} : { notOnDisk: true }) };
   }
 
   /** a card whose question is none any more goes: its team ended or was put away, or it was allowed on another road. Asked with each change of the session list */

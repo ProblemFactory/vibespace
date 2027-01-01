@@ -33,17 +33,22 @@ For whoever leads, before the first member is opened. The commands follow below.
 
 ```
 vibespace-team show [<member>] [--json]
+vibespace-team say up | <member> | <label> "<text>" [--wake]
+vibespace-team ask-user "<question>" [--detail "…"] [--wants at-once | money | billed [--amount <n>] [--until <when>]]
+vibespace-team note "<text>" | note --done <n>
+vibespace-team who [<member> | <label>]
+vibespace-team take-in "<conversation>" [--label <label>] [--why "…"]
 vibespace-team label new "<what it looks after>" [--for "<one line>"] [--under "<label>"] [--why "…"]
 vibespace-team label lead <label> <member> | none [--why "…"]
 vibespace-team label rename <label> "<name>" [--for "…"] | move <label> --under <label> | none | join <label> --into <label> | away <label> | back <label>
 vibespace-team move <member>… --to <label> | none [--why "…"]
-vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--say "<its first task>" | --say-file <path>]
+vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--task <n> | --say "<its first task>" | --say-file <path>]
       [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team set <member> --model follow | --effort follow | --mode follow
 vibespace-team set <member> --context all | none | <row>[,<row>…]
 vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--day <percent> | none] [--many <n> | none] [--below yes | no] [--why "…"]
-vibespace-team stop <member> [--turn] [--force]
+vibespace-team stop <member> [--turn] [--force] [--why "…"]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force] [--with-questions]
@@ -460,6 +465,24 @@ ask again. You are told the answer, and open the member again when it is yes.
 - `folder_not_allowed`: a folder that is not in the lead's own.
 - `settings_not_allowed`: a folder with settings that run commands or allow some, where a member of another program could
   change them without asking.
+
+## Words
+
+- `say up "…"` goes to whoever leads next above you, and from the team's lead to the user. `say "<member>"` and `say "<label>"` write to one,
+  or to all under a label. It is the message of `vibespace-msg send`, by the same road: read at the next turn there and free; `--wake` is
+  a billed turn now. Everybody may write to everybody in the team.
+- `ask-user "…"` is for what only the user can decide, and `--wants` for what only the user gives (`at-once`, `money`, `billed`). Where you may
+  not ask the user yourself, it waits for your lead, who answers it or passes it on. Say in your answer what you do until then.
+- `note "…"` keeps a word for your own next turns. `show` has your notes, and nobody else's, until you say `note --done <n>`. It wakes
+  nobody and costs nothing until you read it.
+- `who "<member>"`, `who "<label>"`, or `who` alone: who may do what there. By which right one has it: `vibespace-why`.
+- `take-in "<conversation>"` asks the user to let one into the team that runs outside it and that you can write to. With one press it
+  is a member, under the label you named, and goes on as it is. Refusals: `no_such_conversation`, `in_it_already`, `in_another_team`.
+- `open "<name>" --for "…" --task <n>` opens somebody for a task that stands: it is given it and begins (one billed turn).
+- `--why "<one line>"` goes with `open`'s task, `stop`, `resume`, `archive`, `give`, `take`, `label`, `move` and `set`: it stands in the record
+  for good, and `vibespace-why` reads it back.
+
+Whoever begins to lead a team, or a label, is told once how leading works here, with the user's own words for this team at its end.
 
 ## What a layer sets
 

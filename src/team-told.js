@@ -12,6 +12,7 @@
 /** ANEW: the mark of a place that was told and is forgotten, where a program begins anew and hears nothing at its start. No place has this mark, nor has being in none: so what holds now is told once more, and that it was taken out as well. Whoever was never told of a team has none, and hears of none */
 const { sigDigest, TOLD_ANEW: ANEW } = require('./seen-marks.js');
 const { MARK } = require('./to-user.js');
+const { introduction } = require('./team-introduction.js');   // PURE: what whoever leads a team, or a label, is told as it begins to (the person's page shows the same)
 
 /** WHAT ONE MAY DO TO THE OTHERS, as it reads it: each a piece of a sentence that ends (src/team-rights.js DOES has the words of a refusal, which go on with whom) */
 const MAY = Object.freeze({ open: 'open new members', end: 'stop, bring back and archive others', set: 'change the model, the effort and the mode of others', give: 'keep things from others, and take back what they were let use or do', words: 'rewrite the names of others and the lines about them', context: 'choose which of the team\'s material is told to others', counts: 'see how much the others write to each other' });
@@ -49,23 +50,25 @@ const NONE = Object.freeze({ mark: '', text: block(['This conversation is in no 
  * @param {string[]} [o.allowed]    what the person allows, for whoever leads (src/team-opening.js limitsSaid)
  * @param {string[]} [o.may]        what a member may do in the team (src/team-rights.js rightsOf): the rights, not over whom, which `show` has; the rights `report` and `ask` are told with how to use them, and without `ask` that its questions go to its lead
  * @param {Array<{id: string, title: string}>} [o.above]   for whoever leads: the groups the team stands in, where it speaks for the team (src/msg-acl.js levelFor)
+ * @param {string} [o.own]   for whoever leads: the person's own words for this team (src/team-record.js `intro`), last in that page and called that
  * @param {boolean} [o.terminal]   its program runs in a terminal: it is told the command, not the mark
  * @returns {{mark: string, text: string, speaks: boolean}}   `speaks`: it may speak to the person unasked, and was told how
  */
-function told({ id, title, leads, lead = null, label = null, line = null, material = null, allowed = [], above = [], may = [], terminal = false }) {
+function told({ id, title, leads, lead = null, label = null, line = null, material = null, allowed = [], above = [], may = [], own = '', terminal = false }) {
   const reports = may.includes('report'), speaks = leads || reports, way = terminal ? 'terminal' : 'chat', how = speaks ? SPEAKS[way] : null, asks = may.includes('ask'), acts = may.filter((a) => MAY[a]);
-  const T = `the team "${title}" (${id})`, mark = sigDigest(JSON.stringify(leads ? [id, 'lead', allowed, ...(above.length ? [above.map((g) => g.id)] : []), way] : [id, 'member', lead ? lead.key : null, line || null, ...(label ? [{ label }] : []), ...(reports ? ['report', way] : []), ...(asks ? ['ask'] : []), ...(acts.length ? [acts] : []), ...(material ? [{ told: material.off ? 'nothing' : material.only.length ? 'some' : 'no row' }] : [])]));
+  const T = `the team "${title}" (${id})`, mark = sigDigest(JSON.stringify(leads ? [id, 'lead', allowed, ...(above.length ? [above.map((g) => g.id)] : []), ...(own ? [{ own }] : []), way] : [id, 'member', lead ? lead.key : null, line || null, ...(label ? [{ label, ...(label.leads && own ? { own } : {}) }] : []), ...(reports ? ['report', way] : []), ...(asks ? ['ask'] : []), ...(acts.length ? [acts] : []), ...(material ? [{ told: material.off ? 'nothing' : material.only.length ? 'some' : 'no row' }] : [])]));
   if (leads) return { mark, speaks, text: block([
     `You lead ${T}. You open its members, say what each is for, stop them, bring them back and put them away: \`vibespace-team open "<name>" --for "<one line>" --say "<its first task>"\`; \`vibespace-team show\` says who is here and what each does. Before the first opening read the first part of \`vibespace-docs team\`.`,
     `The person talks to you first, in this chat, and you answer for the team here. What everybody in the team should read you say in its room: \`vibespace-team report team "…"\`; the person reads that room too.${above.length ? ` You speak for it outside as well: the conversations of ${above.map((g) => `"${g.title}"`).join(' and ')} reach you, and nobody else of the team.` : ''} Talk to a member with \`vibespace-msg send <its id> "…"\`; \`vibespace-team history\` reads back every room of the team, what the user and a member said alone among them. Its members ask you: \`vibespace-team answer\` a question, \`allow\` or \`deny\` a step that a member's program asks about, \`pass\` what only the user can say. What you may not do without asking, no member may.`,
     how,
-    `What the person allows: ${inShort(allowed)}. A refusal says what is open instead. Manual: \`vibespace-docs team\`.`]) };
+    `What the person allows: ${inShort(allowed)}. A refusal says what is open instead. Manual: \`vibespace-docs team\`.`, '', introduction('lead', { own })]) };
   return { mark, speaks, text: block([
     lead && label && label.top ? `You are a member of ${T}, which "${label.top}" leads. "${lead.name}" (${lead.key}) leads its label "${label.of}", and you stand in it${label.name && label.name !== label.of ? `, under "${label.name}"` : ''}: that conversation gives you your work.` : lead ? `You are a member of ${T}, and "${lead.name}" (${lead.key}) leads it: that conversation gives you your work.` : `You are a member of ${T}. Nobody leads it now: the person says who does.`,
-    label ? `${label.leads ? `You lead its label "${label.leads}", and stay one of its conversations. In it and in every label below it you may open, stop, archive, set and move conversations, give and judge tasks, make labels and name their leads; nothing outside it, unless a single right was given to you. What your conversations hand in and ask is yours to judge and to answer: \`vibespace-team show\` lists it. If "${label.leads}" needs no lead any more, say so.` : label.top ? '' : `You stand under its label "${label.name}".`}` || null : null,
+    label && !label.leads && !label.top ? `You stand under its label "${label.name}".` : null,
     [line ? `What you are here for: ${line}` : null, material ? `${material.off ? 'The team\'s material is not told to you automatically' : material.only.length ? 'Of the team\'s Context table only the rows that were picked for you are told to you automatically' : 'No row of the team\'s Context table is told to you automatically'}: \`vibespace-task --group ${id} show --full\` has all of it.` : null].filter(Boolean).join(line && /[.!?。！？]$/.test(line) ? ' ' : '. ') || null,
     `${lead ? `Report to your lead with \`vibespace-msg send ${lead.key.slice(lead.key.indexOf(':') + 1)} "…"\`. ` : ''}${reports ? 'You may speak to the user unasked, and to everybody here: `vibespace-team report team "…"`. ' : ''}${asks ? 'Your questions go to the user: `vibespace-ask`. ' : lead ? 'What you ask with `vibespace-ask` goes to your lead, who answers it or passes it on to the user. ' : ''}${acts.length ? `You may do this here as well: ${acts.map((a) => MAY[a]).join('; ')}. ` : ''}Who else is here and what each is for${acts.length ? ', and to whom you may do it' : ''}: \`vibespace-team show\`. Manual: \`vibespace-docs team\`. A message of the user's to all of you ("@" and a word for everybody) is answered in one or two lines, and only if it asks something of you.`,
-    how]) };
+    how,
+    ...(label && label.leads ? ['', introduction('label', { label: `"${label.leads}"`, own })] : [])]) };
 }
 
 module.exports = { told, reminder, unheard, NONE, ANEW };

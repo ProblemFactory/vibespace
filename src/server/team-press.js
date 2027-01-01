@@ -61,7 +61,7 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
 
 /** WHAT THIS HUB ANSWERS OF A TEAM beside its members and limits, a word a part: the page draws a part where its word is here, for a team that has nothing of it yet looks the same as a hub that does not know it */
-const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many', 'money']);
+const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many', 'money', 'intro']);
 
 /**
  * @param {object} o
@@ -178,6 +178,10 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
     return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), knows: KNOWS, lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members, ...((l) => (l.length ? { line: l } : {}))((AT_ONCE.current() || { lineOf: () => [] }).lineOf(id)), ...((D) => { const d = D ? D.shown(id) : null, l = D ? D.lineOf(id) : []; return { ...(d ? { day: d } : {}), ...(l.length ? { nextDay: l } : {}) }; })(DAY.current()) } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
+  /** THE PERSON'S OWN WORDS FOR WHOEVER LEADS HERE (src/team-introduction.js): read, and written → { ok, own, at } */
+  const introIs = (team) => ({ ok: true, own: team.intro ? team.intro.own : '', at: team.intro ? team.intro.at : 0 });
+  function intro(id) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(id) : null; return team ? introIs(team) : no(tk && !tk.isHeldUnread() ? 'no_team' : 'not_ready', 'that Task Group is no team, or the list is not read yet'); }
+  async function setIntro(id, { own } = {}) { const was = intro(id); if (!was.ok) return was; if (typeof own !== 'string') return no('bad_args', 'the words are a text'); if (own.trim().length > TR.INTRO_MAX) return no('text_too_long', `at most ${TR.INTRO_MAX} characters`); const tk = tasks(); tk.writeLed(id, 'the words for whoever leads', (led) => TR.withIntro(led, own, Date.now())); return { ...introIs(tk.ledOf(id)), ...(await landed(tk)) }; }
   async function limits(id, { limits: next, base } = {}) {
     const h = teamIn('the limits of a team', id); if (!h.ok) return h; const plan = TR.limitsPlan(next); if (!plan.ok) return plan;
     const stands = stampOf(h.team), asks = STAMP.stampOf(TR.limitsFacts(plan.limits)); if (asks === stands) return { ok: true, limits: h.team.limits, stamp: stands };   // (the second press of one, or its answer was lost)
@@ -239,7 +243,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
   const listChanged = own.below(({ lost, unsure, stays, things }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called), typeof shares.named === 'function' ? things.map((x) => shares.named(x)).filter(Boolean) : [])); });
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, told, setTold, answers, chart: drawn.chart };
+  return { intro, setIntro, make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, told, setTold, answers, chart: drawn.chart };
 }
 
 module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

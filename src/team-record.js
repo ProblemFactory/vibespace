@@ -143,7 +143,7 @@ const onList = (sessions, key) => Array.isArray(sessions) && sessions.some((s) =
 /** THE RECORD AS IT HOLDS. `sessions`: the group's own list. The rows of members are all of them, of those who left too (`isIn` says who is here) */
 function read(raw, sessions = []) {
   const r = isObj(raw) ? raw : {};
-  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, limits: limitsOf(isObj(raw) ? r.limits : null), ...(Array.isArray(r.labels) && r.labels.length ? { labels: LAB.rows(r.labels) } : {}), ...(Array.isArray(r.values) && r.values.length ? { values: VALUES.rows(r.values) } : {}), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), follows: rows(r.follows, followRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
+  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, ...(introRow(r.intro) ? { intro: introRow(r.intro) } : {}), limits: limitsOf(isObj(raw) ? r.limits : null), ...(Array.isArray(r.labels) && r.labels.length ? { labels: LAB.rows(r.labels) } : {}), ...(Array.isArray(r.values) && r.values.length ? { values: VALUES.rows(r.values) } : {}), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), follows: rows(r.follows, followRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
 }
 
 /** WHAT THIS TEAM KEEPS FROM ONE OF IT, by any of the names it goes by (`keys`) → [{ door, resource } | null: everything]. Asked at every judgment of a live member, so it reads these rows alone. Whoever leads is kept from nothing; a list that is no list keeps everything */
@@ -212,6 +212,9 @@ function withLead(raw, key) {
   const led = { ...over(raw), lead: key || null, ...(free !== over(raw).manage ? { manage: free } : {}), ...without('notFor', 'key') }; return key ? withTold(led, key, null) : led;
 }
 const withLimits = (raw, limits) => ({ ...over(raw), limits });
+/** THE PERSON'S OWN WORDS FOR WHOEVER LEADS HERE, the last of what it is told as it begins to lead (src/team-introduction.js): { own, at }. None: '' */
+const INTRO_MAX = 4000, introRow = (v) => (isObj(v) && typeof v.own === 'string' && v.own.trim() ? { own: v.own.trim().slice(0, INTRO_MAX), at: Number(v.at) || 0 } : null);
+function withIntro(raw, own, at = 0) { const row = introRow({ own, at }), had = introRow(over(raw).intro); if (row ? had && had.own === row.own : !over(raw).intro) return raw; const { intro: _, ...rest } = over(raw); return row ? { ...rest, intro: row } : rest; }
 /** the team is whole: its lead is there */
 const whole = (raw) => { if (!over(raw).making) return raw; const { making: _, ...rest } = raw; return rest; };
 /** a folder the person allowed; the oldest goes where there are too many, and is asked for again */
@@ -422,4 +425,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { asksShown, withEased, toldHere, roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withUnder, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, withOut, cameBack, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { asksShown, withIntro, INTRO_MAX, withEased, toldHere, roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withUnder, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, withOut, cameBack, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

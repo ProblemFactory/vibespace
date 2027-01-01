@@ -17,7 +17,7 @@ const { sameConversation } = require('./task-membership.js');
 const FIELDS = Object.freeze({
   lead: 'lead', limits: 'limit', manage: 'right', notFor: 'not', folders: 'team-folder', seen: 'team-settings', labels: 'label', values: 'team-value', members: 'told',   // (of a member's row: MEMBER)
   follows: 'NONE what is owed still after a chat was cleared: the grants say it as it is paid', making: 'NONE a team that is not whole yet', room: 'NONE what its lead was told of the room that is left',
-  asks: 'NONE which request of a member waits with whom: the answer to one is a line of its own, where it goes to that program (src/server/mode-notes.js noteAnswer)',
+  asks: 'NONE which request of a member waits with whom: the answer to one is a line of its own, where it goes to that program (src/server/mode-notes.js noteAnswer)', intro: 'NONE the person\'s own words for whoever leads: no right and no value',
 });
 const MEMBER = Object.freeze({
   told: 'told', held: 'hold', lid: 'under', key: 'NONE it stands in every key', for: 'NONE words about a member, no right', by: 'NONE who opened it: the line of its place in the Task Group says that',

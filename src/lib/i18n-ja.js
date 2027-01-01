@@ -20938,6 +20938,10 @@ export default {
   "it is a member of a team, and the settings in its folder could not be read — resume it yourself": "チームのメンバーですが、そのフォルダの設定を読み取れませんでした — ご自身で再開してください",
   // what a team asks the person for, once (src/server/team-asks.js)
   "Team: {team}": "チーム：{team}",
+  "Wants to take “{name}” into the team {team}": "「{name}」をチーム {team} に入れようとしています",
+  "It would stand under the label “{label}”.": "ラベル「{label}」の下に入ります。",
+  "It goes on as it is. From then on whoever leads the team may give it work, change its settings, stop it and put it away.": "そのまま続きます。以後はチームのリーダーが仕事を渡し、設定を変え、停止し、アーカイブできます。",
+  "It is a member of the team now, and goes on as it was. The agent hears it at its next turn.": "チームのメンバーになり、そのまま続きます。エージェントには次のターンで伝わります。",
   "Wants to open members in {folder}": "{folder} でメンバーを開こうとしています",
   "The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.": "リーダー自身はこのフォルダでは作業していません。許可すると、メンバーはこのフォルダとその下のフォルダで作業でき、次からは確認しません。",
   "Wants to open {agent} in {folder}, which has settings of its own": "{folder} で {agent} を開こうとしています。このフォルダには独自の設定があります",

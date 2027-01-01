@@ -20939,6 +20939,10 @@ export default {
   "it is a member of a team, and the settings in its folder could not be read — resume it yourself": "它是一个小组的组员，它的文件夹里的设置没能读到——请你自己恢复它",
   // what a team asks the person for, once (src/server/team-asks.js)
   "Team: {team}": "小组：{team}",
+  "Wants to take “{name}” into the team {team}": "想把「{name}」收进小组 {team}",
+  "It would stand under the label “{label}”.": "它会归在标签「{label}」下面。",
+  "It goes on as it is. From then on whoever leads the team may give it work, change its settings, stop it and put it away.": "它照原样继续。从那以后，带这个小组的可以给它派活、改它的设置、停下它、归档它。",
+  "It is a member of the team now, and goes on as it was. The agent hears it at its next turn.": "它现在是组员了，照原样继续。agent 下一轮才会知道。",
   "Wants to open members in {folder}": "想在 {folder} 开组员",
   "The lead does not work in this folder itself. If you allow it, members may work there and in every folder inside it, and you are not asked again.": "组长平时不在这个文件夹里干活。允许之后，组员就能在这里和它下面的文件夹里干活，以后不再问你。",
   "Wants to open {agent} in {folder}, which has settings of its own": "想在 {folder} 开 {agent}，这个文件夹自带设置",

@@ -3,7 +3,7 @@
 //
 // A TASK IS WHAT ITS LINES SAY. Each act is one line, never changed; `fold` reads them from the first one on. Nothing else is kept of a task, so how it stood at any moment can be read back.
 //   { n, at, t: the task | [tasks], did, by: whose act, name: what that one was called then, … }
-//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · left { to } · moved { from, to } · told { to, woke } · untold { to, why, places }: that turn was not begun, what it was for is news still, and the lift of which places is a new chance
+//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · note { text }, noted { of: the line of that note }: a word for oneself, no task's · left { to } · moved { from, to } · told { to, woke } · untold { to, why, places }: that turn was not begun, what it was for is news still, and the lift of which places is a new chance
 // ONE IN HAND, THE OTHERS IN LINE BEHIND IT. Whoever has nothing in hand begins what it is given at once; else it lies in line, costs nothing, and begins when what is in hand was handed in, was taken away or is put off. What came back, and what was laid aside for another one, stands
 //   first in that line. So a turn is always of one task (src/server/turn-log.js), but for one that two have together.
 // WHAT IS HANDED IN LIES WITH WHOEVER JUDGES IT (`judgeOf`), and nobody judges what it made itself. It wakes nobody by itself.
@@ -13,8 +13,8 @@
 
 const YOU = 'you';
 const STATES = Object.freeze(['none', 'work', 'waits', 'left', 'later', 'done', 'dropped']), ENDS = Object.freeze(['done', 'dropped']);
-const DID = Object.freeze(['made', 'given', 'put', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'moved', 'told', 'untold']);
-const TEXT_MAX = 8000, WHY_MAX = 300, NAME_MAX = 120, OPEN_MAX = 500, AT_ONCE = 40;
+const DID = Object.freeze(['made', 'given', 'put', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'moved', 'told', 'untold', 'note', 'noted']);
+const TEXT_MAX = 8000, WHY_MAX = 300, NAME_MAX = 120, OPEN_MAX = 500, AT_ONCE = 40, NOTE_MAX = 1000, NOTES_MAX = 50;
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const isKey = (k) => typeof k === 'string' && k.length > 0 && k.length <= 200;
@@ -29,7 +29,7 @@ function readLine(text) {
   let l = null; try { l = JSON.parse(text); } catch { return null; }
   if (!l || typeof l !== 'object' || !Number.isSafeInteger(l.n) || l.n < 1) return null; return Number.isFinite(l.at) && DID.includes(l.did) ? l : { n: l.n, later: true };   // (a word of a later version: this one leaves it as it stands and goes on counting behind it, so that none of its own lines takes a number that was used)
 }
-const fresh = () => ({ n: 0, last: 0, tasks: new Map(), told: new Map() });
+const fresh = () => ({ n: 0, last: 0, tasks: new Map(), told: new Map(), notes: new Map() });
 /** a stretch of its life ends, another begins. `who`: whom it lies with, as that one was called then */
 function goes(x, s, l, who, more = {}) {
   for (const y of x.life) if (y.to === null && !ENDS.includes(y.s)) y.to = l.at;
@@ -46,8 +46,10 @@ function lay(B, l) {
   if (l.did === 'moved') {
     if (!isKey(l.from) || !isKey(l.to)) return B;
     for (const x of B.tasks.values()) { for (const w of x.have) if (w.key === l.from) w.key = l.to; if (x.left && x.left.key === l.from) x.left.key = l.to; if (x.giver === l.from) x.giver = l.to; if (x.madeBy === l.from) x.madeBy = l.to; for (const y of x.life) for (const f of ['who', 'from']) if (y[f] && y[f].key === l.from) y[f] = { ...y[f], key: l.to }; }
-    if (B.told.has(l.from)) { B.told.set(l.to, B.told.get(l.from)); B.told.delete(l.from); } return B;
+    if (B.told.has(l.from)) { B.told.set(l.to, B.told.get(l.from)); B.told.delete(l.from); } if (B.notes.has(l.from)) { B.notes.set(l.to, [...(B.notes.get(l.to) || []), ...B.notes.get(l.from)].slice(-NOTES_MAX)); B.notes.delete(l.from); } return B;
   }
+  if (l.did === 'note') { if (isKey(l.by) && words(l.text, NOTE_MAX)) B.notes.set(l.by, [...(B.notes.get(l.by) || []), { n: l.n, text: words(l.text, NOTE_MAX), at: l.at }].slice(-NOTES_MAX)); return B; }
+  if (l.did === 'noted') { const left = (B.notes.get(l.by) || []).filter((x) => x.n !== l.of); if (left.length) B.notes.set(l.by, left); else B.notes.delete(l.by); return B; }
   if (l.did === 'told') { if (isKey(l.to)) { const had = B.told.get(l.to) || { upTo: 0, woke: 0 }; B.told.set(l.to, { upTo: Math.max(had.upTo, l.n), woke: l.woke === true ? l.at : had.woke, was: { upTo: had.upTo, woke: had.woke } }); } return B; }
   if (l.did === 'untold') { const had = isKey(l.to) && B.told.get(l.to); if (had && had.was) B.told.set(l.to, { ...had.was, no: l.at, why: typeof l.why === 'string' ? l.why : '', places: Array.isArray(l.places) ? l.places.filter(isKey) : [] }); return B; }
   if (l.did === 'made') {
@@ -171,4 +173,11 @@ const wholeOf = (x, team, called) => ({ task: rowOf(x, team, called), text: x.te
 /** the finished ones by the reader's day, the newest first → [{ day, tasks }] */
 function daysOf(B, zone) { const by = new Map(); for (const x of [...B.tasks.values()].filter((y) => y.state === 'done').sort((a, b) => b.since - a.since)) { const d = dayOf(x.since, zone); if (!by.has(d)) by.set(d, []); by.get(d).push(x); } return [...by].map(([day, tasks]) => ({ day, tasks })); }
 
-module.exports = { YOU, STATES, ENDS, DID, TEXT_MAX, WHY_MAX, NAME_MAX, OPEN_MAX, AT_ONCE, readLine, fresh, lay, fold, open, inHand, inLine, judgeOf, waitsFor, newsFor, mayShape, idsOf, plan, leaves, dayOf, rowOf, wholeOf, daysOf, nameOf };
+/** A WORD FOR ONESELF, kept until it is done: it wakes nobody and is nobody else's. `text`: a new one · `done`: the number of one that is over (its place in the list, the first is 1) → { ok, line } | a refusal */
+function notePlan(B, by, { text = '', done = null } = {}) {
+  const its = B.notes.get(by) || []; if (done !== null) { const hit = its[Number(done) - 1]; return hit ? { ok: true, line: { did: 'noted', by, of: hit.n } } : no('no_note', its.length ? `you have ${its.length} note${its.length === 1 ? '' : 's'}: say the number of one` : 'you have no note'); }
+  if (!words(text, TEXT_MAX)) return no('text_missing', 'the note has no words in it'); if (words(text, TEXT_MAX).length > NOTE_MAX) return no('text_too_long', `a note has at most ${NOTE_MAX} characters`); return its.length >= NOTES_MAX ? no('too_many', `you have ${NOTES_MAX} notes: say first which are done`) : { ok: true, line: { did: 'note', by, text: words(text, NOTE_MAX) } };
+}
+const notesOf = (B, key) => (B.notes.get(key) || []).map((x, i) => ({ n: i + 1, text: x.text, at: x.at }));
+
+module.exports = { notePlan, notesOf, YOU, STATES, ENDS, DID, TEXT_MAX, WHY_MAX, NAME_MAX, OPEN_MAX, AT_ONCE, readLine, fresh, lay, fold, open, inHand, inLine, judgeOf, waitsFor, newsFor, mayShape, idsOf, plan, leaves, dayOf, rowOf, wholeOf, daysOf, nameOf };

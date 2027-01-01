@@ -24,9 +24,14 @@ const TOOL = 'vibespace-team';
 const USAGE = `usage: this conversation's team (the person says who leads it; vibespace-docs team = the manual)
   vibespace-team show [<member>] [--json]
   vibespace-team show [<member>] --use [--json]       what you may use (or that member), each thing by its word, and from whom it comes
-  vibespace-team open "<name>" --for "<one line: what it is for>" [--label "<label>" | none] [--say "<its first task>" | --say-file <path>]
+  vibespace-team open "<name>" --for "<one line: what it is for>" [--label "<label>" | none] [--task <n> | --say "<its first task>" | --say-file <path>]
         [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
         what you do not say is as it is for you: your folder, your program, the model of the settings, a mode of at most yours
+  vibespace-team say up | <member> | <label> "<text>" [--wake]   to whoever leads next above you (of the team's lead that is the user), to one, or to all under a label; read at the next turn there, --wake is a billed turn now
+  vibespace-team ask-user "<question>" [--detail "…"] [--wants at-once | money | billed [--amount <n>] [--until <when>]]   what only the user can decide; who may not ask the user asks its lead by it
+  vibespace-team note "<text>" | note --done <n>      words for yourself: show has them until they are done
+  vibespace-team who [<member> | <label>]             who may do what there, and by what
+  vibespace-team take-in "<conversation>" [--label <label>] [--why "…"]   one that runs outside the team and that you can write to: the user is asked, and with one press it is a member
   vibespace-team label new "<what it looks after>" [--for "<one line>"] [--under "<label>"] [--why "…"]   a name that conversations stand under, one at a time; none exists before somebody makes it
   vibespace-team label lead <label> <member> | none   who leads it: in it and below it that one may what you may, nothing outside; it stays one of its conversations
   vibespace-team label rename <label> "<name>" | move <label> --under <label> | none | join <label> --into <label> | away <label> | back <label>
@@ -40,7 +45,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
         --below: may labels be made below it · follow in place of a value: what you set there is taken back
   vibespace-team set <member> --context all | none | <row>[,<row>]   what it is told automatically of the team's material: all of it, nothing, or these rows
         of the Context table (vibespace-team show names them)
-  vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works, or nobody can tell
+  vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --why "…" goes with this, with resume, archive, give and take; --turn: only the turn that runs; --force: though it works, or nobody can tell
   vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
         it finishes its turn and starts nothing by itself until then: what comes for it is kept and goes in as that ends. The user's own words go in at once, and end it
         reset: when its account's week begins anew · <time>: 22:00, 90m, 6h, 3d, or a moment · resume (or no --until): until you lift it
@@ -85,16 +90,21 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
 /** each verb: its words in order, and its flags ('text', 'yes', 'file': the text that stands in a file, or 'path': a file, up to ten times) */
 const VERBS = Object.freeze({
   show: { words: ['member'], need: 0, flags: { json: 'yes', use: 'yes' } },
-  open: { words: ['name'], need: 1, flags: { for: 'text', label: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
+  say: { words: ['to', 'text'], need: 1, flags: { wake: 'yes', 'text-file': 'file' } },
+  'ask-user': { words: ['text'], need: 1, flags: { detail: 'text', wants: 'text', amount: 'text', until: 'text' } },
+  note: { words: ['text'], need: 0, flags: { done: 'text' } },
+  who: { words: ['on'], need: 0, flags: { json: 'yes' } },
+  'take-in': { words: ['conversation'], need: 1, flags: { label: 'text', why: 'text' } },
+  open: { words: ['name'], need: 1, flags: { task: 'text', for: 'text', label: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
   label: { words: ['act', 'label', 'name'], need: 1, flags: { for: 'text', under: 'text', into: 'text', why: 'text' } },
   move: { words: ['members'], need: 1, many: true, flags: { to: 'text', why: 'text' } },
   set: { words: ['member'], need: 0, flags: { label: 'text', team: 'yes', for: 'text', name: 'text', model: 'text', models: 'text', effort: 'text', mode: 'text', below: 'text', many: 'text', day: 'text', context: 'text', why: 'text' } },
-  stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
+  stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes', why: 'text' } },
   hold: { words: ['member'], need: 1, flags: { until: 'text', why: 'text' } },
-  resume: { words: ['member'], need: 1, flags: {} },
-  archive: { words: ['member'], need: 1, flags: { force: 'yes', 'with-questions': 'yes' } },
-  give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes', over: 'text', pass: 'yes' } },
-  take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' } },
+  resume: { words: ['member'], need: 1, flags: { why: 'text' } },
+  archive: { words: ['member'], need: 1, flags: { force: 'yes', 'with-questions': 'yes', why: 'text' } },
+  give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes', over: 'text', pass: 'yes', why: 'text' } },
+  take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes', why: 'text' } },
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
   answer: { words: ['question', 'text'], need: 1, flags: { 'text-file': 'file', 'no-wake': 'yes' } },
   pass: { words: ['question', 'text'], need: 1, flags: { 'text-file': 'file' } },
@@ -125,6 +135,12 @@ function labelLine(words, args) {
   if (rest.length > takes.length) return { error: `one word too many: "${rest[takes.length]}" (a name of several words stands in quotes)` }; if (rest.length < takes.length) return { error: act === 'lead' ? 'label lead needs <label> and <member>, or none' : act === 'rename' ? 'label rename needs <label> and its new name' : `label ${act} needs the name of a label` };
   if (act === 'move' && args.under === undefined) return { error: 'label move needs --under "<label>", or --under none' }; if (act === 'join' && !args.into) return { error: 'label join needs --into "<label>"' }; return { args: { act, ...args, ...Object.fromEntries(takes.map((k, i) => [k, rest[i]])) } };
 }
+/** a question for the user, by the door of `vibespace-ask` (who may put one before the user, and to whom it goes otherwise, is judged there). `--wants`: what only the user gives, as its second paragraph */
+const WANTS = Object.freeze({ 'at-once': 'more conversations at once', money: 'more of what the accounts have', billed: 'an account billed by use' });
+function askLine({ text = '', detail = '', wants = null, amount = null, until = null }, json) {
+  if (!String(text).trim()) return { error: 'the question has no words in it' }; if (wants !== null && !Object.hasOwn(WANTS, wants)) return { error: `--wants is one of ${Object.keys(WANTS).join(', ')}` }; if (wants === null && (amount !== null || until !== null)) return { error: '--amount and --until are said of what it wants: --wants <what>' };
+  const ask = wants === null ? '' : `It asks for: ${WANTS[wants]}${amount ? `, ${amount}` : ''}${until ? `, until ${until}` : ''}.`; return { verb: 'ask-user', args: { add: { text, detail: [ask, detail].filter(Boolean).join('\n\n'), urgency: 'normal', kind: 'question', options: [] } }, say: null, json };
+}
 /** a command line → { verb, args, say, json } | { error } | { help: true }: nothing was sent before this is whole */
 function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'), there = (p) => require('node:fs').existsSync(p) } = {}) {
   const [verb, ...rest] = argv; if (!verb || ['help', '-h', '--help'].includes(verb)) return { help: true };
@@ -144,7 +160,8 @@ function parse(argv, { read = (p) => require('node:fs').readFileSync(p, 'utf8'),
   if (verb === 'label') { const r = labelLine(words, args); return r.error ? r : { verb, args: r.args, say: null, json }; } if (row.many) { if (!args.to) return { error: `${verb} needs --to "<label>", or --to none` }; return { verb, args: { ...args, members: words }, say: null, json }; }
   if (words.length > row.words.length) return { error: `one word too many: "${words[row.words.length]}" (a name or a line of several words stands in quotes)` };
   words.forEach((w, i) => { args[row.words[i]] = w; });
-  if (['report', 'answer', 'pass', 'deny', 'hand-in'].includes(verb)) { if (say !== null && 'text' in args) return { error: 'its words stand on the line or in a file, not in both' }; if (say !== null) args.text = say; say = null; if (verb !== 'pass' && !String(args.text || '').trim()) return { error: `the ${verb} has no words in it` }; }
+  if (['report', 'answer', 'pass', 'deny', 'hand-in', 'say'].includes(verb)) { if (say !== null && 'text' in args) return { error: 'its words stand on the line or in a file, not in both' }; if (say !== null) args.text = say; say = null; if (verb !== 'pass' && !String(args.text || '').trim()) return { error: `the ${verb} has no words in it` }; }
+  if (verb === 'ask-user') return askLine(args, json); if (verb === 'open' && args.task && say !== null) return { error: '--task is its first task: --say and --say-file stand aside' };
   if (say !== null && !say.trim()) return { error: 'the first task has no words in it' };
   if (verb === 'show' && args.use) { delete args.use; return { verb: 'uses', args, say, json }; }
   if (['give', 'take'].includes(verb) && !args.what && !args.sharing && !args['no-sharing']) return { error: `${verb} needs <what>: vibespace-team show --use lists what one may use, and manage:<right> is a right over others` };
@@ -165,6 +182,7 @@ function showWords(r) {
   out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${!may.length ? ', with no right over the others: ask its lead' : r.you.role === 'lead' ? '. You may open members, and do with every member all that this command can' : `. You may ${mayWords(may, { names: called, all: others((list(r.members).find((m) => m.you) || {}).key) })}`}`);
   if (r.you && r.you.leads) out.push(`you lead its label "${r.you.leads}": what is said of rights above is of those who stand in it`);
   if (list(r.labels).length) out.push('labels:', ...r.labels.map((l) => `  ${'  '.repeat(Math.max(0, (l.depth || 1) - 1))}"${l.name}"${l.for ? `: ${l.for}` : ''} · ${l.leadName ? `led by "${l.leadName}"` : 'no lead of its own'} · ${list(l.members).length || 'nobody'} in it${list(l.sets).length ? ` · sets ${setsWords(l.sets)}` : ''}`), '');
+  if (r.you && list(r.you.notes).length) out.push('your notes:', ...notesWords(r.you.notes), '');
   out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), ...(list(r.sets).length ? [`set for the whole team: ${setsWords(r.sets)}`] : []), '');
   if (r.you && list(r.you.layer).length) out.push(`you go as far as: ${r.you.layer.map((x) => `${SETS[x.k] || x.k} ${x.v} (set at ${x.at})`).join(', ')}`, '');
   for (const m of list(r.members)) {
@@ -229,8 +247,15 @@ const SETS = Object.freeze({ mode: 'mode', models: 'models', effort: 'effort', m
 /** …and what came of setting it: what holds there now, and who runs in less by it */
 const layerDone = (r) => [`${r.label ? `"${r.label}"` : 'the whole team'}: ${r.said.map((x) => `${SETS[x.k] || x.k} ${x.v === null ? `is not set here any more${x.holds === null ? '' : `, and follows what is above it: ${x.holds}`}` : x.holds !== null && x.holds !== x.v ? `${x.v}; what holds is ${x.holds}, which another word here or above it says` : x.v}`).join('; ')}`,
   ...list(r.moved).map((m) => `  ${quoted(m.name)}: ${said(m.model && `it runs on ${m.model} now`, m.effort !== undefined && `effort ${m.effort || 'as its program begins'}`, m.waits && 'its program did not take all of it: from its next start on')}`)].join('\n');
+/** who may do what → a line an act: whoever leads, and whoever has it by a right of its own */
+const ACTS_SAID = Object.freeze({ open: 'open conversations', end: 'stop, bring back, archive', set: 'change model, effort, mode', give: 'give and take rights', context: 'choose what is told of the material', words: 'change names and lines', counts: 'see who writes to whom', report: 'speak first to the user', ask: 'put questions before the user' });
+function whoWords(r) { const by = (w) => `"${w.name}"${w.leads === 'team' ? ' (leads the team)' : w.leads ? ` (leads "${w.leads}")` : ''}`; return [`${r.on ? `who may do what ${r.label ? `under "${r.on}"` : `to "${r.on}"`}` : 'who may do what in this team'} (the user may all of it):`, ...list(r.acts).map((a) => `  ${ACTS_SAID[a.act] || a.act}: ${list(a.who).map(by).join(', ') || 'nobody but the user'}`)].join('\n'); }
+const notesWords = (l) => l.map((x) => `  ${x.n}. ${x.text.split('\n').join('\n     ')}`);
 /** what an act that was done answers */
 const doneWords = {
+  say: (r) => (r.toUser ? 'said to the user' : r.to.map((x) => `${quoted(x.name)}: ${x.untold ? `NOT told (${x.untold})` : x.woke ? 'it reads it now (one billed turn)' : 'it reads it at its next turn'}`).join('\n')),
+  note: (r) => [r.kept ? 'kept: vibespace-team show has it until you say that it is done (--done <n>)' : r.done ? 'done' : list(r.notes).length ? 'your notes:' : 'you have no note', ...(r.kept ? [] : notesWords(list(r.notes)))].join('\n'),
+  'take-in': () => '',
   open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.label && `under "${r.label}"`, r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
   set: (r) => (r.said ? layerDone(r) : r.follows ? `${r.target}: ${r.follows.join(' and ')} ${r.follows.length === 1 ? 'follows' : 'follow'} what is above it again${said(r.model && `it runs on ${r.model}`, r.effort && `effort ${r.effort}`, r.mode && `mode ${r.mode}`, r.next && 'from its next start on') ? `: ${said(r.model && `it runs on ${r.model}`, r.effort && `effort ${r.effort}`, r.mode && `mode ${r.mode}`, r.next && 'from its next start on')}` : ''}` : `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).concat(r.context ? [`${toldWords(r.context)}, from its next turn on`] : []).join('; ')}`),
   stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
@@ -346,12 +371,15 @@ function sayWords(r) {
 /** THE WHOLE RUN. `call(method, route, body, opts)` → { ok, data } | { ok: false, unanswered } ; → the exit code */
 async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
-  const slow = ['open', 'resume', 'stop', 'hold', 'archive', 'answer', 'task'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room', 'spent', 'why'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
-  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room', 'spent', 'why'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
-  const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}${wentWith(d) ? `\n${wentWith(d)}` : ''}`); return 1; }
-  if (['show', 'history', 'uses', 'room', 'spent', 'why'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { why: whyWords, show: showWords, history: historyWords, uses: useWords, room: roomWords, spent: spentWords }[c.verb](d)); return 0; }
+  if (c.verb === 'ask-user') { const q = await call('POST', '/api/agent/user-todo', c.args, {}); if (q.unanswered) { err(`${TOOL}: the hub did not answer (${q.unanswered}); whether it was asked is not known: vibespace-ask list says so`); return q.expired ? 124 : 3; } const d = q.data || {}; if (!q.ok || d.error) { err(`${TOOL}: refused: ${d.error || 'no reason was given'}`); return 1; } const it = d.item || {}; out(`asked [${it.id || '?'}]${it.lies || d.lies ? ': it waits for your lead, who answers it or passes it on' : ': it stands before the user. Say in your answer what you do until then'}`); return 0; }
+  const slow = ['say', 'take-in', 'open', 'resume', 'stop', 'hold', 'archive', 'answer', 'task'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room', 'spent', 'why', 'who'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
+  if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room', 'spent', 'why', 'who'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
+  const d = r.data || {}; if (c.verb === 'take-in' && d.code === 'person_asked' && ['now', 'open'].includes(d.asked)) { out(d.asked === 'now' ? 'the user was asked, and it is a member with one press. You are told at your next turn' : 'the user was asked already and has not answered yet. You are told at your next turn'); return 0; }
+  if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}${wentWith(d) ? `\n${wentWith(d)}` : ''}`); return 1; }
+  if (['show', 'history', 'uses', 'room', 'spent', 'why', 'who'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { who: whoWords, why: whyWords, show: showWords, history: historyWords, uses: useWords, room: roomWords, spent: spentWords }[c.verb](d)); return 0; }
   out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
   if (c.verb !== 'open') return 0;
+  if (d.task) { if (d.taskNot) { err(`${TOOL}: the member is open, and task ${d.task} was NOT given to it: ${d.taskNot}. vibespace-team task give ${d.task} --to "${d.name}" --wake`); return 1; } out(`  task ${d.task} is its first: ${d.woke ? 'it works now (one billed turn)' : d.untold ? `it was not told (${d.untold}): vibespace-team task give ${d.task} --to "${d.name}" --wake` : 'it reads it at its next turn'}`); return 0; }
   if (c.say === null) { out(`  it waits for its first task: vibespace-msg send ${d.sessionKey ? idOf(d.sessionKey) : `"${d.name}"`} "…" --wake`); return 0; }
   if (!d.sessionKey) { err(`${TOOL}: it has no id yet, so its first task was NOT sent. In a moment: vibespace-msg send "${d.name}" "…" --wake`); return 1; }
   const m = await call('POST', '/api/agent/msg/send', { to: idOf(d.sessionKey), text: c.say, wake: true }, { cls: 'wake' });
@@ -374,4 +402,4 @@ if (require.main === module) {
   };
   run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
 }
-module.exports = { parse, run, doneWords, whyWords, showWords, useWords, historyWords, roomWords, spentWords, sayWords, VERBS, USAGE };
+module.exports = { parse, run, whoWords, doneWords, whyWords, showWords, useWords, historyWords, roomWords, spentWords, sayWords, VERBS, USAGE };

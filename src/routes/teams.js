@@ -90,6 +90,9 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   app.post('/api/teams/:id/label', person(tagged(async (L, id, b) => withId(await L.move(id, 'you', { keys: Array.isArray(b.members) ? b.members.filter((k) => typeof k === 'string').slice(0, 200) : [], to: b.name ? text1(b.name) : b.to ? text1(b.to) : null, make: !!b.name, why: text1(b.why) })))));
   // what a layer sets (src/server/team-values.js), or what the person picks for one conversation: `label` its id, neither of the two = the whole team; `v` null = follow what is above it again
   app.post('/api/teams/:id/value', person(async (id, b) => { const V = values(), why = text1(b.why), k = text1(b.k) || '', v = b.v === undefined ? null : b.v; return !V ? { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' } : b.member ? V.setOne(id, text1(b.member), k, v, why) : V.set(id, 'you', { label: b.label ? text1(b.label) : null, values: { [k]: v }, why }); }));
+  // the person's own words for whoever leads there, the last of what it is told as it begins to (src/team-introduction.js)
+  app.get('/api/teams/:id/intro', look((id) => teams.intro(id)));
+  app.put('/api/teams/:id/intro', person((id, b) => teams.setIntro(id, { own: b.own })));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.get('/api/teams/:id/told', look((id, _, req) => teams.told(id, { member: req.query.member })));
