@@ -28,11 +28,15 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   }
   const srcOf = (session) => { foldOf(session); return folds.get(session).src; };   // under which names its turns go: another list has other cards, and a page that holds the former ones asks for them again
   /** THE NEWEST TURNS, for whoever looks: the last ones that run or ran, and each word that waits. Of a list that holds only what came since the hub began, a turn that was running then has no beginning: it is left out (`head`) */
-  const headOf = (s, fold) => (loaded(s) ? [] : SAID.headOf(fold));
+  const headOf = (s, fold) => (loaded(s) && !inside(s._normalizer, fold) ? [] : SAID.headOf(fold));
+  /** …and so is a turn that a loaded list begins in the middle of: a long chat is opened with its newest part. (One that did begin with that list is asked for in the file as well, and comes as it is: private-rooms.js overPiece) */
+  const inside = (n, fold) => n.recordsFromStart === false && fold.from <= (typeof n.posOf === 'function' ? n.posOf(0) : 0);
+  /** does the turn without an end in the file run still? Where the chat works, and has begun no other since */
+  const runsOn = (s, fold, works) => { const head = headOf(s, fold); return works && fold.turns.every((t) => t.apart || head.includes(t)); };
   function tailOf(s, fold) { const l = fold.turns, [cut] = headOf(s, fold), i = l.map((t, n) => (t.apart ? -1 : n)).filter((n) => n >= 0).slice(-TAIL)[0] || 0; return l.filter((t, n) => (n >= i || t.apart) && (t.mine || t.said || t.asked || t.failed) && (t !== cut || t.mine)); }
   /** …AND THE FILE BELOW THEM, for a chat whose history nobody read here (the usual state of a member that is talked with from here alone). A turn without an end in its file runs still, where the chat works and has begun no other since. What the fold has as well stands in place of the file's own (talk-said.js `joined`: with the lines that only the file has) */
   function overFile(s, fold, works, turns) {
-    const head = headOf(s, fold), runs = works && fold.turns.every((t) => t.apart || head.includes(t)), out = new Set(), more = tailOf(s, fold).map((t) => { const its = SAID.twinOf(turns, t); if (its) out.add(its); return SAID.joined(its, t); });
+    const runs = runsOn(s, fold, works), out = new Set(), more = tailOf(s, fold).map((t) => { const its = SAID.twinOf(turns, t); if (its) out.add(its); return SAID.joined(its, t); });
     return [...turns.filter((t) => !out.has(t)).map((t) => (t.noEnd && runs ? { ...t, until: null } : t)), ...more].sort((a, b) => a.at - b.at);
   }
   const works = (s) => !!s && turnKnown(s) && turnOf(s) !== 'idle';
@@ -63,7 +67,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
       if (parts.length) await new Promise(setImmediate);   // (the first fold of a long chat takes some ms: of a team, one a turn of the loop)
       const s = privateRooms.liveOf(r.backend, r.cid); if (!key && (r.archived || !loaded(s))) { (r.archived ? away : rest).push(r.key); continue; }
       if (listed(s)) nowOf(s, foldOf(s));   // (one that rests has its last turn over BEFORE it is read out: at the first look nothing has said so yet, and the page would wait for the end of it)
-      const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && blind ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
+      const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), on = blind || (!!f && !before && loaded(s) && runsOn(s, f, n.works)), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && on ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
       parts.push({ key: r.key, room: r.id, turns, more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }
     return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away: away.reverse() } : {}) };

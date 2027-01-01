@@ -151,17 +151,19 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   /** ONE PAGE OF THE TALK WITH ONE MEMBER, as the page draws it (../talk-said.js): each turn with what the person typed in it, its last words, and whether the person began it. `foldOf(session)`: the hub's running fold of a chat that is loaded here (./team-said.js) → { ok, turns: the oldest first, more, unread? } | null: it is no such room */
   async function said({ group, before = null, limit = 60, by = null, press = false, foldOf = (s) => SAID.of(s._normalizer.messages) } = {}) {
-    const room = aloneAt(group); if (!room) return null; const top = Number(before) > 0 ? Number(before) : Infinity, spans = room.spans, last = spans[spans.length - 1], turns = [], unread = new Set(); let floor = -Infinity; if (!last) return { ok: true, turns: [], more: false };
+    const room = aloneAt(group); if (!room) return null; const top = Number(before) > 0 ? Number(before) : Infinity, spans = room.spans, last = spans[spans.length - 1], turns = [], unread = new Set(); let floor = -Infinity, left = false; if (!last) return { ok: true, turns: [], more: false };
     const q = { open: (at) => spans.some(([a, b]) => at >= a && at < b), since: spans[0][0], before: Math.min(top, last[1]), limit: Math.max(1, Math.min(200, Number(limit) || 60)) };
     for (const [cid, until] of room.ids) {
       if (until < q.before) q.before = until; const want = { ...q, limit: q.limit - turns.length }, s = liveOf(room.backend, cid); if (want.limit <= 0) { floor = turns[turns.length - 1].at; break; } if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
       let own = { turns: [], first: Infinity, floor: -Infinity }, whole = false; if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = await turnsLoaded(s._normalizer, foldOf(s), want); whole = bornHere(s) || own.floor > -Infinity || own.first < q.since; } turns.push(...own.turns);
       if (own.floor > -Infinity) { floor = own.floor; break; }
-      if (!whole && turns.length < q.limit) try {
+      const full = turns.length >= q.limit, seam = own.turns.length > 0 || left;   // (`left`: the oldest that is held so far came out of a list that goes back to before a clear, so its file is this one)
+      if (!whole && (!full || (seam && headless(turns[turns.length - 1])))) try {
         const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(room.backend, cid)) || {}, ref = { backend: room.backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press, memo: {} };
-        const rest = await saidInFile(ref, { ...want, before: Math.min(q.before, own.first), limit: want.limit - own.turns.length }); turns.push(...aboveSaid(own.turns, rest.turns)); if (rest.unread && !(rest.unread === 'no-file' && s)) unread.add(rest.unread); if (rest.floor > -Infinity) { floor = rest.floor; break; } own.first = Math.min(own.first, rest.first);
+        const rest = await saidInFile(ref, { ...want, before: Math.min(q.before, own.first), limit: Math.max(1, want.limit - own.turns.length) }), met = seam && overPiece(turns, rest.turns);
+        if (full && !met) { floor = turns[turns.length - 1].at; break; } turns.push(...(met ? rest.turns : aboveSaid(own.turns, rest.turns))); if (rest.unread && !(rest.unread === 'no-file' && s)) unread.add(rest.unread); if (rest.floor > -Infinity) { floor = rest.floor; break; } own.first = Math.min(own.first, rest.first);
       } catch (e) { failed(cid, e); unread.add('unreadable'); } else if (!whole) { floor = turns[turns.length - 1].at; break; }
-      q.before = Math.min(q.before, own.first);
+      q.before = Math.min(q.before, own.first); left = own.turns.length > 0 && (s._normalizer.messages[0] || {}).beforeClear === true;
     }
     // …with what it told the person by itself: the lines of its small group, as far back as the turns go
     const told = await readGroup({ by: OWNER, group: room.id, before: top === Infinity ? null : top, limit: q.limit }), reports = told && told.ok ? told.records.filter((r) => (r.author || {}).id === room.member && Number(r.at) >= floor && q.open(Number(r.at))).map(SAID.reportOf) : [];
@@ -174,6 +176,13 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     for (const [cid] of room.ids) { const s = liveOf(room.backend, cid); if (card !== null) { const c = s && s._normalizer && s._normalizer.messageIndex?.get(card); if (c) return from([c]); continue; }
       const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(room.backend, cid)) || {}, g = await fileOf({ backend: room.backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press: true, memo: {} }).catch(() => null), got = g && g.slab ? from(await g.slab(line, line + 1)) : null; if (got) return got; }
     return null;
+  }
+  /** A LIST MAY BEGIN INSIDE A TURN (its chat was opened with its newest part). What it has of that one looks like a turn that nobody asked for, and a line that the person typed into it like the beginning of another: the file has it whole */
+  const headless = (t) => !!t && !t.apart && !t.by && (!t.mine || !!t.into);
+  /** …so where the newest turn of the file above the list, the first of `rest`, goes on behind the place at which the oldest of `turns` begins, that piece gives way to it, and what was typed into it takes the lines before its own from there (../talk-said.js joined). Both lists are changed → did they meet? By what the file says, and never by the list's form: a turn that did begin with the list stays */
+  function overPiece(turns, rest) {
+    const w = rest[0], piece = turns[turns.length - 1]; if (!w || !headless(piece) || !(w.noEnd === true || w.until === null || w.until > piece.at)) return false; if (!piece.mine) turns.pop();
+    const next = turns[turns.length - 1], one = next && next.into ? SAID.joined(SAID.twinOf([w], next), next) : next; if (one !== next) { turns[turns.length - 1] = one; rest.shift(); } return !piece.mine || one !== next;
   }
   /** (the file may stamp the line this hub has a little earlier: ./private-room.js above) */
   const aboveSaid = (own, rest) => { const first = own[own.length - 1]; if (!first) return rest; const words = (t) => (t.typed[0] || t.said || {}).text; const i = rest.findIndex((t) => t.mine === first.mine && words(t) === words(first) && Math.abs(t.at - first.at) < 10 * 60e3); return i < 0 ? rest : rest.slice(i + 1); };
