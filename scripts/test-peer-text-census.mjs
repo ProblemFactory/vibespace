@@ -873,6 +873,7 @@ const JUDGED_DOORS = {   // door → [file, a pin on its belt call]
   msgWithdrawAnswer: ['src/agent-routes.js', /text: agentText\(m\.text \|\| '', \{ kind: 'line', max: 120 \}\)/],
   msgSendAnswer: ['src/agent-routes.js', /woke: msgNames\(startedOf\(r\.woke\)\), refused: msgRefusals\(r\.refused\), nextTurn: msgNames\(r\.later\)/],
   msgGroupOpAnswer: ['src/agent-routes.js', /members: r\.group\.members\.map\(\(m\) => \(\{ name: msgName\(m\.name\), notify: m\.notify \}\)\)/],
+  beltRefused: ['src/agent-routes.js', /const lines = p\.lines\.map\(\(l\) => agentText\(l, \{ kind: 'line', max: 260 \}\)\);/],   // r19842
   msgRefusalAnswer: ['src/agent-routes.js', /error: agentText\(\(r && r\.error\) \|\| 'refused', \{ kind: 'line', max: 600 \}\)/],
   // lane report-mark-on-ack (law 4): the «N repl(y|ies) waiting — not yet shown to you» line — every sender and group name through msgName
   waitingWords: ['src/agent-routes.js', /\$\{\[\.\.\.g\.from\]\.map\(msgName\)\.join\(', '\)\} in "\$\{msgName\(g\.name\)\}" \(\$\{g\.id\}\)/],
@@ -960,6 +961,8 @@ const PRINTS = {
     // verify r4 F4: the REACH of a chain's root — the records behind the printed fields (each field its own row)
     'j.candidates': 'judged:msgRefusalAnswer — the candidate rows (c.name judged there; c.conversationId / c.groupId ids)', 'r.peers': 'judged:msgPeerRow — the peer rows (p.*)', 'r.group': 'judged:msgSendAnswer / msgReadAnswer — the group record (r.group.name judged there; id / pair ours)', 'r.groups': 'judged:msgGroupsAnswer — the group rows (g.*)', 'r.records': 'judged:msgReadAnswer — the record rows (x.*)',
     'REMEDY': `${V}:the remedy table`, 'USAGE': `${V}:the usage text`, 'code': `${V}:the refusal code`, 'n': `${V}:a count of wakes`,
+    // r19842: the caller's OWN text as the secret belt would leave it, before anything is sent
+    'j.lines': 'judged:beltRefused — the lines of the caller\'s own text that the belt would change, each through agentText', 'l': 'judged:beltRefused — one of them', 'j.linesMore': `${V}:a count of further lines`,
     // lane report-mark-on-ack (law 4): what waits for this conversation's next turn, the last line of any answer that names it
     'j.waiting': 'judged:waitingWords — the waiting line (sender and group names through msgName; ids and counts)', 'waitingSaid': 'judged:waitingWords — the same line, kept until exit',
     // verify r3 F1: `refused(j, status)` prints its parameter `status` bare, so it is a PRINT HEAD — every `refused(j, res.status)` is walked (the answer object and the HTTP status)

@@ -178,6 +178,12 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   r = await run(['send', 'api', 'ship it', '--wake']);
   ok(last().body.wake === true && verdictOf(/woke 2 agents = 2 billed turns: beta, gamma/.test(r.out)), 'send <group> --wake ⇒ wake:true, echoed "woke 2 agents = 2 billed turns"', r.out);
 
+  // ── r19842: what the secret belt would hide is told BEFORE anything is sent ──
+  override = (key) => (key === 'POST /api/agent/msg/send' || key === 'POST /api/agent/msg/dispatch' ? { status: 409, body: { error: 'nothing was sent, nobody was woken: the secret belt would hide 3 parts of this text. It would arrive as: session: «redacted»', code: 'would-mask', lines: ['session: «redacted»', 'token: «redacted» ends'], linesMore: 2 } } : null);
+  for (const words of [['send', 'api', 'session: a1b2', '--wake'], ['dispatch', 'beta', 'session: a1b2']]) { r = await run(words); ok(r.code === 1 && /refused \[would-mask\]/.test(r.err) && r.err.includes('It would arrive as: session: «redacted»') && r.err.includes('\n    token: «redacted» ends\n    … and 2 more') && /→ .*--masked/.test(r.err) && !r.out.includes('posted') && last().body.masked === undefined, `${words[0]}: refused with each line as it would arrive, and how to send it so; nothing claimed posted`, r.err); }
+  override = null;
+  r = await run(['send', 'api', 'session: a1b2', '--masked']); ok(r.code === 0 && last().body.masked === true && last().body.text === 'session: a1b2', 'send … --masked ⇒ { masked: true }, the words as they were typed', JSON.stringify(last().body));
+
   // ── r2 finding 1: a wide wake is confirmed BEFORE the act ──
   override = (key) => (key === 'POST /api/agent/msg/send' ? { status: 409, body: { error: 'this would wake 25 agents now = 25 billed turns — confirm with --yes', code: 'confirm-wakes', wakes: 25 } } : null);
   r = await run(['send', 'api', 'everyone up', '--wake']);
@@ -386,6 +392,20 @@ console.log('§2 the routes over the REAL engine + store + ladder');
   ok(handedRow.state === 'handed' && gateOf(Number.isFinite(handedRow.at)) && handedRow.at > batch.at, '…and after gamma\'s turn start the same message reads `handed` WITH the hand-over clock (the engine stamped `reportedAt` beside the marker)', JSON.stringify(handedRow));
   r = await call('GET', '/api/agent/msg/peers', { token: 'jbt_owned' });
   ok(r.status === 200 && gateOf(Array.isArray(r.body.peers)) && !r.body.peers.some((p) => p.conversationId === A), 'jbt_ `list` answers (the owner itself not listed as a peer)', JSON.stringify(r.body));
+  // r19842: THE REAL ROUTE asks the belt before it posts, wakes or makes anything
+  {
+    const V = ['q7', 'x9z3', 'w5k2'].join(''), words = `the door of session: ${V} is read\nall green\ntoken: ${V} goes`, logOf = async (g) => (await call('GET', '/api/agent/msg/read', { token: TA, query: { group: g } })).body.records.length, was = { groups: groupCount(), auths: auths.length, pair: await logOf(pairId) };
+    const no = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: 'gamma', text: words, wake: true } }), fresh = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: B2, text: `session: ${V}` } }), brief = await call('POST', '/api/agent/msg/dispatch', { token: TA, body: { to: 'gamma', text: words } });
+    ok([no, fresh, brief].every((x) => x.status === 409 && x.body.code === 'would-mask' && !JSON.stringify(x.body).includes(V)) && no.body.lines.length === 2 && no.body.lines[0].startsWith('the door of session: «redacted»') && no.body.lines[1].startsWith('token: «redacted»') && /would hide 2 parts/.test(no.body.error) && no.body.error.includes(no.body.lines[0]), 'a text that the belt would change is refused with its lines as they would arrive: a send, one to somebody new, a dispatch', JSON.stringify([no, fresh, brief]));
+    ok(groupCount() === was.groups && auths.length === was.auths && (await logOf(pairId)) === was.pair, '…and nothing is posted, nobody is woken, no group is made', JSON.stringify(was));
+    const as = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: 'gamma', text: words, masked: true } }), job = await call('POST', '/api/agent/msg/send', { token: 'jbt_owned', body: { to: 'gamma', text: `job ${words}` } }), mark = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: 'gamma', text: 'PRIVATE: the tip 1e2f8564c stays closed, see lines/a.md' } }), own = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: 'gamma', text: 'it came as «redacted» here' } });
+    ok(as.status === 200 && as.body.masked.length === 2 && job.status === 200 && job.body.masked.length === 2, 'sent as shown where that is said; a job\'s message goes as before and its answer names what was hidden', JSON.stringify([as, job]));
+    ok(mark.status === 200 && !mark.body.masked && own.status === 200 && (await call('GET', '/api/agent/msg/read', { token: TA, query: { group: pairId } })).body.records.some((x) => x.text === 'PRIVATE: the tip 1e2f8564c stays closed, see lines/a.md'), '«PRIVATE: …» arrives whole, and so does a text that quotes the belt\'s own mark', JSON.stringify([mark, own]));
+    const ask = eng.maskPreview, told = []; eng.maskPreview = (t, to) => { told.push(to); return ask(t, to); }; for (const [road, to] of [['send', B2], ['dispatch', 'gamma']]) await call('POST', `/api/agent/msg/${road}`, { token: TA, body: { to, text: `session: ${V}` } }); ok(told.length === 2 && told.every((x) => Array.isArray(x.names) && x.names.includes(A)), 'of one that has no group yet the sender is named to the belt as well as the receiver, as the group\'s own members are', JSON.stringify(told));
+    delete eng.maskPreview; const red = await call('POST', '/api/agent/msg/send', { token: TA, body: { to: 'gamma', text: `again ${words}` } }); eng.maskPreview = ask;
+    ok(red.status === 200 && (await logOf(pairId)) > was.pair, 'RED (the belt not asked first): it is posted with holes in it', JSON.stringify(red));
+    const long = eng.maskPreview(`${'word '.repeat(80)}session: ${V} ${'more '.repeat(80)}\n`.repeat(11)); ok(long.spans === 11 && long.lines.length === 1 || long.lines.length <= 8, 'a long text is shown by a few lines, each cut around its first mark', JSON.stringify(long).slice(0, 300)); ok(long.lines.every((l) => l.length <= 242 && l.includes('«redacted»')), '…and each shows the mark', JSON.stringify(long.lines[0]));
+  }
   r = await call('POST', '/api/agent/msg/send', { token: 'jbt_nobody', body: { to: 'gamma', text: 'x' } });
   ok(r.status === 401 && r.body.code === 'auth', 'an unknown job token ⇒ 401 `auth`');
   jm.ready = false;

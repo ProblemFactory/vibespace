@@ -980,7 +980,7 @@ await section('§7 controls (patched copies)', async () => {
   const SSg = M.load('src/secret-shapes.js', ssMutG, 'valuecut');
   ok(verdictOf(/SSSSSSSS/.test(SSg.redactSecrets('TOKEN=' + 'S'.repeat(10240)).text)), 'CONTROL (g): a cut at 4096 inside the value keeps its tail — the long-value rows go red (the verify r1 shape)');
   // (h) verify r2 F3: the continuation pass removed — the next-line rows go red
-  const ssMutH = editAnchor(ssSrc, "    const cont = redactContinuations(text, say); text = cont.text; n += cont.n;   // verify r2 F3: before R2 (R2 then hides the head's own value)", '', "src/secret-shapes.js");
+  const ssMutH = editAnchor(ssSrc, "    const cont = redactContinuations(text, say, !!message); text = cont.text; n += cont.n;   // verify r2 F3: before R2 (R2 then hides the head's own value)", '', "src/secret-shapes.js");
   ok(ssMutH !== ssSrc, '(h) the patch applies');
   const SSh = M.load('src/secret-shapes.js', ssMutH, 'nocont');
   ok(gateOf(/hunter2/.test(SSh.redactSecrets('password:\n  hunter2').text)) && verdictOf(/AAAA1/.test(SSh.redactSecrets('Private-Lines: 1\nAAAA1').text)), 'CONTROL (h): without the continuation pass a YAML value on the next line and a .ppk keep their material — the §2b next-line rows go red (the verify r1 shape)');

@@ -239,6 +239,12 @@ The text is the file's bytes (UTF-8) with ONE trailing newline trimmed; at most 
 takes `--file <path>` / `--text-file <path>` / `--text -` the same way. The answer says `sent: N characters` — the
 route's count: fewer than you meant ⇒ the text was cut before it arrived (a `$(…)` the shell ran); look before you go on.
 
+**What reads as a secret is hidden, and you are told before anything is sent.** A value behind a credential's name (`token: …`,
+`session: …`, `NAME=…`) or a known token becomes `«redacted»` for whoever reads the message. Such a `send` or `dispatch` is refused
+(`would-mask`, nobody is woken) and shows the lines as they would arrive. Word it anew (the value without its name, or the name
+without its colon), or repeat the command with `--masked` to send it as shown. `PRIVATE: …`, in capitals, before a text
+marks it and hides nothing but what looks like a key. A Background Work job's message is sent as it is hidden; its answer says what was.
+
 ## Being woken by a reply
 
 A direct group defaults to next-turn for BOTH sides, so a reply waits for your next turn. Either side may decide otherwise, per message:

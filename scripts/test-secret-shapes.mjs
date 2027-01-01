@@ -179,6 +179,7 @@ console.log('§1b THE NAME RULE — a job\'s NAME is a label a person reads (lan
   ok(gateOf(SHAPE_ROWS.every((re) => re.test(bS) && re.test(bV))) && gateOf(once(/\nconst PREFIX_RE = /g)) && gateOf(once(/\nfunction redactJwt\(/g)) && gateOf(once(/\nfunction redactPem\(/g)) && verdictOf(once(/\nconst PREFIX_HEAD = /g)),
     '(e) the SHAPE rows are ONE source — R1, the JWT scan and R4 (with its head) are the very calls redactSecrets makes, each spelled once in the file');
   const ANSWER = { JOINER_IN_WORD_RE: bV, redactPem: bV, redactJwt: bV, PREFIX_RE: bV, redactKv: bK.includes('KV_HEAD') && bV.includes('nameKv(text)') ? bV : '', redactContinuations: bK.includes('blanksEnd(text, s)') && bK.includes('BLOCK_VAL') ? bV : '',
+    redactMarked: bS.includes('if (message) { const mk = redactMarked(text);') && bV.includes('nameKv(text)') && body('nameKv').includes('wordValue(') ? bV : '',   // r19842: a message's row alone; at a name the word row hides only a value (nameKv)
     REG_RE: bV, REG_NAME_RE: bV, RUN_RE: bV.includes('NAME_RUN_RE') ? bV : '',
     HTTP_RE: /\bHTTP_NAME_RE = \(\(\) => \{ const src = HTTP_RE\.source/.test(ssrc) && bV.includes('nameWord(text, HTTP_NAME_RE,') ? bV : '',
     // r10: at a name the two word rows are built FROM the output belt's own (only their blank run widened — NAME_BLANKS), and R7 is
@@ -191,7 +192,7 @@ console.log('§1b THE NAME RULE — a job\'s NAME is a label a person reads (lan
     // B-829f: the escaped-JSON reader is the very same row at a name (LAST in both)
     redactEscapedPairs: bS.includes('const esc = redactEscapedPairs(text, say);') && bV.includes('row(redactEscapedPairs(text));') ? bV : '' };
   const sRows = [...new Set([...bS.matchAll(/\b(redact[A-Z]\w*|[A-Z][A-Z_]*_RE)\b/g)].map((m) => m[1]))].filter((k) => k !== 'redactSecrets');
-  const MAPPED = new Set(['redactKv', 'redactContinuations', 'RUN_RE', 'WORD_NEXT_RE', 'WORD_RUN_RE', 'HTTP_RE', 'redactQuery']);   // answered by the name's own row
+  const MAPPED = new Set(['redactKv', 'redactContinuations', 'RUN_RE', 'WORD_NEXT_RE', 'WORD_RUN_RE', 'HTTP_RE', 'redactQuery', 'redactMarked']);   // answered by the name's own row
   const unanswered = sRows.filter((k) => !(k in ANSWER) || !ANSWER[k] || (!MAPPED.has(k) && !bV.includes(k)));
   ok(sRows.length >= 12 && !unanswered.length, `(e) every row of redactSecrets is answered by the name rule (${sRows.length}: the same row, or — R2 / R2b — nameKv over the same KV_HEAD with the next-line and block rules, R8 — the name's run row)${unanswered.length ? ' — a row the name rule does not answer: ' + unanswered.join(', ') : ''}`);
   // THE MUTANTS, each RED by name: r8's plain-words exemption (a Capitalized passphrase kept) / the run row on a stored slug
@@ -723,6 +724,37 @@ console.log('lane bl-msg B-3e61: A MESSAGE ARRIVES WHOLE — the message mode (o
     'THE BELT: maskForSink(text, { message: true, said }) keeps the rest and says what it masked; without it the line mode stays');
 }
 function fnOf2(x) { return x && typeof x.get === 'function' ? x : null; }
+
+console.log('r19842: «PRIVATE: …» BEFORE A MESSAGE MARKS IT, and names no value');
+{
+  const SS = r('src/secret-shapes.js'), SRC = fs.readFileSync(path.join(REPO, 'src/secret-shapes.js'), 'utf8'), { mutantCopies } = await import('./mutant-copy.mjs'), M = mutantCopies('mark', REPO), R = SS.REDACTED;
+  const msg = (S, t) => S.redactSecrets(t, { message: true }).text, sha = crypto.randomBytes(20).toString('hex'), key = ['Xk', 'QpLmWr', '7vTz9aBcD3', 'eF'].join(''), md5 = ['9f4c1b', '77e0a2d8', '35b6c9f10e', '84d2a7c3'].join(''), pw = ['hun', 'ter2'].join('');
+  const cut = (name, from, to) => M.load('src/secret-shapes.js', editAnchor(SRC, from, to, 'src/secret-shapes.js'), name);
+  // ① whole: what people write behind the mark
+  const WHOLE = [`PRIVATE: 这一件先不要公开。提交 ${sha}，说明 /made/lines/a-unit.md，清单绿（822 项，两个时区）；B-1c52 的补丁在 agents-ask-card-469。`, `PRIVATE: the row B-5a11 stays closed. Tip ${sha.slice(0, 9)}, base release-469, line lines/agents.md:12 (822 results, 0 red at 16:40Z, v2.369.469).`, `The unit is PRIVATE: no word of B-5a11 in a commit; run ${sha.slice(0, 9)}-20270101001539h-box, src/server/team-hold.js|e.`,
+    `PRIVATE: src/lib/ChatView2Renderer.js:12, docs/README.md, /made/SharedContext/AIWorkspace/Plan2.md, redactMarked2Keys(t); https://github.com/made/Repo2/commit/${sha}`, 'PRIVATE: 5ceb1f83-2aca-4d66-884e-7eedaff735a1 at 2027-01-01T01:40:12Z, rows B-9a0f/B-0848/B-1c52/B-97a6/B-e711, T-261231-MadeUp-86bed6a8', 'PRIVATE: the card 0a:1b:2c:3d:4e:5f at 2027 1231, they have made four runs with nine reds each here', 'PRIVATE:\n  - say nothing of lines/a.md yet\n  - nor of B-5a11\nthe rest is open'];
+  const lost = (S) => WHOLE.filter((t) => msg(S, t) !== t).length;
+  ok(lost(SS) === 0 && WHOLE.every((t) => { const said = []; return !SS.redactSecrets(t, { message: true, said }).redacted && !said.length; }), 'a marked message arrives whole: its paths, commits, links, rows, hours and numbers, also as a list under a mark on a line of its own; its sender is told of no mask');
+  const M1 = cut('mark-is-a-name', '    if (message && markHead(m, text, headEnd)) continue;', ''), M1b = cut('mark-takes-the-lines-under', 'if (message && !val && MARK_LINE_RE.test(lines[i])) continue;', '');
+  ok(lost(M1) === WHOLE.length - 1 && lost(M1b) === 1, 'RED CONTROL (the mark read as a name, on its line · of the lines under it): each of them loses words again');
+  // ② what has a key's own shape goes, wherever it stands
+  const held = [[`PRIVATE: the key is ${key}, tip ${sha.slice(0, 9)}`, `PRIVATE: the key is ${R}, tip ${sha.slice(0, 9)}`], [`PRIVATE: id ${md5} then`, `PRIVATE: id ${R} then`], [`PRIVATE: password: ${pw} is old`, `PRIVATE: password: ${R} is old`], [`PRIVATE: see (${key}).`, `PRIVATE: see (${R}).`], [`PRIVATE: a\ntoken=${pw}`, `PRIVATE: a\ntoken=${R}`], [`PRIVATE:\n  ${key}\nend lines/a.md`, `PRIVATE:\n  ${R}\nend lines/a.md`]];
+  const bad = held.filter(([t, want]) => msg(SS, t) !== want || msg(SS, want) !== want); ok(!bad.length, 'what has a key\'s own shape goes, wherever it stands on that line or under it; a name inside the message is judged as ever; a second pass changes nothing');
+  const M2 = cut('mark-hides-nothing', 'if (message) { const mk = redactMarked(text); text = mk.text; n += mk.n; }', ''); ok(msg(M2, held[0][0]).includes(key) && msg(M2, held[1][0]).includes(md5), 'RED CONTROL (the mark\'s line not read): a key behind it stands in clear');
+  // ③ KEYS OF EVERY KIND A PRIVATE ONE IS WRITTEN IN, made up by a seeded draw (the same at every run), behind each spelling of the word and as one half of a pair
+  let seed = 19842; const draw = () => { seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+  const rnd = (n, al) => Array.from({ length: n }, () => al[Math.floor(draw() * al.length)]).join(''), D = '0123456789', L = 'abcdefghijklmnopqrstuvwxyz', U = L.toUpperCase(), B = L + U + D;
+  const KINDS = { 'hex, 64 digits': () => rnd(64, 'abcdef' + D), 'hex in capitals': () => rnd(64, 'ABCDEF' + D), 'hex behind 0x': () => '0x' + rnd(64, 'abcdef' + D), 'base64, 32 bytes': () => rnd(43, B + '+/') + '=', 'base64 for a link': () => rnd(43, B + '-_'), 'base32, 52 characters': () => rnd(52, U + '234567'), 'capitals and digits behind a name': () => ['AGE', 'SECRET', 'KEY', '1'].join('-') + rnd(58, U + D), 'small letters and digits': () => ['ns', 'ec1'].join('') + rnd(58, L + D), 'base58': () => rnd(51, B), 'hex in pairs': () => rnd(64, 'abcdef' + D).match(/../g).join(':'), 'base32 in fours': () => rnd(32, U + '234567').match(/.{4}/g).join(' ') };
+  const rest = (o) => /[A-Za-z0-9+/_\-]{20}/.test(o.replaceAll(['AGE', 'SECRET', 'KEY', ''].join('-'), '').replace(/[ :]/g, ''));
+  const clear = (S, k, n = 400) => { let c = 0; for (let i = 0; i < n; i++) { const v = KINDS[k](); for (const t of [`PRIVATE: ${v}`, `PRIVATE: it is ${v}, keep it`, `PUBLIC: lines/a.md\nPRIVATE: ${v}`, `public: ${v}\nprivate: ${v}`, `Private: ${v}`, `PRIVATE:\n  ${v}`]) { const o = msg(S, t); if (rest(t.startsWith('public') ? o.slice(o.indexOf('\n')) : o)) c++; } } return c; };
+  const open = Object.keys(KINDS).map((k) => [k, clear(SS, k)]).filter(([, n]) => n); ok(!open.length, `${Object.keys(KINDS).length} kinds of a private key, 400 drawn of each, in six places each: none stands in clear${open.length ? ` — ${open.map(([k, n]) => `${k}: ${n}`).join(', ')}` : ''}`);
+  const M3 = cut('no-unbroken-run', '.replace(UNBROKEN_RUN_RE, (r) => (keyUnbroken(r) ? (n++, REDACTED) : r))', ''), M6 = cut('no-groups', '.replace(GROUPED_RUN_RE, (r) => (keyGrouped(r) ? (n++, REDACTED) : r))', ''), M4 = cut('no-coded-run', '.replace(CODED_RUN_RE, (r) => (keyCoded(r) ? (n++, REDACTED) : r))', '');
+  ok(clear(M3, 'hex, 64 digits', 20) > 0 && clear(M3, 'base32, 52 characters', 20) > 0 && clear(M4, 'base64, 32 bytes', 40) > 0 && clear(M6, 'hex in pairs', 5) > 0 && clear(M6, 'base32 in fours', 5) > 0, 'RED CONTROL (the unbroken run not read · base64 with its «/» not read · the groups not read): each of them stands in clear');
+  // ④ the mark is the word in capitals: in any other spelling it is one half of a key pair, a name as it ever was
+  const NAMES = [`private: ${pw} then`, `Private: ${pw} then`, `public: a\nprivate: ${pw}`, `PRIVATE=${pw} then`, `PRIVATE: "${pw} x" then`, `PRIVATE_KEY: ${pw} then`, `MY-PRIVATE: ${pw} then`, `"PRIVATE": "${pw}"`, `PRIVATE: |\n  ${pw}`, `private:\n  ${pw}`];
+  const M5 = cut('mark-in-any-case', "m[4] === 'PRIVATE'", "m[4].toUpperCase() === 'PRIVATE'"); ok(NAMES.every((t) => !msg(SS, t).includes(pw) && (t.includes('|') || msg(SS, t) === msg(M1, t))) && msg(M5, NAMES[0]).includes(pw), 'the word in small letters, an assignment, a quoted value, a block of YAML and a name that only holds the word hide a short secret as they did; RED CONTROL: a mark in any case shows it');
+  ok([...WHOLE, ...held.map(([t]) => t), ...NAMES].every((t) => SS.redactSecrets(t).text === M1.redactSecrets(t).text), 'every mode but a message\'s is as it was');
+}
 
 console.log('the cure of batch 6 — THE LAW over a GENERATED corpus: a message keeps only plain words of what the line rule hides');
 {

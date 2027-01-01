@@ -32,6 +32,7 @@
  *      a stored head (exit, a job log) keeps the line-end extent. A KNOWN FLAG whose value is from its program's closed public list (KNOWN_FLAG_VALUES: Chrome's
  *      `--password-store=basic`) is no credential anywhere. `{ said: [] }` collects what triggered each mask (the head as written:
  *      `session:`, `Bearer`, `ghp_…`) so a sender is told what was masked, never guesses a cut
+ *      «PRIVATE: …», in capitals, before a message is a mark, no name (r19842, markHead): of that line only what has a key's shape goes
  *   R2b a value continued on the FOLLOWING lines (verify r2 F3) — a secret-named key with nothing after its `:` / `=`
  *      (`"password":` ⏎ `"hunter2"`, YAML's plain multi-line scalar), a YAML block scalar (`token: |`), PuTTY's
  *      `Private-Lines: N`: the deeper-indented lines after it (the N lines) are the value
@@ -332,12 +333,12 @@ const indentCols = (l) => { let c = 0; const ws = /^[ \t]*/.exec(l)[0]; for (let
 // group) backtracked quadratically on `a: ` + spaces + `x` (1.5 s at 32 KiB, 100 ms per 8 KiB head, twice per run)
 // (verify r3 F7: a value that OPENS a quote may be a continuation head too — the gate admits any quoted value's line, the rule judges)
 const CONT_ANY_RE = /[:=][ \t]*(?:[|>][+-]?\d*[ \t]*|["'][^\n]*)?(?:\r?\n|$)/;
-function redactContinuations(text, say) {
+function redactContinuations(text, say, message = false) {
   if (!CONT_ANY_RE.test(text) && !/private-lines/i.test(text)) return { text, n: 0 };
   const lines = text.split('\n'); let n = 0;
   for (let i = 0; i < lines.length; i++) {
     const m = CONT_HEAD.exec(lines[i]); if (!m) continue;
-    const name = m[4], val = m[5].trim();
+    const name = m[4], val = m[5].trim(); if (message && !val && MARK_LINE_RE.test(lines[i])) continue;   // r19842: a mark alone on its line (redactMarked reads what stands under it)
     if (/^private-lines$/i.test(name)) {
       const cnt = parseInt(val, 10); if (!(cnt > 0)) continue;
       const end = Math.min(lines.length, i + 1 + Math.min(cnt, 100000));
@@ -390,6 +391,7 @@ function redactKv(text, { message = false, say = null, mentions = null } = {}) {
     const bl = m[5].length - m[5].trimEnd().length;
     KV_HEAD.lastIndex = headEnd - (bl || (m[5].endsWith('=') ? 1 : 0));   // r2: a bare `=` is given back (an opener now) — never a `:`
     if (!holderName(m[4])) continue;                       // the next key may start right after this head; lane mask-value-shape: THE NAME GRAMMAR
+    if (message && markHead(m, text, headEnd)) continue;   // r19842: «PRIVATE: …» marks a message; what follows is the message (redactMarked read it)
     const q = text[headEnd] === '"' || text[headEnd] === "'" ? text[headEnd] : '';
     const flagEnd = knownFlagEnd(text, m[4], headEnd, q);           // lane bl-msg B-3e61: a known flag's closed-list value is public — walk on past it
     if (flagEnd >= 0) { if (message) { emitGap(m.index + m[1].length); out += text.slice(last, flagEnd); last = flagEnd; } KV_HEAD.lastIndex = flagEnd; continue; }   // r7: copied as it is (a known flag's value is no secret)
@@ -459,6 +461,53 @@ function redactKv(text, { message = false, say = null, mentions = null } = {}) {
   }
   emitGap(text.length);
   return { text: out + text.slice(last), n };
+}
+// r19842: A MARK BEFORE A MESSAGE NAMES NO VALUE. «PRIVATE: this unit stays closed, tip 1e2f8564c, its line lines/a.md» tells its reader what
+// may be said of it; taken for a name it cost the message each path, commit, row and number to the line's end (nine in one message), and the
+// reader was woken for it. So that one word, in capitals as the mark is written, bare, with a colon, in the MESSAGE MODE alone (a message, and
+// the other words an agent writes that go by it): only what has a key's own shape goes, wherever it stands on that line, or on the lines set in
+// under a mark that stands alone on its own. `private: …` and `Private: …` are how one half of a key pair is written and stay a name, as do
+// `PRIVATE=…`, `PRIVATE_KEY: …`, a quoted value, every other head and every other mode; a head inside the message (`PRIVATE: password: …`)
+// is judged by its own name.
+const MARK_LINE_RE = /(?<![A-Za-z0-9_.\-])PRIVATE[ \t]*:/, MARKED_RUN_RE = /[!-~]{12,65536}/g, CODED_RUN_RE = /[A-Za-z0-9+/_\-]{20,65536}(?:={1,2}(?![A-Za-z0-9=]))?/g, UNBROKEN_RUN_RE = /[A-Za-z0-9]{16,65536}/g;
+const markHead = (m, text, at) => !m[2] && !m[3] && m[4] === 'PRIVATE' && m[5].includes(':') && !m[5].includes('=') && text[at] !== '"' && text[at] !== "'";
+const bothCases = (w) => /[a-z]/.test(w) && /[A-Z]/.test(w), threeKinds = (w) => bothCases(w) && /[0-9]/.test(w);
+/** letters and digits strewn as no name has them: pieces of fewer than `size` characters on the average (`ChatView2Renderer` has four pieces in 17) */
+const strewn = (w, size = 4) => w.length < size * (w.match(/[A-Z]?[a-z]+|[A-Z]+|[0-9]+/g) || []).length;
+/** a word, as the parts of a path and of a name are: `lines`, `MadeUp`, `README`, `ChatView2Renderer` */
+const aWord = (w) => w.length >= 4 && (/^(?:[a-z]+|[A-Z]+)$/.test(w) || (/^(?:[A-Z][a-z]+)+$/.test(w) && !strewn(w, 3)) || (w.length >= 12 && !strewn(w)));
+/** …so a run of three kinds is a key unless words stand in it, and then too where one of its parts is one */
+const keyOfParts = (run, parts) => threeKinds(run) && (!parts.some(aWord) || parts.some((w) => w.length >= 12 && threeKinds(w) && strewn(w)));
+/** 12 characters or more with small and capital letters and digits, none of the forms a person reads, no path, no words joined */
+function keyShaped(run) {
+  const bare = coreOf(run); if (bare.length < 12 || bare.includes('/') || bare.includes('\\')) return false;
+  return keyOfParts(bare, bare.split(/[_\-+=.:|@,;()[\]{}<>"'`]+/)) && !(bare.length <= 512 && READABLE.some((re) => re.test(bare)));
+}
+/** …base64, with its «/» and its closing «=»: a path has words between them and a list of rows short parts alone, a key has neither; and whatever a part of it looks like, its letters are strewn as a name's are not (a commit in a link is left out of that count) */
+function keyCoded(run) {
+  const parts = run.split(/[/+_\-=]+/), bare = run.split('/').filter((w) => !/^[0-9a-f]{7,40}$/.test(w)).join('/'); if (run.endsWith('=')) return bothCases(bare) && strewn(bare);
+  return parts.some((w) => w.length >= 8) && ((run.includes('/') && keyOfParts(run, parts)) || (bothCases(bare) && bare.length >= 32 && strewn(bare, 3)));
+}
+/** …and a run with nothing between its letters and digits: 32 and more of whichever kinds (hex, base32), but for a commit's 40; 20 and more of small letters and digits, or strewn; 16 and more in capitals, or of both cases strewn closely */
+function keyUnbroken(w) {
+  if (!/[0-9]/.test(w)) return bothCases(w) && strewn(w, 2.5);
+  if (!/[A-Za-z]/.test(w) || /^[0-9a-f]{40}$/.test(w)) return false;
+  return w.length >= 32 || (w.length >= 20 && (!/[A-Z]/.test(w) || strewn(w))) || (!/[a-z]/.test(w) && /(?:[A-Z][0-9]*){4}/.test(w));
+}
+/** …and one written in groups: 12 and more pairs of hex digits with colons between them (a network card's address has 6), or eight and more groups of four of one alphabet, hex or capitals and digits (as many words of four letters never stand in a row) */
+const GROUPED_RUN_RE = /(?<![A-Za-z0-9:])(?:[0-9a-fA-F]{2}:){11,4096}[0-9a-fA-F]{2}(?![A-Za-z0-9])|(?<![A-Za-z0-9])(?:[A-Za-z0-9]{4}[ \-]){7,4096}[A-Za-z0-9]{4}(?![A-Za-z0-9])/g;
+const keyGrouped = (run) => run.includes(':') || (/[A-Za-z]/.test(run) && (/^[0-9a-fA-F \-]+$/.test(run) || !/[a-z]/.test(run)));
+function redactMarked(text) {
+  if (!MARK_LINE_RE.test(text)) return { text, n: 0 };
+  let n = 0, under = -1;
+  const hide = (part) => part.replace(GROUPED_RUN_RE, (r) => (keyGrouped(r) ? (n++, REDACTED) : r)).replace(MARKED_RUN_RE, (r) => { if (!keyShaped(r)) return r; n++; const c = coreOf(r), i = r.indexOf(c); return r.slice(0, i) + REDACTED + r.slice(i + c.length); })
+    .replace(CODED_RUN_RE, (r) => (keyCoded(r) ? (n++, REDACTED) : r)).replace(UNBROKEN_RUN_RE, (r) => (keyUnbroken(r) ? (n++, REDACTED) : r));
+  const out = text.split('\n').map((l) => {
+    const at = MARK_LINE_RE.exec(l); if (at) { under = l.slice(at.index + at[0].length).trim() ? -1 : indentCols(l); return l.slice(0, at.index) + hide(l.slice(at.index)); }
+    if (under >= 0 && l.trim() && indentCols(l) <= under) under = -1;
+    return under >= 0 ? hide(l) : l;
+  });
+  return { text: out.join('\n'), n };
 }
 // R3: an HTTP credential
 const HTTP_RE = /\b(bearer[ \t]+)[A-Za-z0-9_\-.=+/]{6,65536}|\b(basic[ \t]+)[A-Za-z0-9+/]{16,65536}={0,2}/gi;   // verify r2 F2: a run is consumed WHOLE (a 6 KB bearer kept its tail past 4096)
@@ -829,8 +878,9 @@ function redactSecrets(raw, { runs = false, message = false, said = null, mentio
   const say = sayer(said);   // lane bl-msg B-3e61: what triggered each mask, for the sender (only when a caller asks)
   try {
     const pem = redactPem(text, say); text = pem.text; n += pem.n;
-    const cont = redactContinuations(text, say); text = cont.text; n += cont.n;   // verify r2 F3: before R2 (R2 then hides the head's own value)
+    const cont = redactContinuations(text, say, !!message); text = cont.text; n += cont.n;   // verify r2 F3: before R2 (R2 then hides the head's own value)
     const mset = message && mentions ? new Set([...(mentions instanceof Set ? mentions : Array.isArray(mentions) ? mentions : [])].map((x) => String(x).toLowerCase()).filter(Boolean)) : null;   // the cure: a member's @ only
+    if (message) { const mk = redactMarked(text); text = mk.text; n += mk.n; }   // r19842: before R2, which passes such a mark by
     const kv = redactKv(text, { message: !!message, say, mentions: mset && mset.size ? mset : null }); text = kv.text; n += kv.n;
     text = text.replace(REG_RE, (m, ind, name, sep) => { if (!REG_NAME_RE.test(name)) return m; n++; if (say) say(name); return `${ind}${name}${sep}${REDACTED}`; });   // verify r4 F7: before R5
     text = text.replace(HTTP_RE, (m, bearer, basic) => { n++; if (say) say(bearer || basic); return `${bearer || basic}${REDACTED}`; });

@@ -204,7 +204,7 @@ console.log('② the route over the REAL engine + store + ladder');
       const rowU = (await read('vsst_P')).find((r) => r.at === first.at).delivery[0], askU = (await c(W, 'vsst_P', { to: 'target', ids: [String(first.at)] })).body.messages[0].of[0];
       o.unsure = `${rowU.state} ${rowU.maybe === true} · ${askU.why} ${askU.maybe === true}`;
       // the floor stands for one message, asked as it is now: words the belt changed on their way in; a copy that came back after the answer; another message of the same words that still waits
-      const say = (text, tok = 'vsst_P') => c(S, tok, { to: 'target', text }), at = async (text) => (await read('vsst_P')).filter((r) => r.kind === 'message' && r.from === 'pilot' && r.text.includes(text)).map((r) => String(r.at));
+      const say = (text, tok = 'vsst_P') => c(S, tok, { to: 'target', text, masked: true }), at = async (text) => (await read('vsst_P')).filter((r) => r.kind === 'message' && r.from === 'pilot' && r.text.includes(text)).map((r) => String(r.at));
       const KEYED = 'rotate ' + ['gh', 'p_' + 'a1B2'.repeat(9)].join('') + ' and ' + ['xo', 'xb-1234567890-' + 'abcdefghij'.repeat(2)].join('') + ' now';
       const k1 = await say(KEYED), kept = (await ge.readPage({ by: P, group: gid })).records.pop().text; await c(W, 'vsst_P', { to: 'target' });
       o.belted = `${k1.status} ${kept !== KEYED} ${(await say(KEYED)).status}`;

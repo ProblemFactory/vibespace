@@ -2351,6 +2351,15 @@ function handoverAfterSend({ ge, r, tgt, myCid, s, items }) {
   const hr = require('./server/artifact-registry.js').handover({ from: { cid: myCid, name: (s && s.name) || '', session: s }, to: toCids, items, reach });
   return { handed: (hr.handed || []).map((h) => ({ path: h.path, kind: h.kind, to: h.to, toName: msgName(h.toName || '') || null })), refused: (hr.refused || []).map((x) => ({ item: x.item || null, to: x.to || null, why: x.why, error: msgName(x.error || '') })) };
 }
+// r19842: A SENDER IS TOLD WHAT THE SECRET BELT WOULD HIDE WHILE NOTHING IS SENT YET (it was told after: the reader had been woken for a text
+// with holes in it). `masked: true` (vibespace-msg --masked) sends it as shown. A job is not asked: nobody stands there to say it in other
+// words, so its message goes as before and its answer names what was hidden. → true: answered, nothing was sent
+function beltRefused(req, res, ge, text, to) {
+  const p = req.body?.masked === true || typeof ge.maskPreview !== 'function' ? null : ge.maskPreview(text, to); if (!p) return false;
+  const lines = p.lines.map((l) => agentText(l, { kind: 'line', max: 260 }));
+  res.status(409).json({ error: `nothing was sent, nobody was woken: the secret belt would hide ${p.spans} ${p.spans === 1 ? 'part' : 'parts'} of this text, read as a value behind a name like «token:» or «session:». It would arrive as: ${lines[0] || ''}`, code: 'would-mask', lines, ...(p.more ? { linesMore: p.more } : {}) });
+  return true;
+}
 app.post('/api/agent/msg/send', async (req, res) => {
   const who = msgCaller(req, res, String(req.body?.to || '').trim() || null);
   if (!who) return;
@@ -2385,6 +2394,7 @@ app.post('/api/agent/msg/send', async (req, res) => {
     const tgt = ge.resolveTarget(to, myCid);
     if (!tgt.ok) return groupAnswer(res, tgt);
     if (handItems.length) { const no = handoverPrecheck(s, handItems, tgt, req.body || {}); if (no) return res.status(no.status).json({ error: no.error, code: no.code }); }
+    if (!who.job && beltRefused(req, res, ge, text, tgt.kind === 'group' ? { id: tgt.group.id } : { names: [tgt.cid, tgt.name, myCid, s && s.name] })) return;
     const floorKey = myCid + '|' + (tgt.kind === 'group' ? tgt.group.id : tgt.cid);   // the RESOLVED target, never the `to` spelling
     const rate = _msgRate.get(floorKey) || {};
     // B-0ec4 unit 2: the floor stands for a message that still stands — one its sender took back from everybody, for certain, is no repeat
@@ -2494,6 +2504,7 @@ app.post('/api/agent/msg/dispatch', async (req, res) => {
   if (!myCid) return res.status(409).json({ error: who.cidWhy || 'this session has no conversation id yet — try again after its first turn', code: 'bad-member' });
   const tgt = ge.resolveMember(to, myCid);   // an AGENT only — a dispatch to a group is not a thing (whose compaction?)
   if (!tgt.ok) return groupAnswer(res, tgt);
+  if (beltRefused(req, res, ge, text, { names: [tgt.cid, tgt.name, myCid, who.s && who.s.name] })) return;   // before anything is compacted
   // verify r1 ②: NO in-memory identical-text floor here — the dispatcher's PERSISTED ledger answers a retry of the same
   // brief "already delivered" (200, replay:true, nothing sent) and survives a restart; a 429 told the coordinator its
   // delivered brief was refused, and a restart forgot the floor and compacted + woke the worker a second time

@@ -66,7 +66,7 @@ const atRefs = [];
 const handPaths = []; // lane artifacts-handover: --artifact <path> (repeatable) — absolute against this shell's cwd; a /p/<id> page link as is
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
-  if (a === '--quiet' || a === '--wake' || a === '--yes' || a === '--await' || a === '--urgent') flags[a.slice(2)] = true;
+  if (a === '--quiet' || a === '--wake' || a === '--yes' || a === '--await' || a === '--urgent' || a === '--masked') flags[a.slice(2)] = true;
   else if (a === '--compact-first') flags.compactFirst = true;
   else if (a === '--again') flags.again = true;                       // verify r2 ②: send the same text again on purpose
   else if (a.startsWith('--again=')) flags.again = a.slice('--again='.length);   // reuse a printed nonce = a retry of that attempt
@@ -88,8 +88,8 @@ const verb = args[0];
 // no flag (a flag may stand before it, as the loop allows).
 const MSG_FLAGS = {
   list: {}, groups: {},
-  send: { valued: ['--at', '--file', '--jump'], multi: ['--artifact'], bare: ['--wake', '--urgent', '--await', '--yes', '--compact-first', '--again'], eq: ['--again'] },
-  dispatch: { valued: ['--file'], bare: ['--yes', '--again', '--wake', '--compact-first'], eq: ['--again'] },
+  send: { valued: ['--at', '--file', '--jump'], multi: ['--artifact'], bare: ['--wake', '--urgent', '--await', '--yes', '--masked', '--compact-first', '--again'], eq: ['--again'] },
+  dispatch: { valued: ['--file'], bare: ['--yes', '--masked', '--again', '--wake', '--compact-first'], eq: ['--again'] },
   read: { valued: ['--before', '--limit'] },
   withdraw: {},   // B-0ec4
   stash: {},   // r10175 (1): the pull
@@ -127,12 +127,15 @@ const REMEDY = {
   'not-yours': 'NOT handed over — only what this conversation made can be handed over: a file it wrote (Write / Edit), a design it opened (vibespace-design new|open), a page it published',
   'too-many': 'NOT handed over — at most 20 artifacts per message; hand the rest over in a second message',
   'no-receiver': 'NOT handed over — into a group, name the receiver: @name in the text or --at <name>',
+  'would-mask': 'say it in other words (the value without its name, or the name without its colon), or send it as shown: the same command with --masked',
   'confirm-wakes': 'nothing was sent. Repeat with --yes if waking them all NOW is worth that many billed turns — or send without --wake (add --quiet to an invite): they read it on their next turn, free',
 };
 function refused(j, status) {
   const code = j.code || (status === 429 ? 'rate-floor' : status === 401 ? 'auth' : 'error');
   console.error(`vibespace-msg: refused [${code}] — ${j.error || 'refused (HTTP ' + status + ')'}`);
   for (const c of Array.isArray(j.candidates) ? j.candidates : []) console.error(`    ${c.conversationId || c.groupId}${c.name ? '  "' + c.name + '"' : ''}`);
+  for (const l of Array.isArray(j.lines) ? j.lines.slice(1) : []) console.error(`    ${l}`);   // r19842: the other lines that would be changed (the first stands in the sentence)
+  if (Number(j.linesMore) > 0) console.error(`    … and ${j.linesMore} more`);
   // fb-f48717393b: a job's send refused because its owner has no direct group with that target yet — the remedy says THAT case (a job CAN
   // post: into the direct groups its owner already has), never the generic «run it from the conversation» that reads as «jobs cannot send»
   if (code === 'job-token' && j.why === 'no-pair' && j.target) {
@@ -195,7 +198,8 @@ const USAGE = `vibespace-msg — message other agent sessions (groups; Task-Grou
         ← long or quoted text: --text-file <path> or --text - (stdin, a heredoc) instead of "text"; the CLI refuses stray words
           (a message is ONE argument: a word after it ⇒ exit 2, nothing sent) — at most 16 KB (the route's bound); it answers sent: N characters
           The secret belt: a value written as a secret (a credential-named NAME=value or NAME: value, a known token) is stored as
-          «redacted» (in a sentence the value only; a header or a key block to its line end); the answer says how many spans it changed and names each head.
+          «redacted» (in a sentence the value only; a header or a key block to its line end). You are told BEFORE anything is sent: the command is refused
+          with the lines as they would arrive; say it in other words, or repeat it with --masked to send it so («PRIVATE: …» before a text is no name of a value).
   vibespace-msg stash                             ← the messages that wait for THIS conversation (your injection names how many it left):
         read them now, in this turn — taken once printed; nothing else is read, no turn starts
   vibespace-msg dispatch <agent> --file brief.md | --text - | "text"   ← hand a WORKER its next brief: compacted first if idle, then woken (ONE billed turn)
@@ -354,6 +358,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (!to || !text || !text.trim()) { console.error('usage: vibespace-msg dispatch <agent> --file brief.md | "text"   (= send <agent> --wake --compact-first "text")'); process.exit(1); }
     const body = { to, text, compactFirst: true };
     if (flags.yes) body.yes = true;
+    if (flags.masked) body.masked = true;
     if (flags.again) { body.again = true; if (typeof flags.again === 'string') body.attempt = flags.again; }   // verify r2 ②: a fresh attempt (or a retry of a printed nonce)
     console.error('dispatching — an idle worker is compacted first (a large conversation takes 1–2 minutes; this waits up to 3)…');
     const r = await call('POST', '/api/agent/msg/dispatch', body, { cls: 'wake', ms: 240000 });   // the route compacts an idle worker first (≤ 180 s, dispatch-model COMPACT_WAIT_MS) + the wake
@@ -394,6 +399,7 @@ const takenWord = (d, gid) => (d.state === 'taken-back' ? `taken back from ${d.n
     if (flags.await) body.await = true;   // B-eba8: the first reply wakes this conversation once
     if (atRefs.length) body.at = atRefs;
     if (flags.yes) body.yes = true;
+    if (flags.masked) body.masked = true;   // r19842: as the refusal showed it
     if (handPaths.length) body.artifacts = handPaths;
     const r = await call('POST', '/api/agent/msg/send', body, { cls: 'wake' });   // also without --wake: it may wake a member that hears every message, or one it names, and stands behind the wake that member has on its way
     if (handPaths.length && !r.handover) console.log('NOT handed over: this server has no agent groups engine (the message itself went the legacy way)');

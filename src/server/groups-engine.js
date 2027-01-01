@@ -555,6 +555,14 @@ function create({
    *  holds it): unique `at` per group, log FIRST, summary SECOND. */
   /** the cure of batch 6: the words a member's @ answers to (display names + conversation ids) — the belt spares only these */
   const memberWords = (g) => (g && Array.isArray(g.members) ? g.members.flatMap((m) => [m.member, displayName(g, m.member)]).filter(Boolean).map(String) : []);
+  /** r19842: WHAT A MESSAGE WOULD LOSE, asked before anybody is woken for it → null (nothing), or { spans, lines: the lines that would be changed, as they would arrive, each cut around its first mark }. `id`: the group it is for (its members' names are no values); `names`: of one that has no group yet */
+  function maskPreview(text, { id = null, names = [] } = {}) {
+    const given = String(text == null ? '' : text), body = belt.maskForSink(given, { dataDir, message: true, mentions: [...memberWords(id ? getGroup(id) : null), ...names.filter(Boolean).map(String)] });
+    const marks = (t) => marksIn(t) + t.split('[vault:').length - 1, spans = marks(body) - marks(given); if (!(spans > 0)) return null;
+    const was = new Map(); for (const l of given.split('\n')) was.set(l, true);
+    const lines = body.split('\n').filter((l) => !was.has(l) && marks(l) > 0).map((l) => { const at = Math.max(0, Math.min(...[REDACTED, '[vault:'].map((m) => l.indexOf(m)).filter((i) => i >= 0)) - 60); return (at ? '…' : '') + l.slice(at, at + 240) + (l.length > at + 240 ? '…' : ''); });
+    return { spans, lines: lines.slice(0, 8), more: Math.max(0, lines.length - 8) };
+  }
   async function appendIn(g, { author, text, mentions = [], raw: raw0 }) {
     const prevLastAt = Number(g.lastAt) || 0;
     const at = Math.max(now(), prevLastAt + 1);
@@ -3288,6 +3296,7 @@ function create({
     setNotify: ['refused', 'async', 'a member’s notify mode: a groups.json write'],
     post: ['refused', 'async', 'a group message: a log append, a groups.json write and wakes'],
     sendToAgent: ['refused', 'async', 'a direct message: a pair found or made, a post and a wake'],
+    maskPreview: ['allow', 'sync', 'what the secret belt would hide in a text (r19842): of the groups it reads the members’ names alone, and with none of them it hides more, never less; the post behind it is refused'],
     findPair: ['refused', 'sync', 'a direct pair — none would read as «no direct group exists yet»'],
     wake: ['refused', 'async', 'a member woken for its report (B-ef83 unit 1 (i): an owed compaction’s wake at the spend gate’s lift): a delivery and a groups.json write — refused while the families are held'],
     findOrCreatePair: ['refused', 'async', 'a pair made: a groups.json write'],
@@ -3317,7 +3326,7 @@ function create({
     list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, talksOf, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, roomsFor, roomPage, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, maskPreview, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, roomsFor, roomPage, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });
