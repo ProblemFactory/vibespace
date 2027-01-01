@@ -35,4 +35,14 @@ function movesOf(list) {
   return { all, now: (id, at = -Infinity) => { let s = String(id), last = -1, m; while ((m = (by.get(s) || []).find((x) => x.n > last && x.at >= at))) { s = m.now; last = m.n; } return s; } };
 }
 
-module.exports = { peopleOf, spansOf, movesOf };
+/** A TEAM AS ITS USE IS COUNTED, in plain data and by the bare ids → { id, title, lead, members: [{ key, as: its name with its program («claude:<id>»), by: who opened it | null, left? }], spans: [{ sid, key, from, till }] }. `raw`: the group as the store has it, `led`: its record as it holds (src/team-record.js read) */
+function teamOf(raw, led, { until = Infinity, before = [] } = {}) {
+  const P = peopleOf({ members: led.members, here: raw.sessions, left: raw.left, createdAt: raw.createdAt }), idOf = (k) => (k ? conversationOf(k) : null);
+  return { id: raw.id, title: raw.title, lead: idOf(led.lead), members: [...new Set(P.ids.values())].map((k) => ({ key: idOf(k), as: k, by: idOf(P.openerOf(k)), ...(P.left.has(k) ? { left: true } : {}) })), spans: spansOf(P, { until, before }).map((s) => ({ ...s, key: idOf(s.key) })) };
+}
+/** when a team that is put away ended: an older release did not write that down, and then it is when the group was last changed */
+const endOf = (raw) => (raw.archived ? Number(raw.archivedAt) || Number(raw.updatedAt) || 0 : Infinity);
+/** …and what is kept of it as it is deleted at `at`; null: nobody did anything in it. Its stretches all have an end */
+function goneOf(raw, led, { at, before = [] }) { const t = teamOf(raw, led, { until: Math.min(at, endOf(raw)), before }); return t.spans.length ? { ...t, title: String(t.title || ''), at } : null; }
+
+module.exports = { peopleOf, spansOf, movesOf, teamOf, endOf, goneOf };

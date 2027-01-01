@@ -113,6 +113,8 @@ const { pickColorSeq } = require('./task-color-seq');
 const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
+const PEOPLE = require('./team-people.js'); // PURE: who is of a team, and from when to when
+const GONE_TEAMS_MAX = 100;
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
 const TEAM_RIGHTS = require('./team-rights.js'); // PURE (row B-5418): who may do what to whom in a team
 const MATERIAL = require('./team-material.js'); // PURE (row B-5418): what a member is told of its team's material by itself
@@ -3695,7 +3697,7 @@ class TaskGroupManager {
       id,
       title: cleanTitle,
       kind: KINDS.includes(kind) ? kind : 'task',
-      archived: !!archived, // a Task Group (岗位) has NO status — persistent role; only archived
+      archived: !!archived, ...(archived ? { archivedAt: now } : {}), // a Task Group (岗位) has NO status — persistent role; only archived, and since when
       attention: null,
       objective: typeof objective === 'string' ? objective : '',
       backlog: [],
@@ -3835,7 +3837,7 @@ class TaskGroupManager {
       if (!KINDS.includes(patch.kind)) throw new Error('invalid kind');
       t.kind = patch.kind;
     }
-    if (patch.archived !== undefined) t.archived = !!patch.archived;
+    if (patch.archived !== undefined) { const was = t.archived === true; t.archived = !!patch.archived; if (!t.archived) delete t.archivedAt; else if (!was) t.archivedAt = Date.now(); }   // (when it was put away: a team counts its members' use up to then, src/server/usage-teams.js)
     if (patch.objective !== undefined) t.objective = String(patch.objective || '');
     const before = members && TR.isTeam(t) ? t.sessions || [] : [], out = before.filter((k) => !members.some((x) => sameConversation(x, k)));   // row B-5418: who leaves the team by this write
     if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
@@ -3985,7 +3987,7 @@ class TaskGroupManager {
     try { if (archivableId(id)) { this._archiveDrop(id); fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); } }
     catch (e) { throw rightsError('TASK_ARCHIVE_KEPT', e.code || e.message, e.code); }
     const touched = this._touchDescendants(id, Date.now());   // lane lg-group-parents U4: the descendants are told without it (the cure (E): each named in the notice)
-    delete this._state.tasks[id];
+    this._keepsGone(id); delete this._state.tasks[id];
     for (const c of Object.values(this._state.tasks)) if (c && Array.isArray(c.parents) && c.parents.includes(id)) { if (!touched.includes(c.id)) touched.push(c.id); const left = c.parents.filter((p) => p !== id); if (left.length) c.parents = left; else delete c.parents; }   // lane lg-group-parents: a gone parent leaves every child's list
     this._legacy.delete(id);
     const saved = this._save();
@@ -3994,6 +3996,14 @@ class TaskGroupManager {
     if ((!mine.ok || mine.except.length) && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
     this._notify(touched.length ? [id, ...touched] : id);
   }
+  /** WHAT STAYS OF A TEAM THAT IS DELETED: its name as it stands at that moment and who was of it from when to when (PURE src/team-people.js goneOf), so that what it used is still one row in the Usage window (src/server/usage-teams.js).
+   *  Nothing else of it stays, and it gives nobody anything: no list, no right and no id is read from here. An ordinary group leaves nothing. At most GONE_TEAMS_MAX of them, the latest. It goes in the write that takes the record away */
+  _keepsGone(id) {
+    const t = this._state.tasks[id]; if (!TR.isTeam(t)) return;
+    const row = PEOPLE.goneOf(t, TR.read(t.led, t.sessions), { at: Date.now(), before: this.namesBefore() }); if (row) this._state.goneTeams = [...this.goneTeams().filter((x) => x.id !== id), row].slice(-GONE_TEAMS_MAX);
+  }
+  /** …the ones that are not there again under their id (a backup brought them back) → [{ id, title, at, lead, members: [{ key, as, by, left? }], spans: [{ sid, key, from, till }] }], the one that was deleted last at the end */
+  goneTeams() { return (Array.isArray(this._state.goneTeams) ? this._state.goneTeams : []).filter((x) => x && typeof x.id === 'string' && Array.isArray(x.spans) && Array.isArray(x.members) && !this._has(x.id)); }
   /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter. Until it is handed
    *  over nobody knows what it holds: rightsOf says so, and a delete waits */
   setCodes(codes) { this._codes = typeof codes === 'function' ? codes : () => codes; }
@@ -5109,7 +5119,7 @@ class TaskGroupManager {
       id,
       title: keep('title', named),
       kind: KINDS.includes(fm.kind) ? fm.kind : (existing?.kind || 'task'),
-      archived: existing?.archived ?? (String(fm.archived) === 'true'),
+      archived: existing?.archived ?? (String(fm.archived) === 'true'), ...(existing?.archived && existing.archivedAt ? { archivedAt: existing.archivedAt } : {}),
       attention: existing?.attention || null,
       objective: keep('objective', objective),
       // file wins when it carries a backlog; else keep the store's (an absent
@@ -5218,7 +5228,7 @@ class TaskGroupManager {
         id: raw.id,
         title: keep('title', named),
         kind: KINDS.includes(raw.kind) ? raw.kind : 'task',
-        archived: !!raw.archived,
+        archived: !!raw.archived, ...(raw.archived && Number(raw.archivedAt) > 0 ? { archivedAt: Number(raw.archivedAt) } : {}),
         attention: raw.attention && typeof raw.attention === 'object'
           ? { reason: keep('reason', raw.attention.reason || ''), since: Number(raw.attention.since) || now } : null,
         objective: typeof raw.objective === 'string' ? keep('objective', raw.objective) : '',
