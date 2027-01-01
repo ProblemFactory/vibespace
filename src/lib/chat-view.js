@@ -1779,6 +1779,7 @@ class ChatView {
         this._noteShownWord(msg);   // C2: does this hub read view-shown (and the page's state now)
         if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: a re-attach whose history waits on the reader
         else { this._historyLoadedNow(msg); if (!this._readOnly) this._copyStands = msg.copyStands; else if (this._copyStands !== undefined && this._copyStands !== false) this._copyAskLater(); }   // B-a60e (r2439 (2)): a rollout found absent ends in its final word   // B-1309 step A: what THIS window has drawn is noted where it is drawn — an answer another window of the same id asked for passes here too, and this one's quiet ask goes on
+        if (this._rewindListCame) setTimeout(() => this._rewindListCame?.(!msg.historyNotLoaded), 0);   // a press that waits for the hub's list (_rewindOnceLoaded), once this answer is drawn
       } else if (msg.type === 'history-ready' && msg.sessionId === sessionId) {
         this._onHistoryReady();   // r1243 item 2: the server loaded it — ask again now (once: a re-ask on its way is that ask)
       } else if (msg.type === 'history-copy-moved') {
@@ -2935,6 +2936,7 @@ class ChatView {
     if (!this.ws.connected) { showToast(t('Not connected — nothing was sent. Try again when the connection is back.'), { type: 'error' }); return; }
     // WHAT IS SAID BEFORE THE PRESS COMES FROM THE SERVER'S PLAN (a dry run: the turns that go, the row's files fact)
     this._rewindInFlight = true;
+    const again = this._rewindAgain === msg.id; this._rewindAgain = null;   // this press asked already, and the hub's list was read for it (_rewindOnceLoaded)
     const dryId = 'rwd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const free = () => { this._rewindInFlight = false; };
     const due = msg.inRows === true && !Number.isInteger(msg.rowAt);   // its row was on its way to the hub when the page drew it (_awaitRow)
@@ -2946,6 +2948,7 @@ class ChatView {
         if (!m || m.type !== 'rewind-result' || m.sessionId !== this.sessionId || m.reqId !== dryId) return false;
         if (!came()) { free(); showToast(t('You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.')); return true; }
         if (!m.ok) {
+          if (!again && (m.notLoaded === true || (m.reason === 'target-not-found' && /^api:/.test(msg.id)))) { this._rewindOnceLoaded(msg, free); return true; }
           free();
           if (due && m.reason === 'target-not-found') { this._noRows(m.noRows === true ? null : msg.id); showToast(t('This message is too far back in the conversation to be rewound to.'), { type: 'error' }); } else this._sayRewindRefusal(m.reason, m.cls);
           return true;
@@ -2977,6 +2980,28 @@ class ChatView {
       const act = lastPersonAct();
       return !opened && (!(act?.at > pressed) || !!act.target && (!!note.contains?.(act.target) || !!list?.contains?.(act.target) && !writes(act.target)));
     };
+  }
+
+  /** THE HUB HOLDS NO LIST OF THIS CONVERSATION YET (`notLoaded` of its answer): a window that a Resume opened drew its first page by itself, and only an attach makes the hub read the list. So every press in it was refused as «changed meanwhile», however often. Now the window attaches, as it
+   *  does behind a dropped link, and the question comes by itself once the list is here and drawn (its cards have the hub's names then, where a page of its own says «api:»; also where another page's attach had the list read meanwhile): once a press, with the note and the ends of one that waits for its row (_awaitRow). Heard of the attach's own answer (`_rewindListCame`): a list that could not be read is said as such */
+  _rewindOnceLoaded(msg, free) {
+    let bound = null;
+    const end = () => { clearTimeout(bound); if (this._rewindListCame === heard) this._rewindListCame = null; };
+    const heard = (loaded) => {
+      if (this._rewindListCame !== heard) return;
+      if (loaded && !this._disposed && (this._resetPending || this._picture)) { setTimeout(() => heard(loaded), 100); return; }   // (the cards are laid a moment behind the answer: _armViewReset)
+      const stays = came(); end(); free();
+      if (this._disposed) return;
+      if (!loaded) { this._sayRewindRefusal('rebuilding', 'busy'); return; }
+      if (!stays) { showToast(t('You went on with something else, so you are not asked about the rewind any more. Nothing was taken back.')); return; }
+      const card = this._messages.find((m) => m.id === msg.id) || this._messages.find((m) => !!msg.uuid && m.uuid === msg.uuid) || { ...msg, id: String(msg.id).replace(/^api:/, `${this.sessionId}:`) };   // (the same message, under the name that the hub has for it)
+      this._rewindAgain = card.id;
+      this._rewindFromMessage(card);
+    };
+    const came = this._awaitRow(msg.id, () => { end(); free(); }), wait = this._rowWait;
+    bound = setTimeout(() => { if (this._disposed) { end(); free(); } else wait.leave(true); }, 60000);   // (a long conversation from a slow disk: its window says meanwhile that it loads)
+    this._rewindListCame = heard;
+    this._reattach();
   }
 
   /** THE ROWS THESE BUTTONS WAITED FOR DO NOT COME (the hub's word, src/server/short-load.js rowless): «Rewind to here» goes from each message that was drawn on their account; `only` = from this one: the others may have theirs */
