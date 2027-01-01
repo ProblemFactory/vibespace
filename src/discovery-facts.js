@@ -267,14 +267,23 @@ function titleLinesOf(text) {
   return s.split('\n').filter((l) => l.includes(TITLE_NEEDLE)).slice(-3).map((l) => l.slice(0, 2000));
 }
 
+/** WHAT THE CODEX APP WRITES IN FRONT OF THE PERSON'S WORDS WHERE FILES GO WITH THEM (主开发 r20077): its own heading, a line for each file (`## a name: its place`), its second heading, and then what the person said → { files: their names, says: the person's words, '' = none, or not in this part of a cut line } | null: it is none of these, and a sentence of the person's that
+ *  only begins as the heading does is theirs. An app that writes no second heading: what stands behind the files. Read by the headings alone, for the lines between them are not the same in every version */
+function codexAppFront(text) {
+  const lines = String(text || '').trim().split('\n').map((l) => l.trim()); if (lines[0] !== '# Files mentioned by the user:') return null;
+  const files = [], fileOf = (l) => { const m = /^(?:#{2,3}|[-*]) +(.+?): +(\S.*)$/.exec(l); return m ? m[1] : /^(?:#{2,3}|[-*]) +\S*[\\/]\S/.test(l) ? l.replace(/^\S+ +/, '').split(/[\\/]/).pop() : null; }, asks = lines.findIndex((l) => /^#{2,3} My request\b[^:]*:$/i.test(l)); let i = 1;
+  for (; i < (asks < 0 ? lines.length : asks); i++) { const f = fileOf(lines[i]); if (f) files.push(f); else if (lines[i] && asks < 0 && !(i === lines.length - 1 && /^#{2,3} /.test(lines[i]))) break; }
+  return asks < 0 && !files.length ? null : { files, says: lines.slice(asks < 0 ? i : asks + 1).join('\n').trim() };
+}
+
 /** THE codex naming rule (moved here verbatim from adapters/codex.js in S3
  *  so the ssh script's NC lines and the daemon snapshot name a thread exactly
  *  like the local listing): first line that is not an injected instruction
  *  block (AGENTS.md, <environment_context>, <recommended_plugins>…), ≤120
  *  chars; a message that IS an injected block names nothing. A line run in Codex's own shell names it as it was typed
- *  (`!ls`); its tags around a picture (the file's place in one) name nothing. */
+ *  (`!ls`); its tags around a picture (the file's place in one) name nothing; what the Codex app wrote in front of it for files that went along is passed over, and where nothing was said with them the first file names it. */
 function deriveCodexSessionName(text) {
-  const value = String(text || '').trim();
+  const front = codexAppFront(text), value = front ? front.says || front.files[0] || '' : String(text || '').trim();
   if (!value) return '';
   const ran = shellOf(value);
   if (ran) return `!${ran.line}`.split('\n', 1)[0].slice(0, 120);
@@ -1495,7 +1504,7 @@ module.exports = {
   heldProgramsOf, HELD_MARKS_MAX, chatRunsOf, ownAgentOf, CHAT_RECORDS_MAX, startedToGoOn, startedAsForkOf, // B-fb3d: the programs held for a paired terminal, the chats VibeSpace started there (the snapshot child's reads)
   extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
-  deriveCodexSessionName, nameFromCodexUserLine,
+  deriveCodexSessionName, codexAppFront, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh
   classifyCodexThread, formatCodexRoleLabel, deriveCodexAgentName, codexAgentFieldsFromScTokens, codexMetaFromAgentFields, codexScTokensFromHead, SC_KEYS, listOpenCodexRolloutPaths, listOpenRolloutPathsViaLsof, listOpenCodexRolloutHolders, ownThreadOf, frontAnswer, frontPartOf, FRONT_IDS_MAX, codexAnswerFor, ownCodexThread, ownThreadAnswerOf, rootBirthAsync, holderRowOf, holdersForJudge, holdersAnswerOf, ownWalkKeeper, ownRootsTable, LSOF_BUDGET_MS, isCliProcess, CODEX_TID_RE, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile,
   ZSTD_SUPPORTED, ZSTD_MAGIC, isZstPath, isZstBuffer, zstdDecompressFrames, zstdDecompressHead, readHeadText,
