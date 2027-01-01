@@ -262,7 +262,9 @@ function readReport(text) {
     } else if ((m = R_EARLIER.exec(r))) out.more = Number(m[1]) || 0;
     else if (R_CUT.test(r)) out.cut = true;
     else if ((m = R_ADDED.exec(r)) && !out.inviter) { out.inviter = m[1]; out.context = m[2] || ''; out.added = r; }
+    else set = null;   // (what stands behind a report, such as a program's own sentence, is no line of it, set in or not)
   }
+  for (const l of out.lines) if (l.text.includes('\n')) l.text = l.text.trimEnd();   // (set in lines: the blank one before what stands behind the report)
   return out;
 }
 /** A record's report as THE CARD it would have been live: `{fromName, text, group}` (via 'wake' — a recorded post is
