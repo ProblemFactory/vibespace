@@ -15,7 +15,7 @@
 //   §6 the ORCH gather (src/server/bulk-resume-routes.js estimateFor) over a fake ledger / cache / sessions: a
 //      conversation's context from ITS sid, a member's window from ITS acct since resetsAt − 5 h up to the reading,
 //      an unresolved host bucket left out
-import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads a module that does takes the re-home before any of its code (§113 THE ROW: a NEW one takes the import)
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -167,7 +167,7 @@ console.log('§6 the gather (bulk-resume-routes estimateFor over a fake ledger /
     ok('this computer\'s own login that is a key is told in dollars; a subscription is not', /^This machine’s own login: about \$\d/.test(keyed) && UNTOLD.test(sub), { keyed, sub });
     ok('…and so is an account beside which a key of the person\'s settings pays for every start', /^Max A: about \$\d/.test(beside) && !/\$/.test(plainOne), { beside, plainOne });
     ok('what cannot be read now is not known; of a conversation on another machine this one\'s files are not read', UNTOLD.test(shut) && UNTOLD.test(far) && asked.length === n, { shut, far });
-    const as = (name, from, to) => { const f = path.join(tmp, `routes-${name}.cjs`), src = read('src/server/bulk-resume-routes.js'); if (!src.includes(from)) throw new Error(`needle missing: ${from}`); fs.writeFileSync(f, src.replace(from, to).replace(/require\('\.\.\//g, `require('${REPO}/src/`).replace(/require\('\.\//g, `require('${REPO}/src/server/`)); return require(f); };
+    const as = (name, from, to) => { const f = path.join(tmp, `routes-${name}.cjs`), src = anchored(read('src/server/bulk-resume-routes.js'), from, to, name); fs.writeFileSync(f, src.replace(/require\('\.\.\//g, `require('${REPO}/src/`).replace(/require\('\.\//g, `require('${REPO}/src/server/`)); return require(f); };
     const was = await lineOf(OWN, KEYED, { Mod: as('store-alone', ' || payers.has(k)', '') }), farRed = await lineOf(OWN, KEYED, { id: 'w-far', Mod: as('far-too', 's && !s.host && ', 's && ') }); Object.assign(process.env, env);
     ok('RED: the store\'s word alone calls a login that is a key «not known»; asked of another machine as well, this one\'s files say who pays there', UNTOLD.test(was) && /paid by use/.test(farRed), { was, farRed });
     ok('the hub hands the dialog the answer that the limits of a team have', /kindOf: \(id, be\) => require\('\.\/src\/server\/conversation-ops\.js'\)\.provide\(\{\}\)\.agentFacts\(be\)\.accountType\(id\)/.test(read('server.js')) && /provide\(\{ agentFacts: teamFacts \}\)/.test(read('src/server/mounts-plugins-wiring.js')));
