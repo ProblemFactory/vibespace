@@ -80,7 +80,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   const add = (e, ...l) => { for (const x of l) if (x) e.appendChild(x); };
 
   /** IS IT KNOWN WHAT BECAME of a message to several at that one? «It has not seen it» is said only where its part is here and goes back to before the message */
-  const unknown = (key, x) => { const p = store.now(key); return !x.items.some((u) => u.who === key) && (!p || !!p.unread || goesBackTo(p) > x.at); }, goesBackTo = (p) => (p.more && p.turns.length ? p.turns[0].at : -Infinity);
+  const unknown = (key, x) => { const p = store.now(key); return !x.items.some((u) => u.who === key) && (!p || !!p.unread || goesBackTo(p) > x.at); }, goesBackTo = (p) => (p.more ? p.next || (p.turns[0] || { at: -Infinity }).at : -Infinity);
 
   const LINE = {
     typed(x) {

@@ -172,7 +172,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     // …with what it told the person by itself: the lines of its small group, as far back as the turns go
     const told = await readGroup({ by: OWNER, group: room.id, before: top === Infinity ? null : top, limit: q.limit }), reports = told && told.ok ? told.records.filter((r) => (r.author || {}).id === room.member && Number(r.at) >= floor && q.open(Number(r.at))).map(SAID.reportOf) : [];
     if (told && told.ok && told.records.length >= q.limit && !(floor > Number(told.records[0].at))) floor = Math.max(floor, Number(told.records[0].at)); turns.push(...reports); turns.sort((a, b) => b.at - a.at);
-    const cutOf = (x) => ({ ...x, ...clipped(x.text, textMax) }); return { ok: true, turns: turns.filter((t) => t.at >= floor).map((t) => ({ ...t, typed: t.typed.map(cutOf), said: t.said ? cutOf(t.said) : null })).reverse(), more: floor > -Infinity, ...(unread.size ? { unread: [...unread][0] } : {}) };
+    const cutOf = (x) => ({ ...x, ...clipped(x.text, textMax) }); return { ok: true, turns: turns.filter((t) => t.at >= floor).map((t) => ({ ...t, typed: t.typed.map(cutOf), said: t.said ? cutOf(t.said) : null })).reverse(), more: floor > -Infinity, ...(floor > -Infinity ? { next: floor } : {}), ...(unread.size ? { unread: [...unread][0] } : {}) };
   }
   /** ONE PICTURE that the person sent in it: of the card `card` in the chat's list, or of the line `line` of its file, the `n`-th → { mediaType, data } in base64 | null */
   async function pictureOf({ group, card = null, line = null, n = 0, by = null }) {
