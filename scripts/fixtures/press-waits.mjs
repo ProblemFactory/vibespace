@@ -27,6 +27,7 @@ export const KEEPS = {
   'src/routes/account-models.js': 'the models a person enters for a provider, rare, with words of its own for a miss',
   'src/server/provider-models.js': 'the cache of a provider\'s list before it is told, asked of the vendor once a day',
   'src/server/window-targets-engine.js': 'the landing of the lists a window\'s hold is judged by, kept for the asker behind it',
+  'src/server/heard-marks.js': 'the marks of a deleted conversation\'s windows: a step of that deletion, as in src/server/conversation-delete-wiring.js',
   'src/server/conversation-delete-wiring.js': 'a step of a deletion counts as done once it lies on the disk, or it stays owed; a drive that says nothing was met before, at the record of the whole act (src/server/deleted-list.js, a press)',
   'src/server/browser-trace.js': 'a browser set aside or deleted for good: its folder has moved, two seconds and its own words (2.369.465)',
   'src/server/browser-kept.js': 'the kept browsers\' one wait: its caller says whether a page waits (Forget does), a start\'s note keeps its own seconds',
