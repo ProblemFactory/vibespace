@@ -2,6 +2,40 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2027.1.1 — 2027-01-01
+
+### Added
+- “Manage agents” is one page now: programs, computers, accounts and keys, how much each account has used, when that starts over, and which one needs you.
+- “Manage agents” installs, updates and removes Claude Code, Codex and others on each connected computer, and lists what a removal deletes first.
+- A team's lead or member can mark words as yours: a reminder you asked for, or the result of a job in the background, then stands in the team's talk.
+- What a conversation is doing is one word, the same everywhere, read from the conversation itself; a press on “N at work” shows only those.
+- A team can belong to several Task Groups at once.
+- By command, a team's lead gives members numbered tasks, sees what came of each and what it used, and asks who gave a right; a page comes later.
+- A key that is paid by use can be the default of new conversations, by your own press and after a question; no existing conversation moves onto it.
+- “Delete this conversation…” removes an ended conversation for good: it says what goes and what stays, and asks whether the program’s own file goes too.
+
+### Changed
+- A member asks its lead first, also for some steps that need a yes; what the lead cannot answer, or leaves, comes to For you with the reason.
+- A card that needs your yes says first who asks, and of which team; “Allow once” lets through that one step only.
+- In Usage a team is one row, and a press unfolds its members; a day ends at midnight in your own time zone.
+- The taskbar says what each conversation is doing; a team’s chart is laid out anew, so that one sees at a look who talks with whom.
+- A new account pool starts empty and you choose who is in it; the default account, the pools and the keys say who set them, and when.
+- “Resume what was stopped” says first who goes on, then who does not, why, and when its usage is back; percents for a subscription, dollars only where you pay.
+- Permission modes have plain names, such as “Allow everything, never ask” or “Never ask, stop what is risky”, with the program’s own word behind.
+- Versions are numbered year.month.release, and this is 2027.1.1; an update over many versions folds them by month.
+
+### Fixed
+- After VibeSpace updates or restarts, a conversation goes on as it was: at work or resting, a question that waits for you, a limit it ran into.
+- When Antigravity asks you something, it waits for your answer; before, it got an empty one at once and went on.
+- A Claude terminal that brings back an older conversation takes its window along, and so does a Codex terminal on a paired computer.
+- One command of Codex is one card when its chat is opened again; before, it could become two.
+- What Antigravity or another ACP agent said stays after its window is closed.
+- Claude conversations whose file is gone stay in the list and can still be read; they cannot be resumed.
+- A member on hold comes back when the hold ends, also if its computer was off meanwhile; a turn cut by a hold says so, no longer as if you had pressed Stop.
+- The list of all channels goes on to older mail as you scroll; before, it sometimes ended at the newest few dozen.
+- “Rewind to here” works at once in a chat that was just resumed; a fork from a message no longer shows what came after it.
+- In “For you”, a question that ends while you are writing your answer no longer takes the box and your half-written words away.
+
 ## 2.369.469 — 2027-01-01
 
 ### Added
