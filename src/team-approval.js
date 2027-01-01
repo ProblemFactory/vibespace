@@ -40,7 +40,7 @@ const GUARDED = Object.freeze(['.git', '.claude', '.claude.json', '.codex', '.ge
 /** …and the places that do, which no name tells: what starts by itself, the programs that a name finds first, the settings that an administrator laid down. `home`: under the home folder; `root`: as they stand. VibeSpace's own folder is one too, where the rights and the limits of every team are written (src/server/team-line-read.js `house`) */
 const PLACES = Object.freeze({
   home: Object.freeze(['.config/systemd', '.config/autostart', '.config/fish', '.config/git', '.config/opencode', '.local/bin', 'bin', '.vibespace', 'Library/LaunchAgents']),
-  root: Object.freeze(['/etc/systemd', '/etc/crontab', '/etc/cron.d', '/etc/cron.daily', '/etc/profile', '/etc/profile.d', '/etc/bash.bashrc', '/etc/zsh', '/etc/sudoers', '/etc/sudoers.d', '/etc/ssh', '/etc/gitconfig', '/etc/claude-code', '/etc/codex', '/var/spool/cron', '/usr/local/bin', '/Library/LaunchAgents', '/Library/LaunchDaemons', '/Library/Application Support/ClaudeCode']),
+  root: Object.freeze(['/etc/systemd', '/etc/init.d', '/etc/crontab', '/etc/cron.d', '/etc/cron.hourly', '/etc/cron.daily', '/etc/cron.weekly', '/etc/cron.monthly', '/etc/environment', '/etc/ld.so.preload', '/etc/pam.d', '/etc/profile', '/etc/profile.d', '/etc/bash.bashrc', '/etc/zsh', '/etc/sudoers', '/etc/sudoers.d', '/etc/ssh', '/etc/gitconfig', '/etc/claude-code', '/etc/codex', '/var/spool/cron', '/usr/local/bin', '/usr/local/sbin', '/Library/LaunchAgents', '/Library/LaunchDaemons', '/Library/Application Support/ClaudeCode']),
 });
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
