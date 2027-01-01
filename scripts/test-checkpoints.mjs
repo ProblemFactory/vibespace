@@ -400,7 +400,7 @@ say('— §5 red controls');
     ['a compaction\'s summary may be rewound to', 'const isPoint = (msg) => isPersonPrompt(msg) && !isSummary(msg) && msg.beforeClear !== true;', 'const isPoint = (msg) => isPersonPrompt(msg) && msg.beforeClear !== true;', 'plan:the-summary-is-no-target'],
     ['the button stands on a compaction\'s summary', '  return hasDoor(checkpoints) && isPoint(msg) &&', '  return hasDoor(checkpoints) && isPersonPrompt(msg) &&', 'point-agrees:a compaction\'s summary, by its record\'s mark'],   // stale-pins: kept — the red copy's own text
     ['a compaction\'s summary is named as the newest message read', "if (wasRead(list[i], by) && !isSummary(list[i])) return", "if (wasRead(list[i], by)) return", 'plan:the-summary-is-no-last-seen', 'src/rewind-cut.js'],
-    ['a summary the stream hands on is a message like any', " || (m.synthetic === true && personRow(m).why === 'compact')", '', 'plan:a-summary-by-the stream', 'src/rewind-cut.js'],
+    ['a summary the stream hands on is a message like any', " || (m.synthetic === true && personRow({ ...m, synthetic: false }).why === 'compact')", '', 'plan:a-summary-by-the stream', 'src/rewind-cut.js'],
     ['a summary goes by its words alone', '(m.summary === true || ', '(', 'plan:a-summary-by-its mark', 'src/rewind-cut.js'],
     ['a message is taken for a summary by its words alone', '(m.synthetic === true && personRow(', '(personRow(', 'plan:a-paste-is-a-message', 'src/rewind-cut.js'],
     ['a page whose newest is the summary, or one from above, is behind', "    if (m.saidAbove !== true && !isSummary(m)) break;", "    break;", 'plan:a-page-of-the-end-alone', 'src/rewind-cut.js'],

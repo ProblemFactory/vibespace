@@ -41,7 +41,7 @@ function ofNoRecord(m) {
  *  that stands above the compaction alone it does not find. The summary itself as the target is the one cut that takes it. `summary` = its record says so (src/message-manager.js),
  *  and a pass's row of one, which holds no words (src/history-pass.js). By its words only where the record says that nobody typed it, as the stream's may say and no more: the same
  *  words with no such mark may be a person's, pasted in a terminal, and a rewind takes a message of the person's (主开发 r16613) */
-const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === true || (m.synthetic === true && personRow(m).why === 'compact'));
+const isSummary = (m) => !!m && m.role === 'user' && !m.typed && (m.summary === true || (m.synthetic === true && personRow({ ...m, synthetic: false }).why === 'compact'));
 
 /** THE LINE OF A CHAT THAT WAS CLEARED (row B-8656): the hub's own word of which conversation stood before this one, and none of this one's: no rewind takes it back, whatever it goes back to (主开发 r18604). `clearLine` = a row of
  *  it says so (src/history-rows.js), for a row holds no words */
