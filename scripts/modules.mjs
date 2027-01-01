@@ -14,7 +14,8 @@
 //   src/a.js > child_process  the same list: this file starts processes by itself (child_process, node-pty), which shall become the device's work
 //   src/a.js > ?path          the same list: it loads something that its text does not say
 //                             IT ONLY GETS SHORTER
-//   src/new.js < src/old.js   the file was moved: its debt lines keep their standing under the new name
+//   src/new.js < src/old.js   the file was renamed, or this part was taken out of it. One such line is enough: the module and the old lines of src/old.js
+//                             hold for src/new.js, each line for ONE load, and only once that load is gone from where it stood
 // A single file wins over a folder, a folder over a word, a longer word over a shorter one.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,11 +56,12 @@ export function readTable(dir = DIR) {
   for (const m of MODULES) {
     const t = parse(fs.readFileSync(path.join(dir, `${m}.txt`), 'utf8'));
     for (const w of t.words) put(words, w, m); for (const d of t.folders) put(folders, d, m); for (const f of t.files) put(files, f, m);
-    for (const [a, b] of t.loads) put(loads, `${a} > ${b}`, m); for (const [a, b] of t.moved) moved.set(a, b);
+    for (const [a, b] of t.loads) put(loads, `${a} > ${b}`, m); for (const [a, b] of t.moved) put(moved, a, b);
     for (const l of t.odd) odd.push(`${m}.txt: ${l}`);
   }
-  const moduleOf = (f) => {
+  const moduleOf = (f, seen = []) => {
     if (files.has(f)) return files.get(f);
+    if (moved.has(f) && !seen.includes(f)) { const m = moduleOf(moved.get(f), [...seen, f]); if (m) return m; }
     if (!/^(src\/|server\.js$|data\/bin\/)/.test(f) || (/\.[a-z]+$/.test(f) && !/\.(js|mjs|cjs)$/.test(f))) return null;   // a picture, a sheet, a helper in another language: only by its own line
     const under = [...folders.keys()].filter((d) => f.startsWith(d)).sort((a, b) => b.length - a.length)[0]; if (under) return folders.get(under);
     const w = nameOf(f).split('-'); for (let i = w.length; i > 0; i--) { const m = words.get(w.slice(0, i).join('-')); if (m) return m; }

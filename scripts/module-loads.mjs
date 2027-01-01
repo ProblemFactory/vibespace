@@ -55,9 +55,9 @@ export function hubFiles(root) {
  *  string is none. A file where every load is a plain quoted word is read by its words alone; one with any other use of require, import() or
  *  createRequire is parsed, and what stands there is worked out as far as the text says it: a quoted word, a template with nothing in it, a constant
  *  of the same file, path.join(__dirname, …), either side of a «? :». What is left (`odd`) is a load of we do not know what. */
-const STARTS = /^(?:node:)?(child_process|node-pty)$/;
+const STARTS = /^(?:node:)?(child_process|node-pty)$/, NEAR = /^\.\.?(?:\/|$)/;   // «..» and «.» too: a folder's index.js
 const OPTS = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true };
-const MAY = /['"`]\.\.?\/|['"](?:node:)?child_process['"]|['"]node-pty['"]|\bcreateRequire\b|\brequire\b(?!\s*\(\s*['"]|\.(?:main|cache|extensions)\b)|\bimport\s*\(\s*[^'"\s]|\brequire\s*\(\s*(['"])[^'"\n]*\1\s*[^)\s]/;
+const MAY = /['"`]\.\.?\/|(?:\(|\bfrom|\bimport)\s*['"`]\.\.?['"`]|['"](?:node:)?child_process['"]|['"]node-pty['"]|\bcreateRequire\b|\brequire\b(?!\s*\(\s*['"]|\.(?:main|cache|extensions)\b)|\bimport\s*\(\s*[^'"\s]|\brequire\s*\(\s*(['"])[^'"\n]*\1\s*[^)\s]/;
 export function loadsOf(text, file = 'x.js') {
   const out = []; if (!MAY.test(text)) return out;
   // the last four words, oldest first: z a b c. A quoted word is null among the names and stands in `cs`
@@ -70,7 +70,7 @@ export function loadsOf(text, file = 'x.js') {
     else if (cs && (b === 'from' || b === 'import') && !bs) out.push({ spec: t.value, at: t.start });
     if (a === '(' && bs && c !== ')' && (z === 'require' || z === 'import')) { plain = false; break; }   // require('./a' + x): a word that goes on
   }
-  return plain ? out.filter((l) => /^\.\.?\//.test(l.spec) || STARTS.test(l.spec)) : parsedLoads(text, file);
+  return plain ? out.filter((l) => NEAR.test(l.spec) || STARTS.test(l.spec)) : parsedLoads(text, file);
 }
 
 function parsedLoads(text, file) {
@@ -94,7 +94,7 @@ function parsedLoads(text, file) {
     return null;
   };
   const out = [], rel = (p) => { const r = path.posix.relative(here, p); return r.startsWith('.') ? r : `./${r}`; }, flat = (n) => text.slice(n.start, n.end).replace(/\s+/g, '').slice(0, 70);
-  const put = (n, arg) => { const v = says(arg); if (!v) return void out.push({ odd: flat(arg || n), at: n.start }); for (const x of v) { const spec = x.p !== undefined ? rel(x.p) : x.s; if (/^\.\.?\//.test(spec) || STARTS.test(spec)) out.push({ spec, at: n.start }); } };
+  const put = (n, arg) => { const v = says(arg); if (!v) return void out.push({ odd: flat(arg || n), at: n.start }); for (const x of v) { const spec = x.p !== undefined ? rel(x.p) : x.s; if (NEAR.test(spec) || STARTS.test(spec)) out.push({ spec, at: n.start }); } };
   const ours = (n) => n.type === 'VariableDeclarator' && isName(n.id, 'require') && n.init && n.init.type === 'CallExpression';   // const require = createRequire(import.meta.url): a module's own require
   for (const [n, up] of all) {
     if ((n.type === 'ImportDeclaration' || n.type === 'ExportNamedDeclaration' || n.type === 'ExportAllDeclaration') && n.source) put(n.source, n.source);
@@ -105,7 +105,7 @@ function parsedLoads(text, file) {
       else if (c.type === 'MemberExpression' && !c.computed && c.property.name === 'resolve' && isName(c.object, 'require')) put(n, n.arguments[0]);
       else if (isName(c, 'createRequire') || (c.type === 'MemberExpression' && !c.computed && c.property.name === 'createRequire')) {
         if (up && ours(up)) continue;
-        const next = up && up.type === 'CallExpression' && up.callee === n ? says(up.arguments[0]) : null; if (!next || next.some((x) => x.p !== undefined || /^\.\.?\//.test(x.s))) out.push({ odd: flat(up && up.type === 'CallExpression' ? up : n), at: n.start });   // of a package, by its bare name: none of ours
+        const next = up && up.type === 'CallExpression' && up.callee === n ? says(up.arguments[0]) : null; if (!next || next.some((x) => x.p !== undefined || NEAR.test(x.s))) out.push({ odd: flat(up && up.type === 'CallExpression' ? up : n), at: n.start });   // of a package, by its bare name: none of ours
       }
     } else if ((n.type === 'Property' && isName(n.key, 'createRequire') && !isName(n.value, 'createRequire')) || (n.type === 'ImportSpecifier' && isName(n.imported, 'createRequire') && !isName(n.local, 'createRequire'))) out.push({ odd: 'createRequire', at: n.start });
     else if (isName(n, 'require') && up && !(up.type === 'CallExpression' && up.callee === n) && !(up.type === 'MemberExpression' && up.object === n && !up.computed && /^(?:resolve|main|cache|extensions)$/.test(up.property.name))
@@ -114,10 +114,10 @@ function parsedLoads(text, file) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** Every load of the hub, once: Map «a > b» → { from, to, spec, at }. `plant`: { file: text } over the tree's own; `over`: an earlier reading of the
+/** Every load of the hub, once: Map «a > b» → { from, to, spec, at }. `plant`: { file: text } over the tree's own (null: that file is gone); `over`: an earlier reading of the
  *  same tree, so that only what was planted is read again. */
 export function readLoads(root, { plant = {}, over = null } = {}) {
-  const files = [...new Set([...(over ? over.files : hubFiles(root)), ...Object.keys(plant)])].sort(), known = new Set(files), said = new Map(), loads = new Map(), starts = new Map(), pages = new Map(), blind = new Map(), unread = [];
+  const files = [...new Set([...(over ? over.files : hubFiles(root)), ...Object.keys(plant)])].filter((f) => plant[f] !== null).sort(), known = new Set(files), said = new Map(), loads = new Map(), starts = new Map(), pages = new Map(), blind = new Map(), unread = [];
   const text = (f) => plant[f] ?? fs.readFileSync(path.join(root, f), 'utf8');
   for (const f of files) {
     if (over && plant[f] === undefined) said.set(f, over.said.get(f)); else { try { said.set(f, loadsOf(text(f), f)); } catch (e) { unread.push(`${f}: ${e.message}`); said.set(f, []); } }
@@ -189,48 +189,76 @@ function wrong(all, mod) {
   return { up, own, inside: (p) => mod.get(p.from) === mod.get(p.to) && inCircle(inner, p), ring: circles(all) };
 }
 
+/** Which load each line of the list holds for: `stands` (line → load, the same but where a file was renamed or a part taken out of it: «new < old») and
+ *  `listed` (the loads so held). ONE FOR ONE: a line holds for the load it names while that is there, else for one load that moved with its file. */
+function standing(read, table) {
+  const has = (k) => read.loads.has(k) || read.starts.has(k) || read.pages.has(k) || read.blind.has(k), to = new Map(); for (const [now, was] of table.moved) to.set(was, [...(to.get(was) || []), now]);
+  const names = (f, seen = new Set([f])) => { for (const n of to.get(f) || []) if (!seen.has(n)) { seen.add(n); names(n, seen); } return [...seen]; };
+  const stands = new Map(), listed = new Set(); for (const k of table.loads.keys()) if (has(k)) { stands.set(k, k); listed.add(k); }
+  if (to.size) for (const k of table.loads.keys()) if (!stands.has(k)) { const [a, b] = k.split(' > '), one = names(a).flatMap((x) => names(b).map((y) => key(x, y))).find((x) => has(x) && !listed.has(x)); if (one) { stands.set(k, one); listed.add(one); } }
+  return { stands, listed };
+}
+
 /** The judgement over one reading. `age`: when a load came in (a suite hands its own). */
 export async function judge(root, read, table, { founded = new Set(fs.readFileSync(path.join(table.dir, 'founded.txt'), 'utf8').split(/\s+/).filter((w) => /^[0-9a-f]{8}$/.test(w))), age = bornAt } = {}) {
   const all = [...read.loads.values()], mod = new Map(read.files.map((f) => [f, table.moduleOf(f)])), { up, own, inside, ring } = wrong(all, mod);
-  const off = all.filter((p) => !table.loads.has(key(p.from, p.to)));
+  const { stands, listed: holds } = standing(read, table), off = all.filter((p) => !holds.has(key(p.from, p.to)));
   const once = (f) => table.moved.get(f) && !read.files.includes(table.moved.get(f)) ? table.moved.get(f) : f;
   const sizes = {}; for (const v of ring.values()) sizes[v] = (sizes[v] || 0) + 1;
   const listed = [...table.loads.keys()];
   return {
     circle: (await makers(root, own, off.filter(inside), age)).map((p) => ({ ...p, line: read.lineOf(p) })), upwards: off.filter(up).map((p) => ({ ...p, line: read.lineOf(p), circle: inCircle(ring, p) ? [p.from, ...wayBack(all, p.from, p.to)] : null })),
-    ...Object.fromEntries(['starts', 'pages', 'blind'].map((kind) => [kind, [...read[kind]].filter(([k]) => !table.loads.has(k)).map(([, p]) => ({ ...p, line: read.lineOf(p) }))])),
-    gone: listed.filter((k) => !read.loads.has(k) && !read.starts.has(k) && !read.pages.has(k) && !read.blind.has(k)), goneFiles: [...table.files.keys()].filter((f) => !fs.existsSync(path.join(root, f)) && !read.files.includes(f)),
+    ...Object.fromEntries(['starts', 'pages', 'blind'].map((kind) => [kind, [...read[kind]].filter(([k]) => !holds.has(k)).map(([, p]) => ({ ...p, line: read.lineOf(p) }))])),
+    gone: listed.filter((k) => !stands.has(k)), goneFiles: [...table.files.keys()].filter((f) => !fs.existsSync(path.join(root, f)) && !read.files.includes(f) && ![...table.moved.values()].includes(f)),
     added: listed.filter((k) => { const [a, b] = k.split(' > '); return !founded.has(mark(key(once(a), once(b)))); }), started: read.starts.size, paged: read.pages.size, blinded: read.blind.size,
     homeless: read.files.filter((f) => !mod.get(f)), twice: table.twice, odd: table.odd, unread: read.unread,
-    free: listed.filter((k) => { const p = read.loads.get(k); return p && !inside(p) && !up(p); }),
-    largest: Math.max(0, ...Object.values(sizes)), inCircles: ring.size, files: read.files.length, loads: all.length, mod, all,
+    free: listed.filter((k) => { const p = read.loads.get(stands.get(k)); return p && !inside(p) && !up(p); }),
+    largest: Math.max(0, ...Object.values(sizes)), inCircles: ring.size, files: read.files.length, files_: new Set(read.files), homeOf: table.moduleOf, loads: all.length, mod, all,
   };
 }
 
-/** Where a file could stand so that this load runs downwards: the lowest module that loads it, if nothing it loads itself stands above that. */
+/** Where a file could stand so that this load runs downwards: the lowest module that loads it, if nothing it loads itself stands above that
+ *  and it would close no circle with the files of that module. */
 function lowerHome(j, p) {
   const users = j.all.filter((x) => x.to === p.to).map((x) => j.mod.get(x.from)).filter(Boolean), low = users.sort((a, b) => pos.get(b) - pos.get(a))[0];
-  return low && j.all.filter((x) => x.from === p.to).every((x) => j.mod.get(x.to) && pos.get(j.mod.get(x.to)) >= pos.get(low)) ? low : null;
+  if (!low || !j.all.filter((x) => x.from === p.to).every((x) => j.mod.get(x.to) && pos.get(j.mod.get(x.to)) >= pos.get(low))) return null;
+  const there = (f) => f === p.to || j.mod.get(f) === low; return circles(j.all.filter((x) => there(x.from) && there(x.to))).has(p.to) ? null : low;   // …and it would close no circle there
+}
+
+/** A load off the list beside a line whose load is gone, with one end the same: the other end was renamed, or taken out of the other file. One line cures
+ *  it. `of`: the load → [the file now, the file it came from] · `file`: the same by file · `lines`: lines of the lists that are not gone, but moved. */
+function mayHaveMoved(j) {
+  const of = new Map(), file = new Map(), lines = new Set(), nobodys = new Set(j.homeless), gone = j.gone.map((k) => k.split(' > ')).filter(([, b]) => b);   // a file of no module yet has no «upwards»: all it loads is looked at
+  for (const p of [...j.upwards, ...j.circle, ...j.starts, ...j.pages, ...j.blind, ...j.all.filter((x) => nobodys.has(x.from) || nobodys.has(x.to))]) {
+    const ends = [...gone.filter(([a, b]) => b === p.to && a !== p.from).map(([a]) => [p.from, a]), ...gone.filter(([a, b]) => a === p.from && b !== p.to && /\.[a-z]+$|^data\/bin\//.test(b)).map(([, b]) => [p.to, b])];
+    const one = ends.find(([now, was]) => file.get(now) === was) || ends.find(([now, was]) => !file.has(now) && !j.files_.has(was)) || ends.find(([now]) => !file.has(now)); if (!one) continue;
+    const [now, was] = one; of.set(key(p.from, p.to), one); file.set(now, was); lines.add(now === p.from ? key(was, p.to) : key(p.from, was));
+    if (!j.files_.has(was)) { lines.add(was); for (const [a, b] of gone) if (a === was || b === was) lines.add(key(a, b)); }
+  }
+  return { of, file, lines };
 }
 
 /** What a person reads, a text a fault: which file now loads which, what comes of it, what to do. */
 export const STUCK = 'None of this fits? Ask whoever holds the modules (docs/kb-file-structure.md, «scripts/modules.mjs»). The list of old loads takes no new line.';
 export function told(j) {
+  const h = mayHaveMoved(j), MOVED = (p) => { const [now, was] = h.of.get(key(p.from, p.to)) || []; return !was ? '' : `\n      ${j.files_.has(was) ? `Or was ${now === p.from ? 'this part' : short(now)} taken out of ${was}, and the same load is gone there?` : `It looks as if ${was} was renamed.`} Then nothing new was loaded: write the line «${now} < ${was}» into scripts/modules/${j.homeOf(was) || '<its module>'}.txt, and that is all.`; };
   const out = [], m = (f) => j.mod.get(f), HAND = (to, from) => `let ${to} be handed to ${from} as a parameter by the file that starts both (as server.js does)`;
   for (const p of j.upwards) { const low = lowerHome(j, p);
     out.push(`${p.from}:${p.line} now loads ${p.to}. «${m(p.from)}» may not know «${m(p.to)}»: that module stands above it (MODULES in scripts/modules.mjs).\n`
       + (p.circle ? `      It closes a circle too: ${p.circle.map(short).join(' → ')}\n` : '')
       + (low ? `      What to do: ${short(p.to)} itself needs nothing above «${low}». If it is a small question that many ask and holds no state, move its line «${p.to}» into scripts/modules/${low}.txt and the load is right as it stands. If it is «${m(p.to)}»'s own business, ${HAND('the answer', short(p.from))}.`
-        : `      What to do: ${HAND('the function', short(p.from))}; or let «${m(p.from)}» say what happened and «${m(p.to)}» listen.`)); }
+        : `      What to do: ${HAND('the function', short(p.from))}; or let «${m(p.from)}» say what happened and «${m(p.to)}» listen.`) + MOVED(p)); }
   for (const p of j.circle) out.push(`${p.from}:${p.line} now loads ${p.to}, and that closes a circle inside «${m(p.from)}»: ${p.circle.map(short).join(' → ')}\n`
     + (p.or.length ? `      (one of these is the new one, git cannot say which: ${[p, ...p.or].slice(0, 5).map((x) => `${short(x.from)} → ${short(x.to)}`).join(', ')})\n` : '')
-    + `      Whoever changes one of these files has changed them all; a load inside a function counts too.\n      What to do: ${HAND('the function', short(p.from))}; or put the one thing both need into a file of its own that loads neither.`);
-  for (const p of j.starts) out.push(`${p.from}:${p.line} now starts programs by itself (${p.to}). Who starts one shall be the device's side, on this machine as on any other.\n      What to do: ask a file that does it already (src/server/child-starter.js for a short command; the device agent's calls, src/agentd/client.js, for one on a machine), or ${HAND('the function', short(p.from))}.`);
-  for (const p of j.pages) out.push(`${p.from}:${p.line} now loads ${p.to}, a file of the page. The hub runs without any page, and a page may be somebody else's.\n      What to do: put the one thing both need into a file of src/ that loads nothing of the page, and let both load that.`);
-  for (const p of j.blind) out.push(`${p.from}:${p.line} now loads something that the text does not say: ${/^(?:require|createRequire)$/.test(p.odd) ? `«${p.odd}» itself goes on under another name` : p.odd}. What nobody can read, nobody can judge.\n      What to do: write the file's name in quotes where it is loaded, or in one constant of the same file; path.join(__dirname, '…') is read too.`);
+    + `      Whoever changes one of these files has changed them all; a load inside a function counts too.\n      What to do: ${HAND('the function', short(p.from))}; or put the one thing both need into a file of its own that loads neither.${MOVED(p)}`);
+  for (const p of j.starts) out.push(`${p.from}:${p.line} now starts programs by itself (${p.to}). Who starts one shall be the device's side, on this machine as on any other.\n      What to do: ask a file that does it already (src/server/child-starter.js for a short command; the device agent's calls, src/agentd/client.js, for one on a machine), or ${HAND('the function', short(p.from))}.${MOVED(p)}`);
+  for (const p of j.pages) out.push(`${p.from}:${p.line} now loads ${p.to}, a file of the page. The hub runs without any page, and a page may be somebody else's.\n      What to do: put the one thing both need into a file of src/ that loads nothing of the page, and let both load that.${MOVED(p)}`);
+  for (const p of j.blind) out.push(`${p.from}:${p.line} now loads something that the text does not say: ${/^(?:require|createRequire)$/.test(p.odd) ? `«${p.odd}» itself goes on under another name` : p.odd}. What nobody can read, nobody can judge.\n      What to do: write the file's name in quotes where it is loaded, or in one constant of the same file; path.join(__dirname, '…') is read too.${MOVED(p)}`);
   for (const f of j.homeless) { const t = {}; for (const x of j.all) { const o = x.from === f ? x.to : x.to === f ? x.from : null; if (o && m(o) && m(o) !== 'base' && m(o) !== 'hub') t[m(o)] = (t[m(o)] || 0) + 1; } const best = Object.entries(t).sort((a, b) => b[1] - a[1])[0];
+    if (h.file.has(f)) { const was = h.file.get(f), gone = !j.files_.has(was); out.push(`${f} belongs to no module yet. ${gone ? `It looks as if ${was} was renamed.` : `Was it taken out of ${was}, where a load that is here now is gone?`}\n      What to do: write the line «${f} < ${was}» into scripts/modules/${j.homeOf(was) || '<its module>'}.txt, and that is all: it is of the same module, and the old loads stand.`); continue; }
     out.push(`${f} belongs to no module yet.\n      What to do: add the line «${f}» to ${best ? `scripts/modules/${best[0]}.txt (most of what it loads, or is loaded by, is there)` : 'the file of its module in scripts/modules/'}, or begin its name with a word of its module («browser-», «channel-» …).`); }
-  if (j.gone.length || j.goneFiles.length) out.push(`${[...j.gone, ...j.goneFiles].length} line(s) of scripts/modules/ name what is gone. Good: it got less. Take them out with «node scripts/module-loads.mjs --lower»:\n${[...j.gone, ...j.goneFiles].slice(0, 12).map((k) => `      ${k}`).join('\n')}`);
+  const gone = [...j.gone, ...j.goneFiles].filter((k) => !h.lines.has(k));   // what may have moved with a file is told at that file, and is not to be taken out
+  if (gone.length) out.push(`${gone.length} line(s) of scripts/modules/ name what is gone. Good: it got less. Take them out with «node scripts/module-loads.mjs --lower»:\n${gone.slice(0, 12).map((k) => `      ${k}`).join('\n')}`);
   if (j.added.length) out.push(`${j.added.length} line(s) were put onto the list of loads that are still allowed, and it only gets shorter. Take them out again and cure the load itself:\n${j.added.slice(0, 12).map((k) => `      ${k}`).join('\n')}`);
   for (const t of j.twice) out.push(`two modules claim the same: ${t}. Take one of the two lines out.`);
   for (const t of j.odd) out.push(`a line nobody can read: scripts/modules/${t}`);
@@ -256,7 +284,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`founded: ${bad.length} loads, in ${((performance.now() - t0) / 1000).toFixed(1)} s`); process.exit(0);
   }
   const j = await judge(root, read, table), line = `the hub: ${j.files} files, ${j.loads} loads; the largest circle ${j.largest} files, ${j.inCircles} in any circle; ${table.loads.size} lines listed (${j.started} files that start programs, ${j.paged} loads of a page's file, ${j.blinded} that cannot be read) (${((performance.now() - t0) / 1000).toFixed(1)} s)`;
-  if (has('lower')) console.log(`${takeOut(table, new Set([...j.gone, ...j.goneFiles, ...(has('free') ? j.free : [])]))} line(s) taken out of ${table.loads.size} + ${table.files.size}; ask again without --lower`);
+  if (has('lower')) { const keep = mayHaveMoved(j).lines; console.log(`${takeOut(table, new Set([...j.gone, ...j.goneFiles, ...(has('free') ? j.free : [])].filter((k) => !keep.has(k))))} line(s) taken out${keep.size ? `, ${keep.size} left that may have moved with a file` : ''}; ask again without --lower`); }
   else if (has('left')) { const by = {}; for (const [, m] of table.loads) by[m] = (by[m] || 0) + 1; console.log(line); for (const m of MODULES) if (by[m]) console.log(`  ${m.padEnd(10)} ${by[m]}`); console.log(`set free by a cut, to be taken out with --lower --free: ${j.free.length}`); }
   else { const t = told(j); for (const x of t) console.log(`✗ ${x}\n`); if (t.length) console.log(`${STUCK}\n`); console.log(`${t.length ? `${t.length} fault(s)` : 'clean'} — ${line}`); process.exitCode = t.length ? 1 : 0; }
 }
