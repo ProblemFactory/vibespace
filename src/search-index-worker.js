@@ -527,6 +527,45 @@ function clearConversation({ sid, host = '' } = {}) {
   });
 }
 
+/** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`): their messages, whichever machine they ran on, and the texts of the files they made, by the id that noted them; `spans` = [[id, from, until]]: of a window that two conversations had, those of the files last written in that time (until null: up to now). The bytes go too, not the rows alone: what is deleted is written over
+ *  (secure_delete, as the index is opened: `openOnce`), and the log beside the file is emptied. The word index keeps the bare words in its older parts until they are merged: `mergeWords` does that behind it, a step a turn, for it reads and writes all of them */
+function forgetConversations({ ids = [], spans = [] } = {}) {
+  const msgs = db.prepare('SELECT id, body FROM msg WHERE sid = ?'), arts = db.prepare('SELECT id, body, mtime FROM art WHERE sessionId = ?'), delMsgs = db.prepare('DELETE FROM msg WHERE sid = ?'), delCursors = db.prepare('DELETE FROM cursor WHERE sid = ?');
+  let n = 0; const dropArt = (r) => { if (r.body) S.delArtFts.run(r.id, M.segment(r.body)); S.delArt.run(r.id); n++; };
+  tx(() => {
+    for (const id of ids.map(String)) {
+      for (const r of msgs.all(id)) { S.delMsgFts.run(r.id, M.segment(r.body)); n++; }
+      delMsgs.run(id); delCursors.run(id);
+      for (const r of arts.all(id)) dropArt(r);
+    }
+    for (const [id, from, until] of spans) for (const r of arts.all(String(id))) if (r.mtime >= from && (until === null || r.mtime <= until)) dropArt(r);
+  });
+  try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* a reader holds it: the next checkpoint */ }
+  if (n) mergeWords();
+  return { removed: n };
+}
+const MERGE_PAGES = 500, MERGE_REST_MS = 25;
+let merging = null;
+/** the word index's parts made one, MERGE_PAGES pages at a time with a rest between, so a query or a message that comes meanwhile goes in between: what was deleted stands in none of them then. One at a time; asked again while it runs, it begins anew behind it */
+function mergeWords() {
+  if (merging) { merging.again = true; return; }
+  const me = merging = { again: false, left: ['msg_fts', 'art_fts'], first: true };
+  const step = () => {
+    if (!db || disabled || closing()) { merging = null; return; }
+    const t = me.left[0];
+    try {
+      const was = Number(db.prepare('SELECT total_changes() AS n').get().n);
+      db.prepare(`INSERT INTO ${t} (${t}, rank) VALUES ('merge', ?)`).run(me.first ? -MERGE_PAGES : MERGE_PAGES);
+      me.first = false;
+      if (Number(db.prepare('SELECT total_changes() AS n').get().n) - was < 2) { me.left.shift(); me.first = true; }
+    } catch { me.left.shift(); me.first = true; }   // (the next deletion begins it anew; and the parts are merged with age all the same)
+    if (me.left.length) { setTimeout(step, MERGE_REST_MS); return; }
+    try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch { /* the next checkpoint */ }
+    merging = null; if (me.again) mergeWords();
+  };
+  setTimeout(step, MERGE_REST_MS);
+}
+
 /** THE BACKFILL STEP: one conversation through its harness's own reader. */
 async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {
   const harnesses = require('./harnesses');
@@ -693,7 +732,7 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+const OPS = { appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, forgetConversations, mergeState: () => ({ merging: !!merging, overwrites: !!db && Number(db.prepare('PRAGMA secure_delete').get().secure_delete) === 1 }), indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.

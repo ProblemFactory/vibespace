@@ -878,6 +878,13 @@
    "asks": "talk"
   },
   {
+   "file": "src/server/conversation-delete-wiring.js",
+   "at": "return (script, args) => rfs._run(host, RC.remoteCommand(script, args), { timeoutMs: 60000 });",
+   "n": 1,
+   "cls": "built",
+   "asks": "person"
+  },
+  {
    "file": "src/server/design-engine.js",
    "at": "try { out = await rfs._run(host, RC.remoteCommand(remoteReadScript(), [dir]), { timeoutMs: REMOTE_TIMEOUT_MS, maxBuffer: REMOTE_MAX_BUFFER }); }   // B-3972 slice 2: built (a refusal of the builder: t",
    "n": 1,

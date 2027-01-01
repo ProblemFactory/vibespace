@@ -194,6 +194,14 @@ function create({ dataDir, log = (...a) => console.warn(...a), now = () => Date.
     return { ids, row };
   }
   const rowsFor = (id) => { if (!idOr(id)) return []; load(); return rows.get(id) || []; };
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: what a program could not save of them goes → was there anything; null: the file is not read (its caller keeps the debt) */
+  const dropConversation = (ids) => {
+    if (!load()) return null;
+    let went = false;
+    for (const id of ids) if (rows.delete(id)) went = true;
+    if (went) { dirty = true; flush(); }
+    return went;
+  };
   /** normalizers.setWritesLostSource: the conversation's kept records as cards placed by time. */
   const cards = ({ session = null, conversationId = null } = {}) => {
     const cid = conversationId || (session && (session.claudeSessionId || session.backendSessionId)) || null;
@@ -220,7 +228,7 @@ function create({ dataDir, log = (...a) => console.warn(...a), now = () => Date.
     stopAnswer = ok;
     return ok;
   };
-  return { note, rowsFor, cards, flush, stop, file };
+  return { note, rowsFor, cards, flush, stop, dropConversation, file };
 }
 
 // THE HUB'S ONE STORE: installed once by the wiring; a harness that installs none has no store and no source

@@ -139,6 +139,16 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
       return filed;
     } catch (e) { log('[sent-record] rows were not moved:', e && e.message); return 0; }
   }
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: what was noted of the sends into them goes, where it was noted, and the earlier ids. NOT while a branch of one stands: it holds a copy of those messages, and by these rows (digests, never a word) its
+   *  view knows which of them VibeSpace sent, or they would stand there as the person's own; they go with the last branch → was there anything; null: the record is not read (its caller keeps the debt) */
+  function dropConversation(ids) {
+    if (unread) return null;
+    const its = new Set(ids), D = require('./deleted-list.js'), named = (id) => [...fromIds].some(([to, from]) => !its.has(to) && from.includes(id)); let went = false;
+    const over = new Set([...its].flatMap((id) => [id, ...(fromIds.get(id) || []).filter((x) => D.isGone(x))]));   // (…and those deleted before it, that it was the last to need)
+    for (const id of over) if (!named(id)) { enc.delete(id); for (const m of [byConv, fromIds, onHost]) if (m.delete(id)) went = true; }
+    if (went) { onEnc = null; fromEnc = null; persist(); }
+    return went;
+  }
   /** B-9a2e part 2: `to` was adopted from `ids` (a resume / fork that minted it) — kept (newest last, LINKS_MAX) for the helper
    *  that names the ids a read consults (SP.idsFor). → how many were new */
   function link(to, ids) {
@@ -168,7 +178,7 @@ function create({ dataDir, writer = null, readFile = null, log = () => { }, now 
     } catch (e) { log('[sent-record] a place was not kept:', e && e.message); return false; }
   }
   const placeOf = (conv) => (typeof conv === 'string' && onHost.has(conv) ? onHost.get(conv) : undefined);
-  return { note, fileRows, move, link, place, rowsFor, fromOf, placeOf, now, file, isUnread: () => unread, encodes: () => encodes };
+  return { note, fileRows, move, dropConversation, link, place, rowsFor, fromOf, placeOf, now, file, isUnread: () => unread, encodes: () => encodes };
 }
 
 // THE HUB'S ONE STORE: installed once (by the typed door's creation), it is the PURE module's source on the hub thread
@@ -177,6 +187,7 @@ function install(opts) { installed = opts ? create(opts) : null; SP.setSource(in
 const note = (o) => (installed ? installed.note(o) : null);
 const rowsFor = (conv) => (installed ? installed.rowsFor(conv) : null);
 const isInstalled = () => !!installed;
+const dropConversation = (ids) => (installed ? installed.dropConversation(ids) : false);   // row B-333c
 /** The conversation a live session writes into (the transcript's id). */
 const convOf = (session) => (session && (session.backendSessionId || session.claudeSessionId)) || null;
 
@@ -256,4 +267,4 @@ function restoredFor(session) {
   } catch { return 0; }
 }
 
-module.exports = { create, install, isInstalled, note, noteFor, adoptFor, letGo, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, LATE_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };
+module.exports = { create, install, isInstalled, dropConversation, note, noteFor, adoptFor, letGo, restoredFor, rowsFor, convOf, FILE, STORE_NAME, PER_CONV_MAX, LATE_MAX, CONV_MAX, LINKS_MAX, MINE_MAX };

@@ -1271,6 +1271,7 @@ const STORE_READS = [
   { file: 'src/server/channels-attention.js', store: 'decision-examples.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: EX_SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? fromDoc\(a0\.value\) : \[\];/ },   // 主开发 r3005, lane card-door-in-chat
   { file: 'src/server/machine-looks.js', store: 'machine-looks.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-6631: under the law from its birth
   { file: 'src/server/cleared-line.js', store: 'cleared-lines.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-8656 (lane lg-providers): under the law from its birth
+  { file: 'src/server/deleted-list.js', store: 'deleted-conversations.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\); if \(hold\.start\(a0\) === 'data'\) take\(a0\.value\);/ },   // row B-333c (lane lg-vault-file, 主开发 r19514): under the law from its birth
   { file: 'src/server/id-changes-store.js', store: 'id-changes.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-f2a0 (lane bl-fleet): under the law from its birth
   { file: 'src/server/folder-known.js', store: 'known-folders.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome): under the law from its birth
   { file: 'src/server/connections-store.js', store: 'connections.json', state: 'answer', mark: /const a0 = SR\.storeAnswer\(read, \{ valid: SHAPE \}\);\n    return hold\.start\(a0\) === 'data' \? a0\.value : null;/ },   // row B-2565 «Connections» U1 (lane bl-tests-chrome): under the law from its birth
@@ -1304,6 +1305,7 @@ SITES['src/server/host-tokens.js'] = 2;   // B-f276 (r4721): a link token's torn
 SITES['src/server/draft-pictures.js'] = 1;   // row B-1e68 (lane card-door-in-chat): the prefix of its list's kept copies, for the question which picture they name
 SITES['src/server/machine-looks.js'] = 1;   // row B-6631: machine-looks.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/cleared-line.js'] = 1;   // row B-8656 (lane lg-providers): cleared-lines.json's torn bytes kept aside once (the helper's copy, named here)
+SITES['src/server/deleted-list.js'] = 1;   // row B-333c (lane lg-vault-file, 主开发 r19514): deleted-conversations.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/id-changes-store.js'] = 1;   // row B-f2a0 (lane bl-fleet): id-changes.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/folder-known.js'] = 1;   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome): known-folders.json's torn bytes kept aside once (the helper's copy, named here)
 SITES['src/server/connections-store.js'] = 1;   // row B-2565 «Connections» U1 (lane bl-tests-chrome): connections.json's torn bytes kept aside once (the helper's copy, named here)
@@ -1630,6 +1632,7 @@ console.log('⑨ the Task Groups store: a store that could not be read is never 
           ["src/agent-routes.js", "{ id: tid, t, cid, groups, reachability: t._msgRea", 1, "roster"],
           ["src/agent-routes.js", "{ groups: msgGroupsAnswer(c.ge.listFor(c.cid)) }", 1, "answer"],
           ["src/browser-login.js", "{ conversationKey: BY_WHAT_PROBE, groupIds: [m[1]]", 1, "named"],
+          ["server.js", "{ kept: () => ({ forget: forgetKept }), deliver: (", 1, "other"],   // row B-333c: a deletion's stores by name; `groups` is the engine of the conversations' own message groups
           ["src/exit-proxy.js", "{ groups: false }", 1, "other"],
           ["src/server/channels-access.js", "{ groups, inherited }", 1, "narrows"],   // row B-5418: a member's lists without the team whose lead keeps that one chat from it; the asker's own fact goes on beside them
           ["src/server/channels-access.js", "{ ...x, groups, inherited }", 1, "narrows"],   // the same: its fact is in `...x`
@@ -2290,7 +2293,7 @@ console.log('⑫ the writer\'s forget is the file owner\'s removal — a step ri
   // start is refused or taken back (the hub stopping, a spec refused for good, a Stop or the hub's stop of a start that waited — its owner's
   // word: never written, or removed on the writer's thread when it had landed), and its store forgotten once its write LANDED (nothing owed,
   // no one waiting: the writer keeps no store a start; the file itself is the wrapper's to read and remove) — never a drop of a write waited on
-  const FORGET_CALLERS = { 'src/jobs.js': 3, 'src/server/boot-restore.js': 3, 'src/mounts.js': 1, 'src/server/browser-env.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/session-stdout.js': 3 /* + 1 (主开发 r15669 (4)): a first record whose folder could not be made — its start fails, the write taken back by its owner */, 'src/task-groups.js': 1, 'src/usage-history.js': 1 };   // B-574d (lane nl-journals): + mounts.js — the Gmail cursor's OWNER removes its file at a reseed (a scope change), forgotten at the writer first
+  const FORGET_CALLERS = { 'src/jobs.js': 4 /* row B-333c +1: a deleted conversation's words in the folder of long notices */, 'src/server/boot-restore.js': 3, 'src/mounts.js': 1, 'src/server/browser-env.js': 2, 'src/server/browser-keeper.js': 1, 'src/server/session-stdout.js': 3 /* + 1 (主开发 r15669 (4)): a first record whose folder could not be made — its start fails, the write taken back by its owner */, 'src/task-groups.js': 1, 'src/usage-history.js': 1 };   // B-574d (lane nl-journals): + mounts.js — the Gmail cursor's OWNER removes its file at a reseed (a scope change), forgotten at the writer first
   const fc = forgetCensus(files);
   // ORDER-FREE (主开发 r5529, lane nl-mounts): both sides sorted by file, then compared — a folder walk's order is the file system's,
   // never the table's (ordered text read red at train423 with the SAME counts, file for file, only listed in another order)
@@ -2555,7 +2558,8 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
       const PREL = 'src/routes/persistence.js', PSRC = fs.readFileSync(path.join(REPO, PREL), 'utf8');
       const HOLD_WRITES = { layoutsHold: 1, bookmarksHold: 1, themesHold: 1, userStateHold: 2, settingsHold: 2 };   // B-574d: the settings' two = a change, and the settings in force handed to the writer again behind a refused one
       const FS_WRITE = /^(write|append|rename|unlink|rm|copy|cp|truncate|symlink|link|mkdir|chmod|chown|utimes|open|createWriteStream)/;
-      const DIRECT_OK = { mkdirSync: [/^path\.dirname\(file\)$/, /^HISTORY_DIR$/], writeFileSync: [/^tmp$/], renameSync: [/^tmp$/], 'promises.unlink': [/^path\.join\(HISTORY_DIR, /, /^OWED_MARK$/, /^markTmp$/], 'promises.open': [/^markTmp$/], 'promises.rename': [/^markTmp$/] };   // B-574d (lane nl-journals): the owed mark's temp OPENED for its synced write (it was a writeFile — that allowance gone with its call)
+      const DIRECT_OK = { mkdirSync: [/^path\.dirname\(file\)$/, /^HISTORY_DIR$/], writeFileSync: [/^tmp$/], renameSync: [/^tmp$/], 'promises.unlink': [/^path\.join\(HISTORY_DIR, /, /^OWED_MARK$/, /^markTmp$/], 'promises.open': [/^markTmp$/], 'promises.rename': [/^markTmp$/], 'promises.rm': [/^file$/, /^side$/] };   // promises.rm (row B-333c): a damaged rollback point that names a deleted conversation, and its side file
+        // B-574d (lane nl-journals): the owed mark's temp OPENED for its synced write (it was a writeFile — that allowance gone with its call)
       const chokeCensus = (src) => {
         const ast = ACH.parse(src, { ecmaVersion: 'latest', sourceType: 'script', allowHashBang: true, allowReturnOutsideFunction: true });
         const text = (n) => src.slice(n.start, n.end);
@@ -2587,8 +2591,9 @@ console.log('⑪ the store hold: a store that could not be read has no value, an
         return out;
       };
       const real = chokeCensus(PSRC);
-      ok(real.bad.length === 0 && real.direct.length === 9 && real.atomic.length === 0,   // (B-225b r1595 (a): the last run's mark has ONE removal now, 12 → 11; B-574d U2 (lane bl-windows, 主开发 r6673): 11 → 9 — the data folder's mkdir at a read gone, the two sign-in files through src/fd-close.js renameSynced (no fs call here), their folder made once by importCredential)
-        `⑪ (h) THE ONE CHOKE: every write of a held store's file is its hold's ONE write (${Object.entries(real.holdWrites).map(([h, n]) => `${h} ${n}`).join(', ')}) or the damaged door's setAside; the ${real.direct.length} direct fs writes are the rollback points' prune (its two unlinks), the owed mark of the desktops (its pid temp + rename, its removals — B-225b's remainder) and an imported sign-in's folder (its file through the synced door) — none a store's file (B-0248 (b): the points themselves are the store writer's)`, real);
+      ok(real.bad.length === 0 && real.direct.length === 11 && real.atomic.length === 0,   // row B-333c +2: a damaged rollback point that names a deleted conversation goes, with its side file
+          // (B-225b r1595 (a): the last run's mark has ONE removal now, 12 → 11; B-574d U2 (lane bl-windows, 主开发 r6673): 11 → 9 — the data folder's mkdir at a read gone, the two sign-in files through src/fd-close.js renameSynced (no fs call here), their folder made once by importCredential)
+        `⑪ (h) THE ONE CHOKE: every write of a held store's file is its hold's ONE write (${Object.entries(real.holdWrites).map(([h, n]) => `${h} ${n}`).join(', ')}) or the damaged door's setAside; the ${real.direct.length} direct fs writes are the rollback points' prune (its two unlinks) and a damaged point that names a deleted conversation (its two), the owed mark of the desktops (its pid temp + rename, its removals — B-225b's remainder) and an imported sign-in's folder (its file through the synced door) — none a store's file (B-0248 (b): the points themselves are the store writer's)`, real);
       const plant = (add, name) => chokeCensus(anchored(PSRC, '  function flushLayouts({ press = false, stop = false } = {}, answer = null) {\n', '  function flushLayouts({ press = false, stop = false } = {}, answer = null) {\n' + add, name)).bad;
       const p1 = plant('    fs.writeFileSync(LAYOUTS_FILE, JSON.stringify(_layoutsCache));\n', 'swc-h-direct');
       const p2 = plant('    layoutsHold.write(_layoutsCache);\n', 'swc-h-second');
@@ -2758,6 +2763,7 @@ console.log('⑯ the urgent and rank-0 writers by class (主开发 r13209 / r132
   ["src/server/grants-store.js", "grants.write", "act", "who may use what: a right given or taken away"],
   ["src/server/automation-engine.js", "automation-keys.write", "act", "what an automation key may do: a person's edit, or a grant for one call spent before it runs"],
   ["src/server/cleared-line.js", "cleared-lines.write", "act", "which conversation a cleared chat was before: the line in its window opens it"],
+  ["src/server/deleted-list.js", "deleted-conversations.write", "act", "a person's deletion: on the disk before anything is taken away, so a hub that stops in the middle goes on with it"],
   ["src/server/id-changes-store.js", "id-changes.write", "act", "a conversation's id that changed: a store held then follows by it at a later start"],
   ["src/server/folder-known.js", "known-folders.write", "act", "what the person answered about the programs a folder brings: the next chat there goes by it"],
   ["src/server/conversation-deliver.js", "msg-stash.write", "act", "a message held for a conversation"],

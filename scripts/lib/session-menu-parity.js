@@ -10,6 +10,7 @@
 const CARD_TO_WINDOW = Object.freeze({
   'session.focusWindow': { na: 'the window menu is opened on the window itself — it is the one in front' },
   'session.restart': { window: 'session.restart' },
+  'session.delete': { na: 'a conversation that has ended is deleted from its card in the list; the dialog says what goes, and its open windows close by themselves' },
   'session.viewTmux': { na: 'a tmux session has no VibeSpace window to carry this menu' },
   'session.resumeChat': { na: "a stopped conversation's window offers «Resume session» (session.restart) instead" },
   'session.resumeTerminal': { na: "a stopped conversation's window offers «Resume session» (session.restart) instead" },

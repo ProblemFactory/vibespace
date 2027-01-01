@@ -979,6 +979,11 @@ function setup(ctx) {
       if (h.store.discoverInSweep === true && !offLoop) offLoop = h.id;
       else others[h.id] = await h.store.discover({ activeSessions, webuiPids, devSnap });
     }
+    for (const h of listHarnesses()) {   // row B-333c: …and the conversations that only VibeSpace has kept, of the programs whose words stand in no file of theirs (an agent with no list of its own; OpenCode while its service is off)
+      if (!h.store || h.store.keepsHead !== true) continue;
+      if (!order.includes(h.id)) order.push(h.id);
+      others[h.id] = [...(others[h.id] || []), ...require('../server/own-lines-store.js').rowsBeside(path.dirname(BUFFERS_DIR), h.id, others[h.id], activeSessions)];
+    }
     let kept = [];
     try { kept = typeof ctx.stoppedSessions === 'function' ? await ctx.stoppedSessions() : []; } catch (e) { console.warn('[sessions] the kept stopped metas:', e.message); }
     // lane hub-loop-stalls unit 1 of (g) (主开发 r6456): the set and the child pids below are read by the hub's pid pass OFF the loop —
@@ -1035,7 +1040,7 @@ function setup(ctx) {
   // the boot phase's `sessions-index` step (src/server/boot-phase.js): the FIRST sweep runs at boot, not on the first
   // page's request — a page that reloads into a fresh server finds it cached (or joins it in flight)
   const discoveryPaused = () => { try { return !!(ctx.paused && ctx.paused('discovery')); } catch { return false; } };
-  _pausedOf = discoveryPaused;
+  _pausedOf = discoveryPaused; _rescuesOf = () => transcripts.rescues();
   _warmSweep = () => {
     if (!_sweepInFlight) _sweepInFlight = _runSessionsSweep().finally(() => { _sweepInFlight = null; });
     return _sweepInFlight;
@@ -1257,6 +1262,7 @@ function keptRowOf(key) {
   const f = _keptFacts.get(String(key || ''));
   return { row: f ? { sessionKey: f[0], cwd: f[1], host: f[2], backend: f[3], backendSessionId: f[4], sessionId: f[5] } : null };
 }
+let _rescuesOf = null; const rescuesNow = () => (_rescuesOf ? _rescuesOf() : {});   // row B-333c: a conversation whose file is being repaired is not deleted meanwhile
 let _pausedOf = null;   // the route's discoveryPaused (a wedged mount: no sweep starts)
 /** 主开发 r12518 A1 (lane nl-mounts): THE UNREAD ROAD's ONE READ. Kept facts not read this life (keptRow answers none) ask the route
  *  for ONE read of the list — its OWN single flight (_warmSweep joins a sweep in flight; never one a command), never while discovery is
@@ -1343,6 +1349,8 @@ async function listAnew(endedAt = 0) {
   if (t) clearTimeout(t);
   return (facts().begunAt || 0) >= at;
 }
+/** how long ago the last good sweep of the list began (ms); Infinity: none yet */
+const listAge = () => { const at = ((_sweepFailsOf ? _sweepFailsOf() : {}).begunAt) || 0; return at ? Date.now() - at : Infinity; };
 async function sessionRows(fields = []) { return (await sessionRowsAsked(fields)) || []; }
 /** …null where nobody answered, which is not «there are none» (src/server/folder-known.js seeds by it once) */
 async function sessionRowsAsked(fields = []) { const r = await askRows('sessionsRows', { fields }); return r && Array.isArray(r.rows) ? r.rows : null; }
@@ -1410,7 +1418,7 @@ function heldAccountOf(backend, id, rows = _heldRows) {
   if (typeof r.accountId === 'string' && r.accountId) return { accountId: r.accountId, ...(r.host ? { host: String(r.host) } : {}) };   // r11633 A2: a row another machine holds says so
   // B-a5a4 (4): a kept meta of an account-bound harness that named no account carries 'subscription' on its row (the machine's
   // own login — boot-restore stoppedSessions, as agy-discover's rows say it), so this seam AND the page's verdict read one account
-  return accountBoundOf(backend) ? { refuse: NO_TRANSCRIPT_HERE } : null;
+  return accountBoundOf(backend) && r.ownLines !== true ? { refuse: NO_TRANSCRIPT_HERE } : null;   // (row B-333c: a row that VibeSpace's own lines made says nothing of the account: the stores are asked, below)
 }
 /** THE CONVERSATION's OWN FILES ANSWER WHERE NO ROW DOES (report fb-17e12f6c47's follow, lane bl-storage): an account-bound harness's list
  *  leaves conversations out (a sub-agent's row, one past its cut), and a page can still hold such a one open. «No row» then sent its resume to
@@ -1507,4 +1515,4 @@ async function boundElsewhereOf(backend, id, accountId, opts = {}) {
 /** B-a5a4 (1): a resume whose stored account is gone → {refuse} for an account-bound harness, else null (degrade, said). */
 const acctGoneOf = (backend) => (accountBoundOf(backend) ? { refuse: ACCT_GONE_BOUND } : null);
 
-module.exports = { heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRowAsked, listAnew, listHolds, sessionRowsAsked, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };
+module.exports = { listAge, rescuesNow, heldTitleOf, holderOver, tmuxReaderVia, SWEEP_LATE_SAY_MS, SWEEP_ANSWER_MAX_BYTES, SWEEP_ROWS_IN_MAX, router, setup, mergeKeptStopped, sweepMerge, withSessionKey, heldAccountOf, heldAccountOfNow, acctGoneOf, boundElsewhereOf, ACCT_GONE_BOUND, BOUND_ELSEWHERE, warmthDiff, sendSessions, sweepPool, sessionRow, sessionRowAsked, listAnew, listHolds, sessionRowsAsked, sessionRows, sweepStats: () => _sweepStats, sweepFails: () => (_sweepFailsOf ? _sweepFailsOf() : null), POLL_WAIT_MS, SWEEP_STALE_SAY_AFTER, _wfLookTestSeam: (o) => { Object.assign(_wfLookTest, o || {}); }, _sweepTestSeam: (o) => { Object.assign(_sweepTest, o || {}); if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, closeSweepPool: () => { if (_sweepPool) { try { _sweepPool.close(); } catch { } _sweepPool = null; } }, _noteSweptRows: (rows) => { _heldRows = rows; _sweptStopped = rows; }, keptRow: (key) => keptRowOf(key), keptWarm, _noteSweepFacts: noteSweepFacts, _noteSweepReply: noteSweepReply, _keptFactsEtag: keptFactsEtag, warmSessions: () => (_warmSweep ? _warmSweep() : Promise.resolve()) };

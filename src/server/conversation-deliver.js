@@ -17,6 +17,7 @@
 // connectors later feed the same ladder with their own source tags.
 const fs = require('fs');
 const path = require('path');
+const DELETED = require('./deleted-list.js');   // row B-333c: what a person has deleted is told nothing any more
 const { CLEARED_TEXT } = require('../record-clear.js');
 const SR = require('../store-read.js');   // B-f276's remainder (lane bl-windows): the park's file under THE STORE READ
 const HOLD = require('../store-read-hold.js');   // …and its hold: msg-stash.json under the law
@@ -495,6 +496,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     return dropped;
   }
   function stashFor(cid, envelope) {
+    if (DELETED.isGone(cid)) return { stored: false, why: 'a person deleted this conversation', gone: true };   // row B-333c
     const q = stash[cid] || (stash[cid] = []);
     // a RE-STASHED entry (the drain's budget handed it back) keeps its own ts so the next drain shows it in order
     // `kind` = the PATH (S3 verify F3): the drain heads a notification and draws its card by it — never by the sender's NAME, which a peer chooses
@@ -678,6 +680,20 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     lifted: () => { rejudgeKept(); },
   });
   const isKept = (cid, e) => { const k = keptNow.get(cid); return !!(k && k.has(e)); };
+  /** row B-333c (主开发 r19514): A CONVERSATION IS DELETED: the messages that wait for its next turn, the one its next start would carry, what a drop at the cap still owed it, and the deliveries that are tried again, a wake it is owed among them (that one could
+   *  START it again). Its producers hear `dropped`, as of an entry that a gate takes away → how many went; null: a list is held unread (its caller keeps the debt, and nothing is taken away) */
+  function dropConversation(cid) {
+    if (stashHold.held() || retryHeld) return null;
+    const waits = stash[cid] || [], tried = retry[cid] || [], n = waits.length + tried.length, had = waits.length || slots[cid] || dropped[cid];
+    delete stash[cid]; delete slots[cid]; delete dropped[cid]; keptNow.delete(cid);
+    for (const e of [...waits, ...tried]) releaseHoldOf(e);   // a turn that will not run is none that was spent
+    if (had) handStash();
+    if (tried.length) { delete retry[cid]; handRetry(); }
+    if (n) emitStash('dropped', cid, [...waits, ...tried]);
+    for (const e of tried) emitRetry('dropped', cid, e, { attempts: Array.isArray(e.attempts) ? e.attempts.length : 0, deleted: true });   // (who sent it says so at its place, and keeps no copy for a conversation that is no more)
+    if (had || tried.length) { log(`[deliver] ${cid}: ${n} waiting entr${n === 1 ? 'y' : 'ies'} dropped: the conversation was deleted`); stashChanged(cid); }
+    return n;
+  }
   const keptDrawn = new Map();   // …and by the FIRST pass after a change was told: what the pages were drawn from. A look of one page alone (it connects) moves the last pass, and tells no other page
   const sameKept = (a, b) => (a ? a.size : 0) === (b ? b.size : 0) && [...(a || [])].every((e) => b.has(e));
   function gateQueue(cid, { write = true } = {}) {
@@ -3856,6 +3872,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  decision, because only it knows whether a turn is running right now. */
   const NOT_RUNNING_WORDS = 'no live inbox for this conversation on any reachable machine';
   async function deliverToConversation(cid, text, opts = {}) {
+    if (DELETED.isGone(cid)) return { ok: false, lane: 'message', kind: opts.kind === 'notification' ? 'notification' : 'peer', refused: 'deleted', code: 'conversation_deleted', reason: 'a person deleted this conversation' };   // row B-333c: nothing is posted, kept or tried again, and nothing starts it
     // Unknown/absent origin = 'peer', the conservative lane (an older caller
     // never silently gains the steer behaviour).
     const kind = opts.kind === 'notification' ? 'notification' : 'peer';
@@ -4384,6 +4401,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     urgentWake, urgentParked: () => Object.values(retry).flatMap((q) => q.filter(calls)), onPlain: (fn) => { plainHands.add(fn); return () => plainHands.delete(fn); }, urgentBehind: putBehind, onUrgentBehind: (fn) => { behindHands.add(fn); return () => behindHands.delete(fn); }, onUnheard: (fn) => { unheardHands.add(fn); return () => unheardHands.delete(fn); }, capAgain, onPacket: (fn) => { packetHands.add(fn); return () => packetHands.delete(fn); },   // row B-8c64
     deliverToConversation: deliverDated, whenItsTurn, waitsInLine, jumpVerdict, peerReachable, liveForWake, unreachableOf, machineAwayOf, machineNameOf: machineName, pairingOf: (hid) => pairingOf(hid).reply, stashFor, stashSlot, slotHolders, drainStash, stashCount, stashPeek, stashHealth, onStash,   // stashPeek: COPIES (the engine's boot reconcile); stashHealth: is the file current (withdraw r5); onStash: the ref'd entries' events (stashed / drained / evicted / unwritten)
     takeTold,   // B-574d: what a record of delivery names leaves the list at a start
+    dropConversation,   // row B-333c: it is deleted
     droppedOf, takeDroppedAgent, seenDropped,   // r10175 (3): the drops at the cap — the agent's line, the person's count
     noteLoadGone,   // r13238 (2): a Codex load that ENDED without landing (its cause; the session's end on each road) — its frames' entries given back now
     noteLoadLanded,   // r13019 / r13025: a Codex resume landed (codex-events' «loaded» record, with ITS session) — the frames that session's load held count their settle bound from now

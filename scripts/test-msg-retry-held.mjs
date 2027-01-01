@@ -452,4 +452,17 @@ console.log('⑫ 主开发 r5164 (2), a silence of the release: the park\'s FAIL
   else ok(!s1y.said && s1y.atStop === s1y.atPark, '⑫b RED CONTROL (the stop neither writes nor says): what memory alone held is lost with no word', s1y);
 }
 
+console.log('⑬ a conversation is deleted while a turn that nobody typed waits to be tried again');
+{
+  // the turn was asked for and counted (its hold), the post got no answer, and the entry is parked with that hold: it will not run now
+  const run13 = async (DL) => {
+    const spend = { asked: [], noted: [], given: [] }, inbox = { n: 1, fail: { ok: false, reason: 'timeout', phase: 'connect', transient: true, elapsedMs: 5003 } }, w = world(DL, { spend, inbox, posts: [], sessions: new Map() });
+    await w.d.deliverToConversation(A, 'a job ended', { kind: 'notification', spendReason: 'job-notification', fromName: 'Stand-in', retry: { producer: 'test-plain' } });
+    const out = { parked: w.d.retryCount(A), held: spend.asked.length - spend.given.length - spend.noted.length }; const heard = []; w.d.onRetry((ev, cid, e, x) => { heard.push([ev, cid === A, e.producer, x.deleted === true]); }); w.d.dropConversation(A); Object.assign(out, { heard, left: w.d.retryCount(A), after: spend.asked.length - spend.given.length - spend.noted.length }); w.d.closeRetries(); return out;
+  };
+  const d13 = await run13(DELIVER0), x13 = await run13(cut(DSRC, '    for (const e of [...waits, ...tried]) releaseHoldOf(e);', '    ', 'its hold is kept', 'mr-drop-hold'));
+  ok(JSON.stringify(d13.heard) === JSON.stringify([['dropped', true, 'test-plain', true]]), '⑬ whoever sent it hears that it was dropped, and why', d13.heard);
+  ok(d13.parked === 1 && d13.held === 1 && d13.left === 0 && d13.after === 0 && x13.after === 1, '⑬ a deleted conversation: what waits for it goes, and what was set aside for its turn is given back. RED (kept): a turn that never ran counts as one that did', { d13, x13 });
+}
+
 report();

@@ -548,6 +548,13 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
     return cur && KEY_RE.test(String(cur.key || '')) ? String(cur.key) : '';
   }
 
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: none is bound to a browser any more → the keys of those that were theirs; null: the file is unread (its caller keeps the debt) */
+  function dropConversation(ids) {
+    const rs = readState(); if (rs.state === 'unknown') { sayUnknown(rs.kind); return null; }
+    const keys = []; for (const id of ids) { const b = rs.all.byConversation[id]; if (b) { if (KEY_RE.test(String(b.key || ''))) keys.push(String(b.key)); delete rs.all.byConversation[id]; known.delete(id); } }
+    if (keys.length) writeAll(rs.all);
+    return keys;
+  }
   /** THE REVERSE READ ("Who can use it", 2026-09-27): the conversation a key is bound to, or '' — a STOPPED
    *  conversation's chip in the Agent browser panel is named by the client from its own session rows through this
    *  id. One file read per call; `conversationsByKey()` = the whole map, read ONCE (a panel with many rows). */
@@ -623,7 +630,7 @@ function create({ dataDir, log = console, listMetas = null, execFileImpl = null 
   /** How many (session, conversation) implicit-fork announcements were journalled (r7). */
   function implicitForks() { return announced.size; }
 
-  return { record, goesOn, onItsWay, spansOf, gaveAway, leftPick, lookup, conversationOf, bindingOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
+  return { record, dropConversation, goesOn, onItsWay, spansOf, gaveAway, leftPick, lookup, conversationOf, bindingOf, conversationsByKey, keys, boundKeys, state, refusals, implicitForks, noteUnbound, conversationIdOf, bindableIdOf, keyDecidedFor, file, dir, MAX_BINDINGS,
     restoreFromNotes, heldFacts, recoveredFacts, landed: () => landedNow(file), judged: () => { const J = JUDGES.get(file); return J && J.done ? J.done : Promise.resolve(null); }, _hold: () => (HELD.get(file) || {}).hold || null, _rebuild: () => { const H = HELD.get(file); return H ? rebuildBindings(file, H, null) : Promise.resolve(false); } };   // r3585
 }
 

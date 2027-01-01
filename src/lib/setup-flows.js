@@ -1,4 +1,4 @@
-import { escHtml, showToast, showConfirmDialog, fetchJson, createModalShell, storeRestoreUnsavedWords, storeUnsavedWords } from './utils.js';
+import { escHtml, showToast, showConfirmDialog, fetchJson, createModalShell, formatSize, storeRestoreUnsavedWords, storeUnsavedWords } from './utils.js';
 import { storesUnsaved } from './store-held.js'; // B-225b's remainder: the rollback points' failed save, named at the dialog's head
 import { maybeNagVault } from './vault-unlock.js'; // lane vault-e2e-password: the tour ends ⇒ the second password (while not set up)
 import { TerminalSession } from './terminal.js';
@@ -731,6 +731,7 @@ export function installSetupFlows(App) {
         return `<p data-diag-push="${esc(a.id)}"><b>${esc(a.label || a.id)}</b> — ${esc(chanCaps.pushLaneText(a.push, a.lane, { t, now: Date.now() }))}</p>${steps}`;
       }).join('');
     })()}
+    ${d.ownLines === undefined ? '' : `<h2>${esc(t('Conversations that VibeSpace keeps itself'))}</h2><p>${esc(d.ownLines ? t('{n} conversations of agents that keep no history of their own, or none that VibeSpace reads: {size}. Each goes when you delete it in the list.', { n: d.ownLines.n, size: formatSize(d.ownLines.bytes) }) : t('Their folder did not answer in time. Open this again in a moment.'))}</p>`}
     <h2>${esc(t('Errors'))}</h2>${errs}
     <h2>${esc(t('Performance metrics'))}</h2>${(() => {
       const m = d.metrics || {};

@@ -49,7 +49,7 @@ export const SS_REL = 'src/server/session-stdout.js', WS_REL = 'src/ws-handler.j
 const SSTXT = read(SS_REL), WSTXT = read(WS_REL), WFTXT = read(WF_REL), OPSTXT = read(OPS_REL);
 export const copies = (suite) => {
   const M = mutantCopies(suite, REPO), of = (rel, text) => (edits, tag) => M.write(rel, edits.reduce((t, [a, b]) => anchored(t, a, b, tag), text), tag);
-  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT), opsCopy: of(OPS_REL, OPSTXT), keysCopy: of(KEYS_REL, read(KEYS_REL)) };
+  return { ssCopy: (from, to, tag) => of(SS_REL, SSTXT)([[from, to]], tag), ssCopies: of(SS_REL, SSTXT), wsCopy: of(WS_REL, WSTXT), wfCopy: of(WF_REL, WFTXT), opsCopy: of(OPS_REL, OPSTXT), keysCopy: of(KEYS_REL, read(KEYS_REL)) };
 };
 
 export const activeSessions = new Map();

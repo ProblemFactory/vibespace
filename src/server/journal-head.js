@@ -194,6 +194,8 @@ function keepOf(session, sid, { buffersDir, writer = null, log = WARN } = {}) {
   return K;
 }
 const KEEPS = new Map();   // file → its session's queue (this process's heads)
+/** what this process still owes a head is on disk → false: it did not land within the writer's bound (row B-333c: src/server/own-lines-store.js reads it at the window's end) */
+const landed = (file) => { const K = KEEPS.get(file); return K ? Promise.resolve(K.landed()).then((ok) => ok !== false) : Promise.resolve(true); };
 /** both names of a head removed, off the loop (an append or a rotation that landed after the end door) */
 function removeBoth(file) { for (const f of [file, `${file}.1`]) fs.rm(f, { force: true }, () => { }); }
 /** THE END OF A HEAD (src/server/wrapper-files.js removeWrapperFiles / the age sweep): the keep ended (no later push asks the writer again),
@@ -558,7 +560,8 @@ async function readHead(session, sid, { buffersDir, max = READ_MAX } = {}) {
 /** THE READER's WORDS from the hub's wiring (src/server/mounts-plugins-wiring.js createSessionMessages): a WHOLE reader of a store that
  *  keeps heads gets `wholeRead` (this file's wholeText for its session) — never a ring-only one, never another store's, and never one of a
  *  session whose history is LOADED (round 354 M5 (a): its re-attach and its status answer from its own manager; they read no head). PURE */
-function readerWords(store, session, sid, { buffersDir = null, ringOnly = false } = {}) {
+function readerWords(store, session, sid, { buffersDir = null, ringOnly = false, active = () => false } = {}) {
+  if (keepsHead(store) && !sid && buffersDir && session && session.backendSessionId) return { ownRead: (parse) => require('./own-lines-store.js').readRuns(buffersDir, session.backend, session.backendSessionId, { active, parse }) };   // row B-333c: a conversation that has no window: the lines kept as its windows went
   if (!keepsHead(store) || ringOnly === true || !session || !sid || session._historyLoaded === true) return {};
   return { wholeRead: () => wholeText(session, sid, { buffersDir }) };
 }
@@ -686,4 +689,4 @@ async function wholeText(session, sid, { buffersDir } = {}) {
   throw Object.assign(new Error(`the kept head moved under each of ${RING.TAIL_ROUNDS} reads`), { code: 'EHEADMOVED' });
 }
 
-module.exports = { missing, RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, noteHole, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX, WRAPPER_FILE, HOLES_MAX };
+module.exports = { landed, streamOf, missing, RING_BOUND, headFileOf, recordLinesOf, rawPlaceOf, isRecordLine, keepsHead, ringReadable, onlyHere, keepCut, keepOf, forgetFile, endLife, headEnd, headEndSync, readHead, wholeText, readerWords, noteLife, noteHole, handAtStop, setIdentity, HEAD_ROTATE, READ_MAX, W_MAX, END_MAX, STOP_HAND_BUDGET_MS, QUEUE_MAX, WRAPPER_FILE, HOLES_MAX };

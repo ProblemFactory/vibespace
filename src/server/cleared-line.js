@@ -69,8 +69,18 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = ()
       const out = []; for (let r = rows.get(idIn(session)); r && out.length < CHAIN && !out.some((x) => x.id === r.before); r = rows.get(r.before)) out.push({ id: r.before, name: r.name });
       return out;
     },
+    /** the conversation that stood in this one's window before it → { id, at: when it was cleared }, or null */
+    beforeId(id) { const r = rows.get(id); return r ? { id: r.before, at: r.at } : null; },
     /** was conversation `id` left by a clear → when it last was, or null */
     leftAt(id) { let at = null; for (const r of rows.values()) if (r.before === id) at = r.at; return at; },
+    /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: their own lines go; in the line of the one that came after, the name goes and the line stays (that chat was cleared, whatever became of the one before) → was there anything; null: held unread */
+    dropConversation(ids) {
+      if (hold.held()) return null;
+      const its = new Set(ids); let went = false;
+      for (const [id, r] of [...rows]) { if (its.has(id)) { rows.delete(id); went = true; } else if (its.has(r.before) && r.name) { rows.set(id, { ...r, name: '' }); went = true; } }
+      if (went) land();
+      return went;
+    },
     stop() { hold.stop(); },
     file: FILE,
   };
@@ -120,4 +130,5 @@ function leftSince(key, ended = 0, sessions = []) {
   return null;
 }
 
-module.exports = { create, install, told, begunAtClear, beforeOf, leftSince, recordOf, MAX, NAME_MAX };
+const installed = () => store;
+module.exports = { create, install, installed, told, begunAtClear, beforeOf, leftSince, recordOf, MAX, NAME_MAX };

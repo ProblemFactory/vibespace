@@ -59,6 +59,11 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   // declaration further down sits in its dead zone until the body reaches it
   let firstSyncWindow = Number.isFinite(firstSyncWindowMs) && firstSyncWindowMs >= 0 ? firstSyncWindowMs : FIRST_SYNC_WINDOW_MS, firstSyncedAt = -Infinity;
   const startingHere = new Set();   // r15710 (3): the starts this process is making (landFirstRecord; takeAwayUnstarted judges none of them) — here for the same reason
+  // row B-333c (主开发 r19514): AN END WRITES ITS LAST WORDS AND ITS RECORD A MOMENT AFTER IT LEFT THE LIST. A person's deletion waits for that, or they would stand behind it. window → { ids, p }
+  const endsOut = new Map();
+  function endOut(id, session) { let done = null; const mine = { ids: [session.claudeSessionId, session.backendSessionId].filter(Boolean), p: new Promise((r) => { done = r; }) }; endsOut.set(id, mine); return () => { if (endsOut.get(id) === mine) endsOut.delete(id); done(); }; }
+  /** the ends of these conversations, once they are put away → their windows */
+  async function endsOver(ids, { ms = 20000 } = {}) { const out = [...endsOut].filter(([, e]) => e.ids.some((x) => ids.includes(x))); if (!out.length) return []; let t = null; const late = new Promise((r) => { t = setTimeout(r, ms, true); }), was = await Promise.race([Promise.all(out.map(([, e]) => e.p)).then(() => false), late]); clearTimeout(t); return was ? null : out.map(([id]) => id); }
   const exitProxyRef = mk(getExitProxy);                // verify-r2 A3-r2 / ask-a: a dead conversation's exit pairs + waiting asks end with it
   const dialBridgeRef = mk(getDialBridge);              // why a paired machine's terminal is over, its holder's own word (src/dial-session-bridge.js whyOver)
   const usageHistory = mk(getUsageHistory);
@@ -697,7 +702,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // (finalized, Terminate's unlinked meta, a SIGKILLed wrapper) read ONCE,
     // synchronously, exactly as before.
     const wrapperMetaPath = path.join(BUFFERS_DIR, id + '.json');
+    const over = endOut(id, session); let buried = null;   // row B-333c: a deletion waits for this end's own files
     const finishTeardown = (wrapperMeta, settle) => { // (body at its pre-r4 indentation: the diff is the wait)
+    try {
     // The wait yielded the loop: a Terminate (the kill path deletes the
     // session and unlinks its files itself) or a replacement owns it now.
     if (activeSessions.get(id) !== session) return;
@@ -789,9 +796,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     if (cleanupOnExit) {
       const tombDir = path.join(rootDir, 'data', 'exit-tombs');
       const more = keepTomb(path.join(tombDir, `${id}.meta.json`), { ...(wrapperMeta && typeof wrapperMeta === 'object' ? wrapperMeta : (settle.torn ? { metaUnreadable: true } : { metaMissing: true })),
+        ...((conversation) => (conversation ? { conversation } : {}))(require('./chat-attachments.js').linkOfSession(session).tx),   // row B-333c: a chat's own side file names none, and with the conversation these go (a branch that still waited had none of its own)
         exitedAt: Date.now(), socketFate: facts.socketFate, wrapperFate: facts.wrapperFate, settleMs: settle.waitedMs }, id);
       putback.keptBack(session).then((mark) => { if (mark) more({ left: undefined }); }).catch(() => { });   // B-b79a: the words it held are in the box, on the disk: the copy goes on without them
-      buryEnd(tombDir, id, more).catch((e) => console.warn(`[session] ${id}: its end's files were not all put away (${(e && e.code) || 'error'}) — what is left stays for the age sweep`));
+      buried = buryEnd(tombDir, id, more, session).catch((e) => console.warn(`[session] ${id}: its end's files were not all put away (${(e && e.code) || 'error'}) — what is left stays for the age sweep`));
     }
     // B-882d (主开发 r7552): a process that ended BY ITSELF after an error ended its turn — its wrapper's meta says so
     // (`endedAfterError`: data/bin/agy-wrapper.js) — keeps a kept record of its own, the session already out of the live map: the wake
@@ -824,6 +832,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // a second one only notifies. The rule is PURE (exit-facts unexpectedExitVerdict) over the facts the line printed.
     if (!mayRunMark) try { require('./unexpected-exit').onExit(session, id, facts, { midTurn }); } catch (e) { console.warn(`[unexpected-exit] ${id}: not judged — ${e.message}`); }
     broadcastActiveSessions();
+    } finally { Promise.resolve(buried).then(over, over); }
     };
     settleWrapperMeta(wrapperMetaPath, WRAPPER_SETTLE_MS, finishTeardown);
   });
@@ -953,11 +962,12 @@ async function keepTail(tombDir, id) {
 /** B-574d (主开发 r15669 (4)): A CONVERSATION's END PUTS ITS FILES AWAY OFF THE HUB's LOOP, in one order: the tail; only when it stands, the
  *  wrapper's files; then the week's sweep. A stop or a crash in between finds the buffer and the side file whole beside a tail or none —
  *  never neither; the age sweep takes them. `more` = keepTomb's: what the tail's read found is said in the tomb's record. */
-async function buryEnd(tombDir, id, more) {
+async function buryEnd(tombDir, id, more, session = null) {
   const tailUnread = await keepTail(tombDir, id);
   if (tailUnread) more({ tailUnread });
   if (activeSessions.has(id)) return;   // alive again under this id meanwhile: the files are the living one's
-  await WF.removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts; r7308: the .buf kept when its tail was not read whole
+  if (session) await require('./chat-attachments.js').atEnd(path.join(path.dirname(tombDir), 'chat-attachments'), id, session).catch((e) => console.warn(`[session] ${id}: the folder of its dropped files was not told whose it is (${(e && e.code) || 'error'})`));
+  await WF.removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread, of: session, back: () => activeSessions.has(id) }); // THE ONE LIST (lane human-cli r5): .buf, .json, .receipts; r7308: the .buf kept when its tail was not read whole
   await sweepTombs(tombDir);
 }
 /** The tombs' own sweep: a .tail or a .meta.json older than 7 days goes (exit-facts tombExpired). It looked at EVERY kept tomb on the loop at
@@ -1801,7 +1811,7 @@ function attachToDtach(id, socketPath, session, { repaint = false, restore = fal
     count: (session, act, code) => { void COUNTS.note(session, act, code); if (act === 'say' && code === 'ok') INTERACTIVE.sent(); }, folder: (o) => require('./folder-door.js').installed()?.toldOf(o) || null, answerNow: (o) => require('./folder-door.js').installed()?.answerNow(o) || null, first: () => COUNTS.first(),
     words: (session, id) => require('./interactive-hand.js').takeOver(session, (texts) => putback.back(session, id, texts, { once: true })),
     left: (session, id) => { void require('./terminal-cards.js').leftWaiting(session, id).then(({ left, conv }) => { if (left) { const facts = putback.atEnd(session, id, left, conv); keepMark(session, id); if (facts) saysLeft(session, id, facts); } }).catch((e) => { console.warn(`[interactive] ${id}: what waited in its program was not given back: ${(e && (e.code || e.name)) || 'error'}`); saysLeft(session, id, { lost: true, unread: true }); }); } });   // row B-1c52: told behind `exited`, for its file is read after the end. `unread`: nobody knows whether something waited; a page that showed some says so
-  return { setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
+  return { endsOver, setupSessionPty, attachToDtach, readSessionMeta, readSessionMetaOff, owedMeta, metaSeqOf, writeSessionMeta, patchSessionMeta,
     deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
     applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos,
     reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack, unpin: (id, words, o) => putback.wentOff(id, words, o),

@@ -118,7 +118,7 @@ const DFILE = require('./agentd/durable-file.js'); // B-574d (lane bl-machines-b
 const SR = require('./store-read.js');            // …the ONE read's answer (data / missing / unreadable / torn)
 const crypto = require('crypto');
 const { nameFromText } = require('./discovery-facts');
-const { AcpSessionMessages } = require('./acp-message-manager');
+const { AcpSessionMessages } = require('./acp-message-manager.js');
 
 /** THE OTHER GENERATION (主开发 r19496, lane lg-providers). From version 2 on `opencode serve` is another program: other roads, other shapes, other flags. This module speaks version 1's, so a program of version 2 is asked
  *  its version and never started as the service. → its number, where its own line says one from 2 on, else null (an older one, or none that says it: tried as ever) */
@@ -558,6 +558,8 @@ class OpencodeServeClient {
     }
     return null;
   }
+  /** DELETE /session/:id: the session and all its data */
+  deleteSession(id, { timeoutMs = READ_TIMEOUT_MS } = {}) { return this.request('DELETE', `/session/${encodeURIComponent(id)}`, { timeoutMs }); }
   fork(id, { messageID = null, directory = null, timeoutMs = READ_TIMEOUT_MS } = {}) {
     return this.request('POST', `/session/${encodeURIComponent(id)}/fork`, { query: { directory }, body: messageID ? { messageID } : {}, timeoutMs });
   }
@@ -2106,6 +2108,20 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
     }
     return keep(id, { at: now(), session, messages: Array.isArray(messages) ? messages : [], records });
   }
+  /** row B-333c: a person deleted the conversation (user action: LOUD). One that is gone already is done */
+  async function deleteSession(id, { timeoutMs = READ_TIMEOUT_MS } = {}) {
+    const client = await locator.client({ budgetMs: timeoutMs });
+    if (!client) throw new OpencodeServeError(reasonUnavailable(), { code: 'unavailable' });
+    try { await client.deleteSession(id, { timeoutMs }); } catch (e) { if (!e || e.status !== 404) throw e; }
+    convo.delete(id); invalidate();
+    return true;
+  }
+  /** the conversations of the helpers that these began, as the last list has them. None while the service of version 1 does not run: nothing of them could go */
+  function helpersOf(ids) {
+    const its = new Set(ids), out = []; if (!locator.state().ready) return out;
+    for (let more = true; more;) { more = false; for (const s of cache.list || []) if (s && s.parentID && its.has(s.parentID) && !its.has(s.id)) { its.add(s.id); out.push(s.id); more = true; } }
+    return out;
+  }
   /** POST /session/:id/fork → the NEW session (user action: LOUD; refused when the serve has no fork endpoint). */
   async function forkSession(id, { cwd = null, messageID = null, timeoutMs = READ_TIMEOUT_MS } = {}) {
     const client = await locator.client({ budgetMs: timeoutMs });
@@ -2446,7 +2462,7 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
       reads: twoNow(), listed: !!cache.list, listError: twoNow() ? cache.lastError : null, liveLane: laneSt, liveLaneHealthy: laneHealthy(), pendingQuestions: questionsWarm() ? live.questions.size : 0, busySessions: live.statuses.size, dirty: !!cache.dirty };
   }
   const act = (f) => async (...a) => { live.acts++; try { return await f(...a); } finally { live.acts--; } };
-  return { discover, sessionModel, readConversation, readConfig, forkSession: act(forkSession), invalidate, state: stateOf, reasonUnavailable, locator, _names: names,
+  return { discover, sessionModel, readConversation, readConfig, forkSession: act(forkSession), deleteSession: act(deleteSession), helpersOf, invalidate, state: stateOf, reasonUnavailable, locator, _names: names,
     revertTo: act(revertTo), unrevert: act(unrevert), pendingQuestions, answerQuestion: act(answerQuestion), rejectQuestion: act(rejectQuestion), openPty, closePty, resizePty, reapPtys, opening: () => live.ptyOpening > 0 || live.acts > 0, todos, statusMap,
     armLive, stopLive, _live: live };
 }
@@ -2459,12 +2475,15 @@ function createFacts(locator, { now = Date.now, nameBatch = NAME_BATCH, listCach
 /** WHO READS A CONVERSATION OF ANOTHER MACHINE: (host, id) → { records, session }, handed in by the hub's access layer (src/server/opencode-access.js); this module runs on those machines too, and reaches none itself */
 let readerThere = null;
 const setReaderThere = (fn) => { readerThere = typeof fn === 'function' ? fn : null; };
+const servedBy = new Map();   // row B-333c: a conversation → { by: 'serve' | 'own', at }: which list its open view was drawn from. Its pages are cut out of that one, whatever the service does meanwhile: a place in the one is another message in the other
+const SERVED_MS = 30 * 60000;
 class OpencodeServeSessionMessages extends AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir = null, live = false, facts = null, ringOnly = false, wholeRead = null } = {}) {
+  constructor(session, sessionId, { buffersDir = null, live = false, facts = null, ringOnly = false, wholeRead = null, ownRead = null } = {}) {
     // B-54e3 THE KEPT HEAD (主开发 r14502): a conversation in the live map reads its journal — the ring alone when asked for it (stage B,
     // C3), else the kept head then the ring (`wholeRead`); one not in the live map reads the serve, whole, as before
     const isLive = !!live || !!(session && typeof session.buffer === 'string' && session.buffer.length);
-    super(session, sessionId, { buffersDir, ringOnly: isLive && ringOnly === true, wholeRead: isLive ? wholeRead : null });
+    super(session, sessionId, { buffersDir, ringOnly: isLive && ringOnly === true, wholeRead: isLive ? wholeRead : null, ownRead: isLive ? null : ownRead });
+    this.programsName = 'OpenCode';
     this._live = isLive;
     this._facts = facts;
     this._serveLoaded = false;
@@ -2475,10 +2494,18 @@ class OpencodeServeSessionMessages extends AcpSessionMessages {
     const id = this._session?.backendSessionId || this._session?.sessionId || this._sessionId || null;
     const there = (this._session && this._session.host && this._session.host !== 'local') ? String(this._session.host) : null;   // another machine's: never this one's program, whose word on it would be about the wrong computer
     if (!id || (!there && !this._facts)) { this._serveLoaded = true; return; }
-    if (there && !readerThere) throw new OpencodeServeError('an ended OpenCode conversation of another machine cannot be read here yet', { code: 'unavailable' });
-    const { records, session } = there ? await readerThere(there, id) : await this._facts.readConversation(id);
-    this._all = records;
-    this._serveSession = session || null;
+    const key = there ? `${there} ${id}` : id, asked = async () => { if (there && !readerThere) throw new OpencodeServeError('an ended OpenCode conversation of another machine cannot be read here yet', { code: 'unavailable' }); return there ? readerThere(there, id) : this._facts.readConversation(id); };
+    const was = servedBy.get(key), by = was && !this._session?.opens && Date.now() - was.at < SERVED_MS ? was.by : null, note = (w) => { servedBy.delete(key); servedBy.set(key, { by: w, at: Date.now() }); if (servedBy.size > 200) servedBy.delete(servedBy.keys().next().value); };
+    const own = async () => { if (!(await this._ownLines(true))) return false; this._serveLoaded = true; this.source = 'own-lines'; note('own'); return true; };
+    if (by === 'own' && await own()) return;
+    let got = null;
+    try { got = await asked(); } catch (e) {   // its service is off (as it ships), does not answer, its machine is away, or has the conversation no more: what VibeSpace kept (row B-333c); nothing kept: refused as before
+      if (by === 'serve' || !(await own())) throw e;
+      return;
+    }
+    note('serve');
+    this._all = got.records;
+    this._serveSession = got.session || null;
     this._serveLoaded = true;
   }
 }
@@ -2491,7 +2518,7 @@ const NULL_FACTS = Object.freeze({
   readConversation: async (id) => { throw new OpencodeServeError(`OpenCode serve is not configured on this instance (conversation ${id})`, { code: 'unconfigured' }); },
   forkSession: async () => { throw new OpencodeServeError('OpenCode serve is not configured on this instance', { code: 'unconfigured' }); },
   readConfig: async () => { throw new OpencodeServeError('OpenCode serve is not configured on this instance', { code: 'unconfigured' }); },
-  invalidate: () => { },
+  invalidate: () => { }, helpersOf: () => [],
   state: () => ({ installed: false, ready: false, parked: false, caps: null, configured: false, autostart: false, envForced: null, stopped: true, liveLane: null, liveLaneHealthy: false, pendingQuestions: 0, busySessions: 0 }),
   reasonUnavailable: () => 'OpenCode serve is not configured on this instance',
   locator: null,

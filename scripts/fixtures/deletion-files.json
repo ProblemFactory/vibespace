@@ -1,0 +1,197 @@
+{
+ "about": "row B-333c (主开发 r19514): every file of data/ that no store of src/timed-sync.js is named after, by the place of src/delete-places.js that has it (`ids`: an id, a time, a count; `nothing`: nothing of a conversation, a person's own dictionary among them). Held against the list of scripts/test-data-store-census.mjs by scripts/test-conversation-delete.mjs: a new file that nobody thought of here is red. It stands here and not in src/, for there a store's name is its reader's alone.",
+ "files": {
+  "windows": [
+   "session-buffers/<sock>",
+   "session-meta/<id>.json",
+   "exit-tombs/<sock>",
+   "chat-frames/<id>"
+  ],
+  "remote-copies": [
+   "remote-jsonl/<host>/"
+  ],
+  "rewinds": [
+   "rewind-kept/<press>/"
+  ],
+  "waiting": [
+   "msg-queued.json",
+   "job-notifications.json",
+   "job-notifications-read/<conversation>.md"
+  ],
+  "sent": [
+   "sent-record.json"
+  ],
+  "lines": [
+   "writes-lost.json"
+  ],
+  "person": [
+   "drafts.json",
+   "stage-sync.json",
+   "draft-pictures.json",
+   "settings-sync.json"
+  ],
+  "layouts": [
+   "layouts.owed.json",
+   "layout-history/<point>"
+  ],
+  "owners": [
+   "browser-env/bindings.json",
+   "browser-profiles/<key>/.vibespace-kept.json"
+  ],
+  "jobs": [
+   "job-logs/<run>/"
+  ],
+  "others": [
+   "tasks.json",
+   "archive/task-plans-legacy.json",
+   "archive/task-group-archived-members.json",
+   "archive/task-group-member-names.json",
+   "archive/ready-made-teams.json",
+   "channels/outbox.json",
+   "channels/groups.json",
+   "channels/api-proposals.json",
+   "channels/api-cards.json",
+   "channels/msgs/<account>/<conv>.ndjson",
+   "feedback.json",
+   "app-proposals.json"
+  ],
+  "pages": [
+   "published-pages.json",
+   "published-pages/<id>"
+  ],
+  "usage": [
+   "usage-history/attribution.ndjson",
+   "usage-history/otel-truth.ndjson",
+   "usage-history/otel-truth.pending.ndjson",
+   "usage-history/events-<YYYY-MM>.ndjson",
+   "usage-history/turns-<YYYY-MM>.ndjson",
+   "usage-history/_held/<host>/"
+  ],
+  "audits": [
+   "channels/audit.ndjson",
+   "channels/archive/audit-<day>.ndjson",
+   "browser-peer-audit.jsonl",
+   "grants-audit.jsonl",
+   "vault-run-tools.json"
+  ],
+  "incidents": [
+   "incidents/<id>/bundle.json",
+   "telemetry/<shard>"
+  ],
+  "browser": [
+   "browser-lineage-journal.ndjson",
+   "browser-takeovers.json",
+   "browser-login-reminders.json"
+  ],
+  "folder": [
+   "uploads-sync.json",
+   "extract-journal.json"
+  ],
+  "ids": [
+   "pool-pins/<pool>/<sock>",
+   "pool-links/<pool>/<sid>",
+   "window-leases.json",
+   "window-reach.json",
+   "channels/dispatch-ledger.json",
+   "channels/wake-pace.json",
+   "channels/index-acts.ndjson",
+   "vault-use-marks.json",
+   "vault-grants.json"
+  ],
+  "nothing": [
+   "reset-credit-tries.json",
+   "job-secrets.leftover.json",
+   "channels/index.json",
+   "channels/poll-stamps.json",
+   "channels/adapters.json",
+   "channels/aliases.json",
+   "pod-update.json",
+   "auth.json",
+   "integrations.json",
+   "vault.json",
+   "cli-level-reported.json",
+   "spend-budget.born.json",
+   "job-secrets.retired.json",
+   "relay-token.json",
+   "host-mounts.json",
+   "device-mounts.json",
+   ".accounts-key",
+   ".mounts-key",
+   ".integrations-key",
+   ".channels-key",
+   ".app-secrets-key",
+   "browser-passkeys.key",
+   "agentd/dial-tokens.json",
+   "subs/<account>/",
+   "codex-subs/<account>/",
+   "desktop-apps/<id>/portal/secrets.json",
+   "plugins-state/<id>/seeds.json",
+   "usage-anchors/anchors-<key>.ndjson",
+   "agentd/hub-id",
+   "ssh/id_ed25519",
+   "<key>.sealed markers",
+   "agentd-tokens.json",
+   "browser-engines.json",
+   "tailnet-door.json",
+   "browser-tools/cli-pin.json",
+   "usage-anchors/rates.json",
+   "usage-history/_cursors.json",
+   "usage-history/_host-cursors/<host>.json",
+   "usage-history/.attrib-rebake-v1",
+   "ssh/<host>.pin",
+   "tls/<domain>.crt|.key",
+   "browser-env/<key>.json|.profile|.cwd",
+   "browser-env/display/<key>",
+   "claude-cli-dumps/<version>.json",
+   "cli-self-measure.json",
+   "migrations.json",
+   "mount-tokens.json",
+   "plugins.json",
+   "instance-url.json",
+   "usage-reset-claims.json",
+   "hook-root-notice.json",
+   "opencode-serve.json", "opencode-serve.word",
+   "browser-passkeys.json",
+   "cli-unmeasured-notice.json",
+   "dropline-oauth.json",
+   "instance.json",
+   "maintenance.json",
+   "plugin-registry.json",
+   "voice-suggestions.json",
+   "tls/state.json",
+   "usage-cache/__models__.json",
+   "usage-history/otel-token",
+   "usage-history/pricing.json",
+   "channels/<account>/people.json",
+   "channels/attachments/<account>/lru.json",
+   "channels/webhook/callers.json",
+   "channels/webhook/pair-pending.json",
+   "usage-cache/<account>.json",
+   "telemetry/.instance-id",
+   "channels/<account>/search-memo.json",
+   "channels/<account>/feed-misses.json",
+   "agy-subs/<account>/",
+   ".agent-hooks-optout",
+   "jobs.lock",
+   "usage-history/.attrib-emptied.json",
+   "agentd/host-<id>.token",
+   "job-secrets.json",
+   "boot-trace.json",
+   "usage-probe-log.ndjson",
+   ".no-home",
+   "archive/readings-foreign-usage-cache.ndjson",
+   "archive/readings-window-mismatch.ndjson",
+   "browser-tools/install-running.json",
+   "spend-budget.lock",
+   "server.pid",
+   "vnc.pid",
+   "update.log",
+   "pool-journal.log",
+   "opencode-serve/README.txt",
+   "cli-self-measure/run-<n>",
+   "mount-logs/<id>.log",
+   "ssh/<host>.key",
+   "ssh/k<12 hex>.landing"
+  ]
+ }
+}

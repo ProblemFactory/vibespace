@@ -79,6 +79,11 @@ Object.assign(harness.store, {
   // (id, {cwd}) → the NEW Session {id, title, directory, …}; throws LOUDLY
   // (not installed / parked / unreachable / no fork endpoint / 404)
   forkSession: (id, opts) => serve.facts().forkSession(id, opts || {}),
+  // row B-333c (src/program-files.js): a person deletes the conversation: OpenCode's service takes it out of its database, with its messages → { went }; it throws by its code (off as it ships: `unavailable`)
+  dropOwn: async (id, ids = [id]) => { const its = [...new Set([id, ...ids])]; for (const x of its.reverse()) await serve.facts().deleteSession(x); return { went: its.length }; },   // (its helpers first: while it stands it is in the list, and can be deleted once more)
+  /** …and the conversations of its helpers go with it. No branch reads its record: the service copies it */
+  relatives: async (ids) => ({ helpers: serve.facts().helpersOf(ids), taken: [], forks: [] }),
+  dropsNone: () => !!serve.facts().state().otherVersion,   // from version 2 on nothing that VibeSpace may ask of the program takes a conversation away (src/opencode-two.js): its record stays, whatever runs
   // RESUME CONTINUITY (B-6b6d round 2): OpenCode's OWN session record names the
   // model, so this harness CAN answer "what is this conversation on" and the
   // hook's PRESENCE says so (src/resume-continuity.js — a knob with no source
@@ -97,6 +102,8 @@ Object.assign(harness.store, {
   readPermissionConfig: (opts) => serve.facts().readConfig(opts || {}),
   /** Why the store is unavailable right now (user-action error text). */
   unavailableReason: () => serve.facts().reasonUnavailable(),
+  /** …asked by who does not know whether it is: null = it runs */
+  offBecause: () => (serve.facts().state().ready || serve.facts().state().reads ? null : serve.facts().reasonUnavailable()),
   serveState: () => serve.facts().state(),
 });
 

@@ -901,7 +901,7 @@ const uploadPlace = async (req, res) => {   // B-e0c3: named — the resume's fi
       // (its smalls, 主开发 09:18Z): the landing's ANSWER is read — not on disk (rejected, or held past the writer's bound) ⇒ NO file is
       // placed and the upload is refused by name (the person uploads again); the same link already on disk is not written again
       const live = req.app.locals.activeSessions && req.app.locals.activeSessions.get(conv);
-      const L = await CA.linkOnDisk(path.dirname(path.dirname(destRoot)), conv, live ? { backend: live.backend || 'claude', tx: live.backendSessionId || live.claudeSessionId || null } : {});
+      const L = await CA.linkOnDisk(path.dirname(path.dirname(destRoot)), conv, live ? CA.linkOfSession(live) : {});
       if (!L.ok) { const msg = `nothing was uploaded: this conversation's folder link is not on disk yet (${L.why}) — upload again in a moment`; throw Object.assign(new Error(msg), { status: 503, pullBody: { error: msg, code: 'not-on-disk', notOnDisk: true } }); }
     }
     for (let i = 0; i < req.files.length; i++) {

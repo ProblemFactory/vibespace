@@ -65,11 +65,20 @@ async function placeFile(src, dir, name) {
 
 /** THE LINK: which conversation a folder belongs to ({backend, tx} — tx = its transcript id when known), through the store
  *  writer (temp + rename on its own thread). → the file, or null for a bad id. */
+const WAS_MOST = 32;
+/** …and `was`: who had the folder before (row B-333c: a chat goes on in its window behind a /clear) → [{ tx, until }]: a file that came in before `until` was dropped into that one. A folder changes hands here alone, before the next file is placed */
+const wasOf = (cur, tx, now = Date.now(), from = null) => { const was = (cur && Array.isArray(cur.was) ? cur.was : []).filter((x) => x && typeof x.tx === 'string' && Number(x.until) > 0); return (cur && !cur.unreadable && typeof cur.tx === 'string' && tx && cur.tx !== tx && cur.tx !== from ? [...was, { tx: cur.tx, until: now }] : was).slice(-WAS_MOST); };
+/** WHOSE A WINDOW'S FOLDER IS, by its session or the record of one. A BRANCH THAT WAITS FOR ITS FIRST MESSAGE goes by its source's id until it has one of its own: nothing dropped into it is the source's, which never had this window (`from`: whom it was made of;
+ *  a link that names that one was written so by an earlier version, and is put right) */
+function linkOfSession(s) {
+  const F = require('../claude-lock-capture.js'), live = !!s && '_forkRequested' in s, waits = !!s && (live ? F.liveForkPending(s) : F.restoredForkPending(s)), from = (s && (s._forkSourceId || s.forkSourceId)) || null;
+  return { backend: (s && s.backend) || 'claude', tx: (!waits && s && (s.backendSessionId || s.claudeSessionId)) || null, ...(from ? { from } : {}) };
+}
 const linkOf = (conv, of = {}) => ({ v: 1, conv, backend: of && typeof of.backend === 'string' && of.backend ? of.backend : null, tx: of && typeof of.tx === 'string' && CONV_RE.test(of.tx) ? of.tx : null });
 function writeLink(root, conv, of = {}, writer = null) {
   if (!convOk(conv)) return null;
   const file = path.join(root, conv, LINK_FILE);
-  const link = linkOf(conv, of);
+  const link = linkOf(conv, of); if (Array.isArray(of.was) && of.was.length) link.was = of.was;
   const w = writer ? writer() : require('../store-writer.js').storeWriter();
   w.dirty(file, { name: 'chat-attachments-link.write', mode: 0o600, produce: () => JSON.stringify(link) });
   return file;
@@ -82,10 +91,16 @@ async function linkOnDisk(root, conv, of = {}, writer = null) {
   const want = linkOf(conv, of), file = path.join(root, conv, LINK_FILE);
   const cur = await readLink(root, conv);
   if (cur && !cur.unreadable && cur.v === want.v && cur.conv === want.conv && (cur.backend || null) === want.backend && (cur.tx || null) === want.tx) return { ok: true, file, wrote: false };
-  if (!writeLink(root, conv, of, writer)) return { ok: false, file, why: 'the link could not be made' };
+  if (cur && !cur.unreadable && cur.tx && !(of && (of.backend || of.tx)) && cur.conv === want.conv) return { ok: true, file, wrote: false };   // nobody can say now whose it is: what is known of it stands
+  if (!writeLink(root, conv, { ...of, was: wasOf(cur, want.tx, Date.now(), of && of.from) }, writer)) return { ok: false, file, why: 'the link could not be made' };
   const w = writer ? writer() : require('../store-writer.js').storeWriter();
   try { return (await w.durable(file)) === true ? { ok: true, file, wrote: true } : { ok: false, file, why: 'not on disk inside the writer\'s bound' }; }
   catch (e) { return { ok: false, file, why: `the write failed (${(e && (e.code || e.message)) || e})` }; }
+}
+/** THE WINDOW HAS ENDED: its folder, if it has one, says whose it was by the last word there is; a branch had no id yet when a file was dropped into it, and the record that knows it is used up by the next start */
+async function atEnd(root, conv, session, writer = null) {
+  const cur = convOk(conv) ? await readLink(root, conv) : null, of = linkOfSession(session);
+  return cur && !cur.unreadable && of.tx ? linkOnDisk(root, conv, of, writer) : null;
 }
 /** the folder's link: the link | null (NO link: the file is not there — ENOENT, a read that SUCCEEDED in saying so) |
  *  {unreadable: true} (any other read error, or bytes that do not parse — a half-written file: nothing is proven) */
@@ -125,7 +140,8 @@ function create({ root, knownIds = async () => new Set(), linkOf = async () => n
     let l = null; try { l = await linkOf(conv); } catch { l = null; }
     if (!l || (!l.backend && !l.tx)) return;
     const cur = await readLink(root, conv);
-    if (!cur || cur.backend !== (l.backend || null) || (l.tx && cur.tx !== l.tx)) writeLink(root, conv, { backend: l.backend || null, tx: l.tx || (cur && cur.tx) || null }, W);
+    const known = cur && cur.tx !== l.from ? cur.tx : null;   // (its source's id is none of a branch's)
+    if (!cur || cur.backend !== (l.backend || null) || (l.tx && cur.tx !== l.tx) || (cur.tx && cur.tx !== (l.tx || known || null))) writeLink(root, conv, { backend: l.backend || null, tx: l.tx || known || null, was: wasOf(cur, l.tx, Date.now(), l.from) }, W);
   }
   /** at start: the writer's own temp files a crash left (older than a minute: a write still running is younger) → removed;
    *  every folder the hub lists gets its link */
@@ -225,7 +241,6 @@ function locateIsProof(backend) {
   try { const h = require('../harnesses').list().find((x) => x && x.id === backend); return !!(h && h.store && h.store.locateIsProof === true); } catch { return false; }
 }
 function hubKnowledge({ activeSessions = new Map(), metaDir, transcripts = transcriptIndexes, proofOf = locateIsProof, memoMs = 5000 } = {}) {
-  const linkOfSession = (s) => ({ backend: (s && s.backend) || 'claude', tx: (s && (s.backendSessionId || s.claudeSessionId)) || null });
   let index = null, indexAt = 0;
   const indexNow = () => {   // ONE walk of the transcript trees per door question (a few seconds' memo), shared by every folder
     if (!index || Date.now() - indexAt > memoMs) { indexAt = Date.now(); index = Promise.resolve().then(transcripts).catch(() => ({ has: () => null })); }
@@ -257,4 +272,4 @@ function hubKnowledge({ activeSessions = new Map(), metaDir, transcripts = trans
   };
 }
 
-module.exports = { create, hubKnowledge, conversationVerdict, transcriptIndexes, locateIsProof, placeFile, writeLink, linkOnDisk, readLink, isTemp, convOk, CONV_RE, TMP_SUFFIX, TMP_RE, TMP_AGE_MS, LINK_FILE, RECORD_RE };
+module.exports = { create, hubKnowledge, linkOfSession, atEnd, conversationVerdict, transcriptIndexes, locateIsProof, placeFile, writeLink, linkOnDisk, readLink, isTemp, convOk, CONV_RE, TMP_SUFFIX, TMP_RE, TMP_AGE_MS, LINK_FILE, RECORD_RE };

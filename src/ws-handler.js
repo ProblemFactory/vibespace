@@ -978,7 +978,7 @@ function registerWsHandler(wss, ctx) {
       // .receipts a wrapper killed past its own exit handler leaves (off the loop). B-318f: only once every process the end named is
       // proven gone — a conversation NOT PROVEN GONE keeps them (no file is removed under a writer that may live); its later look takes them
       const dropFiles = () => {
-        removeWrapperFiles(BUFFERS_DIR, data.sessionId);
+        removeWrapperFiles(BUFFERS_DIR, data.sessionId, { of: session });
         if (session._metaUnread && session._metaUnread.id) removeWrapperFiles(BUFFERS_DIR, session._metaUnread.id);   // r6695 (6): a survivor listed while its files were read is named by its SOCKET; its own wrapper files carry the id its record names
       };
       if (!standing.length && !keepFiles) dropFiles();   // r11718 U2: a move's end hands them to its judge (keepFiles)
@@ -2388,13 +2388,14 @@ function registerWsHandler(wss, ctx) {
               break;
             }
             try { const warm = harnessOf(data.backend || 'claude').store?.warmTranscript; if (warm) await warm(bsid, data.cwd || '', { remote: !!data.host, short: SHORT.viewWants(data) }); } catch { }
-            sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', host: data.host || '', buffer: '' });
+            sm = createSessionMessages({ backend: data.backend || 'claude', backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid, cwd: data.cwd || '', host: data.host || '', buffer: '', opens: true });
             viewHid = SSH.getHistorySessionId({ backendSessionId: bsid, claudeSessionId: data.claudeSessionId || bsid });
           } else break;
           await readOffLoop(sm, { label: `history-ask ${data.sessionId}`, wanted: current, bulk: live ? BULK.isBulk(live) : false, anew: !!live && SHORT.owed(live), short: !live && SHORT.viewWants(data) });   // the mark read through its one place (never consumed here); `anew`: its newest part was looked at and is no history (src/server/short-load.js); `short`: a View History's, as its attach reads it
           if (!current()) break;
           let parsed = true;
           try { sm.raw(); } catch (e) { parsed = false; console.warn(`[ws] history-ask ${data.sessionId}: its read failed — ${(e && e.message) || e}`); }   // a reader with no off-loop read (claude's): its parse — the warm's copy, or the refusal from memory
+          if (parsed && viewHid && typeof sm.prepare === 'function') { try { await sm.prepare(); } catch { /* its program's refusal: the view that draws itself anew says it */ } }   // row B-333c: a conversation that VibeSpace alone keeps, or whose program keeps it behind a service, is read there, as its view does; one that cannot be read is «not loaded» by the reader's word (below)
           if (!parsed) { reply({ type: 'history-not-loaded', historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: null }); break; }   // never «ready» for a read that failed
           if (viewHid && copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d: as the view's own answer says it (below)
           if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: never «ready» for a look that was not made
@@ -3099,7 +3100,7 @@ function registerWsHandler(wss, ctx) {
               parentThreadId: data.parentThreadId || null,
               cwd: data.cwd || '',
               host: data.host || '',   // r8097 (3): the machine whose «did not answer» note this load reads
-              buffer: '',
+              buffer: '', opens: true,   // (row B-333c: this read decides which list the window counts in, where a program has two)
             };
             let sm = createSessionMessages(asked);
             // THE FOURTH READER SITE (found by the S9-remainder browser leg,

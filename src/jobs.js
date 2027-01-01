@@ -22,6 +22,7 @@ const textDigest = (t) => crypto.createHash('sha256').update(String(t)).digest('
 const { spawn, execFile } = require('child_process');
 const M = require('./job-model.js');
 const { jobNames, jobRenamed, noticeNames, ownerIds } = require('./task-membership.js');   // PURE: which conversations a record names, and what it says once one of them has another id
+const jobOver = (job) => M.hasEnded(job) || ((job.state === 'down' || job.state === 'failed') && job.desiredUp !== true);   // row B-333c: nothing of it runs or waits for its time
 const HELD_WAIT_MS = 5 * 60e3;   // 主开发 r8170 (7): how long an automatic start waits for an unread mounts list before its fire is skipped (others wait on, said)
 const { priorityArgv } = require('./spawn/line.js'); // PURE (B-460d): a job's wrapper starts with `nice -n 5` — the words of a start's priority
 const DW = require('./delivery-wake.js');   // the manager design's piece 7: which deliveries owe an ENDED owner a wake (PURE)
@@ -2342,6 +2343,35 @@ class JobManager {
     if (!w.ok) { atLanding({ pending: true }); return { error: 'archive write failed: ' + w.error }; } // the row stays until its removal is durable
     return { ok: true, pending: true };
   }
+  /** row B-333c (主开发 r19514): WHAT THE DOOR ASKS BEFORE ITS PRESS: the background work that these conversations started → { live: [{ id, name }] what runs, comes up again or waits for its time (a person ends it first), stopped: what a person could start again, over: how many are over } | null: a list of the records is not read */
+  workOf(ids) {
+    if (!this.ready || this._recordsHeld()) return null;
+    const its = new Set(ids), mine = (j) => !!(j && j.owner && j.owner.conversation && its.has(j.owner.conversation.id)), live = [], over = [];
+    for (const j of this.jobs.values()) if (mine(j)) (jobOver(j) ? over : live).push(j);
+    const row = (j) => ({ id: j.id, name: String(j.name || j.id).slice(0, 120) });
+    return { live: live.map(row), stopped: over.filter((j) => !M.hasEnded(j)).map(row), over: over.length + (this._archiveNext() || []).filter((r) => mine(r) && !this.jobs.has(r.id)).length };
+  }
+  /** …AND WHAT GOES WITH THEM: each record of theirs that is over, with its log, as by a person's own ✕; the notices that wait for them, and the history of those they read. A notice of their work that waits for ANOTHER conversation stays: it was said to that one.
+   *  → { went, left: [codes] }; null: a list is not read, so nothing is taken away (its caller keeps the debt) */
+  dropConversation(ids) {
+    if (this.readOnly || !this.ready || this._recordsHeld() || this._notifsUnread) return null;
+    const its = new Set(ids), mine = (j) => !!(j && j.owner && j.owner.conversation && its.has(j.owner.conversation.id)), left = []; let went = 0;
+    for (const j of [...this.jobs.values()]) if (mine(j)) { const r = jobOver(j) ? this.rm(j, { byUser: true }) : { code: 'live' }; if (r && r.ok) went++; else left.push(String((r && r.code) || 'error')); }
+    const arch = this._archiveNext() || [], gone = arch.filter((r) => mine(r) && !this.jobs.has(r.id)).map((r) => r.id);
+    if (gone.length) {
+      const its2 = new Set(gone), w = this._writeArchive(arch.filter((r) => !its2.has(r.id)), { onLanded: () => { try { this.d.broadcast('jobs-updated', { removed: true, archived: true, ids: gone }); } catch { } return this._logsWhole(gone); } });
+      if (w.ok) went += gone.length; else left.push('archive');
+    }
+    let told = false;
+    for (const cid of its) {
+      if (this.pendingNotifs.delete(cid)) { told = true; went++; this._notifsChanged(cid, { drained: cid }); this.wakeSettled(cid); }
+      const file = path.join(this.d.dataDir, 'job-notifications-read', String(cid).replace(/[^\w-]/g, '_') + '.md'), W = this._writer();
+      if (this._spills) this._spills.delete(file); if (this._spillSizes) this._spillSizes.delete(file);
+      W.forget(file); W.removeAfter(file).then((r) => { if (r && !r.removed && r.why !== 'absent') this.d.log(`[jobs] the read notices of a deleted conversation could not be removed (${r.why}): they go with age`); });
+    }
+    if (told) { this._dirty = true; this._saveNotifs(); this._machineAwaySettle(); }
+    return { went, left };
+  }
   /** the removal LANDED: its dir goes, the pages told */
   _rmLanded(id) {
     // lane job-logs-sweep: its dir goes off the main thread; the routes answer the person once it is gone (logsGone, bounded)
@@ -2604,7 +2634,7 @@ class JobManager {
       return false;
     }
     if (ev === 'dropped') {   // r4/r5: the ladder dropped a subscriber's parked copy — the parked line closes, saying what happened
-      const verdict = this._retryVerdicts && this._retryVerdicts.get(entry.id);
+      const verdict = extra.deleted ? 'deleted' : this._retryVerdicts && this._retryVerdicts.get(entry.id);   // row B-333c: nothing is held or stashed for a conversation that a person deleted
       if (this._retryVerdicts) this._retryVerdicts.delete(entry.id);
       if (verdict === 'held-copy') {   // B-54b7 (iv): the copy is already on disk here — nothing to close, nothing stashed again
         // r16909: a kill between two landings — the notice with its words landed, the park's file with the wake it is owed did not. Where nothing was tried before its
@@ -2617,7 +2647,8 @@ class JobManager {
         if (job) { const line = [...(job.notifyLog || [])].reverse().find((l) => l && l.parked && l.id === entry.id); if (line) { line.retries = retries; line.nextAt = null; delete line.heldWhy; } this._dirty = true; }
         this._save(); return this._taken(this._parkCopyIn(cid, entry.id));
       }
-      const why = extra.threw ? 'the delivery check failed — not delivered (withheld)'
+      const why = extra.deleted ? 'its conversation was deleted — not delivered'
+        : extra.threw ? 'the delivery check failed — not delivered (withheld)'
         : verdict === 'groups-unread' ? 'the Task Groups store cannot be read — held until it reads, judged then'
         : verdict === 'unknown' ? 'no live record proves its view — held for its next turn, judged there'
           : verdict === 'gone' ? 'nothing of the job remains — not delivered'
@@ -2929,6 +2960,7 @@ class JobManager {
     try { this._writer().dirty(this.notifsFile, { name: 'jobs-notifs.write', rank: 0, urgent: true, produce: () => this._notifsBytes() }); this._handedNote(this.notifsFile); return true; } catch (e) { this.d.log('[jobs] notifs save failed:', e.message); return false; }
   }
   _stashNotif(cid, job, ev, reason, { stampLast = true, held = null, mark = false, park = null } = {}) {
+    if (require('./server/deleted-list.js').isGone(cid)) { this.d.log(`[jobs] notify → dropped: a person deleted the conversation it was for (${job && job.id})`); return; }   // row B-333c
     const q = this.pendingNotifs.get(cid) || [];
     // a delivery that was IN FLIGHT when the owner cleared the job stashes here afterwards with the words it
     // captured before the clear (verify r3): an event born before the clear is held as the sentence

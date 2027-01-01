@@ -667,6 +667,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return { ok: true, rebuilding: true };
   }
   async function forget({ sid, host = '' } = {}) { return call('clearConversation', { sid, host }); }
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`): their messages on every machine and the texts of the files they made → { removed }. An index that is off (its file could not be opened, a rebuild runs) holds them still: it throws, and
+   *  its caller asks again. `names` is what the list was called by */
+  async function forgetConversations(ids, { spans = [] } = {}) { for (const k of [...names.keys()]) if (ids.includes(k.slice(k.indexOf('|') + 1))) names.delete(k); return call('forgetConversations', { ids, spans }, { timeoutMs: 120000 }); }
 
   function closeSync(boundMs = closeBoundMs) {
     if (!worker) return 'none';
@@ -686,7 +689,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, forgetConversations, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
   return api;
 }
 
@@ -723,7 +726,8 @@ function wire({ app, rootDir, activeSessions, buffersDir, log = console }) {
   const dataDir = path.join(rootDir, 'data');
   const listConversations = async () => {
     const out = [], seen = new Set();
-    const add = (c) => { const k = (c.host || '') + '|' + c.sid; if (c.sid && c.backend && !seen.has(k)) { seen.add(k); out.push(c); } };
+    const DELETED = require('./deleted-list.js');   // row B-333c: a deleted one is not walked, whatever still names it
+    const add = (c) => { const k = (c.host || '') + '|' + c.sid; if (c.sid && c.backend && !seen.has(k) && !DELETED.isGone(c.sid, c.backend)) { seen.add(k); out.push(c); } };
     try {
       // B-891e: the sweep's rows live in its worker — asked for, cut to the fields read here (never parsed on the loop)
       const rows = await require('../routes/sessions').sessionRows(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'title', 'summary']);

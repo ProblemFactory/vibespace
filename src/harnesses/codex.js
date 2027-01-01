@@ -18,6 +18,8 @@ function laterRemoteFile(id, names, base = null) {
   const name = want.replace(/\.zst$/, '');
   return { findExpr: `-maxdepth 5 -type f \\( -name "${name}" -o -name "${name}.zst" \\)`, cacheRel: path.join('codex', name), holds: base ? base.endOffset : null };
 }
+/** Codex's folders on this machine (row B-333c, a deletion's question): the one that the list reads, the one the environment names, and each added account's, whose records are a link to the first one's while its archive may be its own */
+const codexHomes = async (dataDir) => [...new Set([path.join(os.homedir(), '.codex'), ...(process.env.CODEX_HOME ? [process.env.CODEX_HOME] : [])]), ...(dataDir ? await fs.promises.readdir(path.join(dataDir, 'codex-subs')).catch((e) => { if (e && e.code === 'ENOENT') return []; throw e; }) : []).map((n) => path.join(dataDir, 'codex-subs', n))];
 /** what the head of a copy names as the file it goes on from (null: nothing before it; undefined: a head that cannot be read here) */
 async function copyBase(copy) {
   if (!COPY_BASES.has(copy)) {
@@ -262,6 +264,11 @@ module.exports = {
   // .jsonl and .jsonl.zst; forkChain = the persisted forked_from chain the
   // wrapper merges on resume.
   store: {
+    // what the program keeps of one conversation (row B-333c: src/program-files.js): each of its files, for a take-back begins a later one, plain or compressed, also archived; an added account's home links to the same folder, and may have an archive of its own
+    ownFiles: { home: '.codex', homes: (dataDir) => codexHomes(dataDir),
+      globs: (id) => ['sessions/*/*/*', 'archived_sessions'].flatMap((d) => [`${d}/rollout-*-${id}.*`, `${d}/rollout-*-${id}_*`]).concat(`shell_snapshots/${id}.*`, `generated_images/${id}`), shared: ['typed', 'title'],
+      heads: { under: 'sessions archived_sessions', name: 'rollout-*.jsonl', marks: ['history_base', 'forked_from_ordinal_exclusive'] } },   // a branch of a newer Codex holds nothing of its parent's: it names the file and the place in it
+    relatives: async (ids, dataDir) => codexStore.codexRelatives(ids, { homes: await codexHomes(dataDir) }),   // row B-333c: its helpers' threads, the earlier ids merged into it, the branches that read its files
     discover: ({ activeSessions } = {}) => codexStore.listCodexThreadsAsync({ activeSessions }),
     locate: (id) => findCodexSessionJsonlPath(id),   // (threadId) → rollout path|null (cwd irrelevant) — on the hub's thread never a walk (B-a60e remainder: the rollout index; null = «none» or «not known yet»)
     locateAsync: (id) => findCodexSessionJsonlPathAsync(id),   // B-a60e remainder: the same, AWAITED in the rollout index (an asynchronous caller's road)

@@ -836,6 +836,14 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     SW().dirty(file, { name: 'stash-handover.write', produce: memProduce, onWritten: memWritten, mode: 0o600, rank: 0, urgent: true, answers: true });
     return true;
   }
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: what was handed over to them in the last day goes, with the frames that carried it → how many; null: held unread (its caller keeps the debt) */
+  function dropConversation(ids) {
+    if (memHeld()) return null;
+    const mine = [...delivered].filter(([, r]) => ids.includes(r.cid)).map(([id]) => id);
+    for (const id of mine) delivered.delete(id);
+    if (mine.length) persistDelivered();
+    return mine.length;
+  }
   /** the memory as it is NOW, on disk — waited for OFF the loop, bounded → Promise<boolean> (false while HELD, at a failed write, or still in
    *  flight at the bound) */
   const whenMemoryOnDisk = ({ timeoutMs = 3000 } = {}) => {
@@ -1733,7 +1741,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   armOwedWakes(1);   // B-6721: AT BOOT — what a stopped hub left owed a wake is looked at from the 30 s step (restored sessions attach first)
   /** B-f276 1a: the park's ONE door, asked by the resume line's start (a producer held while the wake waited in the line) */
   function heldWhyOfWake(entry) { const d = getDeliver(); return d && typeof d.heldWhyOf === 'function' ? d.heldWhyOf(entry) : null; }
-  return { waitingAll, waitsBefore, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
+  return { dropConversation, waitingAll, waitsBefore, summaryFor, billedFor, reachableFor, changed, handOver, heldWhyOfWake, claimForWake, handOverWake, releaseWake, handOverGroups, groupInFlight: (cid) => groupInflight.has(cid), refreshLive, register, entriesOf, restoreHandedOver, redactDelivered, settleEchoes, takeOutDelivered, clearLanding, whenMemoryOnDisk, memoryHealth, memoryHeld: () => (memHold ? memHold.held() : null), memoryUnreadWords: () => (memHold ? memHold.words() : null), memoryTorn: () => (memHold ? memHold.torn() : null), memoryReadAgain: () => (memHold ? memHold.again() : Promise.resolve(false)), close: closeView, settle, isClosed: () => closed, inFlight: (cid) => inflight.has(cid), inFlightCount: () => inflight.size, _delivered: delivered };
 }
 
 /** PURE. Row B-60a0 (r19549): the one machine that has let in ALL that a hand-over's frame carries (each of it went there in an earlier frame, and came back), or null: then that machine's list is asked as for any other (conversation-deliver.js goesThere) */

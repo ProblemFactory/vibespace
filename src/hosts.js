@@ -230,6 +230,9 @@ const USAGE_HARVEST_LIMITS = Object.freeze({ maxBuffer: 128 * 1024 * 1024, timeo
 // marks the hub's own last-known list carries: stale, staleAt)
 // (r951, THE LAW of item 4) the rows the hub's own fallback serves: each keeps its own age, and its reason is the DEVICE's own
 // reply when it gave one (a walk that ran out of time — never «unreachable» for a machine that answered), else unreachable
+const HELPER_LOGS = 'agents', UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** row B-333c: a list whose reading began (`at`) before a conversation was deleted does not bring its row back, nor does an old one that a device hands on; one that was read since says what stands there, also a copy that somebody put back */
+const withoutDeleted = (l, at) => { const D = require('./server/deleted-list.js'), gone = (id, b, old) => (old ? D.goneLately(id, b) : D.goneSince(id, b, at)); return Array.isArray(l) ? l.filter((s) => !s || !gone(s.backendSessionId || s.sessionId, s.backend || 'claude', s.stale)) : l; };
 const lastKnownRows = (sessions, at, deviceWhy) => sessions.map((s) => ({ ...s, stale: true, staleAt: s.staleAt || at, staleWhy: deviceWhy || undefined }));
 const discoveryCodeOf = (e) => (e && typeof e.code === 'string' && /^discovery-/.test(e.code) ? e.code : null);
 // B-5278 unit 2, its third part (r1044): a device that said its walk is STILL RUNNING (or ran out of its bound, or answered more
@@ -445,6 +448,38 @@ class HostManager {
     try { this._copies().refresh().catch(() => { }); } catch { }   // B-f276 family unit 2 commit 3: the kept copies read off the loop at the start
   }
 
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`): the copies of their transcripts from every paired machine, their helpers' (a helper's log is named by its own id: its first line says whose it is), and their rows in the machines' last lists
+   *  → how many files went. One that cannot be looked at throws its code, and is asked again */
+  async dropConversation(ids, { rows: takeRows = true } = {}) {
+    const its = new Set(ids), fsp = fs.promises, base = path.join(this.dataDir, 'remote-jsonl'), W = this._W(), named = (n) => ids.some((id) => n === id || n.startsWith(`${id}.`) || n.startsWith(`${id}_`) || (UUID_RE.test(id) && n.includes(id))); let went = 0;   // (an id that its program chose is met whole: a short one is a part of others)
+    const list = async (d) => { try { return await fsp.readdir(d, { withFileTypes: true }); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return []; throw e; } };
+    const drop = async (f) => { await require('./zst-plain.js').dropPlain(f); try { W.forget(f); } catch { /* none of its */ } await fsp.rm(f, { force: true }); went++; };
+    const helperOf = async (f) => { let fh = null; try { fh = await fsp.open(f, 'r'); const b = Buffer.alloc(65536), n = await require('./read-exact.js').readExact(fh, b, 0, b.length, 0), m = /"sessionId":"([\w-]{1,200})"/.exec(b.toString('utf8', 0, n)); return m ? m[1] : null; } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } finally { if (fh) await fh.close().catch((e) => console.warn(`[hosts] a helper's copy that was read did not close (${(e && e.code) || 'an error'})`)); } };
+    const walk = async (d, agents) => { for (const e of await list(d)) { const f = path.join(d, e.name); if (e.isDirectory()) await walk(f, e.name === HELPER_LOGS); else if (named(e.name)) await drop(f); else if (agents && /\.jsonl$/.test(e.name) && its.has(await helperOf(f))) for (const x of await list(d)) if (x.name.startsWith(e.name)) await drop(path.join(d, x.name)); } };
+    await walk(base, false); if (!takeRows) return { went, rows: false };   // its file there stays, and so does its row: all there is to delete it by while that machine is away
+    const other = (l) => (Array.isArray(l) ? l.filter((s) => !its.has(s && (s.backendSessionId || s.sessionId))) : l); let rows = false;
+    for (const c of this._discoveryCache.values()) if (c && Array.isArray(c.sessions)) c.sessions = other(c.sessions);
+    for (const [id, d] of Object.entries(this._persistedDisc)) { const l = d && other(d.sessions); if (l && l.length < d.sessions.length) { this._persistDiscovery(id, l); this._persistedDisc[id].at = d.at; rows = true; } }
+    for (const id of Object.keys(this._persistedDisc)) if (rows) try { this.invalidateDiscovery(id); } catch { /* the page's next look */ }   // the card goes on every page, also where nothing on that machine tells of it
+    return { went, rows };
+  }
+  /** ON WHICH PAIRED MACHINES ONE OF THESE STANDS, by all this hub knows: each machine's last list, and what was ever listed or read there → [machine ids] */
+  machinesOf(ids) {
+    if (this._unread) throw this._heldError();
+    const its = new Set(ids), claims = new Set(ids.flatMap((id) => Object.keys((this.convIndex.lookup(id) || {}).hosts || {})));
+    return this._state.hosts.map((h) => h.id).filter((h) => claims.has(h) || this._lastRows(h).some((s) => s && its.has(s.backendSessionId || s.sessionId)));
+  }
+  _lastRows(id) { const last = this._discoveryCache.get(id) || this._persistedDisc[id]; return last && Array.isArray(last.sessions) ? last.sessions : []; }
+  /** …the threads that a program began there for one of them: their rows say whose they are, and no list shows them */
+  helpersOf(id, ids) { const its = new Set(ids), out = []; for (let more = true; more;) { more = false; for (const s of this._lastRows(id)) { const x = s && (s.backendSessionId || s.sessionId); if (x && s.agentKind === 'subagent' && its.has(s.parentThreadId) && !its.has(x)) { its.add(x); out.push(x); more = true; } } } return out; }
+  /** …and their rows as that machine has them now → { known, rows }: not known, the last it said. A machine whose look at its folders takes longer than its answer may wait hands on the look before it, and goes on with this one: it is asked again until that has landed, up to
+   *  `ms`; and a look that ended less than `old` ago is «now» too, else one that is always slow could never say */
+  async rowsThere(id, ids, { fresh = false, ms = 25000, old = 60000 } = {}) {
+    let t = null, all = null, late = false; const its = new Set(ids), end = new Promise((r) => { t = setTimeout(() => { late = true; r(null); }, ms); t.unref?.(); });
+    const now = (l) => Array.isArray(l) && l.every((s) => !s || !s.stale || (Number(s.staleAt) > 0 && Date.now() - s.staleAt <= old));
+    try { do { const got = await Promise.race([this.discoverSessions(id, { ttlMs: fresh ? 0 : 15000 }), end]); if (got) all = got; } while (fresh && !late && !now(all) && all.some((s) => s && s.staleWhy === 'discovery-slow')); } catch { /* it does not answer: what it said last */ } finally { clearTimeout(t); }
+    return { known: now(all), rows: (Array.isArray(all) ? all : this._lastRows(id)).filter((s) => s && its.has(s.backendSessionId || s.sessionId)) };
+  }
   /** B-574d (lane nl-paired, 主开发 r4752): the last-known lists go through THE STORE WRITER — a write at a cadence (after every
    *  discovery result) never on the hub's loop, its bytes made AT the write (the latest lists: a burst is one write, as the 2 s
    *  timer's was), written whole and SYNCED before the rename on the writer's thread. Before: writeFileSync + renameSync on the
@@ -3398,6 +3433,7 @@ class HostManager {
    *  copy kept here is the answer, its first file's or not. */
   async fetchTranscript(id, backend, sessionId, { maxBytes = null, by, look = null, near = false } = {}) {   // `near` (row B-1c52): a look that follows another one: at the path where the file was found, the search only where it is there no more · `look` (row B-0577, B-1c52): told `said` = what its flight says while it is out (`searched`: that machine is being searched), `unanswered` = the kept copy came back and its file was not read, and `held` = the refusal's name, where that machine's list held THIS look back and no other road answered it — thrown, or the kept copy handed back: nobody looked
     if (!/^[\w-]+$/.test(String(sessionId || ''))) throw new Error('bad session id');
+    if (require('./server/deleted-list.js').goneLately(sessionId, backend || 'claude')) throw Object.assign(new Error('a person deleted this conversation'), { code: 'ECONVDELETED' });   // row B-333c: no copy of it again by a look that comes behind the deletion (one that stands there days later was brought by somebody)
     const h = require('./harnesses').get(backend || 'claude');
     if (!h.store || typeof h.store.remoteFind !== 'function') throw new Error(`${h.id} conversations cannot be fetched from a host (no remote transcript location)`);
     const rf = h.store.remoteFind(sessionId);
@@ -4644,6 +4680,7 @@ class HostManager {
    *  write is owed, null once emptied (null = «equal to the disk»: nothing is written) */
   async _landCacheBytes(file, bytes, id, what, hand) {
     if (id != null && !this._state.hosts.some((x) => x && x.id === id)) throw Object.assign(new Error(`${what} ${path.basename(file)} is not written: its machine is removed`), { code: 'ECACHEWRITE' });   // law E (get() throws for a removed machine: the list is asked)
+    { const n = path.basename(String(file)), at = n.search(/\.jsonl/), D = require('./server/deleted-list.js'); if (at > 0 && [n.slice(0, at), ...(n.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) || [])].some((x) => D.goneLately(x))) throw Object.assign(new Error(`${what} is not written: a person deleted its conversation`), { code: 'ECONVDELETED' }); }   // row B-333c: a read that was on its way as it was deleted
     const W = this._W();
     let held = bytes;
     hand(W, () => held);
@@ -5105,6 +5142,7 @@ class HostManager {
       // machine nobody has asked yet
       return lastKnownRows(this._persistedDisc[id].sessions, this._persistedDisc[id].at, 'discovery-rescan');
     }
+    const begunAt = Date.now();
     // One round trip: alive lock files + all project JSONLs (path, mtime, size)
     const script = `
       # R = B-16d7: THIS machine's real path of a cwd it lists — EVERY resolved one (equal: no link), the same list as the device's
@@ -5269,6 +5307,7 @@ ${codexOpenRolloutsShell()}
             }
           }
           if (claimed) {
+            claimed = withoutDeleted(claimed, begunAt);
             this._discoveryCache.set(id, { at: Date.now(), sessions: claimed });
             this._noteRealCwds(id, claimed);   // B-16d7
             try { this.convIndex.noteDiscovery(id, claimed); } catch { }
@@ -5301,7 +5340,7 @@ ${codexOpenRolloutsShell()}
       if (deviceWhy) throw Object.assign(new Error(`${h.name}: ${deviceErr.message}`), { code: deviceWhy });
       throw e;
     }
-    const read = interpretDiscoveryLines(out, { hostId: h.id, hostName: h.name, claimJsonls });
+    const read = withoutDeleted(interpretDiscoveryLines(out, { hostId: h.id, hostName: h.name, claimJsonls }), begunAt);
     const sessions = snapStale ? staleSessions(read, snapStale) : read;
     waysOnRoad(h, sessions);
     this._discoveryCache.set(id, { at: Date.now(), sessions, ...(agentOld ? { agentOld } : {}) });   // …read from an agent that says no start (_startUntold)

@@ -49,12 +49,12 @@ const named = (code, message, more = null) => Object.assign(new Error(message), 
 // B-3767 unit 2 (主开发 11:40Z): the cache folder is judged before use — sock-path's ensureSocketDir (made 0700; a folder, not a link,
 // this uid's, no group/other bits). A folder another user planted is refused BY NAME with the way out (a coded error, as the
 // reader's other refusals are), never written through; a refusal is not kept, so a removed folder is used at the next read
+/** where the plain copies lie: this user's own folder under the temporary one */
+function plainDir() { let uid = ''; try { uid = String(os.userInfo().uid); } catch { uid = 'u'; } const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`); return dir; }
 let _zstCacheDir = null;
 function zstCacheDir() {
   if (_zstCacheDir) return _zstCacheDir;
-  let uid = '';
-  try { uid = String(os.userInfo().uid); } catch { uid = 'u'; }
-  const dir = path.join(os.tmpdir(), `vibespace-zst-${uid}`);
+  const dir = plainDir();
   const v = SOCK.ensureSocketDir(dir);
   if (!v.ok) throw named('EZSTCACHE', `the compressed-transcript cache ${dir} is refused: ${String(v.why).split(' — a socket')[0]} (the way out: start the hub again with TMPDIR set to a private folder — or have the folder's owner remove it (in a shared, sticky temp folder only its owner or root can))`);
   return (_zstCacheDir = dir);
@@ -76,6 +76,13 @@ const copyName = (fp, st) => `${copyKey(fp)}-${Math.round(st.mtimeMs)}-${st.size
 const stateOf = (st) => `${st.ino}:${st.size}:${Math.round(st.mtimeMs)}`;
 /** a copy that stands: a file with something in it (no copy is made of a record with no text; an empty one is another program's, or a torn disk's) */
 const stands = (st) => st.isFile() && st.size > 0;
+/** row B-333c: A RECORD GOES, AND ITS PLAIN COPIES BEFORE IT, of whatever time and size (a deleted conversation's words stood in them whole) → how many. A folder that is not there has none */
+async function dropPlain(fp) {
+  const dir = plainDir(), key = `${copyKey(fp)}-`; let names = [], n = 0;
+  try { names = await fs.promises.readdir(dir); } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return 0; throw e; }
+  for (const x of names) if (x.startsWith(key)) { await fs.promises.rm(path.join(dir, x), { force: true }); n++; }
+  return n;
+}
 /** can a Node of this version unpack such a record? (its zlib has zstd since 22.15 and 23.8) — asked of a paired machine's version; this one's
  *  own answer is ZSTD_SUPPORTED, read from its zlib */
 function nodeUnpacks(version) {
@@ -355,6 +362,7 @@ async function unpackedHere(fp) {
 }
 
 module.exports = {
+  dropPlain,
   ZST_MAX_PLAIN, ZST_CACHE_MAX, ZST_CACHE_BYTES, UNPACK_MS, FINAL_CAUSES, STAYS,
   zstCacheDir, fileIsZst, isZstFile, plainJsonlPath, landPlain, eachPlainPiece, plainReady, hold, withDoor, plainPathAsync, unpackedHere, zstCauseOf, nodeUnpacks, refusedFor,
 };

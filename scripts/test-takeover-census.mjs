@@ -54,6 +54,7 @@ export const CENSUS = [
   ['app-install-dialog.js', 'details', 'control', 'the plan\'s package list fold (lane custom-app; joined at the 2.369.200 integration)'],
   ['ffmpeg-door.js', 'details', 'control', 'the 「取得 FFmpeg」 sheet\'s fold of the machine\'s raw line, under the worded reasons (lane machine-needs-at-pairing pick 3c)'],
   ['may-use-rows.js', 'input', 'control', 'lane new-session-form: the channel account ticks (type=checkbox) — drawn by the shared rows since unit what-it-may-use (the New Session form AND Session Properties\' «What it may use»)'],
+  ['conversation-delete.js', 'input', 'control', 'row B-333c: the one box of «Delete this conversation…» (type=checkbox in a <label> row: also the program\'s own file)'],
   ['wake-grant-rows.js', 'input', 'control', 'the manager design\'s piece 7: the Terminate confirm\'s grant ticks (type=checkbox in a <label> row — may this job resume the conversation after an end on purpose)'],
   ['group-picker.js', 'combobox', 'widget', 'the Task Group menu of the New Session form and of a team\'s settings (role=listbox, aria-multiselectable; a click picks / unpicks a group)'],
   ['artifact-card.js', 'input', 'text', 'the Artifacts popover\'s filter box (type=search; `/` focuses it, Esc clears — lane artifacts-list-scale)'],

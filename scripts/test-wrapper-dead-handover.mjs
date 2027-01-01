@@ -148,7 +148,7 @@ ok(J(said1t.map((r) => [r.state, r.msg_ids])) === J([['landed', [S1t.MS]]]) && r
 say('② THE EXIT TEARDOWN removes the wrapper\'s files — the conversation\'s record stays');
 WD.section('②');
 const STDOUT_SRC = fs.readFileSync(path.join(ROOT, 'src/server/session-stdout.js'), 'utf8');
-ok(S1.before.buf && !S1.after.buf && S1.after.handedDir && !!rec1 && !WF.WRAPPER_FILE_KINDS.includes('handed') && STDOUT_SRC.includes("await WF.removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread });"),
+ok(S1.before.buf && !S1.after.buf && S1.after.handedDir && !!rec1 && !WF.WRAPPER_FILE_KINDS.includes('handed') && STDOUT_SRC.includes("await WF.removeWrapperFiles(BUFFERS_DIR, id, { keepBuf: !!tailUnread, of: session, back: () => activeSessions.has(id) });"),
   'the teardown (the tree\'s own removeWrapperFiles, what session-stdout\'s exit calls) took the buffer — the record under handed/ is no wrapper file kind and survived', { before: S1.before, after: S1.after });
 
 say('③ THE STOPPED VIEW — the first place the person looks');

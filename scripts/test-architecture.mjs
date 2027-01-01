@@ -6878,13 +6878,14 @@ await section(async () => {
   // row B-5418: + src/server/team-acts.js — what a member of a team is for, as its lead wrote it, masked before the store of the Task Groups keeps it; + src/server/team-approvals.js — what a lead answered a member's program, masked before the same store keeps it
   // design «what was spent»: + src/server/turn-log.js — the NAMES a turn's line keeps (its sender's, its task's), masked before they are written; no words of a message are
   // lane job-notify-user r2: + src/jobs.js — a notify cron's fire belts the agent's --text before the owner message and the For-you copy
+  // row B-333c: + src/server/own-lines-store.js — the copy that VibeSpace itself keeps of what an agent said, masked before its file is written
   // the tasks of a team: + src/server/team-tasks.js — the words of a task, of what came of it and of a reason, masked before they are kept and before they are sent
-  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/team-approvals.js', 'src/server/team-tasks.js', 'src/server/turn-log.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
+  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/own-lines-store.js', 'src/server/team-acts.js', 'src/server/team-approvals.js', 'src/server/team-tasks.js', 'src/server/turn-log.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
   const srcFiles93 = [];
   const walk93 = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk93(rel); } else if (/\.(c|m)?js$/.test(e.name)) srcFiles93.push(rel); } };   // r5: an .mjs / .cjs product file too (accept-r4 confirmed 1: walk93 read .js only)
   walk93('src');
   const callers93 = srcFiles93.filter((f) => /\.maskForSink\s*\(/.test(read(f))).sort();
-  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the eleven sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
+  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the twelve sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
   for (const f of EXPECTED93) ok(verdictOf(/require\('[^']*agent-output-belt\.js'\)/.test(read(f))), `§93 ${f} requires the belt`);
   const jw93 = read('data/bin/job-wrapper.js');
   // lane vault-job-road (protocol 3): a job GIVEN vault values is masked by its values first (this run's own — the run door's
@@ -9251,6 +9252,7 @@ await section(async () => {
     ["src/server/channel-download-place.js", "[['the temp folder', tmpdir()],", "read", "row B-b9e9: that folder's real path, the same allow list"],
     ["src/server/channel-download-place.js", "temp = `the temp folder (${shown(tmpdir())})`", "words", "row B-b9e9: the refusal names the folder to use instead"],
     ["src/fixture-guard.js", "const TMP_ROOTS = ['/tmp', '/var/tmp'];", "read", "THE ONE declaration of what a fixture looks like"],
+    ["src/program-files.js", "${TMPDIR:-/tmp}/vibespace-zst-$(id -u)/$k", "per-user", "row B-333c: a deleted conversation's plain copies on ANOTHER machine, in this user's own folder there: removed by the name that the path of its record gives them, never made or read"],
     ["src/zst-plain.js", "`vibespace-zst-${uid}`", "per-user", "the zst cache is keyed by uid and judged before use (sock-path ensureSocketDir; a planted name is refused by name, B-3767 unit 2)"],
     ["src/hosts.js", "`vs-cm-${process.getuid", "per-user", "the ssh ControlMaster dir is keyed by uid and judged before use (ensureSocketDir; a planted name turns connection sharing off, said once, B-3767 unit 2)"],
     ["src/hosts.js", "'vs-agentd-stage-'", "unique", "mkdtemp"],

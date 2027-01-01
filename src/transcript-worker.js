@@ -354,7 +354,7 @@ function runOp(op, payload = {}) {
       // listCodexThreads, run where the reads happen. Same function as the
       // inline fallback (codex-session-store requires adapters/codex — lazy
       // require for the same cycle reason as _codex()).
-      return { result: require('./codex-session-store').collectCodexThreadMetas() };
+      return { result: require('./codex-session-store').collectCodexThreadMetas(payload && Array.isArray(payload.homes) ? { homes: payload.homes } : {}) };
     }
     case 'codexOpenThreads': {
       // the /proc (or lsof) open-rollout scan → thread ids (uncached here;

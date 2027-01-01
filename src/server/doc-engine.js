@@ -116,13 +116,22 @@ function ownerMemo({ dataDir = null, log = () => { }, writer = null } = {}) {
   /** …and since when it is on record under that id (a session that takes another one is noted anew) */
   const convSince = (sid) => { load(); const s = sid && m.s[sid]; return (s && Number(s.at)) || 0; };
   const held = (docKey, cid) => { load(); const e = docKey && m.h[docKey]; return !!(e && cid && e.c[cid]); };
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: whose a window's document was, and who held it, goes (each row names a file by its path) → was there anything; null: held unread (its caller keeps the debt) */
+  function dropConversation(ids) {
+    if (isHeld()) return null;
+    const its = new Set(ids); let went = false;
+    for (const part of [m.s, m.d]) for (const [k, r] of Object.entries(part)) if (r && its.has(r.cid)) { delete part[k]; went = true; }
+    for (const [k, e] of Object.entries(m.h)) { for (const id of its) if (e && e.c && e.c[id]) { delete e.c[id]; went = true; } if (!e || !e.c || !Object.keys(e.c).length) { delete m.h[k]; went = true; } }
+    if (went) save();
+    return went;
+  }
   /** THE HOLD where a person looks (r3332): null while the memo reads; held ⇒ { code, words, i18n }; after a torn lift ⇒ { torn, copy, i18n } */
   function hold_() {
     if (isHeld()) return { code: OWNERS_CODE, words: hold.words(), i18n: { key: OWNERS_KEY } };
     const tn = hold && typeof hold.torn === 'function' ? hold.torn() : null;
     return tn && tn.copy ? { torn: true, copy: nodePath.basename(String(tn.copy)), i18n: { key: OWNERS_TORN_KEY, params: { name: nodePath.basename(String(tn.copy)) } } } : null;
   }
-  return { note, of, noteHolders, convOf, convSince, held, file, hold: hold_, stop: () => { if (hold && typeof hold.stop === 'function') hold.stop(); } };
+  return { note, of, noteHolders, convOf, convSince, held, dropConversation, file, hold: hold_, stop: () => { if (hold && typeof hold.stop === 'function') hold.stop(); } };
 }
 
 function create({ activeSessions = new Map(), getDeliver = () => null, sendUserInput = null, artifacts = null, dataDir = null, now = () => Date.now(), log = () => { }, writer = null, namesNow = (list) => require('./groups-hold.js').namesNow(list) } = {}) {
@@ -237,7 +246,7 @@ function create({ activeSessions = new Map(), getDeliver = () => null, sendUserI
       return noted === false || (noted && noted.ok === false) ? fail((noted && noted.code) || 'send_failed', (noted && noted.error) || 'the edit note was not kept') : { ok: true, delivered: 'stashed', row: !!(t && t.ok) };
     } catch (e) { return fail('send_failed', e.message); }
   }
-  return { ownerOf, comments, edited, STATUS, memoFile: memo.file, ownersHold: () => memo.hold(), stop: () => memo.stop() };
+  return { ownerOf, comments, edited, STATUS, memoFile: memo.file, dropConversation: (ids) => memo.dropConversation(ids), ownersHold: () => memo.hold(), stop: () => memo.stop() };
 }
 
 module.exports = { create, ownerMemo, STATUS, DOC_COMMENT_FROM, NO_OWNER };

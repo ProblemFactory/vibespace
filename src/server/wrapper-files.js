@@ -310,12 +310,18 @@ function notificationSteerOf(wc, { inBand = null, published = false } = {}) {
 const WRAPPER_FILE_KINDS = ['buf', 'json', 'img', 'receipts', 'settings', 'head', 'head.1', 'over', 'over.1', 'told'];   // over = the lines that left the ring of an ACP or Antigravity wrapper, written by the wrapper itself (row B-333c: src/said-journal.js createNumbers, 0600), and its older copy   // head = B-54e3's KEPT HEAD of an ACP journal (src/server/journal-head.js, 0600) and its rotated copy   // img = the copies' kept pictures (lane claude-steer-inject r5): a folder; settings = B-e7c0's merged settings file (0600); told = the journal of an interactive conversation's wrapper (row B-1c52, 0600)
 /** B-54e3: a head this process keeps is forgotten by its queue and the store writer before its file goes (none kept: nothing asked) */
 function forgetHead(f) { try { require('./journal-head.js').forgetFile(f); } catch { } }
+/** row B-333c (主开发 r19476): THE LINES OF AN ACP AGENT AND OF ANTIGRAVITY STAND IN THESE FILES ALONE, so they are kept by the conversation before the files go (src/server/own-lines-store.js; of any other program: nothing, asked of the side file). → { failed }: not now.
+ *  `of`: the session, for a wrapper on another machine, whose side file is not here */
+async function keepLines(BUFFERS_DIR, id, of = null) { try { return await require('./own-lines-store.js').keepWindow(BUFFERS_DIR, id, { of }); } catch (e) { console.warn(`[own-lines] ${id}: not kept (${(e && e.code) || 'an error'})`); return { failed: 'error' }; } }
 /** A session's wrapper files go with it, every kind OFF THE LOOP (B-574d, 主开发 r15669 (4): the buffer and the side file too — a file or a
  *  folder alike), ONE AFTER ANOTHER (r15881 (2): seven at once took every thread of the process's shared pool on a disk that stands, and
  *  every other file call of the hub waited behind one end); one already gone is no error, one that stays is said by its code (the age sweep
- *  takes it). → a promise that never rejects: a caller that needs them gone waits for it (a move's judge, bounded), an end does not. */
-async function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
+ *  takes it). `back()`: does a conversation run under this id again? The keep may take its time, so it is asked behind it and before each file, with nothing awaited between the answer and the removal: the files are the living one's then.
+ *  → a promise that never rejects: a caller that needs them gone waits for it (a move's judge, bounded), an end does not. */
+async function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false, of = null, back = () => false } = {}) {
   dropWrapperCaps(id);   // (f): the held caps go with the session's files
+  if ((await keepLines(BUFFERS_DIR, id, of)).failed) return;   // row B-333c: what its agent said stands nowhere else: the files stay for the age sweep, which asks again
+  if (back()) return;
   const stays = [];
   const files = WRAPPER_FILE_KINDS.map((k) => {
     if (keepBuf && k === 'buf') return null;   // r7308 (lane card-door-in-chat): the exit tomb could not read its tail whole — the buffer IS the evidence; the age sweep takes it
@@ -324,6 +330,7 @@ async function removeWrapperFiles(BUFFERS_DIR, id, { keepBuf = false } = {}) {
     return [k, f];
   });
   for (const [k, f] of files.filter(Boolean)) {
+    if (back()) break;
     await fs.promises.rm(f, { recursive: true, force: true }).catch((e) => { stays.push(`.${k} ${(e && e.code) || 'error'}`); });
   }
   if (stays.length) console.warn(`[session] ${id}: its wrapper's files could not all be removed (${stays.join(', ')}) — the age sweep takes them`);
@@ -373,12 +380,18 @@ async function sweepAgedFiles(dir, { cutoff, keeps = () => false, remove = (fp) 
  *  A file is unlinked only when untouched since `cutoff` AND its id is not live: a dead wrapper's files stop being
  *  written, so age is race-free by construction. → a promise of the count unlinked (off the loop: sweepAgedFiles). */
 const AGED_WRAPPER_FILE = new RegExp(`^(.+)\\.(${[...WRAPPER_FILE_KINDS.map((k) => k.replace(/\./g, '\\.')), '(?:json|buf|told)\\.\\d+\\.tmp', 'told\\.ask-[\\w-]+'].join('|')})$`); // THE ONE LIST's kinds (lane human-cli r5) + the json.<pid>.tmp (and buf.<pid>.tmp, B-54e3) a wrapper killed between its sidecar temp and the rename leaves (ci358-reds item 7)
-function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } = {}) {
+async function sweepAgedWrapperFiles(BUFFERS_DIR, { cutoff, isActive = () => false } = {}) {
+  const asked = new Map();   // row B-333c: a window whose end no hub saw (the machine was restarted): its lines are kept now, whatever its age, once a sweep; its files go by theirs, and stay all of them where that failed
+  let names = []; try { names = await fs.promises.readdir(BUFFERS_DIR); } catch { /* none: the sweep below says nothing either */ }
+  for (const fn of names) { const id = fn.endsWith('.json') ? fn.slice(0, -5) : null; if (id && !isActive(id)) { asked.set(id, keepLines(BUFFERS_DIR, id)); await asked.get(id); } }
   return sweepAgedFiles(BUFFERS_DIR, {
     cutoff,
     keeps: (fn) => { const m = AGED_WRAPPER_FILE.exec(fn); return !m || isActive(m[1]); },   // recently written → possibly a live-but-unadopted session: the cutoff's half
-    remove: (f, fn) => {
-      const kind = AGED_WRAPPER_FILE.exec(fn)[2];
+    remove: async (f, fn) => {
+      const [, id, kind] = AGED_WRAPPER_FILE.exec(fn);
+      if (!asked.has(id)) asked.set(id, keepLines(BUFFERS_DIR, id));
+      if ((await asked.get(id)).failed) throw Object.assign(new Error('its lines are not kept yet'), { code: 'EOWNLINES' });
+      if (isActive(id)) throw Object.assign(new Error('it came back'), { code: 'EBUSY' });
       if (kind === 'head') forgetHead(f);   // B-54e3 (a head no live session keeps: nothing pending; forgotten all the same)
       return kind === 'img' ? fs.promises.rm(f, { recursive: true, force: true }) : fs.promises.unlink(f);
     },

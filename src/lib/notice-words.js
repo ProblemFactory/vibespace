@@ -195,7 +195,11 @@ function wrapperFactWords(s, t, tc, backend) {
     case 'own-lines-part': return t('The disk took nothing for a while: some of what was said here is not kept.');
     // …and two of the hub's own, where a list has no lines of the agent's (`lines_missing`)
     case 'own-lines-missing': return t('Missing here: {n} record(s) of this conversation. VibeSpace did not get them.', { n: x('n') });
+    case 'own-lines-told': return t("VibeSpace's own record of this conversation begins later. What stands here is what its program tells of the time before.");
     case 'own-lines-past': return t('Not shown here: {n} older record(s) of this conversation. Opening it shows its newest part.', { n: x('n') });
+    case 'own-lines': return joinSentences([t("This is VibeSpace's own copy of the conversation: {program} did not give it. What was said outside VibeSpace may be missing.", { program: x('program') }), s.part ? t('Some of what was said here could not be kept.') : '']);
+    case 'own-lines-other': return t('What stands above is another conversation: its program gave both the same name.');
+    case 'own-lines-end': return t('VibeSpace keeps 80 MB of one run. What was said after this is not kept.');
     case 'agy-exited': return t('Antigravity exited ({exit})', { exit: x('exit') });   // these four: why a turn ended (rowWords)
     case 'agy-not-signed-in': return t('Antigravity is not signed in');
     case 'agy-not-running': return t('Antigravity is not running');

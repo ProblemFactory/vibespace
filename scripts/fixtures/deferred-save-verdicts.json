@@ -8,6 +8,16 @@
   "stops": "the agent's «done»: it says not on disk"
  },
  {
+  "key": "jobs · src/jobs.js · JobManager.dropConversation · _dirty = true",
+  "verdict": "none",
+  "why": "told to nobody; goes with age"
+ },
+ {
+  "key": "jobs · src/jobs.js · JobManager.dropConversation · _saveNotifs()",
+  "verdict": "none",
+  "why": "told to nobody; goes with age"
+ },
+ {
   "key": "jobs · src/jobs.js · JobManager._startAct · _save()",
   "verdict": "none",
   "why": "said if late; jobs start regardless"
@@ -1545,6 +1555,11 @@
   "key": "browser-keeper · src/server/browser-keeper.js · create > startHealing · dirty = true",
   "verdict": "none",
   "why": "a heal's clock; lost, counts later"
+ },
+ {
+  "key": "msg-stash · src/server/conversation-deliver.js · create > dropConversation · handStash()",
+  "verdict": "none",
+  "why": "told to nobody; goes with age"
  },
  {
   "key": "msg-stash · src/server/conversation-deliver.js · create · writeStashNow()",

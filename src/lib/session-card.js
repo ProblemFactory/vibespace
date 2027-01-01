@@ -13,6 +13,7 @@ import { activityOf } from './terminal-says-view.js';   // what is seen of a ter
 import { foldRung, paintNow, paintRemark, remarkOf, waits } from './conv-now.js';   // what a conversation does now: one word, one sign, in every place
 import { UI_ICONS } from './icons.js';
 import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
+import { deleteConversation } from './conversation-delete.js';   // row B-333c: «Delete this conversation…»
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
 import { nameOfConv, sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
 import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
@@ -131,6 +132,7 @@ export function registerSessionCardMenu() {
   registerCommand({ id: 'session.toggleMute', title: (c) => { c.mutes = !c.app.mutes?.isMuted(c.s); return c.mutes ? tr('Mute this conversation') : tr('Unmute this conversation'); }, run: (c) => c.app.mutes.mute(c.s, c.mutes),   // (a press does what its row said, whatever another screen did meanwhile)
     when: (c) => !!c.app.mutes && !c.s.early?.fork });
   registerCommand({ id: 'session.toggleArchive', title: (c) => (c.state.isArchived(c.s) ? tr('Unarchive') : tr('Archive')), run: (c) => c.state.toggleArchive(c.s), when: (c) => !c.s.early?.fork });
+  registerCommand({ id: 'session.delete', title: () => tr('Delete this conversation…'), run: (c) => deleteConversation(c.s, c.displayName), when: (c) => stopped(c) && !c.s.early && !c.s.forkPending });   // row B-333c (主开发 r19514): a stopped one alone, by a person's press
   registerCommand({ id: 'session.rename', title: () => tr('Rename…'), run: (c) => c.onRename(c.s, c.originalName) });
   registerCommand({ id: 'session.setStatus', title: () => tr('Set status…'), run: (c) => c.state._showSessionStatusPopover?.(c.card, c.s) });
   registerCommand({ id: 'session.copyId', title: () => tr('Copy session ID'), run: (c) => copyText(c.s.sessionId || '') });
@@ -237,6 +239,8 @@ export function registerSessionCardMenu() {
   registerMenuItem({ menu: M, group: '2_locate', order: 30, command: 'session.openCwd', when: (c) => !!c.s.cwd });
   registerMenuItem({ menu: M, group: '2_locate', order: 40, command: 'session.findWindow', when: (c) => !!windowOf(c.s) && wmVerbs(c) });
   registerMenuItem({ menu: M, group: '2_locate', order: 50, command: 'session.goToWindow', when: (c) => !!windowOf(c.s) && wmVerbs(c) });
+  registerMenuItem({ menu: M, group: '9_delete', order: 0, separator: true });
+  registerMenuItem({ menu: M, group: '9_delete', order: 10, command: 'session.delete' });   // the last of all: it cannot be undone
   registerMenuItem({ menu: M, group: '2_locate', order: 60, command: 'session.moveWindow', when: (c) => !!windowOf(c.s) && !c.app.isMobile });
   // 3_admin: billing / rescue / properties / terminate
   registerMenuItem({ menu: M, group: '3_admin', order: 0, separator: true });

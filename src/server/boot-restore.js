@@ -1161,7 +1161,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
     // the transcript worker; only its «no transcript» deletes the stopped meta, no answer keeps it.
     if (!dm.orphanedAt) owedByDead(sockFile, dm, { stands: { sockName: sockFile } });
     const cid = resumeIdOf(dm);
-    if (!dm.orphanedAt && cid) {
+    if (!dm.orphanedAt && cid && !require('./deleted-list.js').isGone(cid, dm.backend || 'claude')) {
       const stopped = path.join(META_DIR, sockFile + '.json.stopped');
       // B-882d (r7701 (2), r7847 (b) (d)): the dead run's OWN wrapper facts — read OFF the boot's loop by the probe that judged it dead
       // (deadFactsOf, before this synchronous retire): «endedAfterError» ⇒ a record of THAT end (count 1, `dead`), which carries an earlier
@@ -1561,7 +1561,7 @@ function keepExitedAfterError(sockFile, session, id, afterError, byItself = null
 async function keepExitedAfterErrorNow(sockFile, session, id, afterError, byItself = null, over = null) {   // byItself: B-882d's wider gap — exit-facts endedByItselfOf, or null · over: keepEndOnOlder's
   const meta = over ? over.kept : keptMetaOfSession(session || {}, id);
   const rid = resumeIdOf(meta);
-  if (!sockFile || !rid) return null;
+  if (!sockFile || !rid || require('./deleted-list.js').isGone(rid, meta.backend || 'claude')) return null;   // (row B-333c: a deleted conversation's window whose end comes late leaves no card)
   await loadKept();
   const was = over || keptStopped.get(keptKey(sockFile, meta, rid));   // r13621: a fork whose own id never came reads ITS record (its socket's), never its source's count or end
   const prior = was && was.meta && was.meta.stopReason === STOP_EXITED_AFTER_ERROR ? (was.meta.afterError && typeof was.meta.afterError === 'object' ? was.meta.afterError : {}) : null;
@@ -1787,6 +1787,14 @@ function keptHolds(x) {
   }
   if (!keptWhole) { loadKept(); return null; }
   return false;
+}
+/** row B-333c (主开发 r19514): THE CONVERSATION IS DELETED (`key`: <program>:<id>): the record kept of it as stopped goes, with its name, its folder and what it had made → was there one */
+async function forgetKept(key) {
+  await loadKept();
+  const e = keptStopped.get(String(key || '')); if (!e) return false;
+  keptStopped.delete(String(key));
+  await new Promise((r) => unlinkKept(e.sockFile, keptFile(e.sockFile), r));
+  return true;
 }
 async function keptRecordOf(key) {
   await loadKept();
@@ -3300,7 +3308,7 @@ async function readoptOrphanKeeperSessions() {
     readoptOrphanKeeperSessions, probeSockets, probeFacts, reprobePending, probePending: () => new Map([...pendingProbes].map(([f, p]) => [f, [...p.q]])),
     stoppedSettled: () => Promise.all([...settling, endedSettle]), // the kept metas' transcript answers (settleStopped, a later start's) — a test's wait
     keepEnded, endFactsBefore, // lane end-obeys-verdict: the ONE end record — its one read before the kill, its writer (it leaves with the kept copy: consumeKeptOf below, or the stopped list's live check — 主开发 2026-11-19 03:17Z)
-    stoppedSessions, keptRecordOf, sessionWordOf, keepBegins, keepSettles, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
+    stoppedSessions, keptRecordOf, forgetKept, sessionWordOf, keepBegins, keepSettles, // THE READ-BACK: the kept metas as /api/sessions' stopped rows (routes/sessions, server.js); one conversation's record (the resume verb — piece 4 reads it)
     keepMayRun, // B-0bd4 U2 (r7574 (b)): the may-run end's kept record
     keepOrphanMarks, dropMayRunOf, // 主开发 r7941 (3) / (4): the mark read back from an orphan's final record; dropped at an admitted Resume
     consumeKeptOf, keepExitedAfterError, markAfterErrorStart, followHolder,

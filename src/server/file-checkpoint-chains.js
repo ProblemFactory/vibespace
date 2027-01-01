@@ -128,7 +128,15 @@ function create({ dataDir, writer = null, readFile = null, log = () => { } } = {
     };
   }
   const has = (key) => !!(chains && chains.has(key));
-  return { noteStart, noteOpen, endRun, has, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`; a key here ends with one) → how many; null: not read (its caller keeps the debt) */
+  function dropConversation(ids) {
+    if (chains === null) return null;
+    const mine = [...chains.keys()].filter((k) => ids.some((id) => k === id || k.endsWith(`:${id}`) || k.endsWith(`-${id}`)));
+    for (const k of mine) chains.delete(k);
+    if (mine.length) save();
+    return mine.length;
+  }
+  return { noteStart, noteOpen, endRun, has, dropConversation, read, state: () => ({ read: chains !== null, held, size: chains ? chains.size : 0, pending: pending.length }) };
 }
 
 let installed = null;
@@ -142,8 +150,9 @@ function forkTookRun(session) {
   return installed.endRun({ key: `claude:${session.backendSessionId}`, at: f.at });
 }
 const has = (key) => !!(installed && installed.has(key));
+const dropConversation = (ids) => (installed ? installed.dropConversation(ids) : 0);
 const isInstalled = () => !!installed;
 /** the boot read answered (data or missing): until then a resume's start — even one without copies — is queued (r6228 (a)) */
 const isRead = () => !!(installed && installed.state().read);
 
-module.exports = { create, install, isInstalled, isRead, noteStart, noteOpen, forkTookRun, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };
+module.exports = { create, install, isInstalled, dropConversation, isRead, noteStart, noteOpen, forkTookRun, has, nextChain, FILE, STORE_NAME, CONV_MAX, PENDING_MAX };

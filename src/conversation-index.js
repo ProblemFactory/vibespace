@@ -71,6 +71,14 @@ class ConversationIndex {
 
   lookup(sid) { return this._state.conv[sid] || null; }
 
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED: on which machine each lay, and in which folder, goes → was there anything */
+  dropConversation(ids) {
+    const its = ids.filter((id) => Object.hasOwn(this._state.conv, id));
+    for (const id of its) delete this._state.conv[id];
+    if (its.length) this._schedule();
+    return its.length > 0;
+  }
+
   /** B-574d (lane bl-jobs, slice «session-and-job-records»; the family's ruling (a)): a record written at a CADENCE takes THE STORE
    *  WRITER — paced as the release's own timer (1.5 s), off the hub's loop, atomic and synced on the writer's thread; the process's
    *  exit is the writer's own bounded exit flush (the release flushed here, synchronously, at 'exit'). Its bytes are made on the

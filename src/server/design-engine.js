@@ -320,6 +320,21 @@ function create({
   const notedAs = (r) => ({ id: String(r.conversationId || ''), at: Number(r.convAt || r.openedAt || r.createdAt) || 0 });
   const ownOf = (rows, sessionId, conversationId) => { const noted = new Set(conversationId ? SB.ownOf(namesNow, conversationId, now(), rows.filter((r) => r.conversationId), notedAs) : []); return rows.filter((r) => (sessionId && r.sessionId === sessionId) || noted.has(r)); };
   const isBy = (r, sessionId, conversationId) => ownOf([r], sessionId, conversationId).length > 0;
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED. A design is a folder of the person's and stays, in the list too; that these made it goes, the name of the one that handed it over, and a question of theirs that waits for its answer → was
+   *  there anything; null: the list is held unread (its caller keeps the debt) */
+  function dropConversation(ids) {
+    if (hold.held()) return null;
+    const its = new Set(ids), hit = [];
+    for (const r of store.designs) {
+      const own = its.has(r.conversationId), via = !!(r.via && its.has(r.via.cid)), asks = !!(r.ask && its.has(r.ask.conversationId));
+      if (own) { r.conversationId = null; r.sessionId = null; delete r.convAt; }
+      if (via) delete r.via;
+      if (asks) delete r.ask;
+      if (own || via || asks) hit.push(r);
+    }
+    if (hit.length) { save(); for (const r of hit) notify(r); }
+    return hit.length > 0;
+  }
   const list = ({ sessionId = null, conversationId = null } = {}) => (!sessionId && !conversationId ? store.designs : ownOf(store.designs, sessionId, conversationId)).map(pub);
   const pageOf = (row) => {
     const pages = getPublishedPages();
@@ -1005,7 +1020,7 @@ function create({
   const agentRow = (d) => ({ id: d.id, host: d.host, dir: d.dir, title: line(d.title, M.LIMITS.title), openedAt: d.openedAt, kind: d.kind || 'design' });
 
   return {
-    register, list, openOn, agentRow, find: (host, dir) => { const d = dirOf(dir); const r = d ? find(hostOf(host), d) : null; return r ? pub(r) : null; }, pageOf: (host, dir) => pageOf(find(hostOf(host), dirOf(dir))),
+    register, list, dropConversation, openOn, agentRow, find: (host, dir) => { const d = dirOf(dir); const r = d ? find(hostOf(host), d) : null; return r ? pub(r) : null; }, pageOf: (host, dir) => pageOf(find(hostOf(host), dirOf(dir))),
     read, readDesign, watch, unwatch, unwatchSocket, watchedSoon, sweepOnce, changed, comment, changes, publish, agentView,
     bundle, // lane design-present: the publish bundle as a file (GET /api/design/bundle)
     ask, pendingAsk, answer, preview, previewLink, previewByTicket,

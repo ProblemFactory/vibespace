@@ -835,7 +835,7 @@ const JOINER_IN_WORD_RE = /(?<=[A-Za-z0-9_.\-])[\u200C\u200D]+(?=[A-Za-z0-9_.\-]
 // (3) it never throws; a number, a boolean, an object or null after the colon is no string and is left alone
 const ESC_NAME_MAX = 80, ESC_VALUE_MAX = 8192;
 const escNameCode = (c) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95 || c === 46 || c === 45;
-function redactEscapedPairs(text, say) {
+function redactEscapedPairs(text, say, value = null) {   // `value`: redactKept's own rule of what a value is
   if (text.indexOf('\\"') < 0) return { text, n: 0 };
   const L = text.length; let out = '', last = 0, n = 0, i = 0, lineEnd = -1;   // r3200: the line's end is CACHED, looked up once a line (as redactKv's)
   while ((i = text.indexOf('\\"', i)) >= 0) {
@@ -864,7 +864,7 @@ function redactEscapedPairs(text, say) {
     }
     if (ve < 0) { i = vs; continue; }   // unclosed on its line or past ESC_VALUE_MAX: left to the older rules
     const v = text.slice(vs, ve);
-    if (v && v !== REDACTED && holderName(text.slice(n0, p))) { out += text.slice(last, vs) + REDACTED; last = ve; n++; if (say) say(text.slice(n0, p)); }
+    if (v && v !== REDACTED && holderName(text.slice(n0, p)) && (!value || value(v, { name: text.slice(n0, p), quoted: true }))) { out += text.slice(last, vs) + REDACTED; last = ve; n++; if (say) say(text.slice(n0, p)); }
     i = ve + 2;
   }
   return { text: last ? out + text.slice(last) : text, n };
@@ -1032,7 +1032,7 @@ function quotedAt(text, s, tok) {
   const close = nextClose(seg, 1, tok[0], seg.length);
   return close > 0 ? { q: tok[0], inner: seg.slice(1, close), end: s + close + 1 } : null;
 }
-function nameKv(text) {
+function nameKv(text, value = null) {   // `value`: another rule for what a value is, wherever the name stands (redactKept)
   let n = 0, out = '', last = 0, m;
   KV_HEAD.lastIndex = 0;
   while ((m = KV_HEAD.exec(text))) {
@@ -1062,20 +1062,24 @@ function nameKv(text) {
       const close = nextClose(seg, 1, tok[0], seg.length);
       if (close > 0) { q = tok[0]; inner = seg.slice(1, close); end = s + close + 1; }
     }
+    if (value) {
+      if (value(inner, { name: m[4], quoted: !!q, assign: assign && sep === '=', flag: m[2] === '--' })) { n++; out += text.slice(last, s) + (q ? q + REDACTED + q : REDACTED); last = end; KV_HEAD.lastIndex = end; } else KV_HEAD.lastIndex = Math.max(headEnd, s);
+      continue;
+    }
     if (!(assign ? anyValue(inner) : wordValue(inner))) { KV_HEAD.lastIndex = Math.max(headEnd, s); continue; }
     n++; out += text.slice(last, s) + (q ? q + REDACTED + q : REDACTED); last = end; KV_HEAD.lastIndex = end;
   }
   return { text: out + text.slice(last), n };
 }
 // (b) every other word row: the row's own regex finds the head, `startOf` says where its ONE token starts (-1: no secret name)
-function nameWord(text, re, startOf, { any = false } = {}) {
+function nameWord(text, re, startOf, { any = false, value = null } = {}) {
   let n = 0, out = '', last = 0, m;
   re.lastIndex = 0;
   while ((m = re.exec(text))) {
     const s = startOf(m);
     if (s < 0) continue;
     const tok = tokenAt(text, s), qv = quotedAt(text, s, tok);   // r10 (the review): a quoted value closed on its line is ONE token, as at a KEY
-    if (!(any ? anyValue(qv ? qv.inner : tok) : wordValue(qv ? qv.inner : tok))) { re.lastIndex = Math.max(s, m.index + 1); continue; }   // the token may itself be the next head (`password password <value>`)
+    if (!(value ? value(qv ? qv.inner : tok, { name: value.nameOf(m), quoted: !!qv }) : any ? anyValue(qv ? qv.inner : tok) : wordValue(qv ? qv.inner : tok))) { re.lastIndex = Math.max(s, m.index + 1); continue; }   // the token may itself be the next head (`password password <value>`)
     n++; out += text.slice(last, s) + (qv ? qv.q + REDACTED + qv.q : REDACTED); last = qv ? qv.end : s + tok.length; re.lastIndex = last;
   }
   return { text: out + text.slice(last), n };
@@ -1121,4 +1125,46 @@ function redactByValue(raw, { typed = false } = {}) {
   return { text, redacted: n };
 }
 
-module.exports = { REDACTED, INPUT_MAX, VALUE_MAX, ESC_NAME_MAX, ESC_VALUE_MAX, SECRET_WORDS, CONTAINER_HEADS, DESCRIPTOR_HEADS, NOT_CREDENTIAL_HEADS, KNOWN_FLAG_VALUES, secretName, holderName, maskedLink, redactSecrets, hasTokenShape, redactByValue, wordValue, randomRun };
+/** WHAT IS TAKEN OUT OF A CONVERSATION THAT IS KEPT FOR GOOD (row B-333c; src/own-lines.js): `redactKept(text)` → { text, redacted }. The belt's line rule hides the rest of a line behind a secret's name; in a note that costs a word, in the only copy of a
+ *  conversation about code it took `const token = await getToken(user)` and every `<Row key={item.id} …>` to the line's end. So: the shapes that ARE a secret, anywhere (R1, R4, a JWT, the word of a bearer or basic header, a URL's password, a secret-named query
+ *  value), and behind a secret's name THE ONE TOKEN after it, where it is a value and no word of a program (keptValue). A digest standing alone stays: in such a conversation it is a commit. Bounded and linear as the rows are; one that throws is the
+ *  belt's own rule */
+const EXPRESSION = /[(){}[\]<>$`]|=>/, A_CALL = /^[A-Za-z_$][\w$.]{2,}\((?:[\w$.'"]*,?|[^()]*\))[;,)]*$/, A_REFERENCE = /^(?:\$|<|%[A-Z]|\{\{|process\.env|os\.environ|import\.meta)/;
+const A_NAME_PATH = /^[A-Za-z_$][\w$]*(?:(?:\??\.|->|::)[A-Za-z_$][\w$]*)*$/, STRONG_NAME = /pass|pwd|secret|credential/i, ID_VALUE = /^(?:ses_[0-9A-Za-z]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+/** Behind a secret's name: a value, or a word of a program? `assign`: `NAME=value` with no blank · `flag`: `--name=value`.
+ *    AN ENVIRONMENT's OR A COMMAND's FORM (the name in capitals, or a flag's): any value, as everywhere in this table (r253), but one that only points at it (`$TOKEN`, `<your key>`) or calls for it;
+ *    a value IN QUOTES is a text, whatever signs it has; one that is a plain name (`key: 'createdAt'`) is no secret unless the word before it says so (a password's, a secret's);
+ *    a bare one with a bracket is code, and so is a path of names (`token = props.token,`). Two digits make no key of a name (`v2`) but behind a password's */
+function keptValue(inner, { name = '', quoted = false, assign = false, flag = false } = {}) {
+  const v = quoted ? inner : inner.replace(/[,;)\]}]+$/, ''), strong = STRONG_NAME.test(name), ends = quoted || v === inner, digits = v.replace(/[^0-9]/g, '').length, word = A_NAME_PATH.test(v) && digits <= (strong ? 0 : 2) && v.length <= 80;
+  if (!v || inner.includes(REDACTED) || A_REFERENCE.test(v) || (/id$/i.test(name) && ID_VALUE.test(v))) return false;
+  if (assign && (flag || /^[A-Z][A-Z0-9_]*$/.test(name))) return quoted || !A_CALL.test(inner);
+  if (quoted) return word ? strong && v.length >= 8 : wordValue(v) || (strong && v.length >= 6);
+  if (EXPRESSION.test(v)) return false;
+  if (word) return strong && ends && v.length >= 8 && !/[.:>]/.test(v) && v !== name;
+  return wordValue(v) || (strong && digits > 0 && v.length >= 6);
+}
+const keptBehind = (nameOf) => Object.assign((v, o) => !READABLE.some((re) => v.length <= 512 && re.test(v)) && keptValue(v, o), { nameOf });
+const FLAG_NEXT_RE = /(^|[\s"'`])--([A-Za-z][A-Za-z0-9-]{1,60})([ \t]{1,3})(?=[^\s-])/gm;   // `--api-key <value>`
+function redactKept(raw) {
+  let kept = String(raw == null ? '' : raw), n = 0;
+  if (kept.length > INPUT_MAX) kept = kept.slice(0, INPUT_MAX);
+  if (!kept) return { text: kept, redacted: 0 };
+  const row = (r) => { kept = r.text; n += r.n; };
+  try {
+    row(redactPem(kept));
+    row(redactJwt(kept));
+    kept = kept.replace(PREFIX_RE, (m) => { n++; const h = PREFIX_HEAD.exec(m); return `${h ? h[1] : ''}${REDACTED}`; });
+    row(nameKv(kept, keptValue));
+    row(nameWord(kept, HTTP_NAME_RE, (m) => m.index + (m[1] || m[2]).length));
+    row(nameWord(kept, FLAG_NEXT_RE, (m) => (holderName(m[2]) ? m.index + m[0].length : -1), { value: keptBehind((m) => m[2]) }));
+    row(nameWord(kept, WORD_NEXT_NAME_RE, (m) => m.index + m[1].length + m[2].length, { value: keptBehind((m) => m[1]) }));   // (`.netrc`'s form, and a sentence's)
+    row(nameWord(kept, WORD_RUN_NAME_RE, (m) => m.index + m[1].length + m[2].length, { value: keptBehind((m) => m[1]) }));
+    kept = redactUserinfo(kept, () => { n++; });
+    row(nameQuery(kept));
+    row(redactEscapedPairs(kept, null, keptValue));
+  } catch { const r = redactSecrets(raw); return { text: r.text, redacted: r.redacted, failed: true }; }
+  return { text: kept, redacted: n };
+}
+
+module.exports = { redactKept, REDACTED, INPUT_MAX, VALUE_MAX, ESC_NAME_MAX, ESC_VALUE_MAX, SECRET_WORDS, CONTAINER_HEADS, DESCRIPTOR_HEADS, NOT_CREDENTIAL_HEADS, KNOWN_FLAG_VALUES, secretName, holderName, maskedLink, redactSecrets, hasTokenShape, redactByValue, wordValue, randomRun };

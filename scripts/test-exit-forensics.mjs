@@ -606,7 +606,7 @@ if (!HAS_DTACH || !fs.existsSync('/proc/self/cmdline')) {
     SLOW[kind] = M.write(REL[kind], slow, 'slow');
   }
   const stdoutSrc2 = read('src/server/session-stdout.js');
-  const noWait = editAnchor(stdoutSrc2, 'settleWrapperMeta(wrapperMetaPath, WRAPPER_SETTLE_MS, finishTeardown);', 'settleWrapperMeta(wrapperMetaPath, 0, finishTeardown);', "src/server/session-stdout.js");
+  const noWait = editAnchor(stdoutSrc2, 'settleWrapperMeta(wrapperMetaPath, WRAPPER_SETTLE_MS, ', 'settleWrapperMeta(wrapperMetaPath, 0, ', "src/server/session-stdout.js");
   ok(noWait !== stdoutSrc2, 'control (no wait): the patch applies (the teardown reads at once, as r1–r3 did)');
   const noWaitEng = makeEngine(M.write('src/server/session-stdout.js', noWait, 'nowait'));
   for (const kind of KINDS) {

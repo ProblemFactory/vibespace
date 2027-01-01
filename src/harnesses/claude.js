@@ -453,6 +453,9 @@ module.exports = {
     // the incident SCENE (src/incident.js, dc-twins M4 — local and remote read the same row): the process word, the
     // lock files the CLI deletes on exit, the state dirs worth a listing [label, $HOME-relative dir, max], the CLI
     scene: { process: 'claude', locks: '.claude/sessions', listings: [['project dirs', '.claude/projects', 30]], version: 'claude' },
+    // WHAT THE PROGRAM KEEPS OF ONE CONVERSATION (row B-333c: src/program-files.js): its transcript in each project folder that has it (a rescue's backup beside it), the folder of its helpers and long outputs, and what stands under its id in the program's other
+    // folders: copies of files from before its edits, its to-dos, its environment, pasted pictures, what the program's own report says of it. The transcript is named first, for the first goes last. The program's list of typed lines is one file for all of them, and stays
+    ownFiles: { home: '.claude', homes: async () => [path.join(os.homedir(), '.claude')], globs: (id) => [`projects/*/${id}.*`, `projects/*/${id}`, ...['file-history', 'todos', 'session-env', 'tasks', 'debug', 'image-cache', 'usage-data/*'].flatMap((d) => [`${d}/${id}`, `${d}/${id}.*`, `${d}/${id}-*`])], shared: ['typed'] },
     // remote transcript location (hosts.fetchTranscript): where find(1) looks + the cache name
     remoteFind: (id) => ({ root: '"$HOME"/.claude/projects', findExpr: `-maxdepth 2 -name ${JSON.stringify(id + '.jsonl')}`, cacheRel: id + '.jsonl', maxBytes: 64 * 1024 * 1024 }),
   },

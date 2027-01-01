@@ -260,7 +260,7 @@ const saysOfPick = (p) => (p && PICKED.has(p.what) ? { code: 'agy-pick', what: p
 const SAID = {
   'agy-stopped': {}, 'agy-steered': {}, 'agy-slash': { word: 40 }, 'agy-own-mode': { mode: 80 }, 'agy-rule': { rule: 300, tool: 120, later: true }, 'agy-once': { tool: 120, later: true },
   'agy-signed-out': { of: 20 }, 'agy-ended': { exit: 20 }, 'agy-refused-a-line': {}, 'agy-says': { words: 640 }, 'acp-pick': { what: 20, value: 120 }, 'acp-effort-kept': {}, 'acp-own-word': { name: 60, version: 40, since: 20 },
-  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200, kind: 20, range: 40 }, 'acp-ask-empty': {}, 'acp-ask-late': {}, 'agy-ask-odd': {}, 'agy-ask-missed': { what: 600, hook: 10 }, 'own-lines-full': {}, 'own-lines-part': {},   // (the last two: what of a run is kept, src/said-journal.js createNumbers)
+  'acp-no-pictures': {}, 'acp-no-load': { id: 120 }, 'acp-ask-not-shown': { what: 120 }, 'acp-ask-wrong': { what: 200, kind: 20, range: 40 }, 'acp-ask-empty': {}, 'acp-ask-late': {}, 'agy-ask-odd': {}, 'agy-ask-missed': { what: 600, hook: 10 }, 'own-lines-full': {}, 'own-lines-part': {}, 'own-lines': { program: 40, part: true }, 'own-lines-end': {}, 'own-lines-other': {},   // (what of a run is kept, src/said-journal.js createNumbers; the last two and the first again: the hub's own, `_ownLines` below)
   'agy-exited': { exit: 20 }, 'agy-not-signed-in': {}, 'agy-not-running': {}, 'acp-exited': { exit: 20 },   // why a turn ended (`error.says` of its `prompt_end`)
   'oc-reverted': { files: 10 }, 'oc-rolled-back': {}, 'oc-older-left': { left: 12, total: 12 }, 'oc-compacted': { auto: true }, 'oc-retry': { nth: 10, why: 300 },   // …and those of a conversation of OpenCode as it is read back (src/opencode-serve.js, src/opencode-two.js)
 };
@@ -464,6 +464,7 @@ class AcpMessageManager extends MessageWindow {
       case 'queue_dropped': return this._processQueueDropped(record, emit); // lane stop-refills-composer: Stop's put-back (the base's one method)
       case 'notice': return this._processNotice(record, emit);
       case 'step_error': return this._processStepError(record, emit);   // B-f3d9 U3 (主开发 r10543 line 2): W2's error step — one small dim line in its turn
+      case 'lines_told': return this._processTold(emit);   // …and where its beginning is what the program tells of it (src/own-lines.js `mend`)
       case 'lines_missing': return this._processMissing(record, emit);   // row B-333c: the hub's own word where a whole read has no lines (src/ring-read.js inOrder), never journaled
       case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
@@ -889,6 +890,11 @@ class AcpMessageManager extends MessageWindow {
     const msg = this._create({ role: 'system', content: [{ type: 'system_info', text, says: { code: past ? 'own-lines-past' : 'own-lines-missing', n: String(n) } }], noticeKind: 'own-lines' });
     if (emit) this._emit({ op: 'create', message: msg });
   }
+  /** …AND ABOVE A BEGINNING THAT VIBESPACE DID NOT KEEP, AND THAT ITS PROGRAM TELLS: whose words these are */
+  _processTold(emit) {
+    this._closeStreams('', emit); const msg = this._create({ role: 'system', content: [{ type: 'system_info', text: "VibeSpace's own record of this conversation begins later. What stands here is what its program tells of the time before.", says: { code: 'own-lines-told' } }], noticeKind: 'own-lines' });
+    if (emit) this._emit({ op: 'create', message: msg });
+  }
   _processNotice(rec, emit) {
     const text = String(rec.text || '');
     if (!text || this._tornTold(rec)) return;
@@ -1298,7 +1304,7 @@ function statusOf(records, id = 'status') {
 }
 
 class AcpSessionMessages {
-  constructor(session, sessionId, { buffersDir, ringOnly = false, wholeRead = null } = {}) {
+  constructor(session, sessionId, { buffersDir, ringOnly = false, wholeRead = null, ownRead = null } = {}) {
     this._session = session;
     this._sessionId = sessionId;
     this._buffersDir = buffersDir;
@@ -1308,6 +1314,9 @@ class AcpSessionMessages {
     // opencode's and the generic ACP store do not — round 350) reads the ring and nothing else of its subclass's (antigravity's kept steps
     // and helper cards), and ONLY it has an off-loop read, in slices: a whole reader keeps today's road (its parse where it is asked)
     this._ringOnly = ringOnly === true;
+    this._ownRead = typeof ownRead === 'function' ? ownRead : null;   // row B-333c: a conversation with no window: what VibeSpace kept of it
+    if (this._ownRead && typeof this.prepare !== 'function') this.prepareIsOwn = true;   // (what it brings are records: whoever asks for the side file's facts alone does without)
+    if (this.prepareIsOwn) this.prepare = async () => { if (!this.raw().length) await this._ownLines(this.programsOwn === true); };   // (on this reader alone: one of the search's worker, handed no such read, is read as before)
     if (this._ringOnly) this.rawAsync = () => (this._rawAsync = this._rawAsync || RING.inLine(() => readRingWithTail(this._session)).then((all) => (this._all = this._all || all)));   // r14483: in the line, the tail fed
     // B-54e3 THE KEPT HEAD (主开发 r14502): the WHOLE reader of a store that keeps heads gets its whole text from the hub (`wholeRead`, handed
     // by src/server/mounts-plugins-wiring.js — src/server/journal-head.js wholeText: the head off the loop after the writer's landing, then
@@ -1355,6 +1364,22 @@ class AcpSessionMessages {
       this._snapRing = null; foldDone(s); this._wants = null;
       return (this._all = parseAcpBufferRecords(s?.buffer || ''));
     }
+  }
+  /** ROW B-333c (主开发 r19476): A CONVERSATION THAT HAS NO WINDOW, and whose program keeps no file VibeSpace reads, or whose file is gone, or that cannot be asked now: the lines VibeSpace kept itself as its windows went (`ownRead`:
+   *  src/server/own-lines-store.js readRuns), its runs read as one (src/own-lines.js chain). `say`: the program has a record of its own, so the last line says whose copy this is; where lines are missing the chat says it at their place (src/own-lines.js holed). A read that fails is «not loaded»,
+   *  never an empty chat → is there anything of it? */
+  _ownLines(say = false) {
+    return this._ownP = this._ownP || (async () => {
+      if (!this._ownRead) return false;
+      const clock = sliceClock(); let got = null;
+      try { got = await this._ownRead((text, into) => parseInto(into, text, clock)); } catch (e) { this.notLoaded = 'transcript_reader_restarting'; this.notLoadedWhy = (e && e.code) || 'EOWNLINES'; return false; }
+      if (!got || !got.records.length) return false;
+      if (got.fromStart === false) this.fromStart = false;
+      const lines = got.records, { ts } = lines[lines.length - 1], program = this.programsName || this._session?.backend || '', part = got.holes > 0, SOME = 'Some of what was said here could not be kept.';
+      if (say) lines.push({ ts, type: 'acp', kind: 'notice', level: 'info', noticeKind: 'own-lines', text: `This is VibeSpace's own copy of the conversation: ${program} did not give it. What was said outside VibeSpace may be missing.${part ? ` ${SOME}` : ''}`, says: { code: 'own-lines', program, ...(part ? { part: true } : {}) } });
+      this._all = lines;
+      return true;
+    })();
   }
   /** r15617 (c): A WHOLE READ NOBODY WANTS ends — its count given back at once (no timer), what it had parsed let go, nothing memoed: the next ask
    *  reads anew. A raw() after it, asked of no door today, says «not loaded» by the reader's word, never the ring alone in silence */

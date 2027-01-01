@@ -57,6 +57,31 @@ function wordlessTitles(node, depth = 0) {
   return n;
 }
 
+// A DELETED CONVERSATION STANDS IN NO LAYOUT (row B-333c, 主开发 r19514): a window's record carries its conversation's first message as its name. At the same choke point, and at the first read, the records of a deleted
+// one go (src/server/deleted-list.js), whoever hands them in: an older page's capture, a restored point, an imported file.
+const DELETED = require('../server/deleted-list.js');
+const goneWindow = (w) => { const s = (w && typeof w.openSpec === 'object' && w.openSpec) || {}, id = w && (w.backendSessionId || w.claudeSessionId || s.backendSessionId || s.claudeSessionId); return (typeof id === 'string' && DELETED.isGone(id, w.backend || s.backend || null)) || (typeof s.sessionKey === 'string' && DELETED.keyGone(s.sessionKey)); };   // (its Properties, its Artifacts: windows about it have its name too)
+/** …BUT A WINDOW IS ITS SESSION'S, AND THE ID IN ITS RECORD MAY BE AN OLD ONE (the rule of the pages, src/lib/desktop-record.js liveSessionOf): the chat in it went on behind a /clear on another desktop, or it is a branch that shows its source's id until its
+ *  first message. One that runs, with a conversation of its own or none yet, keeps its place; its record names that one from here on. → true: it stays */
+function goesOn(w, sessions) {
+  const spec = (w.openSpec && typeof w.openSpec === 'object' && w.openSpec) || {}, att = spec.action === 'attachSession';
+  const s = sessions && (w.type === 'chat' || w.type === 'terminal' || att) ? sessions.get(w.serverSessionId || (att && spec.serverId)) : null; if (!s) return !!sessions && !!require('../server/session-meta-verdict.js').listedFor(sessions, w.serverSessionId || (att && spec.serverId) || '');   // (one that this start of the hub has not read yet stands, as it is)
+  const id = require('../claude-lock-capture.js').addressableId(s), program = s.backend || 'claude'; if (id && DELETED.isGone(id, program)) return false;
+  let own = null; try { own = require('../harnesses').get(program).spawn.conversationIdField || null; } catch { /* its plugin is off: it has no id field of its own */ }
+  const name = String(s.name || 'Session'), put = (o, k, v) => { if (k in o) o[k] = v; };
+  w.title = s.cwd ? `${name} — ${s.cwd}` : name; for (const o of [w, spec]) { put(o, 'backendSessionId', id); put(o, 'claudeSessionId', own === 'claudeSessionId' ? id : null); }
+  put(spec, 'name', name); put(spec, 'sessionKey', id ? `${program}:${id}` : '');
+  return true;
+}
+/** In place: every window record of a deleted conversation leaves the list it stands in, or names the one that runs in it now → how many were changed */
+function goneWindows(node, sessions = null, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 16) return 0;
+  let n = 0;
+  if (Array.isArray(node)) { for (let i = node.length - 1; i >= 0; i--) { if (node[i] && typeof node[i] === 'object' && goneWindow(node[i])) { if (!goesOn(node[i], sessions)) node.splice(i, 1); n++; } else n += goneWindows(node[i], sessions, depth + 1); } return n; }
+  for (const k of Object.keys(node)) if (k !== 'openSpec' && node[k] && typeof node[k] === 'object') n += goneWindows(node[k], sessions, depth + 1);
+  return n;
+}
+
 // THE RING IS SPREAD OVER TIME (B-b05e — userW 2026-11-05: a phone wrote 17 rollback points in 2 minutes after a restart and
 // every point of the last weeks was gone; the ring held the first 10 points ever written + 30 from the burst, and «Restore a
 // previous layout» offered only damaged ones). A point is KEPT when it is one of the newest RING_KEEP.last writes, the OLDEST
@@ -391,6 +416,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     } else if (!_stopJudged && (text != null || doc === undefined)) judgeStop({ stamp: null, trusted: false });   // no stamp (an older build's file) or no file: a mark may still name it
     _layoutsCache = doc === undefined ? LAYOUTS_EMPTY() : doc;   // NOT THERE (R6): the empty layout in memory, nothing written
     // what an older build wrote: a Job input window's title naming its job (the next flush writes the generic title)
+    if (goneWindows(_layoutsCache, activeSessions)) { if (_layoutsSaveTimer) clearTimeout(_layoutsSaveTimer); _layoutsSaveTimer = setTimeout(flushLayouts, 500); }
     if (wordlessTitles(_layoutsCache)) { if (_layoutsSaveTimer) clearTimeout(_layoutsSaveTimer); _layoutsSaveTimer = setTimeout(flushLayouts, 500); }
     // …and a dedup trace naming a window its desktop's record lists (r4 K — tracesTrue below)
     if (tracesTrue(_layoutsCache)) { if (_layoutsSaveTimer) clearTimeout(_layoutsSaveTimer); _layoutsSaveTimer = setTimeout(flushLayouts, 500); }
@@ -841,6 +867,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     // THE CHOKE POINT keeps no record's words in a window title (above) — IN PLACE: the ws layout-sync handler relays
     // the SAME window objects it hands here, so the frame other clients receive carries the generic title too
     tracesTrue(data);
+    goneWindows(data, activeSessions);
     wordlessTitles(data);
     try {
       const nextShape = layoutShape(data);
@@ -853,6 +880,29 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (_layoutsSaveTimer) clearTimeout(_layoutsSaveTimer);
     _layoutsSaveTimer = setTimeout(flushLayouts, 500);
   }
+  /** row B-333c: A CONVERSATION IS DELETED: its windows leave the desktops, the named layouts and every rollback point, by the rule above (the list has its ids by now). No point is made of this: it would hold what goes.
+   *  → { went } | { left: code }: a point that could not be read or written (asked again: what is done is done) | null: the desktops are held unread */
+  router.dropGoneWindows = async (ids = []) => {
+    let data; try { data = readLayouts(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
+    if (layoutsHold.held()) return null;
+    if (_lastGood) goneWindows(_lastGood, activeSessions);
+    let went = goneWindows(data, activeSessions), left = null;
+    if (!_lastGood) _lastGood = detach(data);
+    if (went) writeLayouts(data);
+    const upTo = handPointsOwed(); await new Promise((r) => { if (pointsLeftUpTo(upTo)) _pointsWaiters.push({ upTo, cb: () => r(), ok: true }); else r(); });
+    const put = (file, text) => new Promise((r) => { const w = storeW(); w.dirty(file, { name: 'layout-points.write', makeDir: true, produce: () => text }); w.durable(file, { answer: (ok) => { try { w.forget(file); } catch { /* the writer's */ } r(ok); } }); });
+    let names = []; try { names = await fs.promises.readdir(HISTORY_DIR); } catch (e) { if (!e || e.code !== 'ENOENT') return { left: (e && e.code) || 'unreadable' }; }
+    for (const f of historyFilesOf(names)) {
+      const file = path.join(HISTORY_DIR, f), side = file.replace(/\.json$/, '.meta.json'); let text = null, doc = null;
+      try { text = await fs.promises.readFile(file, 'utf-8'); } catch (e) { if (!e || e.code !== 'ENOENT') left = (e && e.code) || 'unreadable'; continue; }
+      if (!ids.some((id) => text.includes(id))) continue;
+      try { doc = JSON.parse(text); } catch { await fs.promises.rm(file, { force: true }); await fs.promises.rm(side, { force: true }); went++; continue; }   // damaged, so nobody can restore it, and it names this one
+      const n = goneWindows(doc, activeSessions); if (!n) continue;
+      const point = JSON.stringify(doc, null, 2); let head = null; try { head = JSON.parse(await fs.promises.readFile(side, 'utf-8')); } catch (e) { if (e && e.code && e.code !== 'ENOENT') { left = e.code; continue; } }   // none, or damaged: the point stands without it. No answer: not now
+      if (!await put(file, point) || (head && !await put(side, JSON.stringify({ ...head, bytes: Buffer.byteLength(point) }, null, 2)))) left = 'not_on_disk'; else went += n;
+    }
+    return left ? { left } : { went };
+  };
   /** A rollback row's summary key (layoutSummary's: the desktop's name, `name (abcd)` for a repeated one) → the desktop id. */
   function desktopIdOfKey(data, key) {
     const seen = new Set();
@@ -1174,6 +1224,17 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     if (v) names[k] = v; else delete names[k];
     writeUserState({ ...cur, customNames: names });
     return true;
+  };
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`keys`: `<program>:<id>`): the name a person gave them, their star, their archive mark, their view, their settings, their places in the sidebar's groups → was there anything; null: the list is held unread */
+  router.dropConversation = (keys) => {
+    let cur; try { cur = readUserState(); } catch (e) { if (e && e.code === 'store_unread') return null; throw e; }
+    const its = new Set(keys.flatMap((k) => [k, k.slice(k.indexOf(':') + 1)])), next = { ...cur }; let went = false;
+    for (const k of ['starredSessions', 'archivedSessions']) { const l = Array.isArray(cur[k]) ? cur[k] : [], left = l.filter((x) => !its.has(String(x))); if (left.length < l.length) { next[k] = left; went = true; } }
+    for (const k of [...UO.VALUE_KEYS, ...UO.FIELD_KEYS]) { const m = cur[k] || {}, mine = Object.keys(m).filter((x) => its.has(x)); if (mine.length) { next[k] = { ...m }; for (const x of mine) delete next[k][x]; went = true; } }
+    const groups = Object.entries(cur.sessionGroups || {}).map(([g, l]) => [g, Array.isArray(l) ? l.filter((x) => !its.has(String(x))) : l]);
+    if (groups.some(([g, l]) => Array.isArray(l) && l.length < cur.sessionGroups[g].length)) { next.sessionGroups = Object.fromEntries(groups); went = true; }
+    if (went) writeUserState(next);
+    return went;
   };
   // THE STATED PICKS LIVE WITH THE CONVERSATION (主开发 r15027 / r15029, lane lg-providers): what a person or an automation's open STATED —
   // the model, the effort, the permission mode, the account, the name — into the conversation's own settings, through the same store and broadcast as a

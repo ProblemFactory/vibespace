@@ -83,7 +83,7 @@ function mergeKeptStopped(rows, kept) {
   return rows;
 }
 
-const seamFieldsOf = (r) => ({ status: r.status, forkPending: r.forkPending, backend: r.backend, backendSessionId: r.backendSessionId, sessionId: r.sessionId, accountId: r.accountId, name: r.name, mode: r.mode });
+const seamFieldsOf = (r) => ({ status: r.status, forkPending: r.forkPending, backend: r.backend, backendSessionId: r.backendSessionId, sessionId: r.sessionId, accountId: r.accountId, name: r.name, mode: r.mode, ...(r.ownLines ? { ownLines: true } : {}) });
 /** The route's merge, verbatim (src/routes/sessions.js before B-360d): `perHarness` = [{ id, entries }] in the registry's
  *  order; the first to name a session key wins; an entry whose pid is a sign-in's own process is never a row; then the
  *  kept metas; then the sort (newest startedAt first, stable). → the rows. */
@@ -115,7 +115,7 @@ function assembleSweep({ perHarness = [], signInPids = [], kept = [], discovered
 function heldRowsOf(sessions, bound = []) {
   const b = new Set(bound);
   return sessions.filter((x) => x && x.status === 'stopped' && !x.forkPending && ((typeof x.accountId === 'string' && x.accountId) || b.has(x.backend || 'claude')))
-    .map((x) => ({ status: x.status, backend: x.backend, backendSessionId: x.backendSessionId, sessionId: x.sessionId, accountId: x.accountId || null }));
+    .map((x) => ({ status: x.status, backend: x.backend, backendSessionId: x.backendSessionId, sessionId: x.sessionId, accountId: x.accountId || null, ...(x.ownLines ? { ownLines: true } : {}) }));
 }
 /** The answer's bytes + its weak ETag — made once per sweep (B-360d rank 9). */
 function answerBytes(sessions) {

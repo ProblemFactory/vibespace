@@ -21,6 +21,7 @@ const NAMES = Object.freeze({
   'id-changes.json': i18nKey('which conversation goes on from which'),   // row B-f2a0 (lane bl-fleet): the list of the conversations' changed ids
   'machine-looks.json': i18nKey('what your paired machines said last'),   // row B-6631: the last look of Manage agents at each of them
   'known-folders.json': i18nKey('the folders your conversations use'),   // rows B-f1e6 / B-d4c0 (lane bl-tests-chrome)
+  'deleted-conversations.json': i18nKey('which conversations were deleted'),   // row B-333c (lane lg-vault-file)
   'cleared-lines.json': i18nKey('which conversation a cleared chat came from'),   // row B-8656 (lane lg-providers): the line in a chat that was cleared
   'bindings.json': i18nKey('which browser belongs to which conversation'),   // card-door-in-chat (r3585: browser-env/bindings.json)
   'api-proposals.json': i18nKey('the API proposals'),

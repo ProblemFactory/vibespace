@@ -302,6 +302,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     'src/accounts.js': 'looks whether a record is there', 'src/pool-pin-record.js': 'a record\'s time', 'src/reading-repair.js': 'reads',
     'src/usage-history.js': 'reads', 'src/usage-routes.js': 'reads', 'src/weekly-lanes-unfold.js': 'reads', 'src/server/migrations.js': 'reads, for the repair of the groups\' member lists',
     'src/server/browser-bindings.js': 'reads, in a child', 'src/server/browser-env.js': 'reads', 'src/server/channels-wiring.js': 'reads',
+    'src/server/conversation-delete-wiring.js': 'a person deletes a conversation: removes the records of its ends, and one of a window that is no more', 'src/server/conversation-where.js': 'reads, for whose a window is',
     'src/server/chat-attachments.js': 'reads', 'src/server/handed-sweep.js': 'reads', 'src/server/mounts-plugins-wiring.js': 'hands the folder to a reader',
     'src/server/dial-holds.js': 'reads a listed window\'s record and the `.orphan` copies; removes a plain shell\'s `.orphan` once its held program\'s end is paid (a CLI\'s stays for its Resume)',
     'src/lib/sidebar-rail.js': 'a word', 'src/session-schema.js': 'a word', 'src/timed-sync.js': 'a word', 'src/vault.js': 'a word',
@@ -316,6 +317,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     ['src/server/boot-restore.js', 'forget(file', null, 'the `.stopped` copy'], ['src/server/boot-restore.js', 'unlink(file, ', 1, 'the `.stopped` copy'],
     ['src/server/boot-restore.js', 'unlink(path.join(META_DIR, f)', 2, 'a `.stopped` and an `.orphan` of a listing'], ['src/server/boot-restore.js', 'unlinkSync(path.join(META_DIR, f)', 1, 'an `.orphan` of a listing'],
     ['src/server/dial-holds.js', 'unlink(path.join(metaDir, f)', 1, 'a plain shell\'s `.orphan`, its held program\'s end on a paired machine paid'],
+    ['src/server/conversation-delete-wiring.js', 'rm(path.join(metaDir, x)', 1, 'a deleted conversation\'s `.stopped` or `.orphan`, or the record of a window that lives no more, asked of the live set in the same turn'],
     ['src/incident.js', 'copyFileSync(src, dest', 1, 'out of the folder'],
   ];
   const FOLDER = /\bMETA_DIR\b|\bmetaDir\b|['"/]session-meta['"/]/, CHANGE = /\b(?:rename|renameSync|unlink|unlinkSync|rm|rmSync|writeFile|writeFileSync|copyFile|copyFileSync|appendFile|appendFileSync|truncate|truncateSync|open|openSync|link|linkSync|symlink|symlinkSync|renameSynced|writeJsonAtomic|writeJsonAtomicSync|dirty|keepCopy|forget|removeOffLoop)\(([^()]*(?:\([^()]*\))?[^()]*)/g;

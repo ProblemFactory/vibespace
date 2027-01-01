@@ -1203,7 +1203,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     // history released, a window of it closed), and the read would then parse it whole on this loop
     if (fromTranscript && loadedNow(r) && typeof sm.rawAsync === 'function') await sm.rawAsync({ bulk: bulkOf(r), statusOnly: true, steps: true });
     else await taskWarmOf(r); // B-299b A2: GET /api/session-todos (a Properties window re-asks at every broadcast) — the scan off the loop
-    if (typeof sm.prepare === 'function') await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it
+    if (typeof sm.prepare === 'function' && !sm.prepareIsOwn) await sm.prepare(); // S9: a serve-backed reader (opencode stopped conversation) loads here — LOUD on failure, a user opened it (row B-333c: not the lines VibeSpace kept: these facts stand in the side file)
     const st = sm.taskState() || {};
     if (r.held) return { ...st, hostFetchError: hostFetchError || 'not looked at', hostFetchCode: r.held };   // row B-0577: nobody looked — its name; the kept copy's steps with it
     return hostFetchError || lastCopy ? { ...st, hostFetchError: hostFetchError || lastCopy, ...(lastCopy ? { hostOffline: true } : {}) } : st;   // hostOffline: the page words it in the reader's language

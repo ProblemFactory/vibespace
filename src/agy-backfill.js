@@ -741,6 +741,8 @@ function filledWords(session, records) {
  *  one, and the cards no record names. A card the ring's own warm could not see (its row stands in the head) is asked here; a helper's own steps
  *  stand in the head as any record of the wrapper's does (counted in its bound) and are put where its card opens them. */
 class AgySessionMessages extends AcpSessionMessages {
+  get programsOwn() { return true; }   // row B-333c: it has a record of its own; the lines VibeSpace kept are read where that gives nothing, and it is said
+  get programsName() { return 'Antigravity'; }
   _ensureParsed() {
     if (this._all) return;
     super._ensureParsed();

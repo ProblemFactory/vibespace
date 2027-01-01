@@ -363,6 +363,9 @@ module.exports = {
   wrapperEndBoundMs: 6500,
   Normalizer: AcpMessageManager,
   store: {
+    // what the program keeps of one conversation (row B-333c: src/program-files.js), in each account's folder: its database, and the folder with its transcripts, messages and long answers. Each helper it began is a conversation of its own that no list shows: named in that
+    // folder (`below`), it goes with it. The title stands in one index for all of them, which is the program's, and stays
+    ownFiles: { home: '.gemini/antigravity-cli', homes: async (dataDir) => (await require('../agy-discover').rootsOf(dataDir)).map((r) => path.join(r.home, '.gemini', 'antigravity-cli')), globs: (id) => [`conversations/${id}.db`, `conversations/${id}.db-*`, `brain/${id}`], below: (id) => `brain/${id}/.system_generated/subagents`, shared: ['title'] },
     // THE LIST (lane dead-socket-keeps-chat-meta): every account root's own index (conversation_summaries.db) — a title and
     // the last write per conversation, read by a child (src/agy-discover.js); a stopped one resumes with its row's account
     discover: (opts) => require('../agy-discover').discover({ ...(opts || {}), harnessId: 'antigravity' }),

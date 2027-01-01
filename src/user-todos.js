@@ -1702,6 +1702,16 @@ class UserTodoManager {
     if (moved) { this._save(); this._notify(); }
     return moved;
   }
+  /** row B-333c (主开发 r19514): THE CONVERSATION IS DELETED (`keys`: `<program>:<id>`, and the name its background work files under): what it asked of the person goes, also what is over and what was hidden; an item that somebody else filed about it stays,
+   *  with its words, and no longer opens it → how many went. A list held unread refuses by its name, as every act on it */
+  dropConversation(keys) {
+    this._refuseUnread('removing a deleted conversation\'s items');
+    const its = new Set(keys), left = this._state.items.filter((i) => !its.has(i.sessionKey)), went = this._state.items.length - left.length; let cut = 0;
+    for (const i of left) if (its.has(i.about)) { delete i.about; cut++; }
+    if (went) this._state.items = left;
+    if (went || cut) { this._save(); this._notify(); }
+    return went;
+  }
   /** AN APPROVAL OR A QUESTION THAT A WINDOW'S PROGRAM WAITS FOR (main-ask, helper-ask) is that window's, whichever conversation it holds: where it goes on with another one (a chat that is cleared while a helper asks, row B-8656) the item goes along to `toKey`, for there its card can be answered, and there it is
    *  closed. One that a person hid goes too, or it would be filed once more; what is over stays where it was → how many went */
   parkedAsksTo(sessionId, toKey) {

@@ -19,7 +19,7 @@ import path from 'node:path';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';
 
-const { ok, report } = checker(), { keysCopy, opsCopy, ssCopy, wfCopy, wsCopy } = copies('conversation-end');
+const { ok, report } = checker(), { keysCopy, opsCopy, ssCopies, ssCopy, wfCopy, wsCopy } = copies('conversation-end');
 
 const KEPT = 3000;
 console.log(`\n— ① the premise: one conversation ends beside ${KEPT} kept tails`);
@@ -59,7 +59,7 @@ console.log('\n— ② the buffer goes only when its tail stands');
   const r = await heldTail('tail', SS), x = await heldTail('tail-red', ssCopy('  const tailUnread = await keepTail(tombDir, id);', '  const tailUnread = null; keepTail(tombDir, id);', 'files-first'), { goneIn: 3000 });
   ok(r.at === 1 && r.mid.buf && r.mid.side && !r.mid.tail && r.after.tail && !r.after.buf && !r.after.side, '② while its tail is not named yet the buffer and the side file stand; once it is, they go', r);
   ok(!x.mid.buf && !x.mid.tail, '② RED (the files removed beside the tail\'s write): a moment with neither the buffer nor its tail — a crash there loses the last words', x);
-  const a = await heldTail('again', SS, { again: true }), ax = await heldTail('again-red', ssCopy('  if (activeSessions.has(id)) return;   // alive again', '  // alive again', 'alive-unasked'), { again: true });
+  const a = await heldTail('again', SS, { again: true }), ax = await heldTail('again-red', ssCopies([['  if (activeSessions.has(id)) return;   // alive again', '  // alive again'], [', back: () => activeSessions.has(id) }', ' }']], 'alive-unasked'), { again: true });   // (asked before its files go, and once more behind the keep of its own lines)
   ok(a.at === 1 && a.after.tail && a.after.buf && a.after.side, '② a conversation alive again under the same id meanwhile keeps its files', a);
   ok(ax.at === 1 && !ax.after.buf, '② RED (not asked): the living conversation\'s buffer is removed', ax);
 
@@ -78,7 +78,7 @@ console.log('\n— ② the buffer goes only when its tail stands');
       return Object.keys(STEPS).map(look);
     } finally { Object.assign(fs.promises, { open, rename }); back(); }
   };
-  const n = await refused('refused', SS), nx = await refused('refused-red', ssCopy('{ keepBuf: !!tailUnread }', '{ keepBuf: false }', 'buffer-not-kept'));
+  const n = await refused('refused', SS), nx = await refused('refused-red', ssCopy('keepBuf: !!tailUnread', 'keepBuf: false', 'buffer-not-kept'));
   ok(n.every((l) => l.buf && !l.side && l.tails === 0 && l.said === STEPS[l.step]), '② a tail whose write, sync or name the disk refuses: the buffer STAYS (the only whole copy of the last words), nothing half written is left, the record of the end says the code', n);
   ok(nx.every((l) => !l.buf && l.tails === 0), '② RED (the buffer not kept): neither the buffer nor a tail — the last words are gone', nx);
 }

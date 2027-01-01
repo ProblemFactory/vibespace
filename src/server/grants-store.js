@@ -739,6 +739,15 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (changes.length) land(changes, { say: { how: WHY } });
     return { ok: true, changed: changes.map(rowOf) };
   };
+  /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`): the name beside each of them goes out of every row; what it was given stands by its id, as the logs of it do → { ok, changed } | a refusal, as above (its caller keeps the debt) */
+  api.forgetNames = (ids, by = 'user') => {
+    if (owed) return owedRefusal();
+    if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
+    const at = now(), changes = [], its = (e) => !!e && e.kind === 'conversation' && typeof e.name === 'string' && ids.some((id) => e.key === id || String(e.key).endsWith(`:${id}`)), bare = (l) => (Array.isArray(l) && l.some(its) ? l.map((e) => { if (!its(e)) return e; const { name, ...rest } = e; return rest; }) : l), none = { added: [], removed: [] };
+    for (const [k, r] of rows) { const to = bare(r.to), except = bare(r.except); if (to !== r.to || except !== r.except) changes.push({ k, next: { ...r, ...(r.to === undefined ? {} : { to }), ...(r.except === undefined ? {} : { except }) }, line: { at, by: String(by || 'user'), op: 'set', door: r.door, resource: r.resource, to: none, except: none, why: 'name-forgotten' } }); }
+    if (changes.length) land(changes);
+    return { ok: true, changed: changes.length };
+  };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   api.flush = () => { api.landNow('grants.json, a flush'); };   // (at a stop the writer's own exit pass writes it: rank 0)
   api.sync = sync;

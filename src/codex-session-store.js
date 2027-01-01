@@ -7,10 +7,10 @@ const {
   findCodexSessionJsonlPath,
   codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexHeld, codexHeldAsync, codexBytesOf, fileStorageHung, codexRecordTime, notHereRecord, noteCodexTakenBack, codexNotFetched, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
   parseCodexSessionJsonl,
-  transcriptWorkerCall,
+  transcriptWorkerCall, codexConversationFiles
 } = require('./adapters/codex');
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still
-const { CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
+const { readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('./discovery-facts');   // B-f64b: the open-rollout walk runs in the transcript worker only (codexOpenThreads)
 
 function getCodexHistorySessionId(session) {
   return session?.backendSessionId || session?.claudeSessionId || null;
@@ -425,20 +425,22 @@ function dirCacheStats() { return { ..._dirStats, size: _dirCache.size }; }
  *  B-437e unit 1 B1: A CONVERSATION TAKEN BACK IS ONE CARD, whatever day folder its files lie in (the first one the walk met won, so the
  *  card's time and name hung on the folders' order): its EARLIEST file names it — a later one opens with what came after the
  *  take-back — and its PRESENT one gives its time (discovery-facts.js codexLaterFile; part A's rule for a paired machine). `takenBack`:
- *  the files a take-back began, by path — the hub's rollout index learns them from this walk (noteCodexTakenBack). */
-function collectCodexThreadMetas() {
+ *  the files a take-back began, by path — the hub's rollout index learns them from this walk (noteCodexTakenBack).
+ *  `homes` (row B-333c, a deletion's question alone): every record under these homes, the archived ones too, and `unread`: how many folders and heads could not be read, for none of them may be a branch that nobody saw */
+function collectCodexThreadMetas({ homes = null } = {}) {
   const byThread = new Map();   // a conversation → { first, last } of { fp, meta }
   const takenBack = [];
   const mergedThreadIds = new Set();
-  const stack = [CODEX_SESSIONS_DIR];
+  let unread = 0; const stack = [CODEX_SESSIONS_DIR], roots = new Set(), realOf = (d) => { try { return fs.realpathSync(d); } catch (e) { if (!e || (e.code !== 'ENOENT' && e.code !== 'ENOTDIR')) unread++; return null; } };
+  if (homes) { stack.length = 0; for (const h of homes) for (const x of ['sessions', 'archived_sessions']) { const d = realOf(path.join(h, x)); if (d && !roots.has(d)) { roots.add(d); stack.push(d); } } }
   while (stack.length) {
     const current = stack.pop();
     const rec = _listDirCached(current);
-    if (!rec) continue;
+    if (!rec) { if (homes) unread++; continue; }
     for (const d of rec.dirs) stack.push(path.join(current, d));
     for (const f of rec.files) {
       const fp = path.join(current, f), meta = extractCodexThreadMeta(fp);
-      if (!meta.threadId) continue;
+      if (!meta.threadId) { if (homes && !emptyFile(fp) && headNotKnown(fp, meta)) unread++; continue; }
       if (codexTakenBack(f)) takenBack.push(fp);
       const at = byThread.get(meta.threadId);
       if (!at) byThread.set(meta.threadId, { first: { fp, meta }, last: { fp, meta } });
@@ -450,8 +452,14 @@ function collectCodexThreadMetas() {
     }
   }
   const metas = [...byThread.values()].map(({ first, last }) => (first === last || first.fp === last.fp ? first.meta : { ...first.meta, updatedAt: last.meta.updatedAt }));
-  return { metas, mergedThreadIds: [...mergedThreadIds], ...(takenBack.length ? { takenBack } : {}) };
+  return { metas, mergedThreadIds: [...mergedThreadIds], ...(takenBack.length ? { takenBack } : {}), ...(homes ? { unread } : {}) };
 }
+/** A HEAD THAT NAMES NO CONVERSATION: is it not known what it says? Not read, or its first record is not whole (being written now, or longer than the part that is read). One that was read and says nothing is a file of a Codex from before the record that
+ *  names one, or none of Codex's: it can name no other file, so it is nobody's branch */
+const headNotKnown = (fp, meta) => { if (meta.failed) return true; try { const head = readHeadText(fp, 262144); return !head.includes('\n') && (!head || Date.now() - fs.statSync(fp).mtimeMs < HALF_MS); } catch { return true; } };   // ('': its first line goes on behind the part that was read, of a compressed one too)
+const HALF_MS = 10 * 60000;   // …and one half line that nobody has gone on with for so long is all that file will ever hold (the disk was full, the machine went off)
+/** nothing was written into it yet, or it is gone by now: no branch */
+const emptyFile = (fp) => { try { return fs.statSync(fp).size === 0; } catch (e) { return !!e && e.code === 'ENOENT'; } };
 
 /** row B-9a0f: THE CONVERSATIONS AN OPEN TERMINAL OF THIS COMPUTER HAS OPEN THOUGH ITS WINDOW GOES BY ANOTHER, OR BY NONE: Codex lets go of none before it ends. They run inside VibeSpace, so none of them is «external»: the card says which terminal, and a start of one is asked there (window-standing refusedBy) */
 function openInTerminals(activeSessions) {
@@ -1863,6 +1871,21 @@ async function threadMetasOffLoop() {
   return _keptThreadMetas;
 }
 
+/** ROW B-333c: WHO HANGS ON THE FILES OF THESE CONVERSATIONS, by the heads of all files here, read now → { helpers: the threads they began for themselves, and those of these (they stand in no list), taken: earlier ids whose history is merged into theirs
+ *  and into nobody else's (hidden from the list for that), forks: [{ id, name }]: conversations of the person that read their beginning out of one of these files, and hold it nowhere else } | null: the walk did not answer, or a head could not be read, so nobody can say. `homes`: Codex's folders on this machine, each with its records and its archive */
+async function codexRelatives(ids, { homes = [path.dirname(CODEX_SESSIONS_DIR)], walk = () => transcriptWorkerCall('codexThreadMetas', { homes }, () => null), filesOf = codexConversationFiles } = {}) {
+  const facts = await walk(); if (!facts || !Array.isArray(facts.metas) || facts.unread) return null;
+  const its = new Set(ids), helpers = [], taken = [];
+  for (let more = true; more;) { more = false; for (const m of facts.metas) if (m && m.threadId && !its.has(m.threadId) && m.agentKind === 'subagent' && its.has(m.parentThreadId)) { its.add(m.threadId); helpers.push(m.threadId); more = true; } }
+  const mergedBy = (id, mine) => facts.metas.some((m) => its.has(m.threadId) === mine && (m.forkedFrom || []).includes(id));
+  for (const m of facts.metas) if (its.has(m.threadId)) for (const id of m.forkedFrom || []) if (!its.has(id) && !taken.includes(id) && !mergedBy(id, false)) taken.push(id);
+  for (const id of taken) its.add(id);
+  const files = new Set([...its].flatMap((id) => [id, ...(filesOf(id) || []).map((fp) => codexFileIdOf(fp)).filter(Boolean)]));
+  const base = (m) => (m.historyBase && (m.historyBase.fileId || m.forkedFromId)) || (   // (a file named in a form that is no id: the conversation it is of says enough)
+    Number.isInteger(m.forkedFromOrdinal) ? m.forkedFromId : null);
+  return { helpers, taken, forks: facts.metas.filter((m) => m && !its.has(m.threadId) && files.has(base(m))).map((m) => ({ id: m.threadId, name: m.name || '' })) };
+}
+
 /** The 5s-poll listing (S3): walk + head reads + the /proc scan run in the
  *  transcript worker; only the assembly touches the main thread. The pool refusing ⇒ the metas walk's KEPT listing (row
  *  B-422c: none before the first answer — no discovered rows until the walk answers, said once in the journal), never the walk
@@ -1892,6 +1915,7 @@ module.exports = {
   getCodexHistorySessionId,
   listCodexThreads,
   listCodexThreadsAsync,
+  codexRelatives,
   listCodexRolloutHoldersAsync, holdersWalkSince, pickStands, ownThreadOf, ownedThreads, ownedThreadIds, captureRoadOf, armCodexWitness, ringCodex, restsCodex, leaveCodex, bellOf, watchLocks, watchesLocks, watchedLocks, BELL_MS, SETTLE_MS, noteProgramOpened, programsOpened, deviceOwnThreadAsk, NOT_YET_ASKS, witnessDelay, birthOfSidecar, sidecarBirthOf, witnessReadable, keptThreadEntryOf, codexIdWhy, CID_NOT_MATCHED, CID_NOT_MATCHABLE, CID_ELSEWHERE,   // B-7e2d
   collectCodexThreadMetas,
   collectCodexThreadMetasAsync,

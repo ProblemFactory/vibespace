@@ -378,6 +378,14 @@ class SessionStatusManager {
     this._save(); this._notify([fromKey, toKey]);
     return 1;
   }
+  /** row B-333c (主开发 r19514): THE CONVERSATION IS DELETED: its status with its words, the older ones, and the notices that wait for its next turn → was there anything; null while the file is held unread (src/server/conversation-delete.js keeps the debt) */
+  dropConversation(key) {
+    if (this._hold.held()) return null;
+    const parts = [this._state.statuses, this._state.history].filter((m) => m && Object.hasOwn(m, key));
+    for (const m of parts) delete m[key];
+    if (parts.length) { this._save(); this._notify([key]); }
+    return parts.length > 0;
+  }
 
   // THE QUEUE OF TYPED NOTICES (agent browser P1, design §3.8 layer ②). One
   // slot used to hold ONE fixed-shape status-override notice, `renderNotice`

@@ -44,7 +44,7 @@
 const SB = require('./secret-box.js');
 const VI = require('./vault-inventory.js');
 const VK = require('./vault-kinds.js');   // row B-0b6d: THE kind table's one predicate — a user name is never masked
-const { redactSecrets, redactByValue, INPUT_MAX } = require('./secret-shapes.js');
+const { redactSecrets, redactByValue, redactKept, INPUT_MAX } = require('./secret-shapes.js');
 
 let VR = null, vrTried = false;
 /** The sibling's PURE scrubber, required once, lazily — absent on this base (the seam above), present after the rebase. */
@@ -103,8 +103,9 @@ function compiledFor(v, vr) {
  * `byValue` (lane job-notify-user r8): a job's NAME — ② is THE NAME RULE (secret-shapes redactByValue, r9: the shape rows
  * anywhere, a word row's ONE token only when it is a value — «password reset» keeps its words); `typed` (r9): the name AS TYPED
  * (resolveName's belt — the run row runs), never a stored slug; ① is by value already.
+ * `kept` (row B-333c, src/own-lines.js): a conversation kept for good, whose only copy this is — ② never takes the rest of a line (secret-shapes redactKept).
  */
-function maskForSink(text, { dataDir, message = false, said = null, mentions = null, byValue = false, typed = false, onFailed = null } = {}) {
+function maskForSink(text, { dataDir, message = false, said = null, mentions = null, byValue = false, typed = false, kept = false, onFailed = null } = {}) {
   let s = String(text == null ? '' : text);
   if (!s) return s;
   const vr = vaultRun();
@@ -115,7 +116,7 @@ function maskForSink(text, { dataDir, message = false, said = null, mentions = n
     } catch { /* the shape census below still runs — the belt never loses the write */ }
   }
   try {
-    const r = byValue ? redactByValue(s, { typed }) : redactSecrets(s, { message: !!message, said, mentions });
+    const r = kept ? redactKept(s) : byValue ? redactByValue(s, { typed }) : redactSecrets(s, { message: !!message, said, mentions });
     if (r.failed && typeof onFailed === 'function') { try { onFailed(); } catch { } }   // r253: a name the rule could not judge is RECORDED by its caller
     s = r.text;
   } catch { /* redactSecrets is internally guarded; this is belt-and-braces */ }

@@ -600,7 +600,7 @@ console.log('⑤ the words and the census of stopReason readers');
     // B-882d's wider gap (主开发 r9147 (7)): the teardown reads the kept record's reason to say the list once it LANDED (an end by itself)
     'src/server/session-stdout.js'];
   const OTHER_MEANING = { 'src/opencode-serve.js': 'the model\'s stop reason', 'src/harnesses/antigravity-wall.js': 'the model\'s stop reason', 'src/record-shape.js': 'a record field\'s name',
-    'src/message-manager.js': 'the model\'s stop reason', 'src/codex-message-manager.js': 'the model\'s stop reason', 'src/acp-message-manager.js': 'the model\'s stop reason', 'src/opencode-two.js': 'how each turn of an exported conversation ended (prompt_end\'s own field)',
+    'src/message-manager.js': 'the model\'s stop reason', 'src/codex-message-manager.js': 'the model\'s stop reason', 'src/acp-message-manager.js': 'the model\'s stop reason', 'src/own-lines.js': 'how a turn of a kept conversation ended (prompt_end\'s own field)', 'src/opencode-two.js': 'how each turn of an exported conversation ended (prompt_end\'s own field)',
     // int411's B-a5a4 (2): how an ACP prompt ENDED (prompt_end's own field), stamped as the session's _promptStopReason for turnRan
     'src/server/stdout/acp-events.js': 'an ACP prompt\'s stop reason (prompt_end)', 'src/session-schema.js': 'the schema note of _promptStopReason (an ACP prompt\'s stop reason)',
     'src/session-sides.js': 'the table of the record\'s names: whose each is (row B-0848), no end is read there' };

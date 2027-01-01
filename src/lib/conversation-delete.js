@@ -1,0 +1,41 @@
+// conversation-delete.js — «Delete this conversation…», the page's half (row B-333c; 主开发 r19514; lane lg-vault-file) ⇒ kb-file-structure «A CONVERSATION IS DELETED». The hub says what a deletion would take before the press (POST
+// /api/conversation-delete/read: a person's read is asked by POST, row B-fa62), and the dialog says it to the person: what goes, that nothing brings it back, what stays. One box, on: the program's own file. Off, the conversation stays in the list, and the dialog says that beside the box. A conversation that runs is not
+// deleted: the dialog says who has it, and the person ends it first. Every page hears of a deletion by one broadcast (`gone`).
+import { showToast, showConfirmDialog, askInit, saveDraft } from './utils.js';
+import { t } from './i18n.js';
+import { getBackendMeta } from './agent-meta.js';
+import { whyNotWords, sayOf, doneWords } from './conversation-delete-words.js';
+
+/** the box, with its sentence under it, for the dialog's body → { el, on() }. A choice that nobody can make is not drawn: the sentence alone says why the file stays */
+function boxOf(box) {
+  const el = document.createElement('div'), row = document.createElement('label'), tick = document.createElement('input'), words = document.createElement('span'), off = document.createElement('p');
+  el.className = 'dialog-delete-own'; row.className = 'dialog-check-row'; tick.type = 'checkbox'; tick.checked = box.on;
+  words.textContent = t('Also delete the program\'s own file'); off.className = 'dialog-hint'; off.textContent = box.off;
+  const shown = () => { off.classList.toggle('hidden', tick.checked); }; tick.addEventListener('change', shown); shown();
+  if (box.can) el.append(row); row.append(tick, words); el.append(off);
+  return { el, on: () => box.can && tick.checked };
+}
+const ask = async (url, opts) => { try { const res = await fetch(url, askInit(opts)); return await res.json(); } catch { return null; } };
+/** THE PRESS's WHOLE ROAD: what would go, the question, the deletion, and what became of it → was it deleted? */
+export async function deleteConversation(s, name) {
+  const backend = s.backend || 'claude', id = s.backendSessionId || s.sessionId, program = getBackendMeta(backend).label || backend, machine = s.hostName || '', post = (url, more = {}) => ask(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend, id, ...(s.host ? { host: s.host } : {}), ...more }) });
+  const slow = setTimeout(() => showToast(t('VibeSpace is looking at what this conversation left…')), 1500), f = await post('/api/conversation-delete/read'); clearTimeout(slow);
+  if (!f || !f.ok) { showToast(whyNotWords(null, {}), { type: 'error' }); return false; }
+  if (f.no) { showToast(whyNotWords(f.no, { program, machine }), { type: 'error' }); return false; }
+  const { lines, box } = sayOf(f, { program }), own = box ? boxOf(box) : null;
+  if (!(await showConfirmDialog({ title: t('Delete “{name}”?', { name }), message: lines, ...(own ? { extra: own.el } : {}), confirmText: t('Delete'), danger: true, cancelDefault: true }))) return false;
+  const r = await post('/api/conversation-delete', { own: own ? own.on() : true });
+  if (!r) { showToast(t('VibeSpace did not answer. Look at the list again in a minute: if the conversation still stands there, delete it once more.'), { type: 'error' }); return false; }
+  if (!r.ok) { showToast(whyNotWords(r, { program, machine }), { type: 'error' }); return false; }
+  showToast(doneWords(r, f, { program }), r.why ? { type: 'error' } : {});
+  return true;
+}
+/** A DELETION, HEARD BY EVERY PAGE: its windows close where nothing is left to show; the list is read again */
+export function gone(app, msg) {
+  if (msg.file !== 'stays') {
+    const ids = new Set(msg.ids || []), wins = new Set(msg.windows || []), keys = new Set([...ids].map((id) => `${msg.backend}:${id}`));
+    for (const [id, w] of [...(app.wm?.windows || [])]) { const spec = (w && w._openSpec) || {}, its = spec.backendSessionId ? ids.has(spec.backendSessionId) && (spec.backend || 'claude') === msg.backend : wins.has(spec.serverId); if (its || keys.has(spec.sessionKey)) app.wm.closeWindow(id); }   // (its Properties and its Artifacts are windows about it)
+    for (const w of wins) saveDraft('chat', w, '');   // what was typed a moment before the window closed is not saved again behind the deletion
+  }
+  app.sidebar?.refresh?.();   // (the list's one chain, asked now)
+}

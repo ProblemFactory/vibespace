@@ -1075,6 +1075,9 @@ ok(JSON.stringify(M.NOT_ADDRESSED) === JSON.stringify(FRAME), 'the frames are th
   Y.jm._retryVerdicts.set('rt-3', 'unknown'); Y.jm._retryVerdicts.set('rt-4', 'refused');
   Y.jm._onRetryEvent('delivered', CID.S, e('rt-3'), {}); Y.jm._onRetryEvent('fell', CID.S, e('rt-4'), {});
   ok(size() === 0, 'r6: «delivered» and «fell» end the memo of their entry too — nothing kept for the life of the process');
+  // row B-333c: the conversation that it was to reach was deleted: the job's line says so, and nothing is held for it, whatever the judge said last
+  const before = (Y.jm.pendingNotifs.get(CID.S) || []).length; k.notifyLog = [{ ts: 1, parked: true, id: 'rt-5', nextAt: 9 }]; Y.jm._retryVerdicts.set('rt-5', 'unknown'); const took = Y.jm._onRetryEvent('dropped', CID.S, e('rt-5'), { attempts: 2, deleted: true }), line = k.notifyLog[0];
+  ok(took === true && line.dropped === true && line.nextAt === null && /conversation was deleted/.test(line.reason) && size() === 0 && (Y.jm.pendingNotifs.get(CID.S) || []).length === before, 'a notice to a conversation that was deleted: its line in the job says so, will not be tried again, and no copy is held', { took, line });
 }
 {
   // ── r7: THE PUSH JUDGES THE JOB IT HOLDS — a job deleted from the store, then an event pushed for it (the record in hand; an

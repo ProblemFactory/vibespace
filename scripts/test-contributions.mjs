@@ -427,6 +427,7 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
     items.push({ label: tr('Properties…') });
     items.push({ label: tr('What it may use…') });   // unit what-it-may-use: Properties at that section
     if (s.status !== 'stopped') items.push({ label: tr('Terminate'), style: 'color: var(--red, #e55)' });
+    if (s.status === 'stopped') { items.push({ separator: true }); items.push({ label: tr('Delete this conversation…') }); }   // row B-333c: the last of all
     return items;
   };
   const groupsSets = [[], [{ id: 'g1', title: 'Alpha' }, { id: 'g2', title: 'Beta', archived: true }, { id: 'g3', title: 'Gamma' }, { id: 'g4', title: 'Delta' }]];

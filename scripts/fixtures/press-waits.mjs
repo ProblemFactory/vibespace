@@ -6,7 +6,7 @@ export const PRESS = {
   'src/server/automation-engine.js': 1, 'src/server/browser-keeper.js': 3, 'src/server/channels-attention.js': 1, 'src/server/exit-routes.js': 1, 'src/server/folder-known.js': 1, 'src/server/grants-store.js': 1,
   'src/server/jobs-wiring.js': 5, 'src/server/mounts-plugins-wiring.js': 1, 'src/server/record-clear.js': 1, 'src/server/session-stdout.js': 1, 'src/server/task-groups-wiring.js': 1, 'src/server/team-asks.js': 1,
   'src/server/team-press.js': 1, 'src/routes/persistence.js': 4, 'src/server/connections-store.js': 1, 'src/server/frontends-store.js': 1, 'src/server/peer-link-engine.js': 1, 'src/server/conversation-deliver.js': 1, 'src/server/stash-handover.js': 1,
-  'src/server/vault-run-door.js': 1, 'src/server/window-targets-engine.js': 1, 'src/session-status.js': 1, 'src/store-hold.js': 1, 'src/task-groups.js': 1, 'src/usage-reset-claim.js': 1,
+  'src/server/vault-run-door.js': 1, 'src/server/window-targets-engine.js': 1, 'src/server/deleted-list.js': 1, 'src/session-status.js': 1, 'src/store-hold.js': 1, 'src/task-groups.js': 1, 'src/usage-reset-claim.js': 1,
   'src/usage-routes.js': 3, 'src/user-todos.js': 3,
 };
 // KEEPS: why the other waits of a file keep theirs.

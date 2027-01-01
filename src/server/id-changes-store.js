@@ -81,6 +81,8 @@ function create({ dataDir, writer = null, log = (l) => console.warn(l), now = ()
     went: (change, name) => { const m = mine.get(change); return m && m.get(name); },
     /** do the changes that stand here lead that program's conversation from the one id to the other? (One id may have gone on as two) */
     leads: (program, from, to) => list.changes.reduce((led, c) => (c.program === program && led.has(c.from) ? led.add(c.to) : led), new Set([from])).has(to),
+    /** the ids that program's conversation was called by before, the latest first (row B-333c). One that a change led FROM may have gone on as two: it is an earlier id of both */
+    earlier(program, id) { const its = new Set([id]); for (const c of list.changes.slice().reverse()) if (c.program === program && its.has(c.to)) its.add(c.from); its.delete(id); return [...its]; },
     /** the number of the last change there was when this hub started: what a keeper held at that start follows before anything of this hub's own */
     born: () => born,
     /** ONE WHO KEEPS SOMETHING BY A CONVERSATION'S ID. `follow(doc, step)`: every change it has not followed, in their order; `doc.followed` is its number, a field of the document that holds

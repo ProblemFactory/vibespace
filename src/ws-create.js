@@ -70,6 +70,7 @@ const RUNS_AWAY = {
   silent: { says: i18nKey('This conversation may still be running on “{machine}”, which does not answer now.'), asks: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on “{machine}”, which does not answer now. Open it and press Resume to go on.') },
   gone: { says: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace.'), asks: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Resume it here anyway?'), reply: i18nKey('This conversation may still be running on a machine that was removed from VibeSpace. Open it and press Resume to go on.') },
   runs: { says: i18nKey('This conversation is still running on “{machine}”.'), asks: i18nKey('This conversation is still running on “{machine}”. Open it there?'), reply: i18nKey('This conversation is still running on “{machine}”. Open it and press Resume to go on.') } };
+const DELETED_NO = { gone: i18nKey('This conversation was deleted, so it is not started again.'), going: i18nKey('This conversation is being deleted right now. Look at the list again in a moment.') };   // row B-333c
 const WENT_ON_SINCE = i18nKey('Not started: before it ended, this window had gone on with a new conversation, which is in your list. To go on with this one instead, press Resume.');   // row B-8656
 const FORK_PAYS_ANOTHER = i18nKey('Nothing was started: the account this fork would run on now is not the one its dialog named. Open the fork again: it says who pays now.');
 const ACCT_GONE_NOW = i18nKey('Nothing was started: the account this fork was to run on was removed a moment ago. Fork the conversation again.');
@@ -296,7 +297,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
   }, 20000).unref?.();
 
   // B-f698 verify r1: conversation → the promise its in-flight resume settles (see the resume guard)
-  const resumesInFlight = new Map(), beside = new Set();   // `beside` (row B-7c5e): the runs that a person started though theirs may run on another machine: a restart of one asks them no more, nor does that restart's own
+  forksInFlight.clear(); const resumesInFlight = new Map(), beside = new Set();   // `beside` (row B-7c5e): the runs that a person started though theirs may run on another machine: a restart of one asks them no more, nor does that restart's own
   liveInFlight = resumesInFlight;   // B-4373 slice 1a: the move's judge asks it (resumeInFlight below) — a resume past this guard holds the conversation
   async function createBody(ws, data, attachedSessions, held) {
     do {
@@ -496,6 +497,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             { const out = STANDING.current().startHeld(String(data.resumeId), data.sessionName), may = out ? null : mayRunIt(); if (out || may) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, ...(out || WINDOWS.refusedBy(may, data.resumeId, data.sessionName)) })); break; } }
             { let release; const way = new Promise((r) => { release = r; }), mine = words(); for (const k of mine) resumesInFlight.set(k, way); held.release = () => { for (const k of mine) resumesInFlight.delete(k); release(); }; }
           }
+          // row B-333c: A CONVERSATION THAT A PERSON DELETED IS NOT BEGUN AGAIN, nor forked, by a card of an older page, an automation or a restart. Asked in the step that claims it (above), as the deletion marks it first and then looks who claims it: of a start and a deletion that meet, one is refused
+          if (data.resume && data.resumeId) {
+            const src = String(data.resumeId), D = require('./server/deleted-list.js'); if (data.fork) { const k = Symbol('a branch'), was = held.release; forksInFlight.set(k, `${backend}|${src}`); held.release = () => { was?.(); forksInFlight.delete(k); }; }   // its source is read as it starts
+            let no = D.startHeld(src, backend); if (no === 'gone' && await require('./server/conversation-delete-wiring.js').broughtBack(backend, src, data.hostId || '')) no = D.startHeld(src, backend);   // its file stands again: somebody put it back
+            if (no) { ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'conversation-deleted', resumeId: data.resumeId, i18n: { key: DELETED_NO[no] }, message: DELETED_NO[no] })); break; } }
           // Unresumable-conversation circuit breaker (2.207.1, real bootloop:
           // a remote session killed 9s after creation never flushed a
           // transcript — every resume died in ~2s with the CLI's "No
@@ -3157,7 +3163,9 @@ function sandboxFactNow(hosts, hostId) {
 
 // B-4373 slice 1a (主开发 r10995): A RESUME IN FLIGHT holds its conversation against a move — the judge asks this AFTER its 'moving' row is
 // durable (a resume that starts later reads that row at the account seam and is refused by name), so no resume and no move overlap
-let liveInFlight = null;
+let liveInFlight = null; const forksInFlight = new Map();   // (a branch on its way holds the conversation that it is made of: row B-333c)
+/** …on whichever machine: a deletion asks (src/server/conversation-delete-wiring.js) */
+function resumeAnywhere(backend, id) { return [...forksInFlight.values()].includes(`${backend}|${id}`) || (!!liveInFlight && [...liveInFlight.keys()].some((k) => k.startsWith(`${backend}|`) && k.endsWith(`|${id}`))); }
 function resumeInFlight(backend, id, hostId = '') { return !!liveInFlight && liveInFlight.has(`${backend}|${hostId || ''}|${id}`); }
 /** WHAT THE CONVERSATION A START RESUMES OR FORKS WAS OPENED WITH (r16227 (4), src/resume-line.js openedAs): its live session's fact (a fork's source may run), else its kept
  *  record's (it stands until the resumed one ended a turn well); null = not known */
@@ -3233,4 +3241,4 @@ function forkRefusalOf(data, backend, machine = null) {
   return said(i18nKey('This {agent} conversation cannot be forked here.'), { agent });
 }
 
-module.exports = { createWsCreateHandler, pressedBy, resumePoolPin, sandboxFactNow, resumeInFlight, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };
+module.exports = { createWsCreateHandler, pressedBy, resumePoolPin, sandboxFactNow, resumeInFlight, resumeAnywhere, homeOf, forkRefusalOf, forkMinterHere, openedModeOf };
