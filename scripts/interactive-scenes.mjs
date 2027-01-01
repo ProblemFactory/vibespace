@@ -141,12 +141,14 @@ export async function playScene(name, { program = null, sure = false, build = nu
     const limit = setTimeout(() => { a.faults.push(`the scene ${name} did not end in ${bound} ms`); done(); }, bound); limit.unref();
   });
   try { await Promise.race([scene.drive(a), stop]); } catch (e) { a.faults.push(`the scene ${name} broke: ${e.stack}`); }
-  clearInterval(watch); const text = a.timeline(name); await a.end(); const bytes = a.bytes(), side = a.side() || {}; if (!program && !side.unmeasured) a.faults.push('the stand-in left no word of what it was asked for');
+  // a helper's call that is still held as the scene is over: behind the wrapper it is this side that ends it, and the stand-in may hear of that a moment before it hears that its terminal is gone (first try of a hosted run, 01-01; forced: the door closed first).
+  // What it is asked for from then on is asked by nobody: its word of the time before the end is the one that counts
+  clearInterval(watch); const text = a.timeline(name), held = a.calls.filter((c) => c.open && c.body.agent_id).length, before1 = a.side(); await a.end(); const bytes = a.bytes(), side = a.side() || {}; if (!program && !side.unmeasured) a.faults.push('the stand-in left no word of what it was asked for');
   if (tracer && !outside) tracer.look(say, (w) => { outside = w; say('!!', `${w}: seen when it had ended`); }, true);   // the last of the trace is read when nobody writes it any more
   const file = path.join(FIXTURES, `${name}.txt`), recorded = fs.existsSync(file) ? readTimeline(fs.readFileSync(file, 'utf8')) : null, played = readTimeline(text);
   if (recorded && !program) for (const s of [...recorded.screens, recorded.after]) s.calls = s.calls.filter((c) => !(r.excused || {})[c]);
   if (r.unkept) for (const s of [...played.screens, played.after]) s.calls = s.calls.map((l) => { const m = /^(call \w+ )(\{.*\})$/.exec(l); if (!m) return l; const o = JSON.parse(m[2]); for (const k of r.unkept) delete o[k]; return m[1] + JSON.stringify(o); });
-  return { text, bytes, played, recorded, outside, state: a.state, assumed: side.assumed || [], faults: [...a.faults, ...(side.unmeasured || []).map((u) => `the stand-in was asked for something no recording shows: ${u}`)], differs: recorded ? differences(recorded, played, { order: scene.order !== false, tail: r.tail !== false }) : ['there is no recording of this scene'] };
+  return { text, bytes, played, recorded, outside, state: a.state, assumed: side.assumed || [], faults: [...a.faults, ...((held && before1 ? before1 : side).unmeasured || []).map((u) => `the stand-in was asked for something no recording shows: ${u}`)], differs: recorded ? differences(recorded, played, { order: scene.order !== false, tail: r.tail !== false }) : ['there is no recording of this scene'] };
 }
 
 async function main() {
