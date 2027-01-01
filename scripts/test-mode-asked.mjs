@@ -39,8 +39,9 @@ console.log('① the record');
   ok(waits === 'plan' && l.rec.modeAsked === null && acks(l) === 'false true plan', 'one that waits for a bridge is on it too, and is off it where it was lost and said', { waits, rec: l.rec, acks: acks(l) }); l.done();
   const c = withRecord(inTurn(REAL, { backend: 'codex', acks: 'plain', mode: 'full-access' }), REAL); await sleep(2); c.deaf(); REAL.PR.pressMode(c.s, c.id, REAL.adapterRegistry.get('codex'), 'read-only', undefined, { person: true }); await sleep(3);
   ok(modes(c) === 'read-only' && c.rec.modeAsked[0].id === null && c.rec.modeAsked[0].person === true, 'a program that names no id: the pick is on the record before its line went', c.rec); c.done();
-  const many = MA.readRows([null, 'x', { mode: 7 }, { mode: 'a b' }, { mode: 'plan', id: 5, at: 'x' }, ...Array.from({ length: 12 }, (_, i) => ({ mode: 'm' + i, id: 'r' + i, at: i }))]);
-  ok(many.length === MA.KEPT && MA.readRows('x').length === 0 && J(MA.readRows([{ mode: 'plan', id: 5, at: 'x' }])) === J([{ id: null, mode: 'plan', at: 0, person: false }]), 'a record that was written over by something else is read for what it is, and never grows', many.length);
+  const many = MA.readRows([null, 'x', { mode: 7 }, { mode: 'a b' }, { mode: 'plan', id: 5, at: 'x' }, ...Array.from({ length: 12 }, (_, i) => ({ mode: 'm' + i, id: 'r' + i, at: i }))], 50);
+  ok(many.length === MA.KEPT && MA.readRows('x').length === 0 && J(MA.readRows([{ mode: 'plan', id: 5, at: 'x' }], 50)) === J([{ id: null, mode: 'plan', at: 0, person: false }]), 'a record that was written over by something else is read for what it is, and never grows', many.length);
+  ok(J([1, 23, 25].map((h) => MA.readRows([{ id: 'r', mode: 'plan', at: Date.now() - h * 3600e3, person: true }]).length)) === J([1, 1, 0]), 'a pick that stood unanswered for more than a day is none any more, also one that has an id: a hub that knows nothing of this list may have been here since, and the person picked anew');
 }
 
 console.log('② the hub starts anew before the answer');

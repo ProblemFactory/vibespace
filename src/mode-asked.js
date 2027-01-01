@@ -3,12 +3,12 @@
  * PURE — A PERMISSION MODE THAT WAS PICKED AND THAT ITS PROGRAM HAS NOT ANSWERED, OVER A START OF THE HUB. The pick is the person's from the press on: what the hub does by itself under a mode waits for that answer, and so it has to know of the pick after a start too.
  *   Asked        the live list of a conversation (`session._pendingModeReqs`): a Map that says each change of itself, so that the record follows it, whoever settles a pick
  *   rowsOf       the list as the record keeps it (`modeAsked`), oldest first, with the picks that are on their way still → [{ id, mode, at, person }]   `id`: what the program answers by, null where it names none
- *   readRows     …read back, each part looked at
+ *   readRows     …read back, each part looked at, none older than a day: another hub may have been here since, which took nothing off this list, and the person picked anew
  *   answerOf     what became of them while nobody listened → { row, ok, n } of the newest one that has an answer, `n` = how many are over with it; null: none has
  *                `ring`: what the program said (Claude answers by the id) · `runs`: the mode that the wrapper of another program names as the one it runs in
  * src/server/press-road.js writes, reads back and settles them.
  */
-const KEPT = 8, ANSWER_MS = 120000;   // so many on the record · one without an id that no program took in so long is none any more, as while the hub runs (src/stated-picks.js)
+const DAY_MS = 86400000, KEPT = 8, ANSWER_MS = 120000;   // so many on the record · one without an id that no program took in so long is none any more, as while the hub runs (src/stated-picks.js)
 
 class Asked extends Map {
   constructor(changed) { super(); this._changed = changed; }
@@ -25,8 +25,8 @@ function rowsOf(asked, onTheWay = []) {
   for (const w of onTheWay) if (w && w.mode && !rows.some((r) => r.mode === w.mode)) rows.push(rowOf(null, { mode: w.mode, ts: w.at, person: w.person }));
   return rows.slice(-KEPT);
 }
-function readRows(kept) {
-  return (Array.isArray(kept) ? kept : []).filter((r) => r && typeof r === 'object' && typeof r.mode === 'string' && /^[\w:.-]{1,80}$/.test(r.mode)).slice(-KEPT)
+function readRows(kept, now = Date.now()) {
+  return (Array.isArray(kept) ? kept : []).filter((r) => r && typeof r === 'object' && typeof r.mode === 'string' && /^[\w:.-]{1,80}$/.test(r.mode) && now - (Number(r.at) || 0) < DAY_MS).slice(-KEPT)
     .map((r) => ({ id: typeof r.id === 'string' && r.id ? r.id.slice(0, 200) : null, mode: r.mode, at: Number(r.at) || 0, person: r.person === true }));
 }
 
