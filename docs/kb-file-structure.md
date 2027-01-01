@@ -12,6 +12,7 @@ src/server/team-hold.js (NEW, piece 3 of spending) — `vibespace-team hold`, an
 src/server/holds-kept.js (NEW) — data/member-holds.json: who was on hold as the Task Groups were read last; read where that store cannot be read at a start ⇒ «WHO IS ON HOLD»
 src/mode-asked.js (NEW, PURE) — a picked permission mode that its program has not answered: the live list that says its changes, its rows on the record (`modeAsked`), what became of them while no hub listened ⇒ «A PICK WITHOUT AN ANSWER» under src/server/press-road.js
 scripts/fixtures/turn-askers.json + scripts/test-turn-askers.mjs (NEW, fast) — whether a turn runs has three answers: who reads the bare flag, and how each takes «nobody says» ⇒ «WHETHER A TURN RUNS HAS THREE ANSWERS»
+scripts/test-asks-over-a-start.mjs (NEW, fast) — a question that waits, over a start of the hub, with no page open: told of at its minute, closed where it is over or its program is gone ⇒ «A QUESTION THAT WAITS, OVER A START»
 src/heard-marks.js (NEW, PURE) + src/server/heard-marks.js (NEW) — how far the hub has heard each chat (data/heard-marks.json: digests of its last lines, no word of them), so that what was said while nobody listened reaches the readers of the stream, once; and what the hub knew of it there, which no file says again ⇒ «WHAT WAS SAID WHILE NOBODY LISTENED»
 scripts/test-heard-marks.mjs (NEW, fast) — the same over the real restore, bridge wiring and readers: a hub that stops, is killed, starts three times; a line that is made again; a stretch longer than the file; a long one in pieces; what follows from it, once
 src/server/hold-wrappers.js (NEW, piece 3 of spending) — the hub's side of a hold in a chat wrapper's hands: the frame, the word at a start, what a wrapper says of what it stopped, its goal, a start of the hub in between ⇒ «WHO IS ON HOLD»
@@ -3961,6 +3962,13 @@ A chat's wrapper writes each line into its file before it says it (the essay abo
 - **A GOAL OF CLAUDE'S** is met, cleared or typed in its own file alone, which is looked at behind each end of a turn: once its line stands, a start looks too (`goalLook`, src/server/boot-restore.js), one chat after the other.
 - **THE LOOP.** At most 64 KB a turn of the loop (`slices`, whole lines), and what comes live waits behind the whole; only an end, or the fence's answer, has the rest at once. The fence's own time is counted from there.
 - Gate: test-heard-marks (each with its red copy).
+
+### src/server/main-asks.js waited / sweep + src/server/history-release.js drawUnopened + src/server/boot-restore.js asksLook — A QUESTION THAT WAITS, OVER A START (row B-5418)
+For you is told of a question once it has waited a minute, and hears that it is over, by the conversation's own list; a start has no list of a chat until a page opens it. So a question younger than its minute as the hub went was told to nobody, its turn waiting; one that was answered or withdrawn meanwhile stood in For you for good.
+- **A LOOK AT A START.** A chat whose record names a question that waited (`mainAskedAt`, `helperAskedAt`), or that its program says stands still for one, is drawn from its output ring once its line stands, one chat after the other, as a hidden window draws it: its list tells what waits, by the clocks that the record kept, and its first page still reads the whole. What was asked while no hub ran is heard by its readers («WHAT WAS SAID WHILE NOBODY LISTENED») and is in that ring too.
+- **NOT READ IS NOT OVER.** Until that list is drawn, a live question neither closes the items of those that the record names nor drops their clocks (`notReadYet`, as the helpers' keeper has it).
+- **WHOSE PROGRAM IS GONE.** A conversation that ended while no hub ran brings no window back, and nobody heard its end: once all roads back are closed, its questions are closed in For you (`sweep`), a helper's too.
+- Gate: test-asks-over-a-start.
 
 ### src/server/turn-facts.js unread / mayRun / inTurn / told — WHETHER A TURN RUNS HAS THREE ANSWERS (row B-5418)
 `_isStreaming` is false until somebody says otherwise, so «not running» was the default and nobody's word, and some sixty places took it for «at rest»: a dispatch compacts, a continue is paid for, the pool restarts a conversation on another account, a history is let go.

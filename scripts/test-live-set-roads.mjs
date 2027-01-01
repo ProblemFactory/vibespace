@@ -293,6 +293,7 @@ try {
   ];
   const LISTEN = [
     { pin: 'restoreSessions(); hub.turn(() => { bootBrowserKeeper(); bootWindowLeases();', what: 'THE BROWSER KEEPER\'s and THE WINDOW LEASES\' boot drops', answer: 'roads' },
+    { pin: "whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = require('./src/server/main-asks').sweep((id) => !activeSessions.has(id)", what: 'the questions in For you of conversations that ended while no hub ran (row B-5418): closed once no road brings their window back', answer: 'roads' },
     { pin: 'whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k), on: new Set([...activeSessions.values()].map((x) => x && x._accountId)) });', what: 'THE PER-SESSION POOL LINKS\' sweep', answer: 'roads' },
     { pin: 'require(\'./src/server/local-index.js\').configure({', what: 'the person\'s CLI index (data/bin/vibespace)', answer: 'a derived view written from the live set: a survivor not live yet is a row that comes back as it joins; nothing of the conversation is removed' },
   ];
@@ -321,7 +322,7 @@ try {
   const LIVE_READ = /activeSessions\.has\(|!activeSessions\.get\(|liveKeys\(\)|sessionLive\(/g;
   const SEARCHED = () => ['server.js', ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f), ...fs.readdirSync(path.join(REPO, 'src')).filter((f) => /^ws-.*\.js$/.test(f)).map((f) => 'src/' + f), 'src/accounts.js'];
   const READS = {
-    'server.js': [3, 'the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above); how far each chat was heard (row B-5418): a place of one that does not run now is kept two days all the same'],
+    'server.js': [4, 'the questions of conversations that are gone, on the roads (row above); the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above); how far each chat was heard (row B-5418): a place of one that does not run now is kept two days all the same'],
     'src/server/account-usage-routes.js': [1, 'an answer to «the same account?» taken back asks which conversations run on the row the sign-in leaves: one a start has not brought back counts as running (roadOf beside it), so a miss refuses the press and removes nothing'],
     'src/server/boot-restore.js': [3, 'the daemon pipe re-open (no start calls it): a conversation already live is not opened twice — no remover; the hub\'s word on one session a page names (sessionWordOf, 主开发 r13614 / r13622: its id, then its socket, in the live map) — a read for a page, no remover'],
     'src/server/bridge-watch.js': [1, 'a catch-up poll of ONE conversation stops itself once that conversation is not live — its own timer'],
@@ -363,7 +364,7 @@ try {
   ok(!C.bare.length && !C.lost.length && !C.twice.length && !unanswered.length, `every timer line of server.js (${C.timerLines.length}) has a row with its answer; every row's pin is in the file once`, { bare: C.bare.map((n) => `${n}: ${SRV[n - 1].trim().slice(0, 90)}`), lost: C.lost, twice: C.twice, unanswered });
   const modLost = MODULE.filter((r) => { try { return !fs.readFileSync(path.join(REPO, r.file), 'utf8').includes(r.pin); } catch { return true; } }).map((r) => `${r.file}: ${r.what}`);
   ok(!modLost.length, `every remover inside a module (${MODULE.length}) is where its row says`, modLost);
-  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 18, `eighteen rows wait on the roads (the unit's nine — the try recovery's timer and its judgement, the aged files, the keeper's and window leases' boot, the pool links, the keeper's live keys and its not-known rule, the window leases' reconcile, the agent browsers' end — and the follow's eight: the held tries' bound, F1, F2, F3, the kept browsers' sweep, the daemon census, the window attach, the layout's shrink; and the sweep of the pictures beside the handed records, B-3a40)`);
+  ok([...ROWS, ...LISTEN, ...MODULE].filter((r) => r.answer === 'roads').length === 19, `nineteen rows wait on the roads (the questions of conversations that are gone; the unit's nine — the try recovery's timer and its judgement, the aged files, the keeper's and window leases' boot, the pool links, the keeper's live keys and its not-known rule, the window leases' reconcile, the agent browsers' end — and the follow's eight: the held tries' bound, F1, F2, F3, the kept browsers' sweep, the daemon census, the window attach, the layout's shrink; and the sweep of the pictures beside the handed records, B-3a40)`);
   {
     const found = Object.fromEntries(SEARCHED().map((f) => { let t = ''; try { t = fs.readFileSync(path.join(REPO, f), 'utf8'); } catch { } return [f, readsOf(t)]; }).filter(([, n]) => n > 0));
     const unnamed = Object.keys(found).filter((f) => !READS[f]), moved = Object.keys(READS).filter((f) => (found[f] || 0) !== READS[f][0]).map((f) => `${f}: ${found[f] || 0} (table ${READS[f][0]})`);

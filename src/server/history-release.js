@@ -127,6 +127,15 @@ async function fromRing(session, sid, sm) {
   for (const ws of newsTargets(stamps, session.clients, sid)) { try { if (ws.readyState === 1) ws.send(frame); } catch { } }
   return after;
 }
+/** A CHAT THAT NOBODY HAS OPENED SINCE THIS HUB BEGAN, drawn from its output ring as a hidden window draws it (row B-5418): its list is what says which questions wait, and a start has none. Its first page reads it whole, as ever → whether it was drawn */
+async function drawUnopened(session, sid) {
+  const may = () => !!deps && !stopped && deps.activeSessions.get(sid) === session && !!session._normalizer && !session._historyLoaded && !session._historyNotLoaded && !session._rebuildPromise && ringOk(session);
+  if (!may()) return false;
+  const sm = deps.createSessionMessages(session, sid, { ringOnly: true }); try { await sm.rawAsync(); } catch { return false; }
+  if (!may()) return false;
+  try { await deps.rebuildHistory(session, sid, sm.raw(), { helperResults: typeof sm.helperResults === 'function' ? sm.helperResults() : null, notLoaded: 'not_shown', notLoadedInfo: null }); } catch { return false; }
+  return deps.activeSessions.get(sid) === session;
+}
 /** A LIST THAT IS IN PART ANOTHER CONVERSATION'S (row B-8656: a chat was cleared, and the hub takes that step some time after, behind words the new one has said: src/server/window-standing.js `drawnAnew`): the same act, whoever looks at it and
  *  whatever runs. Nothing of the policy is asked, for what stands is not to be read as this one's. Its cost is counted anew from its own results (src/cost-segments.js) → that sum, to be kept, or null: not done */
 async function drawAnew(session, sid) {
@@ -307,5 +316,5 @@ function freeAt(s, at, { ringOk: rk = false, readable: rd = true, weight = 0, ri
   return SHOWN.letGoBar(v, at, { floorMs: 0, ringOk: rk, readable: rd !== false, weight, ringKeepsQueue: kq, cardsOnlyHere: oh }) === null;
 }
 const freeOf = (s) => { try { return freeAt(s, now(), { ringOk: ringOk(s), readable: readable(s), weight: weightOf(s), ringKeepsQueue: queueKept(s), cardsOnlyHere: onlyHere(s) }); } catch { return false; } };
-module.exports = { wire, tick, pass, stop, loadBusy, releaseHistory, drawAnew, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
+module.exports = { wire, tick, pass, stop, loadBusy, releaseHistory, drawAnew, drawUnopened, offPart, census, newsTargets, attachStamps, budgetNow, isOn, stats, setBudget, setFloor, setNow, setJournal, resetStop, barOf, envHolds, freeAt, freeOf,
   reading, factsOf, homeOf };   // E8 cut (ii) unit 1: the reading over the cards

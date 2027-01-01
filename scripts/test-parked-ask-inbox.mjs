@@ -254,7 +254,7 @@ const patch = (from, to) => { if (!MAIN_ASKS_SRC.includes(from)) throw new Error
 const twice = MUT.load('src/server/main-asks.js', patch("  if (openItemsOf(key).some((it) => String(it.action.requestId) === ask.requestId)) return true;\n", ''), 'filed-twice');
 const T = scenarios(twice);
 ok('CONTROL filed twice (no "an open item for this request IS the filing"): the renamed restart files a SECOND item ⇒ the leg is RED on it', T.renamed.all === 2 && T.renamed.open === 2, T.renamed);
-const never = MUT.load('src/server/main-asks.js', patch('    resolveItems(session, live); // resolve before filing', '    // resolve before filing'), 'never-resolved');
+const never = MUT.load('src/server/main-asks.js', patch('    resolveItems(session, live, unread); // resolve before filing', '    // resolve before filing'), 'never-resolved');
 const U = scenarios(never);
 ok('CONTROL never resolved: answered after filing and withdrawn both leave the item open ⇒ RED on it', U.answeredAfter.open === 1 && U.withdrawn.open === 1, { a: U.answeredAfter, w: U.withdrawn });
 const skip = MUT.load('src/server/main-asks.js', patch("        const still = mainAsksOf(session)", "        if (session._clientCount > 0 || (session.clients && session.clients.size)) return; // a planted \"visible ⇒ skip\"\n        const still = mainAsksOf(session)"), 'visible-skip');

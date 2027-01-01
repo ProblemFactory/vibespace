@@ -362,7 +362,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, lookAtGoal = null, goalLookMs = 5000, turnAsksMs = TURN_ASKS_MS, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, readoptGapMs = 500, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, lookAtGoal = null, drawUnopened = null, goalLookMs = 5000, turnAsksMs = TURN_ASKS_MS, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, readoptGapMs = 500, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
@@ -374,6 +374,13 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   const goalLook = (session, id) => {
     if (!lookAtGoal || session.mode !== 'chat' || (session.backend || 'claude') !== 'claude') return;
     goalAt = Math.max(Date.now() + goalLookMs, goalAt + 40); const t = setTimeout(() => { if (activeSessions.get(id) === session) try { void lookAtGoal(session, id); } catch { /* the next turn's end looks */ } }, goalAt - Date.now()); t.unref?.();
+  };
+  /** A QUESTION THAT WAITED AS THE LAST HUB WENT waits still, and only a list of its conversation says so: nobody had one before a page opened it, so a question younger than its minute was never told to the person, and one that was over stood in For you for good.
+   *  Such a chat is drawn from its ring once its line stands, one after the other (./history-release.js drawUnopened): what watches the questions hears them by that */
+  let asksAt = 0;
+  const asksLook = (session, id) => {
+    if (!drawUnopened || session.mode !== 'chat' || !(require('./main-asks.js').waited(session) || Object.keys(session._helperAskedAt || {}).length || session._turnState === 'requires_action')) return;
+    asksAt = Math.max(Date.now() + goalLookMs, asksAt + 200); setTimeout(() => { if (activeSessions.get(id) === session) void drawUnopened(session, id); }, asksAt - Date.now()).unref?.();
   };
   const ensureDir = (p) => { if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true }); };
   // B-526c unit 2 (r1070): the pin record at a LOCAL restore — each pool's folder listed ONCE this boot; the record's decision
@@ -2212,7 +2219,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
       release(entry);
       require('./press-road.js').askedAgain(session, id);   // …and it comes to its end, behind what was caught up
       if (!session.host || session._goal) goalLook(session, id);
-      askRuns(session, id);
+      askRuns(session, id); asksLook(session, id);
       session._restoreBuf = null; session._attachFailed = null;
       if (cu && cu.text) caught++;
       if (use) used++;

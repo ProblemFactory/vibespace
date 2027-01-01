@@ -445,7 +445,7 @@ const { roadOf, openRoads, onRoadClosed, onPassDone, whenRoadsKnown, migrateLega
   broadcastActiveSessions: (...a) => broadcastActiveSessions(...a),
   refreshWebuiPids: (...a) => refreshWebuiPids(...a),
   seedWebuiPids: (...a) => webuiPidsPass.seed(...a),   // unit 2 of (g): the restore's reads in hand fold into the pid set (no second read)
-  getHosts: () => { try { return hosts; } catch { return null; } }, lookAtGoal: checkClaudeGoalStatus,
+  getHosts: () => { try { return hosts; } catch { return null; } }, lookAtGoal: checkClaudeGoalStatus, drawUnopened: (s, id) => require('./src/server/history-release.js').drawUnopened(s, id),
   getDialBridge: () => { try { return dialBridge; } catch { return null; } }, getExitProxy: () => { try { return exitProxy; } catch { return null; } }, getDeliver: () => { try { return deliver; } catch { return null; } }, note: (line) => bootTrace.note(line), step: (name, fn) => bootTrace.step(name, fn), // B-cd4b unit 3: the later registration batches named in the boot trace · B-92a4: the re-probe un-adopts through the exit proxy's onSessionEnd; its lines ride the boot trace (⚙ Diagnostics)
   agentEnv: (...a) => require('./src/ws-handler').agentEnv(...a), // lane spawn-env-debts: the remote chat re-adopt's transport env (as ws-create's r6Env)
   getSyncStore: (name) => { try { return getSyncStore(name); } catch { return null; } },   // row B-cf46: a run brought back under a new id keeps what stood in its box
@@ -1787,6 +1787,7 @@ probeSockets().finally(() => hubForm.then((d) => { hubPort = require('./src/serv
   poolLinksBeat.start(); // B-54e3 U1c: the pools' links read off the loop, now and every 30 s — the conversations are registered; it waits for no machine's road
   // Plan C boot reconciliation: a per-session pool link whose session did not
   // survive the restart is a billing pointer nobody can see or move — unlink.
+  whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = require('./src/server/main-asks').sweep((id) => !activeSessions.has(id) && !require('./src/server/session-meta-verdict.js').keeps(id) && !roadOf(id)); if (n) console.log(`[main-ask] ${n} question(s) of conversations that ended while no hub ran closed in For you`); } catch { } });
   whenRoadsKnown().then((f) => { if (!f.done) return; try { const n = accounts.sweepSessionPoolLinks(new Set(activeSessions.keys()), { open: (k) => !!roadOf(k), on: new Set([...activeSessions.values()].map((x) => x && x._accountId)) }); if (n) console.log(`[pool] swept ${n} orphaned per-session link(s)`); } catch { } });   // r10918: on the roads' fact — a conversation whose road is open is kept; not known: nothing removed (said by the restore)
   // B-1525 second half: consume the .orphan metas the dead-socket cleanup
   // preserved — remote keeper sessions whose claude is STILL ALIVE on its

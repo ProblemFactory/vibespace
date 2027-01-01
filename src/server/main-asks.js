@@ -30,6 +30,7 @@ let deps = null;                   // { userTodos, sessionKeyFor, activeSessions
 const perSession = new WeakMap();  // session → Map<requestId, {timer, filed, at}>
 const persistedKey = new WeakMap(); // session → the last persisted map's key (write only on change)
 const forgotten = new WeakSet();   // sessions the kill / exit path ended — a late sync files nothing
+const restored = new WeakMap();    // session → Map<requestId, it waits since>: as the record had them at this hub's first look
 
 function install({ userTodos = null, sessionKeyFor = null, activeSessions = null, log = console, readAskedAt = null, persistAskedAt = null } = {}) {
   deps = { userTodos, sessionKeyFor, activeSessions, log, readAskedAt, persistAskedAt };
@@ -90,12 +91,19 @@ function fileItem(session, ask) {
   } catch (e) { log?.warn?.(`[main-ask] inbox item not filed — ${e && e.message}`); return false; }
 }
 
+/** BEHIND A START, BEFORE ITS LIST IS DRAWN (the twin of helper-asks' notReadYet): the questions that the record names are not known here yet, so nothing is said of them. A live one that comes meanwhile neither closes their items nor drops their clocks
+ *  → Map(request id → it waits since) */
+function notReadYet(session, live) {
+  if (session._historyLoaded === true || session._historyNotLoaded === 'not_shown') return new Map();   // (drawn whole, or from its ring)
+  if (!restored.has(session)) restored.set(session, new Map(Object.entries(readSaved(session))));
+  return new Map([...restored.get(session)].filter(([rid]) => !live.has(rid)));
+}
 /** Every OPEN main-ask item of the session whose request no longer waits is resolved `done` (by `agent`). */
-function resolveItems(session, live) {
+function resolveItems(session, live, unread = new Map()) {
   const { userTodos, log } = deps || {};
   let n = 0;
   for (const it of openItemsOf(keyOf(session))) {
-    if (live.has(String(it.action.requestId))) continue;
+    if (live.has(String(it.action.requestId)) || unread.has(String(it.action.requestId))) continue;
     try { userTodos.setStatus(it.id, 'done', 'agent'); n++; } catch (e) { log?.warn?.(`[main-ask] inbox item ${it.id} not resolved — ${e && e.message}`); }
   }
   return n;
@@ -115,7 +123,8 @@ function sync(session, now = Date.now()) {
       if (e.timer) clearTimeout(e.timer);
       st.delete(rid);
     }
-    resolveItems(session, live); // resolve before filing: the store caps a session's open items
+    const unread = notReadYet(session, live);
+    resolveItems(session, live, unread); // resolve before filing: the store caps a session's open items
     let saved = null;
     for (const [rid, a] of live) {
       let e = st.get(rid);
@@ -136,7 +145,7 @@ function sync(session, now = Date.now()) {
       if (wait === 0) fire();
       else if (!e.timer) { e.timer = setTimeout(fire, wait); if (e.timer.unref) e.timer.unref(); }
     }
-    persistAskedAt(session, st);
+    persistAskedAt(session, st, unread);
   } catch (e) { deps.log?.warn?.(`[main-ask] sync failed — ${e && e.message}`); }
 }
 
@@ -147,9 +156,9 @@ function readSaved(session) {
 
 /** The waiting asks' first-seen instants → session meta `mainAskedAt`, written only when the map changed
  *  (order-insensitive — helper-asks' verify r4). */
-function persistAskedAt(session, st) {
+function persistAskedAt(session, st, unread = new Map()) {
   if (!deps || typeof deps.persistAskedAt !== 'function') return;
-  const map = {};
+  const map = Object.fromEntries(unread);
   for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;
   const key = JSON.stringify(Object.keys(map).sort().map((k) => [k, map[k]]));
   if (!persistedKey.has(session)) { const prev = readSaved(session); persistedKey.set(session, JSON.stringify(Object.keys(prev).sort().map((k) => [k, prev[k]]))); }
@@ -177,4 +186,13 @@ function forget(session) {
   try { return resolveItems(session, new Map()); } catch (e) { deps.log?.warn?.(`[main-ask] forget failed — ${e && e.message}`); return 0; }
 }
 
-module.exports = { install, sync, forget, reconcileAll, mainAsksOf };
+/** does its record name a question that waited as the last hub went? */
+const waited = (session) => Object.keys(readSaved(session)).length > 0;
+/** A QUESTION WHOSE PROGRAM IS GONE: its conversation ended while no hub ran, so no window came back and nobody's end was heard. Asked once all roads back are closed (`gone(window id)`), for a helper's question too → how many were closed */
+function sweep(gone) {
+  const ut = deps && deps.userTodos; if (!ut || typeof ut.openItems !== 'function' || (typeof ut.isHeldUnread === 'function' && ut.isHeldUnread())) return 0; let n = 0;
+  for (const it of ut.openItems()) { const a = it && it.action; if (!a || (a.type !== M.MAIN_ASK_ACTION && a.type !== 'helper-ask') || !a.sessionId || !gone(String(a.sessionId))) continue; try { ut.setStatus(it.id, 'done', 'agent'); n++; } catch (e) { deps.log?.warn?.(`[main-ask] the item ${it.id} of an ended conversation was not closed (${(e && (e.code || e.name)) || 'an error'})`); } }
+  return n;
+}
+
+module.exports = { install, sync, forget, reconcileAll, mainAsksOf, waited, sweep };
