@@ -53,6 +53,9 @@ export function parse(text) {
   return t;
 }
 
+/** The version at which the lists were last written down (`--lower --free`): a release does it once, and the census says so where it did not */
+export const loweredAt = (dir) => { try { return fs.readFileSync(path.join(dir, 'lowered.txt'), 'utf8').split('\n').find((l) => l && !l.startsWith('#')) || ''; } catch { return ''; } };
+
 /** The whole table. `dir`: another folder of the same shape (a suite's planted one). `twice`: what two modules both claim. */
 export function readTable(dir = DIR) {
   const words = new Map(), folders = new Map(), files = new Map(), loads = new Map(), moved = new Map(), counts = new Map(), doors = new Map(), twice = [], odd = [];
@@ -71,7 +74,7 @@ export function readTable(dir = DIR) {
     const w = nameOf(f).split('-'); for (let i = w.length; i > 0; i--) { const m = words.get(w.slice(0, i).join('-')); if (m) return m; }
     return moved.has(f) && !seen.includes(f) ? moduleOf(moved.get(f), [...seen, f]) : null;   // of no module by its own name: of the one it came from
   };
-  return { words, folders, files, loads, moved, counts, doors, twice, odd, moduleOf, dir };
+  return { words, folders, files, loads, moved, counts, doors, twice, odd, moduleOf, dir, lowered: loweredAt(dir) };
 }
 
 let table = null;
