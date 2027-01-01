@@ -308,9 +308,9 @@ console.log('⑩ MARK ALL SEEN (chunk 4; lane foryou-folds: one band) — wiring
   ok(gateOf(/_sessionStatuses/.test(acts)) && gateOf(/msg\.type === 'session-status-updated' && msg\.statuses\) queueMicrotask\(\(\) => emit\('status'\)\)/.test(acts)) && !/'ut-board'/.test(panel) && !/model\.on\('status'/.test(panel),
     'the board chip left the tray with the group heads (lane foryou-folds — a blocked board now PLACES the row, in band 2); the model still reads app.sidebar._sessionStatuses for the For-you window');
   ok(gateOf(/const ids = \(bEl && \(home && home\.contains\(bEl\) \? H\.open : bandOpen\)\.get\(bEl\.dataset\.band\)\) \|\| \[\];/.test(panel)) && verdictOfGuard(/if \(band !== 1\) bar\.append\(seenAllEl\(\)\);/.test(panel)), "lane foryou-folds: 'Mark all seen' acts on ONE band (its open rows, folded ones included) — and 紧急 has none");
-  ok(verdictOfGuard(L_BOARD_OK(acts)), "the chip's words are t()'d board states (needs input / blocked / review / working)");
+  ok(verdictOfGuard(L_BOARD_OK(acts)), "the chip's words are t()'d board states (needs input / blocked / review; that one works is seen, and no word of the board)");
 }
-function L_BOARD_OK(src) { return ["t('needs input')", "t('blocked')", "t('review')", "t('working')"].every((k) => src.includes(k)); }
+function L_BOARD_OK(src) { return ["t('needs input')", "t('blocked')", "t('review')"].every((k) => src.includes(k)); }
 
 console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the legacy rung, groups / chips / tab counts, the store, and THE CENSUS of every add() site');
 {

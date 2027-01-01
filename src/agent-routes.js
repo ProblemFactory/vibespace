@@ -1208,7 +1208,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     } catch (e) { rep = null; console.warn('[groups] next-turn report skipped:', e && e.message); }
     // row B-5418: THE QUESTIONS OF ITS MEMBERS THAT STILL WAIT FOR WHOEVER LEADS, listed anew at each turn that begins anyway: the person's, a machine's, and a peer ask (most turns of a lead are those). It wakes nobody, and nothing is staged, marked or kept for it: what has
     // an answer is simply gone from the next one. What this turn's report brings already is not said twice. Whole, or its one line, or not this time (`vibespace-team show` has them); nothing waits: not one byte
-    let teamAsks = ''; try { const say = (o) => TEAM_ASKS.current().waiting(key, { beside: (rep && rep.text) || '', ...o }); teamAsks = say(); if (teamAsks && !fits(teamAsks)) teamAsks = say({ short: true }); if (teamAsks && !fits(teamAsks)) teamAsks = ''; if (teamAsks) tailHeld += B(teamAsks) + 2; } catch (e) { teamAsks = ''; console.warn(`[inject] ${id}: what waits for it as a lead was not listed (${(e && (e.code || e.name)) || 'an error'})`); }
+    let teamAsks = ''; try { const say = (o) => TEAM_ASKS.current().waiting(key, { beside: (rep && rep.text) || '', ...o }); teamAsks = say(); if (teamAsks && !fits(teamAsks)) teamAsks = say({ short: true }); if (teamAsks && !fits(teamAsks)) teamAsks = ''; if (teamAsks) tailHeld += B(teamAsks) + 2; } catch (e) { teamAsks = ''; console.warn(`[inject] ${id}: what waits for it as a lead was not listed (${(e && e.code) || 'an error'})`); }
     const owedLists = [];   // 主开发 r18286: the lists that were owed and are told in this text (keepCut)
     if (injectGroups.length) {
       s._groupSeenAt = s._groupSeenAt || {};

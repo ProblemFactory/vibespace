@@ -5758,9 +5758,8 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-t-shows > button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
 .team-t-among { flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .team-t.narrow .team-t-bar { flex-wrap: wrap; row-gap: 4px; }   /* (what a press does is said in words on a phone too; what has no room goes to the next line) */
-.team-t-eye { flex: none; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 11px; white-space: nowrap; cursor: help; }
+.team-t-eye { flex: none; color: var(--text-dim); font-size: 11px; white-space: nowrap; }
 .badge-team-lead.is-member { background: color-mix(in srgb, var(--text-dim) 16%, transparent); color: var(--text-secondary); }
-.team-t-eye:hover { color: var(--text); background: var(--bg-hover); }
 .team-t-own > .team-t-bar { padding: 6px 12px; }
 .team-t-own > .team-t-bar > .chanwin-head { flex-direction: row; align-items: baseline; gap: 10px; }
 .team-t-own > .team-t-bar .chanwin-title-row { flex: 0 1 auto; }

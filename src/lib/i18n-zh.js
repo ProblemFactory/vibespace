@@ -21816,6 +21816,8 @@ export default {
   "It is on hold: what goes to everybody does not end that": "它暂停着：发给所有人的话不会解除暂停",
   "Its answer is not loaded here yet": "它的回答还没有读出来",
   "The lead sees this too": "组长也看得到",
+  "{name} uses": "{name} 用的是",
+  "Open it in For you": "在「待你处理」里打开",
   "team::Member": "组员",
   "Stop one of them…": "停止谁…",
   "team::{n} more at work": "还有 {n} 个在忙",

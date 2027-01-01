@@ -2706,7 +2706,7 @@ html[data-vc="compact"] .chat-said-me { flex-direction: column; align-items: fle
 .chat-said-one.is-out > b { color: var(--text-dim); font-weight: 400; }
 .chat-said-long { padding: 0; font-size: 13px; color: var(--text); } .chat-said-long:hover { background: transparent; color: var(--accent); }
 .chat-said-ask { margin-block: 10px; }
-.chat-said-ask :is(.cn-icon, .ut-dot:not([data-urgency="high"], [data-urgency="urgent"])) { display: none; }
+.chat-said-ask :is(.cn-icon, .cn-head-also, .ut-age, .ut-view, .ut-done, .ut-dismiss, .ut-dot:not([data-urgency="high"], [data-urgency="urgent"])) { display: none !important; }   /* (over the phone's own rule for these presses, which goes by an id) */
 @media (hover: hover) {   /* (its presses are words in the talk: four signs in a row were guessed at by everybody who saw them first. A finger has both, style.css) */
   .chat-said-ask .ut-actions { gap: 4px; }
   .chat-said-ask .ut-actions > .ut-act[data-label] { width: auto; height: 22px; padding: 0 8px; font-size: 0; }

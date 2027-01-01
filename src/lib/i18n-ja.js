@@ -21815,6 +21815,8 @@ export default {
   "It is on hold: what goes to everybody does not end that": "一時停止中です: 全員宛ての言葉では解除されません",
   "Its answer is not loaded here yet": "その回答はまだここに読み込まれていません",
   "The lead sees this too": "リーダーにも見えます",
+  "{name} uses": "{name} の設定",
+  "Open it in For you": "「あなた宛て」で開く",
   "team::Member": "メンバー",
   "Stop one of them…": "誰かを停止…",
   "team::{n} more at work": "ほか {n} 人が作業中",

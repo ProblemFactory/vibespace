@@ -100,7 +100,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
     },
     ask(x) {
       const e = el('div', 'chat-said-ask'); if (x.ask.c) return cardOf(x.ask.c, x.at, e); const c = cards._create({ ...x.ask.e, fold: false }); e._card = c; e.appendChild(c);
-      const by = who ? null : keys().find((k) => k !== lead && needsOf([x.ask.e.item], [k]).concat(recordsOf([x.ask.e.item], [k])).length); if (by) e.prepend(el('b', 'chat-said-by', nameOf(by))); return e;   // (in the one talk: who of them asks)
+      const by = who ? null : keys().find((k) => k !== lead && needsOf([x.ask.e.item], [k]).concat(recordsOf([x.ask.e.item], [k])).length); e.prepend(head(by || own, x.at)); e.appendChild(btn(t('Open it in For you'), () => c.querySelector('.ut-view')?.click(), 'chat-said-all')); return e;   // (who of them asks, and when, as at every line. Its answers and «Reply» stand on it; the rest a question has is a press away, where all of them are)
     },
     told(x) {
       const e = el('div', 'chat-said-told'), ended = whyWords(x.items[x.items.length - 1].turn), n = el('b', '', t('Progress')), c = el('span', 'chat-said-n', t('{n} of them', { n: x.items.length }));

@@ -379,8 +379,8 @@ const project = (items, parentKind) => items.map((i) => (i.separator ? { sep: 1 
   // forkCannotBeMade (主开发 r13382 / r13426 small 1): THE REAL predicate (src/lib/agent-meta.js, over the page's copy of the caps rows) — the
   // states below include conversations whose fork cannot be made, so this suite sees a Fork-hidden case judged by it
   const { forkCannotBeMade } = await import('../src/lib/agent-meta.js'), { windowOf, windowRowOf, enterRow } = await import('../src/lib/resume-pacer.js');   // (row B-8c35: the window a row's conversation runs in, the real ones)
-  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', 'windowOf', 'windowRowOf', 'enterRow', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
-    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false, forkCannotBeMade, windowOf, windowRowOf, enterRow);
+  new Function('registerCommand', 'registerMenuItem', 'tr', 'backendFeatureCaps', 'copyText', 'showConfirmDialog', 'forkCannotBeMade', 'windowOf', 'windowRowOf', 'enterRow', 'nameOfConv', extract('src/lib/session-card.js', 'registerSessionCardMenu'))(
+    registerCommand, registerMenuItem, id, backendFeatureCaps, (t) => copyCalls.push(t), async () => false, forkCannotBeMade, windowOf, windowRowOf, enterRow, require('../src/session-name.js').nameOfConv);   // (what a conversation is called: the real one)
   ok(listMenuItems('session-card').length >= 20 && gateOf(hasCommand('session.restart')) && gateOf(hasCommand('session.properties')) && verdictOf(hasCommand('session.locate')), 'session-card block registers the session.* commands + the card menu');
   // VERBATIM legacy builder (pre-registry session-card.js contextmenu handler, 2.369.37), projected
   const legacy = (s, state, app) => {
