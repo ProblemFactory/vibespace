@@ -48,7 +48,7 @@ export function stripHtml(lines, { name = '', asks = 0, out = 0 } = {}) {
 const put = (el, html) => { if (el && el.__html !== html) { el.__html = html; el.innerHTML = html; } }, name = (el, words) => { if (el && el.title !== words) { el.title = words; if (el.getAttribute('role') === 'img' || el.tagName === 'BUTTON') el.setAttribute('aria-label', words); } };
 /** HOW LONG ITS SENTENCE IS ON ONE LINE, and how much «Usage» takes beside it, measured once a sentence and a face, when it is on show: «Usage» goes to a line of its own only where that lets the sentence stand whole on one (public/style.css --says, --door) */
 function measureStrip(box) {
-  const f = box && box.querySelector('.fig'), figs = f && f.parentElement, door = figs && figs.querySelector('.figs-door'); if (!door || !f.getClientRects || !f.getClientRects().length) return; const face = getComputedStyle(f).font; if (figs.__face === face) return;
+  const f = box && box.querySelector('.fig'), figs = f && f.parentElement, door = figs && figs.querySelector('.figs-door'); if (!door || !f.getClientRects || !f.getClientRects().length) return; const cs = getComputedStyle(f), face = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; if (figs.__face === face) return;   // (in its parts: with figures of one width the whole `font` reads empty)
   const was = f.style.cssText; f.style.cssText = `${was};flex:none;max-width:none;white-space:nowrap`; const says = f.offsetWidth; f.style.cssText = was; if (!says) return; figs.__face = face;
   figs.style.setProperty('--door', `${door.offsetWidth + 13}px`); figs.style.setProperty('--says', `${says + 1}px`);
 }
