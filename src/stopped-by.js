@@ -271,6 +271,13 @@ function skipGroups(rows, tIn) {
   }
   return [...by.values()].map((g) => ({ ...g, n: g.rows.length, head: t('{why} — {n}', { why: g.words, n: g.rows.length }) }));
 }
+/** …AND A TEAM OF THEM IS ONE LINE (the person's word of 2026-12-31: a team's conversations are not told one by one where turns are paid for), in the place of its first one: `teamOf(row)` → { id, title } or null. Of a team with one of them here
+ *  that one is told by its name → [{ row } | { team, rows }] */
+function byTeam(rows, teamOf = () => null) {
+  const out = [], at = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) { const team = teamOf(row) || null, had = team && at.get(team.id); if (had) had.rows.push(row); else { const line = team ? { team, rows: [row] } : { row }; out.push(line); if (team) at.set(team.id, line); } }
+  return out.map((l) => (l.team && l.rows.length === 1 ? { row: l.rows[0] } : l));
+}
 /** The dialog's outcome line: «恢复了 29 个 · 跳过 8 个（仍在限额内）· 拒绝 0». `refused` = the number the spend guard
  *  refused (a refusal resumes NONE, so it is all of the planned set or 0); `stopped` = the ones a Stop left unstarted. */
 function summaryWords({ resumed = 0, skipped = [], refused = 0, failed = 0, notReached = 0, stopped = 0, waiting = 0 } = {}, tIn) {
@@ -312,5 +319,5 @@ const WORD_KEYS = Object.freeze([
 module.exports = {
   STOP_KINDS, SAID_MAX, SKIP_KEYS, REFUSED_KEYS, REFUSED_NAMED_KEYS, WORD_KEYS,
   boundSaid, isOverloadError, stopVerdict, normalizeStoppedBy, liveFactOf, isStoppedBy, stillWalled, planBatch,
-  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, skipGroups, lineWords, summaryWords, refusedWords, memberWords, pressWords,
+  chipWords, filterWords, autoResumeAllWords, resumeButtonWords, waitingCount, skipWords, byTeam, skipGroups, lineWords, summaryWords, refusedWords, memberWords, pressWords,
 };

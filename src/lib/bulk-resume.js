@@ -12,8 +12,9 @@
 // Both are reached from Settings → Spending (the auto-resume row) and the session list's ⋯ menu.
 import { t } from './i18n.js';
 import { api, fetchJson, createModalShell, showToast, toastWordsInto } from './utils.js';   // toastWordsInto: a sentence's settings link drawn as its door
-import { autoResumeAllWords, resumeButtonWords, waitingCount, skipGroups, summaryWords, refusedWords, memberWords, pressWords, lineWords } from '../stopped-by.js';
+import { autoResumeAllWords, resumeButtonWords, waitingCount, byTeam, skipGroups, summaryWords, refusedWords, memberWords, pressWords, lineWords } from '../stopped-by.js';
 import { costWords } from '../bulk-resume-cost.js';
+import { UI_ICONS } from './icons.js';
 import { stampAt } from './page-time.js';   // the ONE formatter of a time a person reads
 import { spendRowLink } from '../spend-authorizer.js';   // PURE: the row a refusal names, as its link (test-setting-links: a sentence naming a ROW carries its link)
 import { autoResumeCapsFor } from './agent-meta.js';
@@ -128,6 +129,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
     return null;
   }
   const n = p.eligible.length;
+  const sb = app && app.sidebar, teamOf = (s) => { const row = sb && typeof sb._teamOf === 'function' ? (sb._allSessions || []).find((x) => x.webuiId === s.id) : null; return row ? sb._teamOf(sb._memberKey(row)) : null; };
   // EVERY skipped row, grouped by its reason with the count (U2 cure: never cut with «and n more»; the box scrolls)
   const skippedList = (rows) => {
     if (!rows || !rows.length) return null;
@@ -140,7 +142,14 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
       const door = g.rows[0] && g.rows[0].why === 'account-refused' ? capDoorWords(g.rows[0].reason).trim() : '';   // form two: where the person changes it
       if (door) { const d = el('div', 'dialog-hint'); toastWordsInto(d, door); li.appendChild(d); }   // the row's link drawn as its door
       const names = el('ul', 'resume-stopped-names');
-      for (const s of g.rows) names.appendChild(el('li', null, s.until ? `${s.name || s.id} — ${t('until {time}', { time: stampAt(s.until, { now: Date.now(), words: true }) })}` : (s.name || s.id)));
+      const one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${t('until {time}', { time: stampAt(s.until, { now: Date.now(), words: true }) })}` : (s.name || s.id));
+      for (const x of byTeam(g.rows, teamOf)) {
+        if (!x.team) { names.appendChild(one(x.row)); continue; }
+        // a team is one line, how many of it, and a press shows which
+        const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}`);
+        const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
+        ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
+      }
       li.appendChild(names);
       ul.appendChild(li);
     }
