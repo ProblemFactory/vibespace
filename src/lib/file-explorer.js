@@ -694,7 +694,7 @@ class FileExplorer {
     this.winInfo._explorerHost = h;
     if (this.winInfo._openSpec) this.winInfo._openSpec.host = h || undefined;
     // THE LIST GOES WITH ITS MACHINE: what was read from the one before, and what was picked in it, is no list of this one; a read that is still out is of that one too
-    this._navSeq++; this._listHost = null; this.items = []; this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode();
+    this._navSeq++; this._listHost = null; this.items = []; this._renderOrder = []; this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode();
     this.listEl.style.opacity = ''; this.listEl.innerHTML = `<div class="empty-hint">${escHtml(t('Loading…'))}</div>`;
     if (navigate) this._loadHome();
   }

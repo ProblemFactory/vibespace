@@ -41,15 +41,15 @@ const world = async (Cls = FileExplorer, { names = { m1: 'the old box', m2: 'the
 
 console.log('① the other device puts the window on another machine, where the same path is');
 const moved = async (Cls) => {
-  const w = await world(Cls), { ex } = w; ex._selection = new Set(['report.txt']); w.menuOn('report.txt'); const open = w.row('Delete'), go = w.hold('m2'), before = ex.listEl.textContent; w.quiet();
-  ex.follow('m2', DIR); const at = { rows: /report|only/.test(ex.listEl.textContent), picked: ex._selection.size, items: ex.items.length };
+  const w = await world(Cls), { ex } = w; ex._selection = new Set(['report.txt']); ex._renderOrder = ['report.txt']; w.menuOn('report.txt'); const open = w.row('Delete'), go = w.hold('m2'), before = ex.listEl.textContent; w.quiet();
+  ex.follow('m2', DIR); const at = { rows: /report|only/.test(ex.listEl.textContent), picked: ex._selection.size, items: ex.items.length, all: ex._renderOrder.length };
   ex._selection = new Set(['report.txt']); const pressed = [ex._deleteSelection(), open()]; await turns(); const asked = w.question(); if (asked) w.yes(); await turns(); if (w.question()) w.yes(); await Promise.all(pressed); const said = w.said(), sent = w.sent.slice(); go(); await turns();
   return { w, before, at, asked, said, sent, left: [w.has('m1'), w.has('m2')] };
 };
 {
-  const g = await moved(FileExplorer); ok(/report\.txt/.test(g.before) && J(g.at) === J({ rows: false, picked: 0, items: 0 }), 'the rows of the machine before, and what was picked in them, go at once', { before: g.before, at: g.at });
+  const g = await moved(FileExplorer); ok(/report\.txt/.test(g.before) && J(g.at) === J({ rows: false, picked: 0, items: 0, all: 0 }), 'the rows of the machine before, what was picked in them and what «Select all» takes go at once', { before: g.before, at: g.at });
   ok(!g.sent.length && !g.asked && /has not been read yet/.test(g.said) && g.left.every(Boolean), 'Delete by its key, and in the menu that was open: nobody is asked, nothing is sent, and it is said; the file stands on both', { sent: g.sent, asked: g.asked, said: g.said });
-  const before = [["    this._navSeq++; this._listHost = null; this.items = []; this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode();\n", ''], ["if (dir && (other || this.winInfo._explorerPath !== dir))", 'if (dir && this.winInfo._explorerPath !== dir)'], ["    const here = at || this._here(), read = this._listHost !== null && this._listHost === (this._host || '');\n", '    return this._here(); const here = null, read = false;\n'], ["    this.listEl.style.opacity = ''; this.listEl.innerHTML = `<div class=\"empty-hint\">${escHtml(t('Loading…'))}</div>`;\n", '']].reduce((t, [a, b]) => anchored(t, a, b, 'as it was'), src(EX));
+  const before = [["    this._navSeq++; this._listHost = null; this.items = []; this._renderOrder = []; this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode();\n", ''], ["if (dir && (other || this.winInfo._explorerPath !== dir))", 'if (dir && this.winInfo._explorerPath !== dir)'], ["    const here = at || this._here(), read = this._listHost !== null && this._listHost === (this._host || '');\n", '    return this._here(); const here = null, read = false;\n'], ["    this.listEl.style.opacity = ''; this.listEl.innerHTML = `<div class=\"empty-hint\">${escHtml(t('Loading…'))}</div>`;\n", '']].reduce((t, [a, b]) => anchored(t, a, b, 'as it was'), src(EX));
   const RED = (await pageOf(before)).FileExplorer, r = await moved(RED); ok(r.at.rows && r.sent.some((s) => s[0] === 'DELETE' && s[2] === 'm2') && !r.left[1] && r.left[0], 'RED CONTROL (as it was): the old list stands, and the file of that name is removed on the other machine', { at: r.at, sent: r.sent, left: r.left });
 }
 

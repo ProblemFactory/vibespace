@@ -580,7 +580,7 @@ function spelling(sources, decl = SPELLINGS) {
 // ── ⑧ THE CLIENT HOST CENSUS ─────────────────────────────────────────────────
 console.log('⑧ the client host census — every URL to a ?host=-dispatched byte route carries the machine');
 const HOST_ROUTE_RE = /\/api\/(?:file\/raw|download|download-zip)\?path=/;
-const CARRIES_HOST_RE = /\bhq\b|\b_hp\(\)|\bhost\b/;
+const CARRIES_HOST_RE = /\bhq\b|\b_hp\(\)|\b(?:at|here)\.hp\b|\bhost\b/;   // (`at.hp`, `here.hp`: the same, frozen with the folder as a menu opened)
 const LOCAL_ONLY = [
   { file: 'src/lib/jobs-panel.js', has: "img.src = '/api/file/raw?path=' + encodeURIComponent(b.path)", why: 'a Background Work job runs on THIS machine (jobs.js spawns job-wrapper.js locally, never on a host) — its panel\'s picture is a local path' },
 ];

@@ -689,7 +689,7 @@ try {
       } finally { await new Promise((r) => srv.close(() => r())); }
     };
     const [sw, swn, swr] = await Promise.all([sockCopy(W_LIVE, true), sockCopy(W_LIVE, false), sockCopy(W_TRAIN, true)]);
-    const DUP = /async _duplicate\(name\) \{[\s\S]*?, lo = b && Array\.isArray\(b\.notes\) \? b\.notes\.find\(\(x\) => x && x\.code === 'left_out'\) : null; if \(lo\) showToast\(fsNoteText\(lo\)\); \}/.test(PAGE);
+    const DUP = /async _duplicate\([^)]*\) \{[\s\S]*?, lo = b && Array\.isArray\(b\.notes\) \? b\.notes\.find\(\(x\) => x && x\.code === 'left_out'\) : null; if \(lo\) showToast\(fsNoteText\(lo\)\); \}/.test(PAGE);
     const right6 = (x) => x.code === 200 && x.landed && !x.sock && x.source && !!x.note && x.note.name === 'tree-copy' && x.note.count === 1 && x.words.en === 'tree-copy: 1 item(s) left out — a pipe, a socket or a device is not copied' && x.words.zh.includes('1 项未复制') && x.words.ja.includes('1 件をコピーしませんでした');
     if (!sw.formed || !swn.formed || !swr.formed) notFormed('(l6) a socket two levels down, its count said', sw.why || swn.why || swr.why);
     else ok(right6(sw) && right6(swn) && DUP && swr.code === 400 && !swr.landed && swr.words.en.includes('it is a socket, a pipe or a device, which cannot be copied'),
