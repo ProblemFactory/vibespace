@@ -22187,5 +22187,6 @@ export default {
   "Start new conversations of {program} on it…": "{program} の新しい会話をこれで始める…",
   "Start new conversations on it…": "新しい会話をこれで始める…",
   "Your default is paid by use: it has no limit to read": "既定は従量課金です：読み取る上限はありません",
+  "head::Install": "導入",   // (the button beside a program's name: a narrow list has room for a short word)
   "limits::used": "使用",   // (over the rings of a folded line, beside «5h 7d»: there is room for no more)
 };

@@ -15,7 +15,7 @@ function cliConfigChipLines(cc, { where, remote = false }) {
   for (const o of cc.off || []) lines.push(offLine({ t, rel: o.rel, path: o.path }));
   return lines;
 }
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { keyFileWords } from './key-file-words.js';   // round 973: an API key's row says it when the key file is gone
 import { ago, dateOf, dayAndTime, stampAt as when } from './page-time.js';
 import { agentUpdateAction, isAgentOld } from './agent-update-door.js';
@@ -3432,7 +3432,7 @@ export function installManageAgents(App, ctx = {}) {
       if (!info.installed && !own && (info.installed === undefined || info.answer === 'unanswered')) { out.unsure = t('not known whether it is installed: “Re-check the programs” asks that machine’s login shell'); return out; }
       if (info.seenAt) out.seen = t('seen {when}: “Re-check the programs” asks that machine’s login shell again', { when: ago(info.seenAt) });
       const cmd = b.installCmd || (info.setup || {}).install;
-      if (!info.installed && cmd && (!own || own.state === 'absent' || own.state === 'not-found')) out.install = { icon: UI_ICONS.download, word: t('Install'), tip: t('Install {program} on {host}', on), act: () => { if (m.home) this._cliRecheckDue = true; else if (looks[m.id]) looks[m.id].at = 0; runOn(m, cmd, { purpose: installPurpose(b.key) }); this._watchProgram({ hostId: m.id, host: m.name, program: b.key, label: b.label }); } };   // (the next look is a person's: the shell is asked now, never the read-time bound's last answer)
+      if (!info.installed && cmd && (!own || own.state === 'absent' || own.state === 'not-found')) out.install = { icon: UI_ICONS.download, word: tc('head', 'Install'), tip: t('Install {program} on {host}', on), act: () => { if (m.home) this._cliRecheckDue = true; else if (looks[m.id]) looks[m.id].at = 0; runOn(m, cmd, { purpose: installPurpose(b.key) }); this._watchProgram({ hostId: m.id, host: m.name, program: b.key, label: b.label }); } };   // (the next look is a person's: the shell is asked now, never the read-time bound's last answer)
       else if (!info.installed && own && own.state === 'absent' && (info.setup || {}).page) out.page = { icon: UI_ICONS.download, word: t('How to install'), tip: t('How to install {program}: opens the page of its vendor', on), act: () => { try { window.open(info.setup.page, '_blank', 'noopener'); } catch { } } };   // (no install line of its own yet: the same arrow leads to its maker's)
       if (!info.installed) return out;
       const mine = own ? null : this._ownSignIn({ factsOf }, b.key, m); out.mine = mine;

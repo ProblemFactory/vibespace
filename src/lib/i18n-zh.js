@@ -22188,5 +22188,6 @@ export default {
   "Start new conversations of {program} on it…": "设为 {program} 新会话的默认…",
   "Start new conversations on it…": "设为新会话的默认…",
   "Your default is paid by use: it has no limit to read": "你的默认按量付费：没有额度可读",
+  "head::Install": "安装",   // (the button beside a program's name: a narrow list has room for a short word)
   "limits::used": "已用",   // (over the rings of a folded line, beside «5h 7d»: there is room for no more)
 };

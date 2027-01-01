@@ -119,8 +119,9 @@ const set = (el, html) => { if (el && el.__html !== html) { el.__html = html; el
 const nowHtml = (l, here) => { const w = [l.name, t('new conversations start here')].join(' · '), c = `class="pool-now" title="${escHtml(w)}"`, inside = escHtml(t('in use: {name}', { name: l.name })); return here ? `<button type="button" ${c} data-go="${escHtml(l.id)}">${inside}</button>` : `<span ${c}>${inside}</span>`; };
 
 // ── the icons of a row ──
-/** HOW WIDE WORDS STAND, about, at `px` a letter's height: a full-width sign is as wide as it is high, and a thin letter takes half of another's (by one width for all «sign-in: 13h left» was taken for a third wider than it is, and its icon would stand where the words have room) */
-export const wordsWide = (s, px) => [...String(s ?? '')].reduce((w, c) => w + (c > '\u2e7f' ? 1 : /[ijlftrI1:;,.·|'’!()\[\] -]/.test(c) ? 0.32 : /[mwMW@%]/.test(c) ? 0.9 : /[A-Z]/.test(c) ? 0.66 : 0.58) * px, 0);
+/** HOW WIDE WORDS STAND, at the most, at `px` a letter's height: a full-width sign is as wide as it is high, and a thin letter takes about half of another's (by one width for all «sign-in: 13h left» was taken for a third wider than it is, and its icon would stand where the words have room).
+ *  Never less than they are, in a wide face either: what is taken for narrower than it is stands in a place that cuts its last letter */
+export const wordsWide = (s, px) => [...String(s ?? '')].reduce((w, c) => w + (c > '\u2e7f' ? 1 : /[ijlftrI:;,.·|'’!()\[\] -]/.test(c) ? 0.38 : /[mwMW@%]/.test(c) ? 1 : /[A-Z]/.test(c) ? 0.72 : 0.64) * px, 0);
 /** a sign: an icon, a word, or both. `small`: the icon that stands for a word where a line is at its narrowest */
 const flagHtml = ({ f, icon = '', small = '', n = '', w, tone = '' }) => `<button type="button" class="acct-flag${tone ? ' is-' + tone : ''}${icon ? '' : ' is-word'}${small ? ' has-small' : ''}" data-f="${f}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${icon || small}${n === '' ? '' : `<b>${escHtml(String(n))}</b>`}</button>`;
 /** WHEN A USED-UP LIMIT STARTS OVER, for a folded line, beside its rings: five readers of five asked that first of a red ring. The time of the ring itself, so that the clock that moves it moves this too: of the limits that stop the whole account the last to come back. With what it is the time of, or
@@ -266,12 +267,19 @@ export function settleRows(list, kept, { live = [], at = null, program = '', hom
   const by = [...rows].sort((x, y) => x.n - y.n || (x.n > 2 ? y.full - x.full : 0) || byName(x.name, y.name)); if (by.some((x, i) => x !== rows[i])) box.append(...by.map((x) => x.row));
 }
 
+/** HOW FAR THE NAME OF A PROGRAM REACHES in the first line of its head, with the arrow where that stands beside it: what the presses at the line's end have is the rest (public/style.css --taken). As it is drawn; where nothing is drawn yet by its letters */
+function takenByName(head) {
+  const b = head && head.querySelector('.prog-id > b'); if (!b || !head.style || !head.getBoundingClientRect) return;
+  const at = head.getBoundingClientRect(), name = b.getBoundingClientRect(), fold = head.querySelector('.prog-fold'), f = fold && fold.getBoundingClientRect(), beside = f && f.width && f.top < name.bottom ? f.right : 0;
+  const w = `${Math.ceil(at.width && name.width ? (Math.max(name.right, beside) - at.left) / uiScale() : 18 + wordsWide(b.textContent, 12))}px`; if (head.style.getPropertyValue('--taken') !== w) head.style.setProperty('--taken', w);
+}
+
 /** what the cards say beside their rings, from what the page has read: at each poll, patched in place */
 export function drawProgramFacts(app, { unread, held, now = Date.now(), root = document } = {}) {
   const list = app._accounts || {}, blind = list.held || (list.answered !== true && !(list.accounts || []).length), lines = blind ? [] : linesOf(app, now, unread, held), by = new Map(lines.map((l) => [l.id, l])), live = ((app.sidebar || {})._webuiSessions) || [];
   for (const card of root.querySelectorAll('.prog-card')) {
     const at = card.closest('.agents-machine-sec')?.__machine ?? null;   // the machine that is chosen: its conversations alone
-    card.querySelector('.acct-list')?.__settle?.();
+    card.querySelector('.acct-list')?.__settle?.(); takenByName(card.querySelector('.prog-head'));
     for (const row of card.querySelectorAll('.acct-key-row')) {
       const l = row.dataset.pooled ? null : by.get(row.dataset.machine ? `${row.dataset.machine}:${card.dataset.program}` : row.dataset.id); row.__out = !!l && l.backend === card.dataset.program && !canServe(l); row.classList.toggle('is-off', row.__out);
       row.__flags = flagsOf(row, now, monthFrom((app._acctMoney || {}).st)); const signs = row.__flags.filter((x) => !x.quiet), box = row.querySelector('.acct-flags'); set(box, (signs.length ? `<span class="acct-signs">${signs.map(flagHtml).join('')}</span>` : '') + (signs.some((x) => x.f === 'coin') ? '' : backHtml(row))); for (const [v, low] of [['--signs', false], ['--signs-low', true]]) box.style.setProperty(v, `${signs.reduce((n, x) => n + (x.icon || (low && x.small) ? 20 : x.f === 'reset' ? 0 : 6 + Math.ceil(wordsWide(x.n, 11))), 0)}px`); box.style.setProperty('--who', `${Math.min(68, Math.ceil(wordsWide(row.querySelector('.acct-key-name').textContent, 12)))}px`); row.classList.toggle('is-plain', !row.querySelector('.acct-rings, .pool-mark'));   // (--signs: what they take at the least, for the folded line; the stored reset gives way there. --signs-low: with the icon in the place of its words, where one has both. --who: what the name takes, its first 68 px)
