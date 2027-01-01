@@ -216,8 +216,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   // scene presses only once its member's exec has LANDED: its name, asleep, its command line read
   const landed = (p) => { try { return p > 1 && PI.commOf(p) === 'sleep' && PI.stateOf(p) === 'S' && fs.readFileSync(`/proc/${p}/cmdline`).length > 0; } catch { return false; } };
   const logOf = (r) => r.log || '';
-  // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done
-  const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o); cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(j._killAct && j._killAct.done); cap.askIn = j._killAct && j._killAct.askEnd != null ? j._killAct.askEnd - j._killAct.at : null; if (onAnswer) onAnswer(); }); return r; }; };
+  // the press, captured: the forced stop's reply as the routes send it (stopIntentAnswer) — when it came, what it said, whether the act was done:
+  // THE PRESS's OWN act (`cap.act`). A pass that still sees the wrapper in the moment after its SIGKILL starts another one, and the job names that one from then on
+  const pressOf = (jm, cap, onAnswer = null) => { const s0 = jm.stop.bind(jm); jm.stop = (j, o) => { const r = s0(j, o), act = cap.act = j._killAct || null; cap.at = Date.now(); jm.stopIntentAnswer(j, r, () => { cap.answeredAt = Date.now(); cap.reply = JSON.parse(JSON.stringify(r)); cap.actDone = !!(act && act.done); cap.askIn = act && act.askEnd != null ? act.askEnd - act.at : null; if (onAnswer) onAnswer(); }); return r; }; };
   // `expect`: the processes the scene expects GONE (waited for on their fact); none expected alive is ever waited for (the suite's time)
   const scene6 = timed(async (Mod, tag, { deps = {}, late = false, hook = null, keepAll = false, expect = keepAll ? [] : ['out'], pids = null } = {}) => {
     const dd = path.join(D, tag); fs.mkdirSync(dd, { recursive: true });
@@ -271,7 +272,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   const C_ACT_MS = 600;   // the act's bound handed to the engine (killActMs) — and the leg's one more wait after the press's answer
   const PRIOR = (held) => { let first = true; return { killRecordMs: 0, shapeWalk: { runImpl: (c, a, o) => { if (first) { first = false; return new Promise((res) => { held.res = res; }); } return new Promise((res) => setTimeout(res, 200)).then(() => inProcessWalker(PI)(c, a, o)); } }, killActMs: C_ACT_MS }; };
   const R_UNBOUND = MJ.load('src/jobs.js', anchored(JS6, '    const p = this._within(prior, Math.max(0, by - now())).then(go, go);\n', '    const p = prior.then(go, go);   /* RED: the wait for an earlier ask not bounded */\n', 'B-6eab: the earlier ask\'s wait unbounded'), 'b6eab-unbound');
-  const cScene = async (Mod, tag) => {
+  const cScene = async (Mod, tag, endsIn = 8000) => {   // `endsIn`: how long the press's act may take to end after the answer (the red's never does: one more act bound)
     const heldAsk = {}, deps = PRIOR(heldAsk);
     return scene6(Mod, tag, { deps, keepAll: true, hook: ({ jm, cap }) => {
       jm._askShapes([Number(PI.ppidOf(process.pid)) || 2], Date.now() + 60000);   // the earlier ask: the seam's first call, held
@@ -280,9 +281,9 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
       // could fire first, and the leg let the held ask go AT the press's answer — a loaded cure read like its red. Now the held ask STAYS
       // held past the answer; the leg lets it go only once the act has ended, or one more act bound after the answer (the mechanism's own
       // constant): the cure's act ENDS ON ITS OWN while the earlier ask is still held (its wait bounded); the red's waits on, never ending
-      const actOf = () => [...jm.jobs.values()].map((x) => x._killAct).find(Boolean);
-      const release = () => { if (cap.released) return; const act = actOf(); cap.released = true; cap.doneAtRelease = !!(act && act.done); cap.askInAtRelease = act && act.askEnd != null ? act.askEnd - act.at : null; if (heldAsk.res) heldAsk.res({ started: true, code: 0, signal: null, stdout: JSON.stringify({ rows: [], scan: null, shapes: [] }) + '\n', stderr: '' }); };
-      cap.hooked = true; pressOf(jm, cap, () => { cap.priorHeldAtAnswer = !cap.released; until(() => { const act = actOf(); return !!(act && act.done); }, C_ACT_MS).then(release, release); });
+      // …and it is the press's own act that is read: a hosted first try (2027-01-01) read the next pass's (the wrapper took a moment to go), whose own bound ended with the leg's wait
+      const release = () => { if (cap.released) return; const act = cap.act; cap.released = true; cap.doneAtRelease = !!(act && act.done); cap.askInAtRelease = act && act.askEnd != null ? act.askEnd - act.at : null; if (heldAsk.res) heldAsk.res({ started: true, code: 0, signal: null, stdout: JSON.stringify({ rows: [], scan: null, shapes: [] }) + '\n', stderr: '' }); };
+      cap.hooked = true; pressOf(jm, cap, () => { cap.priorHeldAtAnswer = !cap.released; until(() => !!(cap.act && cap.act.done), endsIn).then(release, release); });
     } });
   };
   // (a) A CHILD BORN BETWEEN THE LISTING AND THE WALK's ANSWER: the act's shape ask, at the seam, drops the trigger and waits for the child
@@ -333,7 +334,7 @@ console.log('§13b B-6eab (主开发 r11363) — the kill road reads no job proc
   try {
     [law, lawR, b, bR, c, cR, a, aR] = await Promise.all([lawOf(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-law', lawPids), lawOf(R_SYNC, 'b6eab-law-red', lawRPids),
       scene6(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-never', { deps: NEVER, keepAll: true }), scene6(R_BLIND6, 'b6eab-never-red', { deps: NEVER }),
-      cScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-bound'), cScene(R_UNBOUND, 'b6eab-bound-red'),
+      cScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-bound'), cScene(R_UNBOUND, 'b6eab-bound-red', C_ACT_MS),
       aScene(require(path.join(ROOT, 'src/jobs.js')), 'b6eab-late', ['out', 'late']), aScene(R_NOMARK, 'b6eab-late-red', ['out'])]);
   } finally { PI.hubShapedIn = sh0; PI.treeOf = tree0; PI.signalIdentity = sig0; }
   const lw = { calls: calls.filter((k) => lawPids.has(k)).length, outAlive: law.after && law.after.outAlive }, lwR = { calls: calls.filter((k) => lawRPids.has(k)).length, heldMs, outAlive: lawR.after && lawR.after.outAlive };
