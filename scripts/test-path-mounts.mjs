@@ -751,6 +751,38 @@ target.close(); srv.close();
   await new Promise((r) => svc.close(r));
 }
 
+// ── THE ADDRESS IS THE HUB'S, A SERVICE HAS ITS MOUNT (the refactor, line C): the reach it names for a worker it installs (Service-Worker-Allowed) is its mount's, as its
+// cookies are; what acts on a whole address (WHOLE below) is left out of its answer, on both roads. Its other lines pass as they came ──
+{
+  const WHOLE = { 'clear-site-data': '"*"', 'strict-transport-security': 'max-age=31536000; includeSubDomains', 'alt-svc': 'h3=":443"; ma=86400', nel: '{"report_to":"x","max_age":1}', 'report-to': '{"group":"x","max_age":1,"endpoints":[{"url":"https://elsewhere.example"}]}', 'reporting-endpoints': 'x="https://elsewhere.example"' };
+  const OWN = { 'x-of-its-own': 'kept', 'content-security-policy': "default-src 'self'; report-to x", 'x-report-to': 'kept too' }; let says = '/';
+  const svc = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/javascript', ...OWN, ...WHOLE, ...(says === null ? {} : { 'service-worker-allowed': says }) }); res.end('// a worker'); });
+  svc.on('upgrade', (req, socket) => { socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n${Object.entries(WHOLE).map(([k, v]) => `${k.replace(/^./, (c) => c.toUpperCase())}: ${v}\r\n`).join('')}Alt-Svc: h3=":8443";\r\n ma=60\nNel: {}\rX-Of-Its-Own: kept\r\n\r\nNEL: of its own bytes\r\n`); socket.end(); });
+  await new Promise((r) => svc.listen(0, '127.0.0.1', r));
+  const world = async (PM, run) => {
+    const rec = { pathMount: 'home', localPort: svc.address().port }, pmx = PM.create({ getPortForwards: () => ({ pathMountTarget: (n) => (n === 'home' ? { localPort: rec.localPort, rec } : null) }), requestAuthed: () => true });
+    const a = express(); a.use('/svc', pmx.handler); const s = http.createServer(a); s.on('upgrade', (req, socket, head) => pmx.handleUpgrade(req, socket, head)); await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    try { return await run(s.address().port); } finally { await new Promise((x) => s.close(x)); }
+  };
+  const ask = async (port) => { const r = await fetch(`http://127.0.0.1:${port}/svc/home/static/worker.js`); await r.text(); return r.headers; };
+  const reach = (PM) => world(PM, async (port) => { const out = []; for (const word of ['/', '/app/', '../../', `http://127.0.0.1:${port}/`, '/svc/other/', null]) { says = word; const h = await ask(port); out.push([h.get('service-worker-allowed'), h.get('x-of-its-own')].join()); } return out; });
+  const whole = (PM) => world(PM, async (port) => { const h = await ask(port); return { came: Object.keys(WHOLE).filter((n) => h.get(n) !== null), own: Object.entries(OWN).every(([k, v]) => h.get(k) === v) }; });
+  const head = (PM) => world(PM, (port) => new Promise((resolve) => { let d = ''; const c = net.connect(port, '127.0.0.1', () => c.write('GET /svc/home/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n')); c.on('data', (x) => { d += x; }); const t = setTimeout(() => { c.destroy(); resolve(d); }, 2000); c.on('close', () => { clearTimeout(t); resolve(d); }); c.on('error', () => {}); }));
+  const PMSRC = fs.readFileSync(REPO + '/src/server/path-mounts.js', 'utf8'), MUT3 = mutantCopies('path-mounts-address', REPO), REAL = require(REPO + '/src/server/path-mounts.js');
+  const got = await reach(REAL);
+  ok(JSON.stringify(got) === JSON.stringify([...Array(5).fill('/svc/home/,kept'), ',kept']), 'a mounted service\'s worker reaches its own mount at most, whatever the service names: «/», a path, a way up, a whole address, another mount; none named, none added', JSON.stringify(got));
+  const red = await reach(MUT3.load('src/server/path-mounts.js', anchored(PMSRC, "h['service-worker-allowed'] = `/svc/${p.name}/`;", ';', 'the worker\'s reach'), 'no-worker-reach'));
+  ok(red[0] === '/,kept' && red[4] === '/svc/other/,kept', 'RED (that line out, in a copy): the reach the service names is handed on', JSON.stringify(red));
+  const w = await whole(REAL), ws = await head(REAL);
+  ok(w.came.length === 0 && w.own, `what acts on the whole address is left out of a service's answer: ${Object.keys(WHOLE).join(', ')}; its other lines pass, its own content policy among them`, JSON.stringify(w));
+  ok(ws === 'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nX-Of-Its-Own: kept\r\n\r\nNEL: of its own bytes\r\n', '…and out of its socket\'s head, a line that goes on over the next one whole; every byte behind the head as it came', JSON.stringify(ws));
+  for (const n of Object.keys(WHOLE)) {
+    const M4 = MUT3.load('src/server/path-mounts.js', anchored(PMSRC, `'${n}'`, "'x-nobody'", `${n} in the list`), `address-${n}`), a = await whole(M4), b = await head(M4);
+    ok(a.came.join() === n && new RegExp(`^${n}:`, 'im').test(b.split('\r\n\r\n')[0]), `RED (${n} out of the list, in a copy): the service says it for the hub's whole address, on both roads`, JSON.stringify([a.came, b.slice(0, 300)]));
+  }
+  await new Promise((r) => svc.close(r));
+}
+
 // ── r11905 (the joint unit's FOLLOW, record 3967): F1 the table asks the hub's own sign-in word in BOTH forms; F2 a root copy an
 // older version let a service plant does not outlive the service's own word; F4 an attribute named as a browser names it; the
 // round's tests on the mounted socket's head (in pieces, past its bound, an upstream that ends before it) and a sibling's Path ──

@@ -79,6 +79,9 @@ function headThrough(from, to, fix) {
   };
   from.on('data', onData); from.once('end', early);
 }
+/** WHAT ACTS ON A WHOLE ADDRESS IS THE HUB'S TO SAY: the address is ours, a service has its mount. What clears the data of a site, holds it to https, moves it to
+ *  another server, or names who hears of its failures is left out of a service's answer, its socket's head too. Its own sign-out goes by its cookies, as before */
+const WHOLE_ADDRESS = ['clear-site-data', 'strict-transport-security', 'alt-svc', 'nel', 'report-to', 'reporting-endpoints'], WHOLE_ADDRESS_LINES = new RegExp(`^(?:${WHOLE_ADDRESS.join('|')})[ \\t]*:.*(?:(?:\\r\\n|\\r|\\n)[ \\t].*)*(?:\\r\\n|\\r|\\n)`, 'gim');   // (a line ends as signin-table headCookies reads one)
 function create({ getPortForwards, requestAuthed = () => true, holdSocket = () => false, leftMs = LEFT_MS, stillMs = READS_NOTHING_MS, log = (line) => console.log(line) }) {   // holdSocket: B-2c22 U1 (L5) — a PRIVATE mount's socket only
   /** A CLOSE OF OUR OWN CONNECTION TO A FORWARD's LISTENER IS SAID BY WORD: behind an end it has read, that listener hears nothing more, not even a
    *  reset (`callerClosed`). Every close, whoever made it, also that of a connection kept for the next request; once a connection. `to` = the
@@ -143,6 +146,8 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       // B-9d93 U2 (主开发 r11743): NOTHING FROM ELSEWHERE LANDS AS THE HUB's — a service's cookie bearing a sign-in name is dropped; every
       // other one is kept under ITS OWN mount (its Path under /svc/<name>, its Domain removed), never the whole site
       if (h['set-cookie'] != null) h['set-cookie'] = mountCookies(h['set-cookie'], p.name);
+      for (const n of WHOLE_ADDRESS) delete h[n];
+      if (h['service-worker-allowed'] != null) h['service-worker-allowed'] = `/svc/${p.name}/`;   // …and a worker it installs answers for ITS OWN mount at most, whatever reach the service names
       if (!headFits(ur.statusCode, h)) { ur.destroy(); return failed('its answer cannot be handed on'); }
       if (/^text\/event-stream/i.test(String(h['content-type'] || '')) && !/no-transform/i.test(String(h['cache-control'] || ''))) h['cache-control'] = [h['cache-control'], 'no-transform'].filter(Boolean).join(', ');   // the hub's compressor (server.js) holds small pieces back until it has enough of them: an event would wait for the next ones
       res.writeHead(ur.statusCode, h); came = ur;
@@ -215,7 +220,7 @@ function create({ getPortForwards, requestAuthed = () => true, holdSocket = () =
       up.write(lines.join('\r\n'));
       if (head && head.length) up.write(head);
       socket.pipe(up);
-      headThrough(up, socket, (h) => require('../signin-table.js').headCookies(h, (v) => mountCookies(v, p.name)));   // B-9d93 U2: its answer's cookies as HTTP's
+      headThrough(up, socket, (h) => require('../signin-table.js').headCookies(h.replace(WHOLE_ADDRESS_LINES, ''), (v) => mountCookies(v, p.name)));   // B-9d93 U2: its answer's cookies as HTTP's
     });
     tells(up, t.rec?.id, t.localPort);
     up.on('error', () => { try { socket.destroy(); } catch { } });
