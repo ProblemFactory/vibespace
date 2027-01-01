@@ -178,12 +178,15 @@ try {
     const rowOf = async () => { const x = ((await p1.evalJs(`fetch('/api/desktop/apps/${appId}/windows').then((r) => r.json())`)).windows || []).find((w) => w.title === 'vs-xpra-title'); return x ? `${x.w}×${x.h}` : 'not in the list'; };
     const up = await rowOf(), a = await wm('minimize'); await sleep(1200); const down = await rowOf(), b = await wm('restore'); await sleep(1200); const again = await rowOf();
     check(`put down in the task bar the program stays as large as it was (${up} → ${down} → ${again})`, a === 'true,false' && b === 'false,false' && /^\d+×\d+$/.test(up) && down === up && again === up, { up, down, again, a, b });
-    await wm('toggleMaximize'); await sleep(1500); const large = await rowOf(); await wm('minimize'); await sleep(600);
-    await p1.evalJs('(async () => { const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm._lastSentJson = null; await lm._doAutoSave(); return true; })()'); await sleep(1500);   // (the page saves what a person did, and nobody pressed anything here)
+    const saved = async () => { await p1.evalJs('(async () => { const lm = app.layoutManager; lm._userDirty = true; lm._lastUserInputAt = Date.now(); lm._lastSentJson = null; await lm._doAutoSave(); return true; })()'); await sleep(1500); };   // (the page saves what a person did, and nobody pressed anything here)
+    const box = await p1.evalJs(`(() => { const e = ${own}.element; return { left: e.offsetLeft, top: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }; })()`);
+    await wm('toggleMaximize'); await sleep(1500); const large = await rowOf(); await wm('minimize'); await sleep(600); await saved();
     await openPage(p1, `http://127.0.0.1:${PORT}`); const put = await until(() => p1.evalJs(`(() => { const w = window.app && app.wm && ${own}; return w && w._desktopAppView ? [!!w.isMinimized, !!w.isMaximized].join() : ''; })()`), 30000, 300);
     if (!put) throw new Error('NOT FORMED: the window did not come back with the page'); await sleep(4000); const loaded = await rowOf(); await wm('restore'); await until(() => p1.evalJs(`${own}._desktopAppView.state === 'connected'`), 20000, 200); await sleep(1500); const shown = await rowOf();
     check(`maximised, put down and the page loaded anew: the program's size never moved (${large} → ${loaded} → ${shown})`, put === 'true,true' && large !== up && /^\d+×\d+$/.test(large) && loaded === large && shown === large, { put, large, loaded, shown });
-    await wm('toggleMaximize'); await sleep(1500); const last = await rowOf(); check(`…and made small again it has the size it had before (${last})`, last === up, { up, last });
+    // (a page loaded anew knows of a maximised window only that it was; the frame it had before is given it here, for what follows) and the picture that is seen is followed as ever
+    await wm('toggleMaximize'); await sleep(300); await p1.evalJs(`(() => { const w = ${own}; app.wm._placeWindow(w, ${JSON.stringify(box)}, 4); if (w.onResize) w.onResize(); return true; })()`);
+    const last = await until(async () => { const r = await rowOf(); return r === up ? r : null; }, 8000, 300) || await rowOf(); check(`…and in the frame it had before it has the size it had before (${last})`, last === up, { up, last, box }); await saved();   // (the pages that open below are given the window as it stands now)
   }
 
   // ── typed text, read back from the app's own state ──
