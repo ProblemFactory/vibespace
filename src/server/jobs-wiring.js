@@ -85,7 +85,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     // computation — the rail badge, the panel summary and every chat window's
     // status-bar chip read it off the same frame (`jm` is bound lazily: the
     // constructor never broadcasts)
-    broadcast: (type, payload) => broadcastAll({ type, ...payload, held: jm.heldDigest() }),
+    broadcast: (type, payload) => { broadcastAll({ type, ...payload, held: jm.heldDigest() }); try { require('./conv-now.js').current()?.jobMoved(); } catch { /* (the list of conversations says it at the next change of that chat) */ } },   // row B-5418: «at rest · goes on at 22:00» goes with the job that it stood for
     notifyUser: function notifyUser({ words = null, text, detail, fact = null, urgency, jobId, jobName, ownerCid, renewOnly = false }) {
       // ATTRIBUTION = the AGENT CONVERSATION that owns the job (owner verdict
       // 2.357.0: an ask hanging off a background-task entity is 反直觉 — the

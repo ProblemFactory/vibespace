@@ -64,11 +64,13 @@ function create({ sessions, keyOf, nextOf = () => null, now = () => Date.now(), 
     if (!looks.has(ws)) { looks.add(ws); ws.once('close', () => { void watch(ws, false); }); } send(ws, { whole: true, states: await all() });
   }
   function heard(id, s) { if (!looks.size || !s) return; moved.set(id, s); if (!due) { due = true; const t = later(tell, TELL_MS); t?.unref?.(); } }
+  /** a job changed: whoever is told to go on at an hour is asked again, for that job may be called off, or set for another one */
+  function jobMoved() { if (looks.size && [...said.values()].some((is) => is.includes('"next":'))) for (const [id, s] of sessions()) if ((said.get(keyOf(s)) || '').includes('"next":')) heard(id, s); }
   function tell() {
     due = false; const states = {}; for (const [id, s] of [...moved]) { moved.delete(id); const x = look(id, s), is = x && JSON.stringify(x[1]); if (x && said.get(x[0]) !== is) { said.set(x[0], is); states[x[0]] = x[1]; } }
     if (Object.keys(states).length) for (const ws of looks) send(ws, { states });
   }
-  const it = { watch, heard, read, tell, looked: () => looks.size > 0 }; up = it; return it;
+  const it = { watch, heard, jobMoved, read, tell, looked: () => looks.size > 0 }; up = it; return it;
 }
 /** did the turn that is ending take a step (a command, a file, a helper)? null: nobody can say it here, a terminal or a chat without a list */
 function acted(s) { const l = s && s.mode === 'chat' && s._normalizer && s._normalizer.messages; if (!Array.isArray(l) || !l.length) return null; const t = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l).turns.pop(); return t ? t.steps > 0 : null; }
