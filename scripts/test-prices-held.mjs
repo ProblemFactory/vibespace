@@ -164,7 +164,7 @@ const tE = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != nul
 const fC = (n) => '$' + Number(n).toFixed(2), fN = (n) => String(n);
 const HELD_ANSWER = { prices: { held: { file: 'pricing.json', code: 'EIO', since: 1 }, torn: null, lifted: null }, totals: { cost: 12.3, requests: 2 }, groups: { model: [{ key: 'claude-opus-4-8', name: '', type: '', requests: 2, sessions: 1, input: 10, cacheWrite: 0, cacheRead: 0, output: 5, totalTokens: 15, cost: 12.3 }] } };
 const FREE_ANSWER = { ...HELD_ANSWER, prices: null };
-const RELEASE_HEAD = 'dimension,key,name,type,requests,sessions,input,cacheWrite,cacheRead,output,totalTokens,estCost';
+const RELEASE_HEAD = 'dimension,key,name,type,requests,sessions,input,cacheWrite,cacheRead,output,totalTokens,atApiPrices';
 const pageLaw = (W) => {
   const out = {};
   try {
@@ -187,8 +187,8 @@ const importCopy = async (src, tag) => { const f = path.join(root, `cw-${tag}.mj
   const law = pageLaw(W);
   ok(law.ok.cost, 'BEHAVIOUR: a cost while held reads «prices not known»; without the option the same row is its figure', { held: law.heldCost, free: law.freeCost });
   ok(law.ok.heldOf, 'BEHAVIOUR: the ONE held reading of the answer (pricesHeldOf): held only by `prices.held` — a torn lift or no facts is not held', law.heldOf);
-  ok(law.ok.csvHeld, 'BEHAVIOUR (must 1): the CSV while held has NO dollar cell — every estCost empty, a `prices` column says «prices not known» on each row; its tokens stay', law.heldCsv);
-  ok(law.ok.csvFree, 'BEHAVIOUR: not held, the CSV is the release\'s file exactly (its header, its estCost figure)', law.freeCsv);
+  ok(law.ok.csvHeld, 'BEHAVIOUR (must 1): the CSV while held has NO dollar cell — every atApiPrices empty, a `prices` column says «prices not known» on each row; its tokens stay', law.heldCsv);
+  ok(law.ok.csvFree, 'BEHAVIOUR: not held, the CSV has its twelve columns and no more, and the figure of each row as a bare number (atApiPrices)', law.freeCsv);
   // RED CONTROLS over copies of the pure module: each held branch cut is red by name
   const src = RAW.call(fs, CW_FILE, 'utf8');
   const cutCost = src.includes('  if (pricesHeld) return { text: t("prices not known")') ? src.replace('  if (pricesHeld) return { text: t("prices not known")', '  if (false) return { text: t("prices not known")') : null;

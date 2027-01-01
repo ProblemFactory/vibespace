@@ -59,22 +59,32 @@ surviving transcript rotation/deletion.
   "CLI global login" bucket.
 
 **The dashboard shows:**
-- Headline tiles: estimated API-equivalent **cost**, **total tokens** (with its
-  four component tiles — cached reads / cache writes / fresh input / output —
-  that visibly sum to it; cached reads usually dominate at >95%), **cache-hit
-  ratio**, **requests / sessions**.
-- **Daily trend** chart (cost or tokens).
+- Headline tiles: the tokens and what they come to **at API prices**, what was
+  **really paid** beside it, **total tokens** (with its four component tiles —
+  cached reads / cache writes / fresh input / output — that visibly sum to it;
+  cached reads usually dominate at >95%), **cache-hit ratio**, **requests /
+  sessions**.
+- **Daily trend** chart (at API prices, or tokens).
 - Breakdowns **by billing type, account, model, project, mode, cache
   efficiency, hour-of-day, weekday, and top sessions**.
 - **Range** (7d / 30d / 90d / all / **custom from→to dates**), **backend** and
   **account** filters (the whole dashboard follows the selected account; a CLI
   login that IS a named account appears as one chip), and **CSV export**.
 
-### Cost is an estimate
+### «At API prices» is not a bill
 
-Cost is the **API-equivalent** — what the tokens would cost on the pay-per-use
-API. **Subscription** sessions don't actually cost this (they're covered by your
-plan); it's a reference figure. Token counts are the hard facts.
+Every dollar figure carries **«≈»** and has one name, **At API prices**: what the
+tokens would come to on the pay-per-use API. **Subscription** sessions are not
+billed by it (they're covered by your plan); it's a reference figure. Token
+counts are the hard facts. In the CSV the column is `atApiPrices`.
+
+**Really paid**, the tile beside it, is the part of that figure that belongs to
+API keys and third-party providers, in the days, program, machine and account
+you chose. It is counted at their prices too, so it can differ from the bill.
+Where there is none it says *No other payment seen*, or *Perhaps billed past a
+used-up plan* when an account of these bills its use beyond its plan: VibeSpace
+sees that this is switched on, not what came of it. A plan's own fee is not
+among the figures.
 
 Prices come from an editable table with the current official Anthropic rates
 (e.g. Fable 5 $10/$50, Opus 4.5–4.8 $5/$25, Sonnet $3/$15, Haiku $1/$5 per
@@ -88,5 +98,6 @@ The **Pricing** editor in the Usage window lets you:
 - edit the **default per-model rates**, and
 - give any **API-key account a discount %** (or a full rate override).
 
-Subscriptions always use the default rates (as the API-equivalent reference).
+Subscriptions always use the default rates (they only say what the tokens come to
+at API prices).
 The table is also directly editable at `data/usage-history/pricing.json`.

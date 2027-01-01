@@ -422,6 +422,7 @@ html, body {
 .usage-price-src { color: var(--text-dim); white-space: nowrap; font-size: 10px; }
 .usage-price-inp { width: 72px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); padding: 2px 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
 .usage-tile-v { font-size: 20px; font-weight: 650; line-height: 1.1; }
+.usage-tile.words .usage-tile-v { font-size: 15px; line-height: 1.35; } /* what was paid, where it is said in words and not in a figure */
 .usage-tile-l { font-size: 10px; color: var(--text-secondary); margin-top: 3px; }
 .usage-tile-s { font-size: 9px; color: var(--text-dim); margin-top: 1px; }
 .usage-canvas { width: 100%; height: 160px; display: block; }
@@ -6732,6 +6733,7 @@ button.tw-conv { cursor: pointer; } button.tw-conv:hover .tw-nm { color: var(--a
 .udash-stat-row { display: flex; gap: 12px; justify-content: space-around; align-items: baseline; flex-wrap: wrap; }
 .udash-stat-cell { text-align: center; }
 .udash-stat-label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.03em; }
+.udash-stat-label.of-tokens { font-size: 11px; text-transform: none; letter-spacing: 0; } /* a sentence («635.0M tokens, at API prices»), not a label */
 .udash-editor-metrics { align-items: flex-start; }
 .udash-metric-list { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; max-width: 260px; }
 .udash-metric-check { display: flex; align-items: center; gap: 4px; font-size: 10px; color: var(--text-secondary); white-space: nowrap; }

@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
 import { addFigures, firstThree, goneName, memberName, memberNote, teamLines, teamName, teamNote, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
-import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
+import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf, reckoned } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 
 /**
  * Configurable usage dashboard (2.96.0) — Grafana/Posthog-style panels over
@@ -25,7 +25,7 @@ export const METRICS = () => ([
   // unit → axis grouping: metrics sharing a unit share a y-scale; a chart with
   // two units gets a right axis for the second (cost + requests on one line
   // chart Just Works).
-  { key: 'cost', label: t('Est. cost'), fmt: fmtCost, unit: '$' },
+  { key: 'cost', label: t('At API prices'), fmt: fmtCost, unit: '$' },
   { key: 'requests', label: t('Requests'), fmt: fmtNum, unit: 'n' },
   { key: 'totalTokens', label: t('Total tokens'), fmt: fmtTok, unit: 'tok' },
   { key: 'output', label: t('Output tokens'), fmt: fmtTok, unit: 'tok' },
@@ -101,7 +101,7 @@ export const CHARTS = () => ([
 // Preset dashboards — the starting points users tweak from.
 export const PRESETS = () => ({
   overview: {
-    label: t('Cost overview'),
+    label: t('Overview'),
     panels: [
       { metrics: ['cost'], dim: 'total', chart: 'stat', span: 1 },
       { metrics: ['requests', 'sessions'], dim: 'total', chart: 'stat', span: 1 },
@@ -163,7 +163,7 @@ export const PRESETS = () => ({
   },
 });
 
-const fmtCost = (v) => '$' + (Number(v) || 0).toFixed(2);
+const fmtCost = (v) => reckoned((Number(v) || 0).toFixed(2));
 const fmtNum = (v) => num(Number(v) || 0);
 const fmtTok = (v) => {
   v = Number(v) || 0;
@@ -281,8 +281,10 @@ function chartStat(body, rows, mlist) {
   mlist.forEach((m, i) => {
     const cell = document.createElement('div');
     cell.className = 'udash-stat-cell';
+    // (the largest dollar figure of the window stands here: it says of which tokens it is, unless the panel shows their number itself)
+    const ofTokens = m.key === 'cost' && rows[0]?.raw && !mlist.some((x) => x.key === 'totalTokens') ? t('{tokens} tokens, at API prices', { tokens: fmtTok(rows[0].raw.totalTokens) }) : '';
     cell.innerHTML = `<div class="udash-stat">${escHtml(m.key === 'cost' && rows[0]?.raw ? rowCost(rows[0].raw) : m.fmt(rows[0]?.values?.[i] ?? 0))}</div>`
-      + (mlist.length > 1 ? `<div class="udash-stat-label">${escHtml(m.label)}</div>` : '');
+      + (ofTokens || mlist.length > 1 ? `<div class="udash-stat-label${ofTokens ? ' of-tokens' : ''}">${escHtml(ofTokens || m.label)}</div>` : '');
     wrap.appendChild(cell);
   });
   body.appendChild(wrap);

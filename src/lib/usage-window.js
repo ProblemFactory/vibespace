@@ -12,6 +12,8 @@ import { registerWindowType } from './window-types.js';
 import { notLookedWords } from './reader-words.js';
 import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window a layout laid again asks by itself until the person acts in it
 import { refusedByName } from '../device-acts.js'; // PURE
+import { overageState } from '../spend-authorizer.js'; // PURE: the ONE verdict on use past a plan
+import { paidOf, reckoned } from './usage-cost-words.js'; // PURE: what was really paid; a figure with its «≈»
 import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { addFigures, goneName, memberName, memberNote, teamLines, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
@@ -93,7 +95,7 @@ const fmtNum = (n) => {
   if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
   return String(Math.round(n));
 };
-const fmtCost = (n) => '$' + num(n || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtCost = (n) => reckoned(num(n || 0, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));   // «≈ $12.30»: no dollar figure of this window is a payment
 // a ROW's cost (B-d578 P1-b): the priced part, and «+ unknown» / «price unknown» where a provider's model has no price row — never «$0.00»
 let PARTIAL_PAINT = false;   // B-cdad: set at each paint — an early answer's every section title says «so far»
 let PRICES_HELD = false;   // r3145 unit 2: set at each paint from the answer's `prices.held` — every cost reads «prices not known»
@@ -429,7 +431,7 @@ export function openUsageWindow(app, opts = {}) {
       body.innerHTML = `<div class="usage-empty">${t('No usage recorded yet for this range. Run some sessions, then re-open this window.')}</div>`;
       return;
     }
-    body.appendChild(renderTiles(d));
+    body.appendChild(renderTiles(d, (key) => overageState(app._accountUsage?.[key]).mode));
     const ledgerNote = ledgerNoteEl(document, d, t, Date.now(), { fill: state.fill, sayMs: bounds.say, stamp: (ms) => stampAt(ms, { words: true }) });   // B-cdad: a date in a sentence, page-time's one formatter
     if (ledgerNote) body.appendChild(ledgerNote);
     if (state.fill && state.fill.failed && ledgerNote) { // B-cdad: the rest did not come back — a person's Retry asks again
@@ -626,7 +628,7 @@ function renderControls(app, state, load, rerender) {
     bar.appendChild(labelled(t('Account'), seg(opts, state.account, k => { state.account = k; load(); })));
   }
   bar.appendChild(labelled(t('Bars show'), seg([
-    { key: 'cost', label: t('Cost') }, { key: 'totalTokens', label: t('Tokens') },
+    { key: 'cost', label: t('At API prices') }, { key: 'totalTokens', label: t('Tokens') },
   ], state.metric, k => { state.metric = k; load(); })));
   const spacer = document.createElement('div'); spacer.style.flex = '1'; bar.appendChild(spacer);
   // Dashboard controls (2.96.0): preset templates + classic-layout escape hatch
@@ -693,7 +695,7 @@ function renderPricingEditor(state, rerender, reload) {
   const workOf = (id) => { if (!acctWork.has(id)) { const c = pricing.accounts?.[id] || {}; acctWork.set(id, { ...c, ...(c.tiers ? { tiers: { ...c.tiers } } : {}) }); } return acctWork.get(id); };
 
   const note = document.createElement('div'); note.className = 'usage-note';
-  note.innerHTML = escHtml(t('USD per million tokens. Default rates apply to every account (subscriptions bill as this API-equivalent reference). Give an API-key account a discount % or its own rates — different keys really do bill differently.'));
+  note.innerHTML = escHtml(t('USD per million tokens. Default rates apply to every account (a subscription is not billed by them: they only say what its tokens come to at API prices). Give an API-key account a discount % or its own rates — different keys really do bill differently.'));
   wrap.appendChild(note);
 
   // Default per-model rates
@@ -736,7 +738,7 @@ function renderPricingEditor(state, rerender, reload) {
     const usec = document.createElement('div'); usec.className = 'usage-section usage-add-price';
     usec.innerHTML = `<div class="usage-section-title">${escHtml(t('Add a price — models with no price row'))}</div>`;
     const unote = document.createElement('div'); unote.className = 'usage-note';
-    unote.textContent = t('These models of a third-party provider match no row, so their cost is unknown and every total leaves them out. Enter that provider\'s own rates (USD per million tokens): the row is that provider\'s only — the same model on another account keeps its own price — and it re-prices this model\'s past usage too, since costs are computed when they are read.');
+    unote.textContent = t('These models of a third-party provider match no row, so what their tokens come to is unknown and every total leaves them out. Enter that provider\'s own rates (USD per million tokens): the row is that provider\'s only — the same model on another account keeps its own price — and it re-prices this model\'s past usage too, since the prices are applied each time the usage is read.');
     usec.appendChild(unote);
     const utbl = document.createElement('table'); utbl.className = 'usage-price-tbl';
     utbl.innerHTML = `<tr><th>${escHtml(t('Model'))}</th>${FIELDS.map(f => `<th>${escHtml(f[1])}</th>`).join('')}<th>${escHtml(t('Tokens'))}</th></tr>`;
@@ -849,8 +851,16 @@ function labelled(label, el) {
   w.append(l, el); return w;
 }
 
-function renderTiles(d) {
-  const T = d.totals;
+// WHAT WAS PAID, BESIDE WHAT IT WOULD COME TO (the person's word of 2027-01-01): the API keys' and the providers' rows added (paidOf), or
+// what can be said without one — never «$0.00», and never «nothing was paid», which the ledger cannot know
+function paidWords(d, modeOf) {
+  const { row, beyond } = paidOf(d, modeOf), past = beyond ? t('Perhaps billed past a used-up plan') : null, counts = t('API keys and third-party providers alone');
+  if (!row) return { words: true, value: past || t('No other payment seen'), sub: past ? t('whether, and how much, cannot be seen here') : counts };   // (two of six readers: «API keys … alone» under a sentence about a plan does not fit)
+  return { value: !PRICES_HELD && !row.unpricedRequests && row.cost < 0.005 ? t('less than {usd}', { usd: '$0.01' }) : fmtRowCost(row), sub: [counts, costOfRow(row).short, past].filter(Boolean).join(' · ') };
+}
+
+function renderTiles(d, modeOf) {
+  const T = d.totals, paid = paidWords(d, modeOf);
   const wrap = document.createElement('div'); wrap.className = 'usage-tiles';
   const part = isEarlyPartial(d) ? `<div class="usage-tile-p">${escHtml(t('so far'))}</div>` : '';   // B-cdad: under each total an early answer shortens
   const tile = (label, value, sub, cls) => `<div class="usage-tile${cls ? ' ' + cls : ''}"><div class="usage-tile-v">${value}</div>${part}<div class="usage-tile-l">${label}</div>${sub ? `<div class="usage-tile-s">${sub}</div>` : ''}</div>`;
@@ -864,7 +874,8 @@ function renderTiles(d) {
   // looks like it doesn't add up from what's shown. The four component tiles are
   // grouped (.comp) right after Total so they visibly sum to it.
   wrap.innerHTML = [
-    tile(t('Est. API-equivalent cost'), escHtml(fmtRowCost(T)), costOfRow(T).short ? escHtml(t('subscriptions are plan-covered') + ' · ' + costOfRow(T).short) : t('subscriptions are plan-covered'), 'accent'),
+    tile(escHtml(t('{tokens} tokens, at API prices', { tokens: fmtNum(T.totalTokens) })), escHtml(fmtRowCost(T)), costOfRow(T).short ? escHtml(t('subscriptions are plan-covered') + ' · ' + costOfRow(T).short) : t('subscriptions are plan-covered'), 'accent'),
+    tile(escHtml(t('Really paid')), escHtml(paid.value), escHtml(paid.sub), paid.words ? 'paid words' : 'paid'),
     tile(t('Requests'), fmtNum(T.requests), `${fmtNum(T.sessions)} ${t('sessions')}`),
     tile(t('Cache hit ratio'), fmtPct(T.cacheHitRatio), t('of input tokens')),
     tile(t('Total tokens'), fmtNum(T.totalTokens), t('= the 4 components →'), 'total'),
@@ -941,7 +952,7 @@ const BILLING_META = {
 function renderBilling(d) {
   const sec = section(t('By billing type'));
   const note = document.createElement('div'); note.className = 'usage-note';
-  note.textContent = t('Subscription vs API key are kept separate — subscription usage is covered by your plan; the cost shown is the API-equivalent for reference.');
+  note.textContent = t('Subscriptions and API keys are kept apart — a subscription’s use is covered by its plan. Each dollar figure is the tokens at API prices, not a bill.');
   sec.appendChild(note);
   const rows = d.groups.billing || [];
   const max = Math.max(...rows.map(r => barVal(r, 'cost')), 1);
@@ -1146,7 +1157,7 @@ function renderFooter(d) {
   const f = document.createElement('div'); f.className = 'usage-footer';
   const from = d.clock?.first || '—', to = d.clock?.last || '—';   // row B-6631 unit 4: the hub's days, as the bars above
   f.innerHTML = `<span>${escHtml(t('Data range: {from} → {to}', { from, to }) + (d.clock?.words ? ' · ' + t('Days and hours as in {zone}', { zone: d.clock.words }) : ''))}</span>
-    <span>${escHtml(t('Cost is an estimate at API prices — a subscription’s use is covered by its plan. Change the prices with «Pricing…».'))}</span>`
+    <span>${escHtml(t('Each dollar figure with «≈» is the tokens at API prices, not a bill — a subscription’s use is covered by its plan. Change the prices with «Pricing…».'))}</span>`
     + (costOfRow(d.totals || {}).note ? `<span class="usage-unpriced-note">${escHtml(costOfRow(d.totals || {}).note)}</span>` : '');   // B-d578 P1-b
   return f;
 }
@@ -1184,9 +1195,9 @@ function emptyLine() { const e = document.createElement('div'); e.className = 'u
 
 function exportCsv(d) {
   if (!d || exportOf(d) === 'wait') return;   // B-cdad: never a partial file as the whole
-  // the lines are PURE usageCsvLines (src/lib/usage-cost-words.js): estCost = the PRICED part, EMPTY for a row whose every request has
+  // the lines are PURE usageCsvLines (src/lib/usage-cost-words.js): atApiPrices = the PRICED part, EMPTY for a row whose every request has
   // an unknown price, the unpricedTokens column only when the answer has an unknown part (B-d578 P1-b, r1131 item 4) — and while the
-  // person's prices are HELD every estCost EMPTY with a `prices` column saying «prices not known» (r3748 must 1: no cell of the file is
+  // person's prices are HELD every atApiPrices EMPTY with a `prices` column saying «prices not known» (r3748 must 1: no cell of the file is
   // a dollar figure at the defaults; the tokens are the person's own figures, so the file is still written)
   const lines = usageCsvLines(d, t);
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });

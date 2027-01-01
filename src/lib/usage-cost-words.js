@@ -7,6 +7,22 @@
 // PURE — imports nothing, touches no DOM (node-imported by scripts/test-pricing-tiers.mjs §6); the caller hands in t and
 // its own number formatters.
 
+/** A DOLLAR FIGURE OF THE USAGE WINDOW IS RECKONED, AND SAYS SO ITSELF (the person's word of 2027-01-01): it is what the tokens come to at
+ *  API prices, and it was read as money that was spent. The sign stands at the number, never only in a line beside it; the figure has ONE
+ *  name, t('At API prices'). `digits`: as the caller writes them. */
+export const reckoned = (digits) => `≈ $${digits}`;
+
+/** WHAT WAS PAID BESIDE THE PLANS, of an answer as it was asked for (its days, program, machine, account: its rows are those alone). The
+ *  ledger knows whom a request was billed to, and no bill: `row` = what the API keys' and the providers' tokens come to at their own prices
+ *  (the two rows of «By billing type»), null when that is nothing; a part of it with no price is its unknown part, as everywhere.
+ *  `beyond` = an account of these bills its use past its plan, or would: in the ledger that use is a row like any other, so what came of it is
+ *  not known. NOTHING HERE EVER PROVES «nothing was paid» — an account that says «switched off» says it of today, another machine's own
+ *  sign-in says nothing — so the page says what it has SEEN. `modeOf(key)` = an account's word (src/spend-authorizer.js overageState(…).mode) */
+export function paidOf(d, modeOf = () => 'unknown') {
+  const g = (d && d.groups) || {}, row = sumParts((g.billing || []).filter((r) => r.key === 'api-key' || r.key === 'provider'));
+  return { row: row.cost > 0 || row.unpricedRequests > 0 ? row : null, beyond: (g.account || []).some((r) => r.type === 'subscription' && Number(r.requests) > 0 && ['inUse', 'allowed'].includes(modeOf(r.key))) };
+}
+
 /** The unknown part of a row: {requests, tokens}, or null when every request of it is priced. */
 export function unpricedOf(r) {
   const requests = Number(r && r.unpricedRequests) || 0;
@@ -46,17 +62,18 @@ export function pricesHeldOf(data) { return !!(data && data.prices && data.price
 export function pricesHeldInLists(rows) { return (rows || []).some((r) => !!r && r.what === 'pricing.json' && r.held !== false); }   // r4125: a row marked not held (a lift from torn bytes) never counts
 /** a CSV cell, quoted when it must be */
 export function csvq(s) { s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
-/** THE USAGE WINDOW's CSV, its lines (round wf_b6ee29e5 must 1). estCost = the PRICED part: a row whose every request has an unknown
+/** THE USAGE WINDOW's CSV, its lines (round wf_b6ee29e5 must 1). atApiPrices (estCost till 2027.1.1; the window's one name, and a bare number: a
+ *  sheet adds it up) = the PRICED part: a row whose every request has an unknown
  *  price leaves it EMPTY (never 0), and the unpricedTokens column says what each row leaves out — that column only when the answer has
- *  an unknown part (B-d578 P1-b). While the person's prices are HELD every estCost is EMPTY and a `prices` column says «prices not
+ *  an unknown part (B-d578 P1-b). While the person's prices are HELD every atApiPrices is EMPTY and a `prices` column says «prices not
  *  known» on each row: the tokens are the person's own figures, so the file is still written, and no cell of it is a dollar figure at
  *  VibeSpace's defaults. While the answer lacks the newest usage (`walk`: a disk that does not answer or refuses, B-41bc) a `partial`
- *  column says so on each row. None of these: the release's file exactly (r1131 item 4). */
+ *  column says so on each row. None of these: the release's columns exactly (r1131 item 4). */
 export function usageCsvLines(d, t = (s) => s) {
   const held = pricesHeldOf(d);
   const short = !!(d && d.walk);
   const anyUnknown = unpricedOf((d && d.totals) || {}) !== null;
-  const lines = [['dimension', 'key', 'name', 'type', 'requests', 'sessions', 'input', 'cacheWrite', 'cacheRead', 'output', 'totalTokens', 'estCost', ...(anyUnknown ? ['unpricedTokens'] : []), ...(held ? ['prices'] : []), ...(short ? ['partial'] : [])].join(',')];
+  const lines = [['dimension', 'key', 'name', 'type', 'requests', 'sessions', 'input', 'cacheWrite', 'cacheRead', 'output', 'totalTokens', 'atApiPrices', ...(anyUnknown ? ['unpricedTokens'] : []), ...(held ? ['prices'] : []), ...(short ? ['partial'] : [])].join(',')];
   for (const [dim0, rows] of Object.entries((d && d.groups) || {})) {
     // (a team is one line of `session`, as in the window, and the lines of `member` below it say what each of its members used: adding up `session` still makes the total)
     for (const [dim, r] of rows.flatMap((x) => [[dim0, x], ...(x.members || []).map((m) => ['member', m])])) {
