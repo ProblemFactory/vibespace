@@ -43,7 +43,8 @@ await part('① what comes for one that is on hold', async () => {
 });
 /** …a group's, beside a job's: the floor of a group's own pace is asked nothing at the lift */
 const grouped = async (mods = {}, jump = null) => {
-  const H = await team('group', { mods }); await H.hold(3 * 24 * HOUR); const g = await H.groups.sendToAgent({ from: H.cids[1], to: H.cids[0], text: 'the other member counted nine', wake: true, ...(jump ? { jump } : {}) }); await H.say('the first count is in', {}); await H.quiet(); await H.to(C.t + 90 * MIN);
+  const H = await team('group', { mods }); for (const s of H.sessions.values()) s._turnTold = true;   // (its turn is over, and its wrapper said so: of one of which nobody can say that, a jump is handed on or refused, test-msg-jump §6)
+  await H.hold(3 * 24 * HOUR); const g = await H.groups.sendToAgent({ from: H.cids[1], to: H.cids[0], text: 'the other member counted nine', wake: true, ...(jump ? { jump } : {}) }); await H.say('the first count is in', {}); await H.quiet(); await H.to(C.t + 90 * MIN);
   const before = H.mine().length, asks = H.asks(); await H.lift(); await H.to(C.t + 10 * MIN); await H.quiet();
   const out = { said: String((g.refused[0] || {}).reason), parked: !!(g.refused[0] || {}).parked, before, asks, turns: H.mine().length, has: ['the other member counted nine', 'the first count is in'].map((t) => count(H, t)) }; over(H); return out;
 };
