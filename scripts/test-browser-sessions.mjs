@@ -415,7 +415,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
     const { ChatView } = await import(path.join(REPO, 'src/lib/chat-view.js'));
     const { ChatMinimap } = await import(path.join(REPO, 'src/lib/chat-minimap.js'));
     const WH = require('../src/ws-handler.js'), { lateCardsTo } = WH;
-    const S = JSON.stringify, turns = () => new Promise((r) => setTimeout(r, 20)), ids = (list) => list.map((m) => m.id);
+    const S = JSON.stringify, turns = () => new Promise((r) => setTimeout(r, 20)), allFour = async (list) => { for (const by = Date.now() + 10e3; list.length < 4 && Date.now() < by;) await new Promise((r) => setTimeout(r, 2)); await turns(); } /* all four of them came, however long the record took; and then a moment for one too many */, ids = (list) => list.map((m) => m.id);
     const long = []; for (let i = 0; i < 40; i++) long.push(rec(100 + i, i % 2 ? 'assistant' : 'user', t0 + i * MIN, `line ${i}`));
     const card = (n, phase, min) => ({ id: `bs:bs-0000000${n}:${phase}`, phase, at: t0 + min * MIN, session: `bs-0000000${n}`, browserKey: KA, ...(phase === 'end' ? { durationMs: 1000, count: 2, reason: 'released' } : { label: 'work', profileId: P1 }) });
     const four = [card(1, 'start', 3.5), card(1, 'end', 10.5), card(2, 'start', 30.5), card(2, 'end', 33.5)];
@@ -455,7 +455,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
     P.up._loading = true;
     mm.onOp((o) => { ops.push(o); for (const [k, v] of Object.entries(P)) take(v, k === 'old' ? { ...o, late: undefined } : o); });
     ok(gateOf(n0 === 42 && mm.afloatIds().length === 1) && !mm.messages.some((m) => m.noticeKind === 'browser-session') && ops.length === 0, 'past the wait a history is drawn without its browser cards; the conversation goes on, a message unread at its end', { n0, afloat: mm.afloatIds().length });
-    w.come(); await turns();
+    w.come(); await allFour(ops);
     ok(S(ids(mm.messages)) === S(ids(right.messages)) && ops.length === 4 && ops.every((o) => o.op === 'create' && o.late === true && mm.messages[o.at] === o.message && mm.messages[o.at + 1].id === o.before), 'the record home: each card stands where an on-time rebuild puts it — four ops, each naming its place, none below what came after it', { ops: ops.map((o) => [o.at, o.late]) });
     ok(S(mm.turnMap()) === S(right.turnMap()), '…and the turn map is the on-time rebuild\'s: a card stands in the turn around it');
     ok(S(stands(P.tail, mm)) === WELL(2) && P.tail.toTail === 2 && P.tail._windowStart === n0 - 20 + 2, 'a chat at its tail: the two cards of the part it holds are drawn at their place, the two above it are counted and NOT drawn', stands(P.tail, mm));
@@ -468,10 +468,10 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
 
     { const r = source(false), c = await chat(long), m = goOn(c); r.home = true; for (const x of four) N.placeBrowserCard(m, x, { emit: true }); r.come(); await turns();
       ok(S(ids(m.messages)) !== S(ids(right.messages)), 'CONTROL: the cards placed as live ones when the record comes home — below what came after them — RED'); }
-    { const r = source(false), c = await chat(long), first = c._normalizer, seen = []; first.onOp((o) => seen.push(o)); await N.rebuildHistory(c, 'sess-t', long, {}); r.come(); await turns();
+    { const r = source(false), c = await chat(long), first = c._normalizer, seen = []; first.onOp((o) => seen.push(o)); await N.rebuildHistory(c, 'sess-t', long, {}); r.come(); await allFour(seen);
       const n = (m) => m.messages.filter((x) => x.noticeKind === 'browser-session').length;
       ok(c._normalizer !== first && n(first) === 0 && n(c._normalizer) === 4 && seen.length === 4, 'a history built again meanwhile: only the one that stands is given the cards, once', { first: n(first), now: n(c._normalizer), ops: seen.length }); }
-    { const r = source(false), c = await chat([{ type: 'system', subtype: 'init', session_id: 'x' }]), seen = []; c._normalizer.onOp((o) => seen.push(o)); r.come(); await turns();
+    { const r = source(false), c = await chat([{ type: 'system', subtype: 'init', session_id: 'x' }]), seen = []; c._normalizer.onOp((o) => seen.push(o)); r.come(); await allFour(seen);
       ok(seen.length === 4 && seen.every((o) => o.late === undefined) && S(ids(c._normalizer.messages.slice(-4))) === S(four.map((x) => `sess-t:${x.id}`)), 'a history with no instants cannot say a place: the cards follow it, as an on-time rebuild draws them'); }
     { source(true); const c = await chat(long), seen = []; c._normalizer.onOp((o) => seen.push(o)); const k = (n) => card(n, 'start', 20.5);
       ok(N.feedBrowserCard(c, k(5), { late: true }) === true && seen[0].late === true && c._normalizer.messages.indexOf(seen[0].message) === seen[0].at && seen[0].message.ts > c._normalizer.messages[seen[0].at - 1].ts && seen[0].message.ts < c._normalizer.messages[seen[0].at + 1].ts, 'a session\'s start that waited for the record (the hook\'s `late`) takes its own place in the live chat', seen.map((o) => [o.at, o.late]));
@@ -483,7 +483,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
       const draw = async () => { const m = N.createMessageManager('claude', 'view-t'), owed = N.browserCardsOwed(); await N.convertWithCards(m, long, N.browserCardsFor({ conversationId: 'c-1' })); lateCardsTo(ws, 'view-t', m, 'c-1', owed); return m; };
       let m = await draw(); const v = page(m, 20, 40, { readOnly: true });
       if (act === 'again') m = await draw(); if (act === 'closed') ws.readyState = 3; if (act === 'shut') WH.dropLateCards(ws, 'view-t');
-      r.come(); await turns(); for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
+      r.come(); await (act === 'closed' || act === 'shut' ? turns() : allFour(ws.frames)); for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
       return { m, v, n: ws.frames.length, q: r.asked.at(-1), held: ws._lateCards.size };
     };
     const one = await view(), again = await view('again'), closed = await view('closed'), shut = await view('shut');
