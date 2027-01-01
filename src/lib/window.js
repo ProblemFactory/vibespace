@@ -2462,8 +2462,7 @@ class WindowManager {
     const w = this._chipWidths(chip, owner);
     if (!w) return;
     const deficit = Math.max(0, box.scrollWidth - box.clientWidth); // an overflowing box: the chip cannot have what is clipped
-    const says = box.querySelector(':scope > .win-says'), gives = says && says.firstElementChild ? Math.max(0, says.offsetWidth - says.firstElementChild.offsetWidth) : 0;   // (a terminal's word yields before the chip does, down to its dot: what it has is the chip's room too)
-    const availablePx = label.offsetWidth + chip.offsetWidth + gives - deficit;
+    const availablePx = label.offsetWidth + chip.offsetWidth - deficit;
     const tw = this._titleWidths(label);
     const mode = chipMode({ availablePx, titlePx: tw.full, titleMinPx: tw.min, chipFullPx: w.full, chipCompactPx: w.compact });
     if (chip.dataset.mode !== mode) setChipMode(chip, mode);
