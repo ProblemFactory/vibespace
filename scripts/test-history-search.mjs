@@ -786,6 +786,10 @@ const urlOf = (u) => new URL(String(u), 'http://hub');
   ok(J(cs2._serverSearchResults.map((h) => keyOf(h.id))) === J(['m:msg_e5p0000008']) && J(cs2.landed) === J([0]) && cs2._searchStatus.textContent === '1/1'
      && cs3._serverSearchResults.length === 0 && /could not finish/.test(cs3._searchStatus.textContent),
     `a newer search supersedes the older: the older's answer, come late, is dropped (${cs2._serverSearchResults.length} hit, its own); the hub's \`superseded\` adds nothing and is said («${cs3._searchStatus.textContent}»)`);
+  // a fork from one message, before it has an id of its own: the conversation it came from goes on behind that message, and what stands there is no hit of this window's
+  const forked = async (CSm) => { let n = 0; const c = pageOf(CSm, { _behind: (of, line) => of === CSID && line > 30 }); await withFetch(async () => answer(PAGES_A[n++]), () => c._executeSearch('lantern')); return [n, c._serverSearchResults.map((h) => h.line), c._searchStatus.textContent.split(' ')[0]]; };
+  const fork = await forked(CS), WHOLE = await forked(await bundleSearch(anchored(CS_SRC, '          if (h && this._behind?.(backendSessionId, h.line)) continue;\n', '', 'every line')));
+  ok(J(fork) === J([3, [30, 20, 5], '1/3']) && J(WHOLE) === J([3, [50, 45, 30, 20, 5], '1/5']), 'a search in a fork from one message finds nothing behind that message. RED (every line of the conversation it came from): hits that lead to messages it does not have', { fork, WHOLE });
   // NOT READ IS NEVER «NO RESULTS»; RED a copy whose status drops the spans
   const NOTREAD = { hits: [], covered: [5, 60], notSearched: [{ from: 0, to: 5, why: 'deadline' }], more: false, before: null };
   const cs4 = pageOf(CS);

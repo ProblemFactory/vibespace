@@ -3720,7 +3720,7 @@ class ChatView {
       fileMark: () => this._gapStartFile || this._gapMapFile || null,
       byAgent: () => this._ofAgent === true,   // B-1309 step A: whose lines its hits are placed by
       listMark: () => this._residentMark || null, listSid: () => this._residentSid || null,
-      listName: () => this._inList || null,
+      listName: () => this._inList || null, behind: (of, line) => this._behindFork(of, line),
       listMoved: (mark) => this._residentMoved(mark),   // E8 unit 11: the hub cannot have that list again: the window is drawn anew, as a refused page has it
       // a REVEAL positions the viewport without any event the message list can
       // see — it must end the resume settle like a wheel does
@@ -3930,6 +3930,9 @@ class ChatView {
     if (Array.isArray(data.turns)) data.turns = data.turns.filter((x) => !(Number(x.startIdx) >= point.total));
     if (Array.isArray(data.fullTurns) && point.line >= 0) { data.fullTurns = data.fullTurns.filter((x) => !(Number(x.line) > point.line)); if (point.ts) data.lastTs = Math.min(Number(data.lastTs) || Infinity, point.ts); }   // (the strip of a long one, by the lines of its file)
   }
+
+  /** …and what a search finds is asked by the line of that file that it stands on (none: a card of the fork's own) */
+  _behindFork(of, line) { const point = this._forkPoint; return !!point && point.of === of && point.line >= 0 && Number.isFinite(line) && line > point.line; }
 
   // ── History-load transition + failure surface ──
   // Pagination and gap-seek slabs used to be completely silent: a slow fetch
