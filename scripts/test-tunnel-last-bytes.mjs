@@ -228,12 +228,14 @@ const leaver = async (l, id, closes) => {
   at.on('data', (b) => { n += b.length; came.update(b); }); at.on('close', () => { ended = true; }); at.resume(); await until(() => ended && closed);
   await m.unforward(id).catch(() => { }); const same = sent.digest('hex') === came.digest('hex'); return { told, out, owes, queued, early, n, put, same, ended, closed, whole: out && owes > 0 && queued === 0 && n === put && same };
 };
+/** do bytes for that socket stand in our own memory, and for STILL_MS? Seen once they may be on their way out: a busy machine takes a buffer's worth later than a turn, and its buffers grow */
+const stays = async (sock) => { for (let at = sock.writableLength, since = performance.now(); at > 0;) { await sleep(1); const is = sock.writableLength; if (is !== at) { at = is; since = performance.now(); } else if (performance.now() - since >= STILL_MS) return true; } return false; };
 /** a program that sent and closed, and a door of the hub's that reads nothing until the link has ended: the hub still holds bytes for it */
 const lateDoor = async (l) => {
   let there = null, mine = null, put = 0; const door = await listenOn((s) => { s.pause(); there = s; });
   const { port } = await l.dm.reverseForward({ port: 0, connectLocal: () => (mine = net.connect(door.address().port, '127.0.0.1')) });
   const seen = l.accepted.length, q = net.connect(port, '127.0.0.1'); socks.push(q); q.on('error', () => { }); q.resume(); await until(() => there && mine && l.accepted.length > seen);
-  socks.push(mine); const chan = l.accepted[l.accepted.length - 1]; while (!(mine.writableLength > 0)) { q.write(FILL); put += FILL.length; if (!(await until(() => l.bytes.get(chan) === put))) break; }
+  socks.push(mine); const chan = l.accepted[l.accepted.length - 1]; while (!(await stays(mine))) { q.write(FILL); put += FILL.length; if (!(await until(() => l.bytes.get(chan) === put))) break; }
   q.end(); const told = !!(await until(() => l.told.includes(chan))), owes = mine.writableLength, counted = l.conn.sessions.has(chan);
   const dead = await l.dies(); await tick();
   let n = 0, ended = false; there.on('data', (b) => { n += b.length; }); there.on('close', () => { ended = true; }); there.resume(); await until(() => ended);
