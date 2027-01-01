@@ -3984,12 +3984,13 @@ class TaskGroupManager {
     // the other stores FIRST, then the record. A kill before the record lands brings the group back WITHOUT its visibility row (the
     // safe side: it admits nobody new).
     // its archived Activity log goes with it (first: a failed delete keeps the group, never orphaned words)
+    const was = this._state.tasks[id];
     try { if (archivableId(id)) { this._archiveDrop(id); fs.rmSync(path.join(this._archiveRoot, id), { recursive: true, force: true }); } }
     catch (e) { throw rightsError('TASK_ARCHIVE_KEPT', e.code || e.message, e.code); }
     const touched = this._touchDescendants(id, Date.now());   // lane lg-group-parents U4: the descendants are told without it (the cure (E): each named in the notice)
-    this._keepsGone(id); delete this._state.tasks[id];
+    delete this._state.tasks[id];
     for (const c of Object.values(this._state.tasks)) if (c && Array.isArray(c.parents) && c.parents.includes(id)) { if (!touched.includes(c.id)) touched.push(c.id); const left = c.parents.filter((p) => p !== id); if (left.length) c.parents = left; else delete c.parents; }   // lane lg-group-parents: a gone parent leaves every child's list
-    this._legacy.delete(id);
+    this._legacy.delete(id); this._keepsGone(was);
     const saved = this._save();
     // step 4 rides the landing (src/store-writer.js ride): a write that fails or waits keeps it, and it runs when the removal lands,
     // however late; a hub that stops before then never ran it — the group is back on disk, and still left out
@@ -3998,9 +3999,9 @@ class TaskGroupManager {
   }
   /** WHAT STAYS OF A TEAM THAT IS DELETED: its name as it stands at that moment and who was of it from when to when (PURE src/team-people.js goneOf), so that what it used is still one row in the Usage window (src/server/usage-teams.js).
    *  Nothing else of it stays, and it gives nobody anything: no list, no right and no id is read from here. An ordinary group leaves nothing. At most GONE_TEAMS_MAX of them, the latest. It goes in the write that takes the record away */
-  _keepsGone(id) {
-    const t = this._state.tasks[id]; if (!TR.isTeam(t)) return;
-    const row = PEOPLE.goneOf(t, TR.read(t.led, t.sessions), { at: Date.now(), before: this.namesBefore() }); if (row) this._state.goneTeams = [...this.goneTeams().filter((x) => x.id !== id), row].slice(-GONE_TEAMS_MAX);
+  _keepsGone(t) {
+    if (!TR.isTeam(t)) return;
+    const row = PEOPLE.goneOf(t, TR.read(t.led, t.sessions), { at: Date.now(), before: this.namesBefore() }); if (row) this._state.goneTeams = [...this.goneTeams().filter((x) => x.id !== t.id), row].slice(-GONE_TEAMS_MAX);
   }
   /** …the ones that are not there again under their id (a backup brought them back) → [{ id, title, at, lead, members: [{ key, as, by, left? }], spans: [{ sid, key, from, till }] }], the one that was deleted last at the end */
   goneTeams() { return (Array.isArray(this._state.goneTeams) ? this._state.goneTeams : []).filter((x) => x && typeof x.id === 'string' && Array.isArray(x.spans) && Array.isArray(x.members) && !this._has(x.id)); }
