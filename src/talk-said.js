@@ -100,8 +100,8 @@ function joined(its, t) {
 }
 /** THE TURN IS OVER, by the hub's word */
 function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
-/** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {} */
-function quoteOf({ text, quote }) { const m = !quote && /^((?:> ?.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
+/** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {}. ONE WAY TO READ A LINE: with «> ?» in front of «.*» the space belonged to either, and a paste of thirty quoted lines with no empty line behind them was tried a thousand million ways, on the hub */
+function quoteOf({ text, quote }) { const m = !quote && /^((?:>.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
 /** a whole list at once */
 function of(cards, from = 0) { const s = empty(from); for (const c of cards || []) take(s, c); return s; }
 
