@@ -1347,6 +1347,7 @@ const isReceipt = (o) => !!o && (o.spendReason === 'channel-receipt' || o.spendR
         async listConversations() { return { conversations: [OPS, LOUNGE].map((id) => makeConversation({ id, vendorId: id, title: id === OPS ? 'Ops room' : 'Lounge', kind: 'group', participants: 'Ada', lastAt: null })), cursor: null, complete: true }; },
         async convCaps() { return flags.sendOnly ? { read: 'yes', sendAs: [], why: 'send-scope-not-granted', at: Date.now() } : { read: 'yes', sendAs: ['user'], why: null, at: Date.now() }; },
         async history(convId, { anchor = null, limit = 50 } = {}) {
+          if (world.late && world.late.asked++) await world.late.gate;   // (j): the conversation that is read second answers late
           const all = world[convId] || [];
           let idx = 0;
           if (anchor) { const at = all.findIndex((r) => r.vendorId === anchor); idx = at >= 0 ? at + 1 : 0; }
@@ -1914,7 +1915,9 @@ const esrc2 = engineSource(REPO);
   // process on its way out — and, because the store had closed, the hold a stopped wake writes never
   // reached the disk (markDirty dropped a change after close()). Now: the queued wake HOLDS its fresh
   // hits (`why:'stopped'`), the in-flight one's outcome row and that hold are on disk when settle returns.
-  async function stopMidChain(ENGmod2, name) {
+  // Both have to be READ before the stop: on a slow machine the second one's read was still out when the first wake stood in the ladder, and
+  // nothing was there to hold (forced: `late`). That is no loss: what is read only behind the stop is left unread, and the next start reads it
+  async function stopMidChain(ENGmod2, name, late = false) {
     const e = mk(ENGmod2, name);
     await e.pass(A, { force: true });
     await e.setAccess(A, { kind: 'account' }, [{ principal: AL }]);
@@ -1925,19 +1928,29 @@ const esrc2 = engineSource(REPO);
     ladder.deliverToConversation = async (cid, text, opts) => { inside++; await gate; ladder.calls.push({ cid, text, opts }); return { ok: true, lane: 'message' }; };
     const c0 = ladder.calls.length;
     offset += 61e3; world[OPS].push(mint(OPS, 'in flight at stop')); world[LOUNGE].push(mint(LOUNGE, 'queued behind at stop'));
+    let come = null; if (late) world.late = { asked: 0, gate: new Promise((r) => { come = r; }) };
+    const heard = (conv) => (((e.store.index.snapshot().conversations[`${A}/${conv}`] || {}).stats || {}).msgs || []).some((m) => m.at >= base + offset);
     const pp = e.pass(A, { force: true });
-    for (let i = 0; i < 300 && !inside; i++) await sleep(10);
+    for (let i = 0; i < 300 && !(inside && (late || (heard(OPS) && heard(LOUNGE)))); i++) await sleep(10);
+    if (!late) await sleep(100);   // …and what was heard last has come to its place in the line
     e.stop();   // one wake inside the ladder, one queued on the account's scope chain
+    if (late) { await sleep(50); come(); }
     release(); await pp; await e.settleWakes();
-    ladder.deliverToConversation = orig;
+    ladder.deliverToConversation = orig; world.late = null;
     const disk = ixFamily(path.join(ROOT, name, 'channels'));
     const held = Object.values(disk.conversations).filter((x) => x.adapterId === A).reduce((n, x) => n + (x.pending || []).filter((p) => p.for === 'agent:agent-A').length, 0);
     const rows = ((((disk.accountAssignments || {})[A] || {}).watchers || [])[0] || { stats: { wakes: [] } }).stats.wakes || [];
-    return { inside, calls: ladder.calls.slice(c0).filter((c) => c.opts.spendReason === 'channel-message').length, held, rows: rows.length, final: rows.filter((r) => r.ok === true && r.lane === 'message' && !r.reserved).length };
+    return { inside, calls: ladder.calls.slice(c0).filter((c) => c.opts.spendReason === 'channel-message').length, held, rows: rows.length, final: rows.filter((r) => r.ok === true && r.lane === 'message' && !r.reserved).length, c0 };
   }
   const sm = await stopMidChain(ENG, 'r4-stopmid');
   ok(sm.inside === 1 && sm.calls === 1, `stop() with one wake inside the ladder and one queued ⇒ only the in-flight one reaches the ladder (${sm.calls} call; the queued one is NOT a billed turn after stop)`, JSON.stringify(sm));
   ok(sm.held === 1 && sm.rows === 1 && sm.final === 1, `ON DISK after settle: the queued wake's hit is held for the next boot (${sm.held}) and the in-flight wake's outcome row is final (${sm.final} of ${sm.rows}) — both written after close()`, JSON.stringify(sm));
+  {
+    const lt = await stopMidChain(ENG, 'r4-stoplate', true), e2 = mk(ENG, 'r4-stoplate'); e2.start(); await e2.settleWakes();
+    for (let k = 0; k < 2; k++) { offset += 61e3; await e2.pass(A, { force: true }); await e2.settleWakes(); }
+    e2.stop(); const told = ['in flight at stop', 'queued behind at stop'].map((w) => ladder.calls.slice(lt.c0).filter((c) => JSON.stringify(c).includes(w)).length);
+    ok(lt.inside === 1 && lt.calls === 1 && lt.held === 0 && JSON.stringify(told) === '[1,1]', `a conversation whose read was still out at the stop: nothing is held for it (${lt.held}), and the next start reads it — each of the two messages reached the agent once (${told.join(', ')})`, JSON.stringify({ lt, told }));
+  }
   {
     const LINE = "    if (stopped) { if (!fromPending) await keepPending(rec, convId, freshHits, elided, pk); return { ok: false, why: 'stopped', held: true }; }";
     // B-1ca5 part B (c7f6603d7) added a SECOND stop guard in wakeNow, after its wait (主开发 r2081: the control cut only the first, so
