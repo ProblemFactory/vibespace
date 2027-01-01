@@ -26,6 +26,7 @@ const MSGS = {
   m3cccc33: { internalDate: '1783900200000', raw: b64url('Subject: Later mail\r\n\r\nincremental body') },
 };
 let phase = 'seed'; // seed → incr → expired
+let page2 = Promise.resolve(); // what the second page's answer waits for (the SEED CHECKPOINT scene holds it)
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const send = (o) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
@@ -42,7 +43,7 @@ const srv = http.createServer((req, res) => {
       const pt = u.searchParams.get('pageToken');
       if (!order.length) return send({ messages: [] });
       if (!pt) return send({ messages: [{ id: order[0].id }], nextPageToken: order.length > 1 ? 'P2' : undefined });
-      return send({ messages: order.slice(1).map((m) => ({ id: m.id })) });
+      return void page2.then(() => send({ messages: order.slice(1).map((m) => ({ id: m.id })) }));
     }
     return send({ messages: ['m1aaaa11', 'm2bbbb22'].map((id) => ({ id })) });
   }
@@ -160,21 +161,25 @@ check('listLabels returns system+user', labs.length === 2 && labs[0].type === 's
 gs.stop('mnt-l');
 fs.rmSync(dir3, { recursive: true, force: true });
 
-// SEED CHECKPOINT: interrupt after page 1, restart → resumes from page 2 (no re-list of page 1)
+// SEED CHECKPOINT: interrupt after page 1, restart → resumes from page 2 (no re-list of page 1). The second page is HELD until the pass
+// is stopped: unheld, both pages were through before the first look and «after page 1» was never read — every line below was then green by
+// the finished seed's historyId, and red where a machine was slow (2.369.469's own public run). The total is the whole mailbox's: no label here
 globalThis.__paged = true;
-const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-cp-'));
+const dir4 = fs.mkdtempSync(path.join(os.tmpdir(), 'gmail-cp-')), stateAt4 = () => { try { return JSON.parse(fs.readFileSync(path.join(dir4, '.vibespace-gmail-state.json'), 'utf-8')); } catch { return {}; } };
 phase = 'seed';
-const w4 = gs.start({ ...cfg, id: 'mnt-cp', dir: dir4, groupBy: 'none' });
+let letPage2; page2 = new Promise((r) => { letPage2 = r; });
+const w4 = gs.start({ ...cfg, id: 'mnt-cp', dir: dir4, groupBy: 'none', labelIds: '' });
 // let it fetch page 1 then stop
-for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 30)); if (fs.readdirSync(dir4).filter((f)=>f.endsWith('.eml')).length >= 1) break; }
-gs.stop('mnt-cp');
+for (let i = 0; i < 400 && !stateAt4().seedOldestMs; i++) await new Promise((r) => setTimeout(r, 25));
+gs.stop('mnt-cp'); letPage2();
 await new Promise((r) => setTimeout(r, 50));
-const stateAfterP1 = JSON.parse(fs.readFileSync(path.join(dir4, '.vibespace-gmail-state.json'), 'utf-8'));
-check('checkpoint persists a DATE cursor (seedOldestMs) after page 1', !!stateAfterP1.seedOldestMs || verdictOf(stateAfterP1.historyId), JSON.stringify(stateAfterP1));
-check('seed captured a determinate total from profile.messagesTotal', stateAfterP1.seedTotal === 2 || verdictOf(stateAfterP1.historyId), JSON.stringify(stateAfterP1));
-check('seed-start historyId anchored', !!(stateAfterP1.seedHistoryId || stateAfterP1.historyId));
+const stateAfterP1 = stateAt4(), first4 = fs.readdirSync(dir4).filter((f) => f.endsWith('.eml'));
+check('it stands after page 1: one message of two is there, and the seed is not done', first4.length === 1 && !stateAfterP1.historyId, JSON.stringify({ first4, stateAfterP1 }));
+check('checkpoint persists a DATE cursor (seedOldestMs) after page 1', stateAfterP1.seedOldestMs === 1783900100000, JSON.stringify(stateAfterP1));
+check('seed captured a determinate total from profile.messagesTotal', stateAfterP1.seedTotal === 2, JSON.stringify(stateAfterP1));
+check('seed-start historyId anchored', stateAfterP1.seedHistoryId === '1000', JSON.stringify(stateAfterP1));
 // restart → should resume, end with BOTH messages, no duplicates
-const w4b = gs.start({ ...cfg, id: 'mnt-cp', dir: dir4, groupBy: 'none' });
+const w4b = gs.start({ ...cfg, id: 'mnt-cp', dir: dir4, groupBy: 'none', labelIds: '' });
 for (let i = 0; i < 100 && w4b.state !== 'idle'; i++) await new Promise((r) => setTimeout(r, 40));
 const cpFiles = fs.readdirSync(dir4).filter((f) => f.endsWith('.eml'));
 const cpIds = cpFiles.map((f) => (f.match(/_([^_]+)\.eml$/) || [])[1]);
