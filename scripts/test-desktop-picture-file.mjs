@@ -205,7 +205,9 @@ try {
   ok(sh.state === 'ready' && !!sh.adoptedAt && stale.streamTarget('da-shared').sock === d1.at(), 'an app on the shared Desktop is adopted where the Desktop answers NOW, not where its own record was made', { state: sh.state, err: sh.lastError, at: stale.streamTarget('da-shared') });
   d1.stop(); await d1.afterStop;
   ok(!fs.existsSync(d1.at()) && !fs.existsSync(d1.at().replace(/\.sock$/, '.display')), 'stopped, its file and the note beside it go with it');
-  const LOUD = path.join(root, 'xvnc-loud'); fs.writeFileSync(LOUD, fs.readFileSync(XVNC, 'utf8') + "\nnet.createServer((c) => c.destroy()).listen(0, '127.0.0.1');\n", { mode: 0o755 });
+  // the same with a port that nobody asked for. That port is open BEFORE the server listens at its file: opened behind it, a slow machine's start was told ready in between
+  const LOUD = path.join(root, 'xvnc-loud'); fs.writeFileSync(LOUD, editAnchor(fs.readFileSync(XVNC, 'utf8'), "v('-rfbunixpath') ? s.listen(", "net.createServer((c) => c.destroy()).listen(0, '127.0.0.1', () => v('-rfbunixpath') ? s.listen(", 'the stand-in')
+    .replace("'127.0.0.1', say);", "'127.0.0.1', say));"), { mode: 0o755 });
   const d6 = desk({ xvncBin: LOUD }); let loud = null, left6 = null; const why6 = await d6.ensureRunning().then(() => null, (x) => { left6 = fs.existsSync(d6.at()); return x.message; }); loud = d6._own;
   ok(verdictOf(/^the picture server also opened a network port \(\d+\)/.test(why6 || '')) && loud === null && left6 === false && (await desk().status()).running === false, 'a VNC server that opens a port beside the Desktop\'s file is gone, file and all, before the reason is told; it names the port', { why6, left6 });
   const trusts = MUT.load('src/vnc.js', editAnchor(src('src/vnc.js'), 'if (ports.length) { if (this.stop())', 'if (false) { if (this.stop())', 'src/vnc.js'), 'trusts');
