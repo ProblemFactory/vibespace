@@ -480,13 +480,18 @@ try {
     !!pSeam && pSeam.from <= pFrom && pSeam.to > pFrom + 1 && pSeam.torn === null && !!pNums && pNums.from === 1 && pNums.torn === null, { pSeam, pNums });
   await P.ev(`(() => { ${VIEW(L.S0)}._messageList.scrollTop = 0; return 1; })()`); await sleep(400);
   await shotOf(P, 'history-at-first-message.en.png', L.S0);
-  // …AND THE OTHER ROAD, ON PURPOSE: the window as a RESUME leaves it. The page draws it from the saved messages (session-lifecycle.js) and attaches at the next broken connection alone; till then the
-  // hub has not loaded the list, vouches for no line of its file, and says «current» to the map's ask. Its first older page goes by the records of its topmost cards, the ones above that by lines
+  // …THE WINDOW AS A RESUME LEAVES IT: the page draws it from the saved messages (session-lifecycle.js) and attaches at the next broken connection alone; till then the hub has not loaded the list. The window names it with each ask (主开发 r19488, src/history-seam.js
+  // listName), and by that name the hub vouches for its first line all the same
+  // …AND THE OTHER ROAD, ON PURPOSE: the same window asking as a page that names no list does (an older page; a list whose reader says no place). There the hub vouches for no line of the file and says «current» to the map's ask, so the first older page goes by the
+  // records of its topmost cards, the ones above that by lines. (That was how a Resume left every window, until the lists had names)
   await closeOpened();
   const tR0 = await P.ev('Date.now()'), rS0 = await living(P, SIDS.lr, TITLES.lr); if (rS0) opened.push({ S0: rS0, key: 'lr' });
   const rDrawn = rS0 && await waitFor('the window of lr drawn past its first message, and its map', () => P.ev(`(() => { const v = ${VIEW(rS0)}; return v && v._windowStart > 0 && (v._messages || []).length > 5 && v._gapMinimapActive && !v._gapMinimapLoading ? v._windowStart : null; })()`), 30000, 100);
-  const rSaid = rDrawn ? await startOf(rS0, tR0) : null, rFormed = !!rSaid && rSaid.attached.length === 0 && rSaid.maps.length > 0 && rSaid.maps.every((m) => m.ceiling === 'current') && rSaid.stamped === false && rSaid.line > 2000;
-  check(`P: a window as a Resume leaves it, not attached again: the hub vouches for no first line (${rSaid && rSaid.maps.map((m) => m.ceiling).join(', ')})`, rFormed, rSaid);
+  const rNamed = rDrawn ? await startOf(rS0, tR0) : null;
+  check(`P: a window as a Resume leaves it, not attached again, names its list, and by that name the hub vouches for its first line (${rNamed && rNamed.maps.map((m) => m.ceiling).join(', ')})`, !!rNamed && rNamed.attached.length === 0 && rNamed.maps.length > 0 && rNamed.maps.every((m) => m.ceiling === 'stamp') && rNamed.stamped === true && rNamed.line > 2000, rNamed);
+  const tR1 = await P.ev('Date.now()'); if (rDrawn) await P.ev(`(async () => { const v = ${VIEW(rS0)}; v._inList = null; v._gapBounds = null; v._gapMinimapActive = false; v._gapMinimapLoading = false; await v._initGapMinimap(); return true; })()`);
+  const rSaid = rDrawn ? await startOf(rS0, tR1) : null, rFormed = !!rSaid && rSaid.attached.length === 0 && rSaid.maps.length > 0 && rSaid.maps.every((m) => m.ceiling === 'current') && rSaid.stamped === false && rSaid.line > 2000;
+  check(`P: …and where it names none the hub vouches for no first line (${rSaid && rSaid.maps.map((m) => m.ceiling).join(', ')})`, rFormed, rSaid);
   if (rFormed) {
     const tR = await P.ev('Date.now()'); await P.ev(`(async () => { await ${VIEW(rS0)}.jumpToIndex(0); return true; })()`); await sleep(1200);
     const rWait = await waited(rS0, ROADS);
@@ -900,7 +905,7 @@ try {
       const st = await P.ev(`(() => { /* stale-pins: kept — read in the page: the row's own field, which the view sets */ const v = ${V}; const T = window.__t; const el = v._historyStatus; const row = el && el.isConnected ? el.dataset.kind + ': ' + el.textContent.trim() : null; const s = v._seekSentinel; const txt = v._messageList.textContent;
         const trace = (v._traceRing || []).filter((e) => e.seq > (T.seq0 || 0) && /^(gap|tele|atUp|seek|probe|jump|land)/.test(e.tag)).map((e) => e.tag + (e.why ? '/' + e.why : '') + (e.after ? '/' + e.after : '') + (e.record ? '/record' : '') + (e.newer ? '/newer' : '') + (e.epoch != null ? '/epoch ' + e.epoch + '>' + e.now : '') + (e.n != null ? '/n ' + e.n : '') + (e.cursor != null ? '/cursor ' + e.cursor : '')).slice(-24);
         return { row, stopped: !!(s && s.isConnected && s._gapRetryAt === Infinity) || v._gapDownIdleUntil === Infinity, refusals: T.refusals, said: T.said.slice(), rows: T.rows.filter((r) => r.after), drawnHeld: T.drawnAfter.filter((id) => T.heldIds.includes(id)).length, drawnOfHeld: T.drawnOfHeld, drawnAfter: T.drawnAfter.length, mapsAfter: T.mapsAfter, own: txt.includes(' of ${c.key}:'), other: txt.includes(' of x${c.key}:'),
-          tele: !!v._teleported, asksAfter: window.__fetches.filter((x) => x.at >= T.relAt).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 200)), asksFired: window.__fetches.filter((x) => x.at >= (T.firedAt || T.relAt)).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 200)),
+          tele: !!v._teleported, asksAfter: window.__fetches.filter((x) => x.at >= T.relAt).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 600)), asksFired: window.__fetches.filter((x) => x.at >= (T.firedAt || T.relAt)).map((x) => x.url.replace(/^.*\\?/, '').slice(0, 600)),
           diag: { held: String((T.hold && T.hold.url) || '').replace(/^.*\\?/, '').slice(0, 160), heldN: T.heldIds.length, drawnAfterN: T.drawnAfter.length, tele: !!v._teleported, s: s ? { conn: s.isConnected, cursor: s._gapCursor, loading: !!s._gapLoading, retry: s._gapRetryAt === Infinity ? 'inf' : s._gapRetryAt, epoch: s._gapEpoch || 0 } : null, trace } }; })()`);
       out.formed = true; out.st = st;
       const errorRow = !!(st.row && /^error:/.test(st.row));
