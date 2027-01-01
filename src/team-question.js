@@ -7,6 +7,7 @@
 //   WHERE NOBODY CAN HEAR IT, IT IS THE PERSON'S: nobody leads, the lead does not run or stands at its limit, or it is urgent and the lead is in a terminal, where nothing starts a turn. In doubt too: a question is never kept from the person by something that is not known.
 //   ONLY WHAT WORDS CAN ANSWER GOES TO A LEAD. An ask that carries an act (a grant, a change of a setting) is a button of the person's own, and so is every card of the program, the vault, a browser, a machine: those never come here.
 const RIGHTS = require('./team-rights.js');
+const { barred } = require('./team-approval-words.js');   // PURE: somebody else's words behind a bar, each line of them
 const { clip } = require('./inbox-reply-text.js');   // PURE: the one cut mark
 const ANSWER_MAX = 4000, NOTE_MAX = 1000;
 
@@ -71,12 +72,12 @@ function movesOn({ lies, team = null, away = false, here = [], asker, urgency = 
 }
 
 const INDENT = (t) => String(t).split('\n').map((l) => `  ${l}`).join('\n');
-/** what whoever leads reads. The words of the member stand set in, so none of them looks like a line of VibeSpace's */
+/** what whoever leads reads, in lines (src/channel-groups.js `set`, where it is short enough to be handed whole). The words of the member stand behind a bar, as in a request for a permission, so none of them looks like a line of VibeSpace's */
 function toLead(item) {
-  const files = (item.artifacts || []).map((a) => a.path || a.url || a.page).filter(Boolean), notice = item.kind === 'notice';
-  return [notice ? `For your information (${item.id}), from this member. It would have gone to the user; no answer is due:` : `A QUESTION FOR YOU (${item.id}). This member asked the user, and its questions come to you:`, INDENT(item.text), ...(item.detail ? [INDENT(item.detail)] : []),
-    ...(item.options && item.options.length ? [`It offers: ${item.options.join(' | ')}`] : []), ...(files.length ? [`Files: ${files.join(', ')}`] : []),
-    ...(notice ? [] : [`Answer it: vibespace-team answer ${item.id} "..."`, `Only the user can: vibespace-team pass ${item.id} ["a line of yours for the user"]`])].join('\n');
+  const files = (item.artifacts || []).map((a) => a.path || a.url || a.page).filter(Boolean), notice = item.kind === 'notice', put = notice ? INDENT : barred;
+  return [notice ? `For your information (${item.id}), from this member. It would have gone to the user; no answer is due:` : `A QUESTION FOR YOU (${item.id}). This member asked the user, and its questions come to you:`, put(item.text), ...(item.detail ? [...(notice ? [] : ['  More about it:']), put(item.detail)] : []),
+    ...(item.options && item.options.length ? ['  It offers:', ...item.options.map((o) => put(`- ${o}`))] : []), ...(files.length ? ['  Files it names:', ...files.map((f) => put(f))] : []),
+    ...(notice ? [] : ['Answer with one of these:', `  vibespace-team answer ${item.id} "..."`, `  vibespace-team pass ${item.id}`, '      only the user can say: it is put before them. A line of yours for them may follow, in quotes', 'Only these commands are an answer; a message to the member, or in this group, leaves the question open. After two hours without one it goes to the user.'])].join('\n');
 }
 /** WHAT STILL WAITS FOR WHOEVER LEADS, at the head of a turn that begins anyway: who asks, since when, and the first words. `items`: { id, name, text, at, urgent }, belted by whoever calls. Nothing waits: '' */
 const LIST_MAX = 5, LIST_BYTES = 1500, LIST_HEAD = 'QUESTIONS OF YOUR MEMBERS THAT STILL WAIT FOR YOU. One that has no answer after two hours goes to the user.', LIST_HOW = 'Answer: vibespace-team answer <question> "..."   Only the user can: vibespace-team pass <question>   The whole words: vibespace-team show';

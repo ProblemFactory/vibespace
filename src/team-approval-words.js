@@ -10,7 +10,7 @@ const LINE = 200, NAME = 80, WHY = 1200, ANSWER = 2000;
 /** the longest message to a lead, in bytes: one wake of the message groups has room for it whole, with all that stands around it (src/channel-groups.js) */
 const SAID_BYTES = 3300, ENC = new TextEncoder(), bytesOf = (t) => ENC.encode(String(t)).length;
 /** SOMEBODY ELSE'S WORDS STAND BEHIND A BAR, EACH LINE OF THEM: four agents that played a lead could not tell where a command ended and what its member had written about it began, nor whose words the next ones were (主开发 r19986) */
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), one = (v, max) => PT.toAgentText(String(v ?? ''), { kind: 'line', max }).trim(), set = (t) => String(t).split('\n').map((l) => `    | ${l}`).join('\n');
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v), one = (v, max) => PT.toAgentText(String(v ?? ''), { kind: 'line', max }).trim(), set = (t) => String(t).split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l) => `    | ${l}`).join('\n');
 /** a name inside a sentence that another reader takes apart: without the signs that sentence is made of */
 const nameIn = (v) => one(v, NAME).replace(/[«»"]/g, '').trim() || 'your lead';
 
@@ -61,4 +61,4 @@ const WHY_SAID = Object.freeze({
   lead_ended: 'your turn ended without an answer', not_answered: 'it had no answer for half an hour', not_told: 'you could not be told of it', left_team: 'that conversation is not of this team any more', before_user: 'the user had it before them already', not_known: 'not all that has to be known of it is known',
 });
 
-module.exports = { LINE, ANSWER, SAID_BYTES, wholeOf, lineOf, toLead, parted, answered, byLead, denied, WHY_SAID };
+module.exports = { LINE, ANSWER, SAID_BYTES, bytesOf, barred: set, wholeOf, lineOf, toLead, parted, answered, byLead, denied, WHY_SAID };

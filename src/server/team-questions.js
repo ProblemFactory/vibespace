@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const PT = require('../peer-text.js');
 const TQ = require('../team-question.js');
 const { hearing } = require('../wake-heard.js');
+const { SAID_BYTES, bytesOf } = require('../team-approval-words.js');   // what one message of the groups hands over whole, in its lines: a longer one is folded and says where the rest stands, as ever
 const RIGHTS = require('../team-rights.js');
 const { normalizeStoppedBy } = require('../stopped-by.js');
 const { turnOf } = require('./turn-facts.js');
@@ -88,7 +89,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     if (!TQ.withLead(it)) return { woke: false };
     const urgent = it.kind !== 'notice' && TQ.isUrgent(it.urgency), mark = markOf(it), t = it.lies.told; if (t && t.mark === mark && (t.urgent || !urgent)) return { woke: false };
     if (!own(it.lies.lead)) { toPerson(id, 'not_told'); return { woke: false }; }
-    const r = await go({ key: it.sessionKey, to: it.lies.lead, text: TQ.toLead(it), wake: urgent }), heard = urgent ? wokeBy(r) : !!r.ok;
+    const text = TQ.toLead(it), r = await go({ key: it.sessionKey, to: it.lies.lead, text, wake: urgent, set: it.kind !== 'notice' && bytesOf(text) <= SAID_BYTES }), heard = urgent ? wokeBy(r) : !!r.ok;
     const is = todos() && todos().get(id); if (!is || is.status !== 'open' || !TQ.withLead(is)) return { woke: false };   // (answered, or moved on, while it was on its way)
     if (!heard) { log(`${is.lies.team}: whoever leads could not be told of ${id} (${r.code || 'nobody was woken'})`); toPerson(id, 'not_told'); return { woke: false }; }
     if (is.kind === 'notice') { todos().setStatus(id, 'done', 'agent'); return { woke: false }; }   // (nothing is due on it: it is over once it is told)
