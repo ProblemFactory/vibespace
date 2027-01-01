@@ -2528,7 +2528,7 @@ export const stateLanded = (st) => !!st && typeof st === 'object' && !Array.isAr
  *  behaviour a single implementation should have. */
 export function sessionMatchesFilter(s, f) {
   if (!f) return true;
-  const fields = [s.cwd || s.projDir, s.sessionId, s.sessionKey, s.name, s.webuiName,
+  const fields = [s.cwd || s.projDir, s.sessionId, s.sessionKey, s.name, s.firstWords, s.webuiName,   // (`firstWords`: what it began with, where its `name` is its program's title for it)
     s.backend, s.sourceKind, s.agentKind, s.agentRole, s.agentNickname, s.hostName];
   for (const v of fields) if (v && String(v).toLowerCase().includes(f)) return true;
   return false;

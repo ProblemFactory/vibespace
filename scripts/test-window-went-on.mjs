@@ -221,7 +221,7 @@ console.log('the session list');
 
   // the page's join of that list with the live windows, and its doors
   const SB = read('src/lib/sidebar.js'), END = '\n    this._allSessions = unified;\n  }\n', keyOf = (s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`;
-  const join = (text, web, listed = 'stopped') => { const a = text.indexOf('  _merge() {'), m = new Function('getSessionKey', 'liveSessionFacts', 'accountBound', 'isSignInRow', `return new (class {\n${text.slice(a, text.indexOf(END, a) + END.length)}\n})();`)(keyOf, () => ({}), () => false, () => false);
+  const join = (text, web, listed = 'stopped') => { const a = text.indexOf('  _merge() {'), m = new Function('getSessionKey', 'liveSessionFacts', 'accountBound', 'isSignInRow', 'namedRow', `return new (class {\n${text.slice(a, text.indexOf(END, a) + END.length)}\n})();`)(keyOf, () => ({}), () => false, () => false, require('../src/session-name.js').namedRow);
     m._systemSessions = ['c-new', 'c-old'].map((x) => ({ backend: 'claude', sessionId: x, backendSessionId: x, sessionKey: 'claude:' + x, name: x, status: listed, cwd: '/w' })); m._webuiSessions = web; m._merge(); return m._allSessions; };
   const win = (id, held, runs) => ({ id, backend: 'claude', backendSessionId: held, claudeSessionId: held, name: 'window ' + id, cwd: '/w', mode: 'chat', ...(runs ? { runs } : {}) }), told = (rows) => rows.map((s) => `${s.sessionId} ${s.status} ${s.webuiId || '-'} ${s.runsIn || '-'}`).join(' · ');
   const went = join(SB, [win('w-1', 'c-old', 'c-new')]), j = { went: told(went), own: told(join(SB, [win('w-1', 'c-old', 'c-new'), win('w-2', 'c-new')])), plain: told(join(SB, [win('w-1', 'c-old')])), away: told(join(SB, [win('w-1', 'c-old', 'c-new')], 'external')) };
