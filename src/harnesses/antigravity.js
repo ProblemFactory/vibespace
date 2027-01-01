@@ -385,6 +385,8 @@ module.exports = {
     // no such thing: this wrapper records it as text, its file's path.) The transcript gives what stands before the head. A session whose keep failed is
     // judged per session (ringReadable / onlyHere)
     keepsHead: true,
+    // row B-333c: a conversation's record is made of the lines VibeSpace has of it, by the reader that says what those lines made. IT IS SHOWN TO NOBODY: what was said before our first line, and what was typed in its own terminal, stands in its transcript alone
+    recordFrom: 'lines', recordShown: false, recordMakes: 'antigravity',
     // the pre-read hook (S3): the conversation's transcript read ONCE, async, kept bounded — the reader splices the steps
     // before the ring from it (never a synchronous read on the attach path); opts.session names the account's root. B-299b
     // A1: + the cards of its subs that already ran, read off the loop — for a reader with no live session (View History,

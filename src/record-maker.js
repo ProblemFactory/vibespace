@@ -8,7 +8,7 @@
  *   · THE NEWEST STOPS are kept, `STOPS` of them: a source whose end was written anew is gone back into, never read from its beginning for that.
  *     LIMIT: gone back into an older stop, a card that was closed there already and was changed by a line behind it keeps that change; the standing check finds it.
  *   · A CARD THAT COMES BACK CUT is read again from its own lines first (`whole`), for a result is added to what stands on it. Of a program that keeps a file of its own (`ownFile`) a call is kept whole for as long as its end has not come, and what comes back cut stays as it was cut.
- * `make` is the whole of one making: which lines (src/record-source.js), from where on, into which file. A record of another form, of another reader (`mark`) or of other runs is not mended: it is made anew BESIDE the one in force, under the next number, and only the owner
+ * `make` is the whole of one making: which lines (src/record-source.js), and which of them VibeSpace itself sent (`where.sent`: no line says so), from where on, into which file. A record of another form, of another reader (`mark`) or of other runs is not mended: it is made anew BESIDE the one in force, under the next number, and only the owner
  * says which one is in force (src/server/conversation-record.js); one that was broken off is nobody's, and is written over. The database is handed to it (`open`): one thread alone opens one, src/record-worker.js.
  */
 const fs = require('fs');
@@ -16,6 +16,7 @@ const path = require('path');
 const FORM = require('./record-form.js');
 const STATE = require('./record-state.js');
 const SOURCE = require('./record-source.js');
+const SP = require('./sent-provenance.js');
 
 const STOPS = 4, SID = 'r';
 
@@ -137,7 +138,7 @@ async function make({ open, dir, stem, made = 0, above = 0, where, newReader, ma
     // a card whose row is cut is wanted whole: its lines are fetched, and the reading begins again. Nothing is written before it is over
     const has = new Map(), whole = (name, row) => { if (!row.native || has.size >= MORE) return null; if (!has.has(row.native)) throw Object.assign(new Error('a card is wanted whole'), { code: 'ECARDLINES', call: row.native, row }); return has.get(row.native); };
     for (;;) {
-      try { const r = lay(db, S.records, { newReader, from: S.from, endsTurn, placeOf: (rec) => ({ n: rec.n }), whole, src: 1, all, makes: artifactsOf && { artifactsOf, cwd: S.cwd } }); setMeta(db, 'upto', S.upto); return { made: next, how: S.from ? 'on' : 'whole', cards: r.cards, changed: r.changed, raw, ...(r.odd ? { odd: r.odd } : {}) }; } catch (e) {
+      try { const r = SP.withRows(where.sent || [], () => lay(db, S.records, { newReader, from: S.from, endsTurn, placeOf: (rec) => ({ n: rec.n }), whole, src: 1, all, makes: artifactsOf && { artifactsOf, cwd: S.cwd } })); setMeta(db, 'upto', S.upto); return { made: next, how: S.from ? 'on' : 'whole', cards: r.cards, changed: r.changed, raw, ...(r.odd ? { odd: r.odd } : {}) }; } catch (e) {
         if (!e || e.code !== 'ECARDLINES') throw e;
         const mm = newReader(SID); mm.convertHistory(await SOURCE.ofCall(where, e.call, { before: S.from && S.from.places.n })); const c = mm.messages.find((x) => x.toolCallId === e.call && FORM.nameOf(x.id, SID) === e.row.name) || null;
         if (c) { c.turnIndex = e.row.turn; c.srcLine = e.row.line; } has.set(e.call, c);
