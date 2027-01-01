@@ -21205,7 +21205,7 @@ export default {
   "Lead": "组长",
   "Used most in it:": "其中用得最多的：",
   "{n} sessions together": "{n} 个会话合计",
-  "Opened by {name}": "由「{name}」打开",
+  "Opened by {name}": "由「{name}」启动",
   "Deleted team": "已删除的小组",
   "Take the name away": "去掉名字",
   "The row is then called «Deleted team». What it used stays.": "去掉以后这一行写「已删除的小组」，用掉的量还在。",
@@ -22245,7 +22245,7 @@ export default {
   "“{name}” has a plan and waits for your yes": "“{name}”写好了计划，等你同意",
   "Team “{team}”": "小组“{team}”",
   "Leads the team “{team}”": "小组“{team}”的组长",
-  "Opened by “{name}”": "由“{name}”打开",
+  "Opened by “{name}”": "由“{name}”启动",   // (three who had never seen it read «打开» as the opening of a window)
   "Here for: {what}": "在做：{what}",
   "Your last words to it: “{words}”": "你上次对它说：“{words}”",
   "In the conversation “{name}”": "在对话“{name}”里",
