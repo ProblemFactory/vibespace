@@ -181,7 +181,7 @@ const WAYS = { claude: ['stream-json', (id) => [STATE(id, 'running')], (id) => [
 const byWord = async (program, { old = false } = {}) => {
   const h = await hub(), [proto, begins, over1] = WAYS[program], s = h.s(ONE), say1 = readBy(s, program, proto); let last = '|'; const look = () => { const d = FACTS.turnDigest(h.live); if (d !== last) { last = d; if (!old) h.w.turnsMoved(); } };
   for (const r of begins(s.id)) say1(r); look(); const ran = FACTS.turnOf(s); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await settled(25); const mid = h.turns.length, out = [ran, mid];
-  let first = true; for (const r of over1(s.id)) { say1(r); if (first && old) await h.w.look(h.T); first = false; look(); await settled(12); } await settled(20); out.push(h.turns.length); return out;
+  let first = true; for (const r of over1(s.id)) { say1(r); if (first && old) await h.w.look(h.T); first = false; look(); await settled(12); } await settled(20, old ? null : () => h.turns.length); out.push(h.turns.length); return out;
 };
 await scene(async () => {
   for (const p of Object.keys(WAYS)) { const got = await byWord(p); ok(same(got, ['running', 0, 1]), `${p}: its records one by one: no turn while it works, and one once it says that it rests`, got); }
@@ -197,7 +197,7 @@ const refused = async (W) => { const h = await hub({ W }), why = []; h.gate = ()
 const lifted = async (W) => {
   const h = await hub({ W }), out = [], told = () => out.push(h.lines().filter((l) => l.did === 'told').length), ten = async (w) => { for (const e of [{ whys: ['picture-next'], places: ['pic:1'] }, { whys: ['ledger-unwritten'] }, { whys: ['day-cap'], places: ['cap:somebody'] }, { whys: ['day-cap', 'hour-cap'], places: ['cap:another'] }, { whys: ['on-hold'], places: ['hold:x'] }]) { w.chance(e); w.chance(e); await nap(3); } await settled(12); };
   h.gate = () => ({ ok: false, refused: 'spend', why: 'day-cap', places: ['cap:lead'] }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await settled(30, did(h, 'untold')); told(); await ten(h.w); told();
-  h.w.stop(); const g = await hub({ W, dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await settled(20); await ten(g.w); out.push(g.lines().filter((l) => l.did === 'told').length); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await settled(20); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await settled(20); out.push(g.lines().filter((l) => l.did === 'told').length); return out;
+  h.w.stop(); const g = await hub({ W, dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await settled(20); await ten(g.w); out.push(g.lines().filter((l) => l.did === 'told').length); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await settled(20); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await settled(20, () => g.lines().filter((l) => l.did === 'told').length > 1); out.push(g.lines().filter((l) => l.did === 'told').length); return out;
 };
 /** two judge: the first one is at its limit → whose turn was asked for, an hour each */
 const inTurn = async (W) => {
