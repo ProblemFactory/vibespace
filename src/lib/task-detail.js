@@ -16,7 +16,7 @@ import { KEY_FILES, ridesDown, sanitizeRow } from '../task-context.js'; // PURE:
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 /**
  * THE TASK GROUP WINDOW (lane task-group-context — the POC v2.2 Group board + the owner's fourth level, 2026-10-23).
@@ -1063,7 +1063,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       const row = document.createElement('div');
       row.className = 'task-detail-session task-detail-member' + (via ? ' via-folder' : '');
       row.dataset.key = key;
-      const name = rowName(sidebar, s) || key;
+      const name = nameOfConv(sidebar, s) || key;
       row.innerHTML = `<span class="task-detail-session-dot" data-status="${escHtml(s?.status || 'unknown')}"></span>`
         + `<span class="task-detail-session-name" title="${escHtml(key)}">${starred(s) ? '★ ' : ''}${escHtml(name)}</span>`
         + (s?.cwd ? `<span class="task-detail-member-cwd">${escHtml(tilde(s.cwd, home()))}</span>` : '')
@@ -1088,7 +1088,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       const says = sidebar._startLineOf(task, s), row = document.createElement('div');
       row.className = 'task-detail-session task-detail-member not-added'; row.dataset.key = sidebar._memberKey(s);
       row.innerHTML = `<span class="task-detail-session-dot" data-status="${escHtml(s.status || 'unknown')}"></span>`
-        + `<span class="task-detail-session-name">${escHtml(rowName(sidebar, s) || row.dataset.key)}</span><span class="task-detail-hint">${escHtml(says.text)}</span>`;
+        + `<span class="task-detail-session-name">${escHtml(nameOfConv(sidebar, s) || row.dataset.key)}</span><span class="task-detail-hint">${escHtml(says.text)}</span>`;
       const add = document.createElement('button');
       add.type = 'button'; add.className = 'task-detail-btn'; add.textContent = says.add;
       add.onclick = () => sidebar._taskBind(taskId, s);

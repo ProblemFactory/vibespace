@@ -15,7 +15,7 @@ import { left, blurCommits } from './blur-commit.js';
 import { boundLine } from './too-long.js'; // r19123: words past their bound are not sent, said under their box
 import { personInput, personPut, fillHeld, holdFill, PROSE } from './person-input.js';   // B-b589: the add boxes commit on blur only what a person put there (lane task-group-context: they save when left, after the release)
 import { whenOn, timeOn, pageZone } from './owner-facts.js'; // B-7960 a: the board's times = the agents' words (the owner's zone, named)
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 /**
  * Task Group log viewer — a full-window browser for the two lists that
@@ -117,7 +117,7 @@ export function mountTaskLog(app, taskId, root, { tab, embedded = false, signal 
     if (key === 'user') return t('you');
     const all = sidebar._allSessions || [];
     for (const s of all) {
-      if (sidebar._getSessionStateKey(s) === key) return rowName(sidebar, s) || key;
+      if (sidebar._getSessionStateKey(s) === key) return nameOfConv(sidebar, s) || key;
     }
     return key.replace(/^(\w+):(.{8}).*/, '$1:$2…'); // session gone from discovery — short key
   };

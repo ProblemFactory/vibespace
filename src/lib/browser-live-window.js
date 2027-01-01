@@ -190,7 +190,7 @@ import { bufferRefresh as xBufferRefresh, focusPacket as xFocusPacket } from './
 import { byAgent } from './late-focus.js'; // 主开发 r18848: a view that opens as an agent's browser starts is nobody's own
 import { openedAs } from './resume-pacer.js'; // row B-8374: what an open says of its conversation
 import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 const CONSOLE_CAP = 200;
 const RECONNECT_MAX = 5;
@@ -844,7 +844,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   function humanLabel() { try { const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x && x.id === profileId); return p ? String(p.label || '') : ''; } catch { return ''; } }
   /** The conversations on his browser right now (the digest's holder rows) — their names from this client's own rows. */
   function othersOnIt() { const leases = (app._browserProfiles && app._browserProfiles.leases) || []; return leases.filter((l) => l && l.profileId === profileId && !l.human && l.sessionId).map((l) => nameOfSession(l.sessionId) || t('a conversation')); }
-  function nameOfSession(id) { try { const s0 = (app.sidebar?._allSessions || []).find((x) => x.webuiId === id); return rowName(app.sidebar, s0); } catch { return ''; } } // the name the sidebar shows
+  function nameOfSession(id) { try { const s0 = (app.sidebar?._allSessions || []).find((x) => x.webuiId === id); return nameOfConv(app.sidebar, s0); } catch { return ''; } } // the name the sidebar shows
   function humanBadge() {
     if (H.ended || st.stopped) return t('You are not browsing it now');
     if (st.mode === 'takeover' && !st.mine) return t("You're browsing this in another window");
@@ -1882,7 +1882,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     }
     consPane.scrollTop = consPane.scrollHeight;
   };
-  const sessionName = () => { return rowName(app.sidebar, row()); };
+  const sessionName = () => { return nameOfConv(app.sidebar, row()); };
   const renderTitle = () => {
     if (H) { const lbl = (st.target && st.target.label) || H.label || humanLabel() || ''; try { app.wm.setTitle(winInfo.id, lbl ? t('{label} · you', { label: lbl }) : t('Browse yourself')); } catch { /* window gone */ } return; }
     // row B-98ea unit 2b: the owner's watch keeps saying WHOSE use it watches (the target's label alone was drawn over it at the hello)
@@ -1895,7 +1895,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
     try { app.wm.setTitle(winInfo.id, title); } catch { /* window gone */ }
   };
   // ── P7 (§4.6 / §3.7): the OWNERSHIP badge + the strip's per-pane owner dots, from the digest's leases ──
-  const nameOf = (id) => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === id); return rowName(app.sidebar, s); };
+  const nameOf = (id) => { const s = (app.sidebar?._allSessions || []).find((x) => x.webuiId === id); return nameOfConv(app.sidebar, s); };
   const dotsFor = (pid) => ownerDots({ leases: (app._browserProfiles && app._browserProfiles.leases) || [], profileId: pid || null, sessionId, nameOf });
   const ownersEl = (dots) => {
     const el = document.createElement('span'); el.className = 'browser-live-strip-owners';
@@ -1994,7 +1994,7 @@ function createLiveView(app, winInfo, { sessionId, profileId, human = null, take
   };
   // lane browser-windows: an entry is this conversation's WINDOW; the user driving it from another conversation's view (a
   // lease still in an older browser run's shared window) names that view's conversation (its name from this client's rows)
-  const keyName = (k) => { const s = (app.sidebar?._allSessions || []).find((x) => x && x.browserKey === k); return rowName(app.sidebar, s); };
+  const keyName = (k) => { const s = (app.sidebar?._allSessions || []).find((x) => x && x.browserKey === k); return nameOfConv(app.sidebar, s); };
   const driverText = (r) => (r.driver === 'you' ? t('you')
     : r.driver === 'other-user' ? t('you, in {name}', { name: keyName(r.driverKey) || t('another chat') })
         : r.kind === 'child' ? '' : t('agent'));

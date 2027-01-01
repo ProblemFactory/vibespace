@@ -7,7 +7,7 @@ import { stampAt as when, num } from './page-time.js'; // lane ui-language: the 
 import { startFileDownload } from './file-download.js';
 import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { isOfficeFile } from '../office-open.js'; // §7.9: which files offer "Open with LibreOffice" (the PURE table)
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 /** the app's file clipboard changed (a Copy, a Cut, a Cut's paste): the bar's ⋯ judges again whether the window's menu holds a row
  *  (the paste door, r6999) — trailing-bar.js listens */
 const clipboardMoved = () => { try { window.dispatchEvent(new CustomEvent('vs-file-clipboard')); } catch { } };
@@ -339,7 +339,7 @@ export function installExplorerOps(FileExplorer) {
         const sessionsHere = (this.app.sidebar?._allSessions || []).filter(s => s.cwd === fullPath && (s.host || null) === (this._host || null));
         for (const s of sessionsHere) {
           const customName = this.app.sidebar?.getCustomName(s);
-          const dispName = rowName(this.app.sidebar, s) || s.sessionId.substring(0, 12) + '...';
+          const dispName = nameOfConv(this.app.sidebar, s) || s.sessionId.substring(0, 12) + '...';
           const badge = s.status === 'live' ? '\u25CF ' : s.status === 'tmux' ? '\u25C6 ' : '';
           const agentOpts = {
             backend: s.backend || 'claude',
@@ -354,7 +354,7 @@ export function installExplorerOps(FileExplorer) {
           sub.push({ label: `${badge}${dispName}`, action: () => {
             if (s.status === 'stopped') this.app.resumeSession(s.sessionId, s.cwd, customName || s.name, agentOpts);
             else if (s.status === 'live' && s.webuiId) this.app.attachSession(s.webuiId, s.webuiName || dispName, s.cwd, { mode: s.webuiMode, ...agentOpts });
-            else if (s.status === 'live' || s.status === 'external') enterRow(this.app, s, rowName(this.app.sidebar, s, { own: true }));   // row B-8c35: into the window that runs it; where nobody knows one it says so, and starts nothing
+            else if (s.status === 'live' || s.status === 'external') enterRow(this.app, s, nameOfConv(this.app.sidebar, s, { own: true }));   // row B-8c35: into the window that runs it; where nobody knows one it says so, and starts nothing
             else if (s.status === 'tmux') this.app.attachTmuxSession(s.tmuxTarget, dispName, s.cwd);
           }});
         }

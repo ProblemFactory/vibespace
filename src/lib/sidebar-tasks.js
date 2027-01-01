@@ -15,7 +15,7 @@ import { asListed, blocksOf, isMaking, isTeam } from './team-model.js'; // PURE 
 import { knowsNo, teamNo } from './team-words.js';
 import { tickBack } from './person-input.js'; // row B-5418: a tick that the hub refused goes back
 import { pressResumeGroup } from './resume-pacer.js'; // lane resume-all-paced (L1): the group's button paces its resumes
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 /**
  * Sidebar tasks mixin — the task system's client (docs/design-task-system.md).
@@ -1183,7 +1183,7 @@ export function installSidebarTasks(SidebarClass) {
         // lane resume-all-paced (L1): the live members attached and the tmux ones opened at once; the STOPPED ones resumed ONE AT A
         // TIME, each when the previous one's create has ended — never every create in one synchronous loop (resume-pacer.js); the first as the
         // press, every later one quiet (M2: it takes neither the focus nor the desktop on show)
-        pressResumeGroup(this.app, taskSessions, { nameOf: (s) => rowName(this, s, { own: true }) });   // a throw inside the pace is said, never an unhandled rejection
+        pressResumeGroup(this.app, taskSessions, { nameOf: (s) => nameOfConv(this, s, { own: true }) });   // a throw inside the pace is said, never an unhandled rejection
       };
       header.appendChild(resumeAllBtn);
 

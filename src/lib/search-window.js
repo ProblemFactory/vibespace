@@ -16,7 +16,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { otherWord } from './chat-run-summary.js';
 import { CLEARED_TEXT } from '../record-clear.js'; // PURE: the sentence a cleared group message's row holds (B-b291)
 import { clearedText } from './record-clear-ui.js';
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 // B-19bd: a user-role hit the person never typed says whose words they are — the index keeps the person-row verdict
 // (src/assistant-note.js personRow, the minimap list's and the chat renderer's ONE answer) as the hit's `other`
 const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other, t) : t('You')) : t('Agent'));
@@ -80,7 +80,7 @@ function sessionFor(app, sid, host) {
   const all = app.sidebar?._allSessions || [];
   return all.find((s) => (s.backendSessionId || s.claudeSessionId || s.sessionId) === sid && (s.host || '') === (host || '')) || null;
 }
-const labelOf = (app, s, hit) => rowName(app.sidebar, s) || hit.name || (hit.cwd || '').split('/').pop() || String(hit.sid || hit.sessionId || '').slice(0, 8);
+const labelOf = (app, s, hit) => nameOfConv(app.sidebar, s) || hit.name || (hit.cwd || '').split('/').pop() || String(hit.sid || hit.sessionId || '').slice(0, 8);
 
 /** Open a message hit's conversation and land on the message. One that runs in the window of another (row B-8c35) is read in its own read-only
  *  view: that window's search is over the conversation it holds, and the message would not be found there. */

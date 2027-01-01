@@ -815,6 +815,7 @@ console.log('— B-d868: WHO STARTED THE TURN — a kept fact with its source (s
       hog.length > 500 && SH.split(refusal).length === 2 && gateOf(hog.includes(refusal)) && gateOf(hog.includes('spendGuard.authorize(')) && hog.indexOf(refusal) < hog.indexOf('spendGuard.authorize(') && verdictOf(/B-3336 COUPLING[^\n]*lifted ONLY together with a stream sequence/.test(SH)), { bodyBytes: hog.length, inBody: hog.includes(refusal), refusalAt: hog.indexOf(refusal), gateAt: hog.indexOf('spendGuard.authorize(') });
     const TURN_LIVE_READERS = Object.freeze({   // file → [reads, can it start a turn, what]
       'src/server/user-input.js': [1, true, 'the group hand-over (not_mid_turn) — behind the press\'s remote refusal'],
+      'src/server/conv-now.js': [1, false, 'what a conversation does now: a turn that has its result waits for its helpers — a word on a card, never a turn'],
       'src/adapters/claude-code.js': [1, false, 'a Stop\'s settle stamp (_stopAskedAt) — a label, never a turn'],
       'src/server/history-release.js': [2, false, 'the memory census\'s word on a running turn (row B-54e3), the manager\'s flag — figures, never a turn'],
     });

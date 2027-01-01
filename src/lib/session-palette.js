@@ -10,7 +10,7 @@ import { enterSubmits } from './chat-enter-keys.js';
 import { pathSuggest } from './path-field.js'; // lane path-field: a typed /path gets THE path field's candidates
 import { enterRow, windowOf } from './resume-pacer.js'; // 主开发 r16717: what Enter does with a row — a running program is never started beside
 import { paletteKeys, keepSelected, patchRows, markSelected } from './palette-rows.js'; // PURE (主开发 r12618): the selected ROW kept, rows patched by identity
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 function subseq(t, s) {
   let qi = 0;
@@ -53,7 +53,7 @@ export function installSessionPalette(app) {
 
   const activate = (s) => {
     close();
-    const name = rowName(app.sidebar, s, { own: true });   // (it goes along with what is opened)
+    const name = nameOfConv(app.sidebar, s, { own: true });   // (it goes along with what is opened)
     if (windowOf(s) || s.status === 'live' || s.status === 'stopped' || s.status === 'external' || s.status === 'tmux') enterRow(app, s, name);   // «live» with no window known (row B-8c35): enterRow says that it runs elsewhere, as its card does
   };
 
@@ -145,7 +145,7 @@ export function installSessionPalette(app) {
       const all = remote.length ? local.concat(remote) : local;
       const scored = [];
       for (const s of all) {
-        const label = rowName(app.sidebar, s) || (s.cwd || '').split('/').pop() || s.sessionId?.slice(0, 8) || '';
+        const label = nameOfConv(app.sidebar, s) || (s.cwd || '').split('/').pop() || s.sessionId?.slice(0, 8) || '';
         const hay = `${label} ${s.cwd || ''} ${s.hostName || ''} ${s.backend || ''} ${s.sessionId || ''} ${s.backendSessionId || ''} ${s.claudeSessionId || ''}`;
         const sc = q ? score(q, label, hay) : 1;
         if (sc < 0) continue;

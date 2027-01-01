@@ -36,7 +36,7 @@ import { switchModel as filesSwitchModel, restartDoorWords } from './file-checkp
 import { keptAccountOf } from './stopped-why.js'; // r11158: the account a bound conversation's row names (its holder)
 import { heldAccountNote, modelStaysNote } from './resume-account-bar.js'; // r11177 K1: THE note of a conversation that lives under one account · row B-206b: …of a model that does not go along
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 /** 2026-09-27: how many browser sessions a conversation has, per ask (the window re-renders on every broadcast, so the
  *  count is remembered here and re-asked at most every 15 s; the row appears once the answer says there are some). */
@@ -170,7 +170,7 @@ export function openSessionProps(app, sessionRef, { syncId, section = null } = {
 
   const openSpec = { action: 'openSessionProps', sessionKey: refKey, cwd: s0.cwd || '', name: s0.name || '' };
   const winInfo = app.wm.createWindow({
-    title: (rowName(sidebar, s0) || t('Session')) + t(' — Properties'),
+    title: (nameOfConv(sidebar, s0) || t('Session')) + t(' — Properties'),
     type: 'task', syncId, openSpec, width: 440, height: 620,
   });
   winInfo._sessionPropsKey = refKey;

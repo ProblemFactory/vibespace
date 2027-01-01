@@ -68,7 +68,7 @@ export function installSidebarTeam(Sidebar) {
   /** HOW MANY OF A GROUP OR A FOLDER WORK, beside how many there are (`words`: said in words, on a phone's card, whose green edge goes with it). Green is who works and nothing else: a dot for whatever is open read as «14 at work» over a line that says five */
   proto._busyMark = function (rows, { words = false } = {}) {
     const el = document.createElement('span'), run = rows.filter((s) => s.status === 'live' || s.status === 'tmux'); el.className = 'list-busy';
-    el._now = () => { const n = run.filter((s) => busy(this._nowOf(s).does)).length, says = n ? tc('team', '{n} at work', { n }) : '', is = words ? says : n ? String(n) : ''; if (el.textContent !== is) { el.textContent = is; if (!words) el.dataset.tip = says; } el.hidden = !n; el.closest('.mobile-folder-card')?.classList.toggle('has-live', !!n); };
+    el._now = () => { const n = run.filter((s) => busy(this._nowOf(s).does)).length, says = n ? tc('team', '{n} at work', { n }) : '', is = words ? says : n ? `${n} /` : ''; if (el.textContent !== is) { el.textContent = is; if (!words) el.dataset.tip = says; } el.hidden = !n; el.closest('.mobile-folder-card')?.classList.toggle('has-live', !!n); };
     el._now(); return el;
   };
   proto._busyNow = function () { for (const el of this.listEl?.querySelectorAll('.list-busy') || []) el._now?.(); };
@@ -81,7 +81,7 @@ export function installSidebarTeam(Sidebar) {
     const talk = (this._teamTalks() || {}).groups, said = (Array.isArray(talk) ? talk : []).find((g) => g.team === team.id), id = key.slice(key.indexOf(':') + 1);
     return calledOf({ s, custom: this.getCustomName?.(s) || '', said: name || said?.members?.find((m) => m.member === id)?.name || '', key, for: (team.led.members || []).find((m) => sameConversation(m.key, key))?.for || '' }) || (team.led.lead && sameConversation(team.led.lead, key) ? '' : tr('Member {id}', { id: id.slice(0, 6) }));
   };
-  /** …of a row of the list, '' where it is in no team (src/session-name.js rowName, the one reading of every place) */
+  /** …of a row of the list, '' where it is in no team (src/session-name.js nameOfConv, the one reading of every place) */
   proto._nameInTeam = function (s) { const key = this._memberKey(s), team = this._teamOf(key); return team ? this._teamCalls(team, s, key) : ''; };
 
   /** STRAIGHT TO WHAT IT WAITS FOR: its question in For you, else its own chat (or terminal), where a step waits to be allowed */

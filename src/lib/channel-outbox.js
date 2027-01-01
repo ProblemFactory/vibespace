@@ -105,7 +105,7 @@ import { draftBehindSearch } from '../channel-touch.js';   // B-0f26: a row whos
 import { outboxRowsOf, filterGoesOn, outboxFilterOf, conversationKeys, partlySent, proposalFaceOf } from '../outbox-chip.js';   // lane outbox-session-chip: «drafted by <conversation>» — the rows the chip counts
 import { noteOutbox, currentOutbox, onOutbox, conversationOutbox, wireOutboxFeed } from './outbox-feed.js';   // lane outbox-session-chip: the client's Outbox rows (the window follows them; its read feeds them) + the chip's ONE verdict
 import { attachDictation, voiceField } from './voice-input.js'; // lane voice-everywhere: the microphone on every message box
-import { rowName } from '../session-name.js';   // what a conversation is called, in every place
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
 const ICON = svgIcon16('<path d="M2.5 4.5h11v8h-11z"/><path d="M2.5 4.5l5.5 4 5.5-4"/><path d="M8 2v3"/>');
 const JSON_HDR = { 'Content-Type': 'application/json' };
@@ -455,7 +455,7 @@ export function drafterFilterOf(app, p) {
   if (!d || d.kind !== 'agent' || d.id == null) return null;
   const id = String(p.drafterNow || d.id);   // row B-8e40
   const s = ((app && app.sidebar && app.sidebar._allSessions) || []).find((x) => x && sessionKeysOf(x).includes(id));
-  return { keys: s ? sessionKeysOf(s) : [id], name: rowName(app?.sidebar, s) || d.name || id.slice(0, 8) };
+  return { keys: s ? sessionKeysOf(s) : [id], name: nameOfConv(app?.sidebar, s) || d.name || id.slice(0, 8) };
 }
 /** lane outbox-session-chip: a card's menu (right-click on its row / its head) — «Only drafts by <agent>»: the words name the
  *  DRAFTING conversation (acceptance r1 N4 — on a channel window's card «this conversation» is the Lark / Slack chat). */

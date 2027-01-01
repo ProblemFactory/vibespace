@@ -824,7 +824,7 @@ html, body {
 .folder-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .folder-path::before { content: '\200e'; content: '\200e' / ""; }
 .list-busy { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10px; color: color-mix(in srgb, var(--green) 58%, var(--text)); } .list-busy::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
-.list-busy[hidden] { display: none; } .list-busy:not([hidden]) + .folder-count::before { content: '/ '; content: '/ ' / ""; } .mobile-folder-meta .list-busy { font-size: inherit; margin-left: 8px; }
+.list-busy[hidden] { display: none; } .mobile-folder-meta .list-busy { font-size: inherit; margin-left: 8px; }
 .folder-count { white-space: nowrap; font-size: 10px; color: var(--text-dim); font-weight: 400; }
 .folder-sessions { padding-left: 6px; }
 /* Mobile two-level folder/group navigation */
