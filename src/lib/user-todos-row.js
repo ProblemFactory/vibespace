@@ -949,11 +949,12 @@ export function replyWords(reply, t, max = 0) {
   return cut && pics ? `${cut} · ${pics}` : cut || pics;
 }
 
-/** A box the user is USING: it has focus or text. Never replaced or removed by a repaint. */
+/** A box the user is USING: it has focus, text or a picture, or its microphone is at work. Never replaced or removed by a repaint. */
 export function boxInUse(box) {
   if (!box) return false;
   const ta = box.querySelector('textarea');
-  return box.contains(document.activeElement) || !!(ta && ta.value) || !!box.querySelector('.ut-reply-pic-item');   // B-51dd: a box holding a picture is in use
+  return box.contains(document.activeElement) || !!(ta && ta.value) || !!box.querySelector('.ut-reply-pic-item')   // B-51dd: a box holding a picture is in use
+    || !!box.querySelector('.chat-voice-btn.recording, .chat-voice-btn.waiting');   // row B-5418: …and one that is being spoken into: a phone gives a pressed microphone no focus, and no word stands yet
 }
 
 /** The live half: the reply button, the chips and an open box's Send follow

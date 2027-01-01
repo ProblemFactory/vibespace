@@ -33,10 +33,10 @@ import { registerMenuItem } from './contributions.js';
 import { REACH_CHOICES, reachWord, reachTitle, askedGroupsText } from './automation-reach.js'; // lane key-instance-scope: an automation card's reach choices in the pane
 import { inboxModel, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE store + the verbs (one implementation with the popup)
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, isNotice, noticeGroups, noticeReadAll, tabCounts, originOf, ORIGIN_LABELS } from './user-todos-layout.js'; // PURE: the popup's order, notices, counts; «Mark all read»'s ids
-import { movedLine, controlKey, paintWorking } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
+import { movedLine, controlKey, paintWorking, boxInUse } from './user-todos-row.js'; // r10866: a press refused because its item moved — the row's one line; r10911: a press in flight
 import { reconcileKeyed, agoText, expiresText, statusWords, resolvedByText, endCodeOf, appCardHtml, askChipEls, linkifyInto, plainOf, grantAskOf, proposalCardOf, proposalCardEls, optionWords, wordsHtml, runFactsHtml, apiMoreHtml, armDeadlines, hubNow, hubClock, settingCardOf, settingCardEls, patchSettingVolatile } from './user-todos-row.js'; // THE keyed reconciler + the row words (r7: the run card's facts, its deadline's ticker)
 import { apiTechInItem } from './channel-api-card-view.js'; // row B-46db: a raw-API item's fold draws the call's own card when it is opened
-import { TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
+import { TABS, nextSelection, holdSelection, paneMode, viewAsMeasured, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS } from './inbox-window-layout.js'; // PURE: the window's rules (test-inbox-window-model)
 import { whyYours } from './team-words.js';
 import { wordsOf as teamWordsOf } from '../team-answer.js'; // PURE (CJS, row B-5418): one of a team asks — whom its lasting answer gives the right to
 import { closersOf, doorOf, hideSaysOf, isDecisionRow, runCardOf, deadlineOf, factsDroppedWords, CHECK_AGAIN_TYPES, ROW_OF as FY_ROW, isParkedAsk, verbsOf, savingWords } from '../foryou-actions.js';
@@ -166,6 +166,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     layout: null, noticeOrder: null, tailOpen: false, display: [], mode: 'split', rowMin: 0, cur: null,
     tailIds: new Set(), // the resolved tail's ids of the last render (the tail head must still close while one is selected)
     readIds: [],        // «Mark all read»'s ids at the last render (PURE noticeReadAll over the listed notices)
+    measured: false, asked: null, // row B-5418: has the window had a width yet · the item a door of this page named before it had one
     loadErr: null,      // {id, why} — a previewed detail whose rest could not be loaded (the pane says so)
   };
 
@@ -184,6 +185,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     st.selected = id;
     if (it.status !== 'open' && !(st.layout && st.layout.groups.some((g) => g.ids.includes(id)))) st.tailOpen = true; // a resolved item lives in the tail
     if (st.mode === 'single') root.dataset.view = 'item';
+    else if (!st.measured && !syncId) st.asked = id;
   };
 
   // ── the list ──
@@ -341,7 +343,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     ta.value = model.drafts.get(id) || '';
     if (ta.value) markTyped(ta);   // the person's own words (a draft holds only what this box held), carried into the rebuilt box: they still hold a stale page's reload
     const why = mk('div', 'iw-reply-why'); // the box's one-line note ABOVE it: the verdict's fact (an ended conversation: the send reopens it)
-    reply.append(why, voiceField(ta, attachDictation(ta)));
+    reply.append(why, voiceField(ta, attachDictation(ta, { onIdle: () => { if (st.cur && st.cur.ta === ta) patchLivePane(); } })));
     const pics = replyPictures({ box: reply, ta, id, store: model.pictures, t, backend: () => { const it = model.byId(id); return backendOfKey(it && it.sessionKey); } }); // B-51dd: the item's pictures above the field, the picture button after it — judged with its conversation's harness limits (batch 20 cure)
     reply.insertBefore(pics.strip, why.nextSibling);
     reply.append(pics.btn, pics.input, pics.camera.input);
@@ -455,8 +457,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (w && LASTING_ACTS.includes(a)) { if (w.allow) b.querySelector('.iw-act-label').textContent = t(w.allow.key, w.allow.params); b.title = t(w.line.key); }
     return b;
   };
-  /** row B-5418: is the pane's box in the person's hand? Words (one that an input method is still composing stands in the field too), a picture, or the caret: what the tray's rows ask (user-todos-row.js boxInUse) */
-  const inHand = (id) => { const c = st.cur; return !!c && c.id === id && (!!c.ta.value || (model.pictures.get(id) || []).length > 0 || c.reply.contains(document.activeElement)); };
+  /** row B-5418: is the pane's box in the person's hand? THE word the tray's rows ask too (user-todos-row.js boxInUse): words (one that an input method is still composing stands in the field too), a picture, the caret, a microphone at work */
+  const inHand = (id) => { const c = st.cur; return !!c && c.id === id && (boxInUse(c.reply) || (model.pictures.get(id) || []).length > 0); };
   const viewOf = (it, e) => itemView(it, { buttonsOf, inHand: inHand(it.id), team: teamWordsOf(it),   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)
     settingAsk: (() => { const sc = settingCardOf(it, t); return sc ? { press: !!sc.button } : null; })(),   // lane setting-doors pick 2: the press only while THE verdict against the value NOW allows it
     proposalAsk: (() => { const pc = proposalCardOf(it, t); return pc ? { end: pc.end } : null; })(),   // lane login-request-card (piece 3b): the card's kind
@@ -1046,11 +1048,13 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
   const applyMode = () => {
     const m = paneMode(root.clientWidth, { touch });
     if (!m) return; // unmeasured (minimized / hidden): keep the mode
+    const view = viewAsMeasured({ mode: m.mode, was: st.mode, view: root.dataset.view, asked: st.asked, selected: st.selected }), here = root.contains(document.activeElement);
+    st.measured = true; st.asked = null;
     if (m.mode !== st.mode) {
       st.mode = m.mode;
       root.classList.toggle('iw-single', m.mode === 'single');
-      if (m.mode === 'split') root.dataset.view = 'list';
     }
+    if (root.dataset.view !== view) { root.dataset.view = view; if (here && view === 'item') focusHome(); }   // (the list that had the keyboard is not drawn any more)
     const px = m.rowMin ? m.rowMin + 'px' : '';
     if (root.style.getPropertyValue('--iw-row-min') !== px) { if (px) root.style.setProperty('--iw-row-min', px); else root.style.removeProperty('--iw-row-min'); }
     armRead(); // a window shrunk to one pane showing the list (or minimized) is no longer reading the notice

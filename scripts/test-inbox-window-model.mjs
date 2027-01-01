@@ -101,6 +101,35 @@ ok(J(L.paneMode(700)) === J({ mode: 'split', rowMin: 0 }), 'no options ⇒ not t
   ok(redH >= 3, `control: a copy that judges an UNMEASURED window flips a minimized window to one pane (${redH} rows red)`);
 }
 
+console.log('③b viewAsMeasured — which of the two a window of one pane shows as its width is measured (row B-5418)');
+{
+  const VIEW = [
+    ['a phone: a door named one item before the window had a width ⇒ that item', { mode: 'single', was: 'split', view: 'list', asked: 'a', selected: 'a' }, 'item'],
+    ['…and its row is not the one selected any more ⇒ the list', { mode: 'single', was: 'split', view: 'list', asked: 'a', selected: 'b' }, 'list'],
+    ['a phone: opened with no item named ⇒ the list, though a row is selected by itself', { mode: 'single', was: 'split', view: 'list', asked: null, selected: 'a' }, 'list'],
+    ['one pane already, the item being read ⇒ it stays', { mode: 'single', was: 'single', view: 'item', asked: null, selected: 'a' }, 'item'],
+    ['made wide ⇒ the list, for the day it gets narrow again', { mode: 'split', was: 'single', view: 'item', asked: null, selected: 'a' }, 'list'],
+    ['two panes from the start, whoever was named ⇒ no choice to make', { mode: 'split', was: 'split', view: 'list', asked: 'a', selected: 'a' }, 'list'],
+  ];
+  for (const [label, o, want] of VIEW) ok(L.viewAsMeasured(o) === want, label, L.viewAsMeasured(o));
+  const deaf = await mutant('view-hears-no-door', "asked && asked === selected ? 'item' : view", 'view'), any = await mutant('view-any-door', 'asked && asked === selected', 'selected');
+  ok(gateOf(deaf) && deaf.viewAsMeasured(VIEW[0][1]) === 'list', 'control: a copy that hears no door leaves a phone on its list, one tap short of what was asked for (today\'s window)');
+  ok(gateOf(any) && any.viewAsMeasured(VIEW[2][1]) === 'item', 'control: a copy that shows whatever row is selected never lets a phone see its list first');
+}
+
+console.log('③c boxInUse — the one word for a reply box in the person\'s hand: the tray\'s rows, the chat\'s cards and this window (row B-5418)');
+{
+  const ROW = 'src/lib/user-todos-row.js', at = 'export function boxInUse(box) {', src = read(ROW), from = src.indexOf(at), body = src.slice(from, src.indexOf('\n}\n', from) + 2).replace('export ', '');
+  const judge = (text) => new Function('document', `${text}; return boxInUse;`)({ activeElement: 'the hand' });
+  const box = ({ text = '', hand = false, has = [] } = {}) => ({ contains: (e) => hand && e === 'the hand', querySelector: (q) => (q === 'textarea' ? { value: text } : q.split(',').some((one) => has.includes(one.trim())) ? {} : null) });
+  const USE = [['nothing in it and nobody there', {}, false], ['words', { text: 'x' }, true], ['the caret', { hand: true }, true], ['a picture', { has: ['.ut-reply-pic-item'] }, true], ['its microphone records', { has: ['.chat-voice-btn.recording'] }, true], ['what was spoken is being written down', { has: ['.chat-voice-btn.waiting'] }, true]];
+  const real = from >= 0 ? judge(body) : () => null, mic = body.split(", .chat-voice-btn.waiting')").length === 2 ? judge(body.replace("!!box.querySelector('.chat-voice-btn.recording, .chat-voice-btn.waiting')", 'false')) : null;
+  for (const [label, o, want] of USE) ok(real(box(o)) === want, `${label} ⇒ ${want ? 'in use' : 'free to go'}`);
+  ok(real(null) === false && gateOf(mic) && mic(box(USE[4][1])) === false && mic(box(USE[1][1])) === true, 'control: a copy that does not ask the microphone takes the box from somebody who is speaking into it');
+  const w = read('src/lib/inbox-window.js'), v = read('src/lib/voice-input.js');
+  ok(gateOf(/\(boxInUse\(c\.reply\) \|\| /.test(w)) && gateOf(/btn\.className = chat \? '[^']*' : 'voice-btn chat-voice-btn';/.test(v)) && gateOf(/classList\.toggle\('recording', /.test(v)) && verdictOf(/classList\.toggle\('waiting', /.test(v)), 'the window asks the same word, and the microphone wears the two it reads');
+}
+
 console.log('④ scopeRows — the list the left pane shows');
 const ROWS = [
   E('a1', { key: 'claude:s1', text: 'Deploy the API?', detail: 'staging first' }),
@@ -292,7 +321,7 @@ for (const row of copiesCensus(M.files, M.dir, ROOT, { minCopies: 12, label: '�
 console.log('⑦ wiring pins — the window really calls every rule; the doors; THE model\'s verbs');
 {
   const w = read('src/lib/inbox-window.js');
-  ok(gateOf(/import \{ TABS, nextSelection, holdSelection, paneMode, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS \} from '\.\/inbox-window-layout\.js';/.test(w)) && verdictOf(/const sub = rowPreview\(model\.detailOf\(i\), 160\);/.test(w)), 'inbox-window.js imports the six rules + TABS from the PURE module (the row\'s cut form is rowPreview)');
+  ok(gateOf(/import \{ TABS, nextSelection, holdSelection, paneMode, viewAsMeasured, scopeRows, rowPreview, itemView, readOnSight, NOTICE_READ_MS \} from '\.\/inbox-window-layout\.js';/.test(w)) && verdictOf(/const sub = rowPreview\(model\.detailOf\(i\), 160\);/.test(w)), 'inbox-window.js imports the seven rules + TABS from the PURE module (the row\'s cut form is rowPreview)');
   ok(gateOf(/const next = nextSelection\(st\.display, id\);/.test(w)) && gateOf(/if \(await model\.setStatus\(id, a === 'done' \? 'done' : 'dismissed', \{ shown \}\)\) advance\(id\);/.test(w)) && verdictOf(/if \(ok && wasOpen\) advance\(c\.id\);/.test(w)),
     'the mail-client rule runs after THIS client\'s Mark done / Dismiss succeeded and after a reply that resolved an OPEN item');
   ok(verdictOf(/st\.selected = holdSelection\(st\.display, st\.selected\);/.test(w)), 'every render holds the selection through holdSelection');
@@ -345,7 +374,7 @@ console.log('⑦ wiring pins — the window really calls every rule; the doors; 
     'the window\'s live patch draws THE box (model.replyBox): the textarea never disabled; r10911: the send and the chips never held either — a press in flight says it works (the working state, drawn again at every live patch), every other control free — no `.disabled = …enabled` left', live.slice(0, 200));
   ok(gateOf(/lb\.textContent = t\(box\.send\)/.test(live)) && gateOf(/rb\.title = t\(box\.sendTitle\);/.test(live)) && gateOf(/t\(box\.note\.key, \{ why: box\.note\.why \|\| '' \}\)/.test(live)) && verdictOf(/box\.reopen \? t\('Reopen and send "\{label\}"', \{ label: o\.textContent \}\)/.test(live)),
     'an ended conversation\'s send READS "Reopen and send" (its visible label), the note says the fact or the last refusal, a chip\'s title says it reopens');
-  ok(gateOf(/reply\.append\(why, voiceField\(ta, attachDictation\(ta\)\)\);/.test(w)) && verdictOf(/c\.reply\.prepend\(c\.why\)/.test(w)), 'the note sits ABOVE the box (built first, moved back to the front)');
+  ok(gateOf(/reply\.append\(why, voiceField\(ta, attachDictation\(ta, \{ onIdle: [^\n]+ \}\)\)\);/.test(w)) && verdictOf(/c\.reply\.prepend\(c\.why\)/.test(w)), 'the note sits ABOVE the box (built first, moved back to the front)');
   const actsSrc = read('src/lib/user-todos-actions.js');
   ok(gateOf(/const replyBox = \(i\) => replyBoxView\(replyState\(i\), replyFailures\.get\(i\.id\) \|\| null\);/.test(actsSrc)) && gateOf(/if \(r\.reopened\) \{ showToast\(t\('Reopened the conversation and sent your reply'\)\); openReopened\(r, at\); \}/.test(actsSrc)) && verdictOf(/replyFailures\.set\(id, \{ code: \(r && r\.code\) \|\| 'unreachable', why \}\);/.test(actsSrc)),
     'THE model: replyBox = the PURE replyBoxView over the verdict + this page\'s last refusal; a reopened reply toasts and OPENS the conversation\'s window; a refusal is kept for the note');

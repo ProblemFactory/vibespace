@@ -106,6 +106,14 @@ export function paneMode(width, { touch = false } = {}) {
   return { mode: w < NARROW_PX ? 'single' : 'split', rowMin: touch ? TOUCH_ROW_PX : 0 };
 }
 
+/** WHICH OF THE TWO A WINDOW SHOWS AS ITS WIDTH IS MEASURED (row B-5418): with both panes drawn there is no choice (`list` is kept for
+ *  the day it gets narrow). With one, an item that a door named before the window had a width (`asked`: a phone draws it first and
+ *  measures it behind) is what the person came for, as long as it is the one selected; anything else stays as it stands. */
+export function viewAsMeasured({ mode, was, view, asked = null, selected = null } = {}) {
+  if (mode !== 'single') return mode === was ? view : 'list';
+  return asked && asked === selected ? 'item' : view;
+}
+
 /** The text the filter searches when the caller does not word the item itself. */
 const defaultText = (i) => [i.text, i.detail, i.sessionName, ...(Array.isArray(i.options) ? i.options : [])].filter((x) => typeof x === 'string').join('\n');
 
