@@ -25,8 +25,9 @@ const REMINDS = Object.freeze({
   chat: `<vibespace-reminder>The user will not see this turn's last words unless they begin with the line \`${MARK}\`.</vibespace-reminder>`,
   terminal: '<vibespace-reminder>The user will not see this turn\'s last words: what is for them goes by `vibespace-team report user "…"`.</vibespace-reminder>',
 });
-/** …and of whoever marked words all the same and may not: once, with its next turn */
-const UNHEARD = `<vibespace-reminder>The user did not see what you marked for them with \`${MARK}\`: you may not speak to them unasked. Tell your lead.</vibespace-reminder>`;
+/** …and of whoever marked words that were not shown, with the reason: once, with its next turn (src/server/marked-midway.js) */
+const WHY_UNHEARD = Object.freeze({ right: 'you may not speak to them unasked. Tell your lead.', often: 'twelve such messages in ten minutes are the most. Say what came of it, not each step.', long: 'it was longer than a message may be. Write it into a file: `vibespace-team report user "…" --file <path>`.' });
+const unheard = (why) => `<vibespace-reminder>The user did not see the last of what you marked for them with \`${MARK}\`: ${WHY_UNHEARD[why] || WHY_UNHEARD.right}</vibespace-reminder>`;
 /** the one line of a turn that the person did not begin, for whoever may speak to them unasked */
 const reminder = ({ terminal = false } = {}) => REMINDS[terminal ? 'terminal' : 'chat'];
 
@@ -65,4 +66,4 @@ function told({ id, title, leads, lead = null, line = null, material = null, all
     how]) };
 }
 
-module.exports = { told, reminder, UNHEARD, NONE, ANEW };
+module.exports = { told, reminder, unheard, NONE, ANEW };

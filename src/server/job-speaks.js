@@ -1,7 +1,7 @@
 'use strict';
 /**
  * FOR WHOM A BACKGROUND JOB SPEAKS TO THE PERSON (the owner, 2026-12-31: «我可能让它设个定时任务，然后到时候通知我»; 主开发 r19944). `vibespace-team report user` in a job's script says it in the talk of the conversation that started it (src/routes/team-agent.js, which lets a job do nothing else there).
- *   ONLY WHILE IT RUNS. A job hands its token to everything it starts, and some of that outlives it: what is left of an ended job says nothing in anybody's name any more.
+ *   ONLY WHILE IT RUNS. A job hands its token to everything it starts, and some of that outlives it: what is left of an ended job says nothing in anybody's name any more. (The token is the job's, not one run's: what an earlier run of a service left may speak while a later one is up, for the same conversation.)
  *   FOR THAT CONVERSATION, as it is called now (./groups-hold.js ownerNow: a resume may have given it another id), and with its right: whether it may speak first is asked where the line is written, as for its own words.
  *   NOT IN A LOOP: a script writes as fast as it runs, and each line is one new message to the person. MOST in EACH_MS of one job, and the next is refused.
  */

@@ -449,7 +449,7 @@ const SESSION_NO_CARD = [
   ["_lockedModel", "a model name"],
   ["_machineInputAt", "a time in ms"],
   ["_markProofStart", "a reset mark proof record for the billing row"],
-  ["_markUnheard", "a yes or no"],
+  ["_markUnheard", "one fixed word, or a no"],
   ["_marksRestored", "a yes or no"],
   ["_metaUnread", "a socket name and path"],
   ["_mgrIntroSeen", "a yes or no, or a build version"],
