@@ -8967,7 +8967,8 @@ await section(async () => {
   // builds 5592407 bytes, +20415 over 2.369.439's signed 5571992 (+0.37 %), 91024 under the stop (the integrator's reading of both builds'
   // metafiles: int361/logs/train439/bundle107/bundle107-660648051-defa269cb.tsv). Past 2 % before the cut is a new stop and a new reading.
   // 主开发 r11034: at the train's move onto 2.369.440 the base is that release's signed size, 5577445; the margin stays 0.02 (2 %), its stop 5688993.
-  const RELEASE_BUNDLE_BYTES = 6506683, DEVICE_BUNDLE_MARGIN = 0.02;
+  // 2.5 % for the first release of 2027-01 alone (主开发 r20002); the cut writes 0.02 again with the new signed size. 6640356 bytes as shipped. What came, before the strip: programs installed, updated and removed on each computer (cli-update-run 17090, program-facts 11467, cli-update-plan 10954, login-shell 8736, program-act 6653, cli-copies 5211, disk-free 2676, remote-prelude 2622), one command of Codex one card (codex-code-mode 13788, codex-message-manager +7690), what a conversation does (turn-state 12459)
+  const RELEASE_BUNDLE_BYTES = 6506683, DEVICE_BUNDLE_MARGIN = 0.025;
   ok(verdictOf(strips107), '§107 build:agentd strips the device bundle (scripts/agentd-bundle-strip.mjs) right after esbuild writes it to a side name, renaming it into data/bin/vibespace-agentd.js, and before agentd-release.mjs hashes it', script107);
   const r107 = await build107(ext107);
   const got107 = libs107(r107), extra107 = got107.filter((l) => !Object.hasOwn(DEVICE_LIBS, l));
