@@ -357,8 +357,14 @@ export function installSidebarTasks(SidebarClass) {
   // old one: each ask compares what the kept order was reckoned from (the groups, the conversations, the statuses, the waiting windows); a group
   // written in place drops it (_upsertTaskLocal). Every caller gets a list of its own. The bucket reads `waiting` alone, so where no window waits no group
   // is walked at all (主开发 r17859)
+  /** who needs the person, as the order of the groups is compared by it: reckoned once for the turn of the page, as the order is (a form asks many times for one letter) */
+  proto._needsSig = function(rows, statuses) {
+    const had = this._needsKept, blink = [...(this.app.getWaitingSessionKeys?.() || [])].join('\n'), open = this.app._inboxModel?.todos?.open || null; if (had && had.rows === rows && had.statuses === statuses && had.blink === blink && had.open === open) return had.sig;
+    const mine = this._needsKept = { rows, statuses, blink, open, sig: this._needsNow ? [...this._needsNow().keys()].join('\n') : blink };
+    queueMicrotask(() => { if (this._needsKept === mine) this._needsKept = null; }); return mine.sig;
+  };
   proto._taskBoardOrder = function() {
-    const tasks = (this._tasks || []).filter((t) => !isMaking(t)) /* (row B-5418: a team that waits for its lead is nobody's to see yet) */, rows = this._allSessions, statuses = this._sessionStatuses, waiting = (this._needsNow ? [...this._needsNow().keys()] : [...(this.app.getWaitingSessionKeys?.() || [])]).join('\n');   // (who needs the person, and not whose window blinks)
+    const tasks = (this._tasks || []).filter((t) => !isMaking(t)) /* (row B-5418: a team that waits for its lead is nobody's to see yet) */, rows = this._allSessions, statuses = this._sessionStatuses, waiting = this._needsSig(rows, statuses);   // (who needs the person, and not whose window blinks)
     let kept = this._boardKept;
     if (!kept || kept.tasks !== this._tasks || kept.rows !== rows || kept.statuses !== statuses || kept.waiting !== waiting) {
       const bucket = new Map(tasks.map((t) => [t, waiting && this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));

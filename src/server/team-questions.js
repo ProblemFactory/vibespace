@@ -177,10 +177,10 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
 
   /** WHAT WAITS, LOOKED AT ANEW */
   function sweep() {
-    const u = todos(), tk = store(); if (!ready || !u || !tk) return; const t = now(), waits = u.itemsWithLead(), moved = u.idsWhere((i) => i.status === 'open' && i.lies && i.lies.with === 'person').map((id) => u.get(id));
+    const u = todos(), tk = store(); if (!ready || !u || !tk) return; const t = now(), waits = u.itemsWithLead(), moved = u.idsWhere((i) => i.status === 'open' && i.lies && i.lies.with === 'person').map((id) => u.get(id)).filter(TQ.inWords);   // (what a member only told them is theirs to read: no answer is due that could be over)
     for (const id of [...odd.keys()]) if (![...waits, ...moved].some((i) => i.id === id)) odd.delete(id);
     /** …and one of a member that the person archived: nobody waits for that answer any more, and an old member's question is what the person did not want to find. The record says that it ended with that */
-    const ends = (it) => { odd.delete(it.id); u.closeWithMember([it.id], { by: TQ.BY_USER, member: it.sessionName || nameNow(it.sessionKey) }); log(`${it.lies.team}: ${it.id} is over, for the person put its member away`); };
+    const ends = (it) => { odd.delete(it.id); if (!TQ.inWords(it)) u.resolveAnswered([it.id], 'ask-over'); else u.closeWithMember([it.id], { by: TQ.BY_USER, member: it.sessionName || nameNow(it.sessionKey) }); log(`${it.lies.team}: ${it.id} is over, for the person put its member away`); };
     for (const it of moved) { const had = odd.get(it.id); if (putAway(it.sessionKey) !== true) odd.delete(it.id); else if (!had) odd.set(it.id, { why: 'put_away', at: t }); else if (t - had.at >= TICK_MS) ends(it); }   // (half a minute on, however often somebody looks: what was archived by a slip and is back by then keeps its question)
     for (const it of waits) {
       if (busy.has(it.id)) continue; const T = it.lies.team, team = tk.ledOf(T), raw = team ? tk.get(T) : null, lead = team && team.lead;

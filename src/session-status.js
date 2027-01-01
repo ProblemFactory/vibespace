@@ -214,11 +214,11 @@ class SessionStatusManager {
   }
 
   /** row B-5418: A TURN ENDED THAT BEGAN AT `began`: what the agent had said of itself before that is over (`past`), for it was asked on, or went on, and said nothing anew. Held against the turn's BEGINNING: a word of the very turn that ends stands. What the person set stands till they change it.
-   *  That it NEEDS AN ANSWER goes only once the person wrote to it behind that (`typedAt`): a job's result or a message of another conversation answers nothing.
+   *  That it NEEDS AN ANSWER goes only once the person wrote to it behind that (`typedAt`): a job's result or a message of another conversation answers nothing. A member's word (`lies`) has a question of its own beside it, which stands for itself, and its lead may have answered that: its word goes as any other.
    *  The record stays as it was, with its hour; the pages show it no more (src/lib/team-model.js asListed) → whether it is over now */
   turnOver(key, began, { typedAt = 0 } = {}) {
     if (this._hold.held()) return false; const rec = this._state.statuses[key]; if (!rec || rec.past || rec.setBy !== 'agent' || !(rec.state || rec.reason) || !(Number(began) > 0) || !(Number(rec.at) < began)) return false;
-    if (rec.state === 'needs-input' && !(Number(typedAt) > Number(rec.at))) return false;
+    if (rec.state === 'needs-input' && !rec.lies && !(Number(typedAt) > Number(rec.at))) return false;
     rec.past = true; this._save(); this._notify([key]); return true;
   }
 
