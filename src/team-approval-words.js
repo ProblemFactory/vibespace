@@ -27,8 +27,9 @@ function questionOf(q) {
 function wholeOf(permission, { cwd = '', helper = '' } = {}) {
   const p = permission || {}; if (p.kind === 'user_input') return (p.questions || (isObj(p.input) && p.input.questions) || []).map(questionOf).join('\n');
   if (!isObj(p.input) || !p.toolName) return ''; const keys = Object.keys(p.input).filter((k) => p.input[k] !== undefined && p.input[k] !== null && p.input[k] !== ''); if (!keys.length) return '';
-  const say = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2)), row = (k) => `  ${k}:\n${set(say(p.input[k]))}`, step = keys.filter((k) => k !== 'cwd' && !aboutOf(p, k)), about = keys.filter((k) => aboutOf(p, k)), flat = (v) => String(v).replace(/\s*\n\s*/g, ' ');
+  const say = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2)), row = (k) => `  ${k}:\n${set(say(p.input[k]))}`, step = keys.filter((k) => k !== 'cwd' && !aboutOf(p, k)), stopped = isObj(p.asked) && Array.isArray(p.asked.paths) ? p.asked.paths : [], about = keys.filter((k) => aboutOf(p, k)), flat = (v) => String(v).replace(/\s*\n\s*/g, ' ');
   return [`  Tool: ${flat(Object.hasOwn(TOOLS, p.toolName) ? TOOLS[p.toolName] : p.toolName)}${p.method ? ` (${flat(p.method)})` : ''}`, ...(helper ? [`  Asked by a helper inside that conversation: ${flat(helper)}`] : []), p.input.cwd ? `  Folder it runs in: ${flat(p.input.cwd)}` : `  Folder of that conversation: ${flat(cwd) || '(not known)'}`, ...step.map(row),
+    ...(stopped.length ? ['  The path that its program stopped for, written out in full:', set(stopped.join('\n'))] : []),   // (the command may hide it: a variable, «..», a folder that its shell stands in by now)
     ...(about.length ? [`  What the member ${p.method ? 'or its program' : 'itself'} says about it. Nobody checked this, and it gives no permission:`, ...about.map(row)] : [])].join('\n');
 }
 /** …in one line, for a list and for the record of what was answered */

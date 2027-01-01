@@ -59,6 +59,7 @@ function waitingOf(s, rows = []) {
  * @param {(what: { from, group, id }) => Promise} o.takeBack   a message of `from` that nobody has read is taken back (src/server/groups-engine.js takeBack)
  * @param {() => Promise<boolean>} o.fence   does Codex's sandbox work on this machine
  * @param {(s: object, step: object) => Promise<boolean|null>} o.asksFirst   does a rule in the files that count for that conversation ask about this step (src/server/team-line-read.js)
+ * @param {(s: object, step: object, named: string[]) => Promise<object|null>} o.touches   what that step names on the disk, and the paths that its program stopped for (the same file) → { guarded, known } | null
  * @param {string} o.dataDir   whose secrets are masked (src/agent-output-belt.js): in what another conversation reads, and in a lead's words before they are kept · `mask`: a suite's own
  * @param {(s: object, key: string) => object|null} o.holdOf   the hold it stands under (src/server/member-holds.js)
  * @param {(s: object, frame: object) => object} o.write   the lead's road to the program (src/server/helper-asks.js answerByLead)
@@ -68,7 +69,7 @@ function waitingOf(s, rows = []) {
  * @param {(s: object, rid: string) => boolean} o.inTray   does this request stand in For you already, or was it hidden there by the person · `tray(s)`: For you looks at that conversation again (src/server/main-asks.js, helper-asks.js `sync`)
  * @param {() => Promise} o.begun   all that ran is back on the list
  */
-function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, takeBack = async () => { }, fence = async () => false, asksFirst = async () => null, dataDir = null, mask = (t) => require('../agent-output-belt.js').maskForSink(t, { dataDir, message: true }), holdOf = () => null, write, beside = async () => { }, toPerson = () => { }, inTray = () => false, tray = () => { }, changed = () => { }, begun = () => Promise.resolve(), now = Date.now, log = () => { }, clock = { set: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clear: clearTimeout } }) {
+function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, takeBack = async () => { }, fence = async () => false, asksFirst = async () => null, touches = async () => null, dataDir = null, mask = (t) => require('../agent-output-belt.js').maskForSink(t, { dataDir, message: true }), holdOf = () => null, write, beside = async () => { }, toPerson = () => { }, inTray = () => false, tray = () => { }, changed = () => { }, begun = () => Promise.resolve(), now = Date.now, log = () => { }, clock = { set: (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; }, clear: clearTimeout } }) {
   let ready = false, from = now(), timer = null, fenced = false;
   const judging = new Map(), had = new Map(), tried = new WeakMap(), busy = new Set(), soon = new Map(), turns = new Map(), absent = new Map(), sent = new Map(), behind = new Map();   // the requests that are being judged → { at, clock } · what lies with a lead: its id → { T, row } · a conversation → those of its requests that were judged once, whatever came of it · the rows an answer is on its way for · one lead and member → the clock of their message · lead → its last turn's end { opened, at } · rows of one that does not run → since when · a row → the message that told of it { from, group, id, rows } · a row whose message is held back, sent while its lead was in a turn → when that turn ended, 0: not yet
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };
@@ -89,19 +90,19 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
   function lacks(lead, p) { const pick = lead._toolPick || {}; return (toolAllowlistCaps(lead.backend) || {}).kind === 'tools' ? (Array.isArray(pick.deny) ? pick.deny : []).includes(p.toolName) : /^Web/.test(String(p.toolName)); }
   /** a request as its lead reads it: what the belt for an agent's text changes in it, or takes off it, is not what would run */
   const readBy = (whole) => PT.toAgentText(whole, { kind: 'block', max: TA.WHOLE_MAX + 200 });
-  /** all of them but `ruled`, which files say: read at once */
+  /** all of them but `ruled` and `paths`, which files say: read at once */
   function factsOf(p, key, s, w) {
     const words = w.permission.kind === 'user_input', hit = p.team.lead ? liveOf(p.team.lead) : null, l = hit ? hit.s : null, whole = W.wholeOf(w.permission, { cwd: s.cwd || '', helper: w.helper }), hold = holdOf(s, key), at = p.here.find((k) => sameConversation(k, key));
     return { team: p.team, here: p.here, asker: at || key, program: s.backend, permission: w.permission, whole, words, own: !words && /vibespace-/i.test(JSON.stringify(w.permission.input || '')), away: !!(s.host || (l && l.host)), saidNo: saidNo(p.led, key, s, w.permission), held: !!hold && !hold.by, secret: !!whole && (mask(whole) !== whole || readBy(whole) !== whole), plans: CEILING.inPlan(s), files: null,
       mine: CEILING.stepsOfSession(s, { fence: fenced }), lead: { ...leadFacts(p.team.lead), ...(l ? { plans: CEILING.inPlan(l), lacks: lacks(l, w.permission), bounds: CEILING.stepsOfSession(l, { fence: fenced }) } : {}) } };
   }
-  /** by what is known at once. `ruled`: as it was read */
-  const verdict = (p, key, s, w, ruled = false) => (w.permission ? TA.goesTo({ ...factsOf(p, key, s, w), ruled }) : { with: 'person', lead: p.team.lead, why: 'not_known' });
-  /** THE WHOLE VERDICT: the files of settings are asked where all else would let it go to the lead, those that count for the member and those that count for the lead, for its yes is good for what it would do unasked itself */
+  /** by what is known at once. `ruled`, `paths`: as they were read */
+  const verdict = (p, key, s, w, ruled = false, paths = { guarded: false, known: true }) => (w.permission ? TA.goesTo({ ...factsOf(p, key, s, w), ruled, paths }) : { with: 'person', lead: p.team.lead, why: 'not_known' });
+  /** THE WHOLE VERDICT: the files of settings are asked where all else would let it go to the lead, those that count for the member and those that count for the lead, for its yes is good for what it would do unasked itself. And what the step touches is looked up on the disk */
   async function judged(key, s, w) {
     fenced = (await Promise.resolve(fence()).catch(() => false)) === true; let p = placeOf(key); if (!p) return null; const quick = verdict(p, key, s, w); if (!quick || quick.with !== 'lead' || w.permission.kind === 'user_input') return quick;
-    const l = liveOf(p.team.lead), step = stepOf(w.permission), all = await Promise.all([s, l && l.s].map((x) => (x ? Promise.resolve(asksFirst(x, step)).catch(() => null) : null))), ruled = all.includes(true) ? true : all.every((x) => x === false) ? false : null;
-    p = placeOf(key); return p ? verdict(p, key, s, w, ruled) : null;
+    const l = liveOf(p.team.lead), step = stepOf(w.permission), named = (w.permission.asked || {}).paths || [], [paths, ...all] = await Promise.all([Promise.resolve(touches(s, { ...step, input: w.permission.input }, named)).catch(() => null), ...[s, l && l.s].map((x) => (x ? Promise.resolve(asksFirst(x, step)).catch(() => null) : null))]), ruled = all.includes(true) ? true : all.every((x) => x === false) ? false : null;
+    p = placeOf(key); return p ? verdict(p, key, s, w, ruled, paths) : null;
   }
 
   // ── IT COMES, IT WAITS, IT GOES ON ──

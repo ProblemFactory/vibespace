@@ -26,11 +26,15 @@ const TL = require('../team-line.js');
 const UN = require('../unasked.js');
 const BR = require('../folder-brings.js');
 const AF = require('../ask-first.js');
+const SP = require('../step-paths.js');
+const TA = require('../team-approval.js');
 const { tomlTokenize } = require('../harness-config.js');
 const { repoOf } = require('./repo-root.js');
 
 /** how long one line may take, all its files together (主开发 r16127) */
 const BOUND_MS = 5000;
+/** how many paths of one step are looked up: one that names more is the person's to judge */
+const MOST = 60;
 /** less than this is no time for a question: a pool's worker that is ended at its deadline would be a sound one */
 const ASK_MIN_MS = 200;
 /** what one line reads, all its files together: they are parsed on the hub's loop */
@@ -286,7 +290,34 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
       return said !== false ? said : layers.some((l) => l.error || l.unread || l.dropInsUnread || l.dropInsLeft) ? null : false;
     } catch { return null; }
   }
-  return { lineOf, answersOf, bringsOf, placeOf, asksFirst };
+  /** …AND WHAT DOES THAT STEP TOUCH (row B-5418, 主开发 r19983 and r19988; the words of its line: src/step-paths.js) → { guarded: it names, or one of its paths is or lies in, something that says what runs or what is allowed (src/team-approval.js GUARDED) · null: not all of it could be looked up, known: where its program stopped is a path that can be looked up at all }. `named`: the paths that its program says it stopped for.
+   *  A path is what the disk says it is: links are followed, «..» goes up from where a link leads, and what is not there yet ends where its folder does. Within the folder the names from there on count: a folder of one's own may lie under a `.claude`. One that is such a thing itself, or lies in a .git or a .ssh, is guarded as a whole.
+   *  A path that its program stopped for is a whole one (a pattern it hands on as it is written, and says that it cannot tell). One that holds something of the kind, or all of the folder, is taken for it.
+   *  `MOST` looks at the most. Of a longer line, a message or a text that is written into a file, the words go first that begin with nothing that lies in the folder: no link stands there, and the text was read for its names. Never throws */
+  async function touches(folder, step, { named = [] } = {}) {
+    const files = filesUntil(now() + boundMs), line = SP.ofStep(step), names = (...own) => TA.guarded(SP.namesIn(own.filter(Boolean).reduce((t, f) => t.split(f).join(' '), line.text)));
+    const partsOf = (p) => String(p || '').split('/').filter((x) => x && x !== '.'), stands = (f) => TA.guarded(partsOf(f).slice(-1)) || partsOf(f).some((x) => ['.git', '.ssh'].includes(x.toLowerCase()));
+    let base, mine; try { base = await files.real(folder); mine = await files.real(home()).catch(() => home()); } catch { return { guarded: names(folder) || stands(folder) ? true : null, known: false }; }
+    named = [...new Set([...named, ...line.whole.map((w) => (w.startsWith('~') ? w : path.resolve(base, w)))])];   // (a tool that reads is handed its path itself)
+    const whole = (w) => w.startsWith('/') || w === '~' || w.startsWith('~/'), from = new Set([base]), known = named.every((n) => whole(n) && !/[*?[\]]/.test(n));
+    if (stands(folder) || stands(base) || names(folder, base) || line.words.some((w) => !whole(w) && TA.guarded(partsOf(w)))) return { guarded: true, known };
+    for (const n of named) { const to = path.resolve(n), w = line.words.map((x) => path.normalize(x).replace(/\/+$/, '')).find((x) => x && !whole(x) && !x.startsWith('.') && to.endsWith(`/${x}`)); if (w) from.add(to.slice(0, -w.length - 1)); }   // (its shell may stand in another folder than the one it began in: the word that the path was made of says where)
+    const none = (e) => absent(e) || (!!e && e.code === 'ENAMETOOLONG'), there = async (d) => { try { return await files.names(d); } catch (e) { if (none(e)) return []; throw e; } };   // (a message is one word of its line: nothing bears a name of that length)
+    const real = async (p, start) => {
+      let at = whole(p) ? '/' : start, is = true;
+      for (const c of partsOf(p === '~' || p.startsWith('~/') ? path.join(mine, p.slice(1)) : p)) { if (c === '..') { at = path.dirname(at); is = true; continue; } at = path.join(at, c); if (is) try { at = await files.real(at); } catch (e) { if (!none(e)) throw e; is = false; } }
+      return { at, is };
+    };
+    let words = line.words.filter((w) => !named.includes(w)), missed = false;
+    if (words.length > MOST) { const lies = new Set(); try { for (const d of from) for (const n of await there(d)) lies.add(n.toLowerCase()); } catch { return { guarded: null, known }; } words = words.filter((w) => whole(w) || partsOf(w).includes('..') || lies.has(String(partsOf(w)[0]).toLowerCase())); if (words.length > MOST) return { guarded: null, known }; }
+    for (const p of [...named, ...words]) for (const start of whole(p) ? [base] : from) try {
+      const { at, is } = await real(p, start), rel = path.relative(base, at), inside = rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`));
+      if (TA.guarded((inside ? rel : at).split(path.sep))) return { guarded: true, known }; if (!named.includes(p)) continue;
+      if (`${base}${path.sep}`.startsWith(at === path.sep ? at : `${at}${path.sep}`) || (is && TA.guarded(await there(at)))) return { guarded: true, known };
+    } catch { missed = true; }
+    return { guarded: missed ? null : false, known };
+  }
+  return { lineOf, answersOf, bringsOf, placeOf, asksFirst, touches };
 }
 
 module.exports = { create, digest, configEntries, BOUND_MS, BYTES_MAX, FILES_MAX };
