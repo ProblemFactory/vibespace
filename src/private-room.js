@@ -19,11 +19,12 @@ const SAME_MS = 10 * 60e3;   // how far two clocks may be apart on one and the s
 const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n').trim();
 /** the question that an answer stands to, as the person asked for it reads it: without the lines that say when it was filed and what its parts are called, which its agent reads (src/inbox-reply.js composeReply) */
 const askedOn = (quote) => { const l = String(quote).split('\n'), i = l.indexOf('detail:'); if (/^filed .+ · urgency \w+$/.test(l[0])) l[0] = null; if (i > 0) l[i] = null; if (l.length > 1 && /^options: /.test(l[l.length - 1] || '')) l.pop(); return l.filter((x) => x !== null).join('\n').trim(); };
-/** the line that Claude Code writes beside a picture its agent read, of its size. In the chat's file nothing says that it is the program's, and it would pass for the person's own words: known by its shape, where nobody typed it */
-const PICTURE_RE = /^\s*\[Image: original \d+x\d+, displayed at \d+x\d+/, pictureLine = (m) => m.typed !== true && !m.originKind && PICTURE_RE.test(textOf(m));
+/** TWO THINGS THAT CLAUDE CODE WRITES IN A PERSON'S PLACE, and that pass for the person's own words where a list or a file's map does not say that they are the program's: the line beside a picture its agent read, of its size; and the summary of a compaction, which begins with a mark of its own where somebody else's words are in it
+ *  (by its first words, as the others, it is known no more). By their beginning, where nobody typed them; a summary in a list by its own word as well (`summary`, its record's) */
+const OWN_RE = /^\s*(?:\[Image: original \d+x\d+, displayed at \d+x\d+|\W{0,5}artifact-content-authored-by-others\b)/, ownLine = (m) => m.typed !== true && !m.originKind && OWN_RE.test(textOf(m));
 /** what the person typed on this card → { text, quote? (of the question it answers), pictures? } | null: none of a person's talk */
 function typedOn(m) {
-  if (!m || m.role !== 'user' || m.rewound || pictureLine(m)) return null;
+  if (!m || m.role !== 'user' || m.rewound || m.summary === true || ownLine(m)) return null;
   const who = personRow(m); if (!who.person || who.why === 'command') return null;
   if (m.typed && localCommandText(textOf(m))) return null;   // (one typed from here stands in the list as its bare words until the program has written it down as a command)
   const raw = textOf(m), ans = who.why === 'tray-answer' ? parseReply(raw) : null, pictures = (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'image').length, text = ans ? ans.reply.trim() : raw;
@@ -39,8 +40,8 @@ function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'i
 const HOOK_RE = /^\s*Stop hook feedback:/, hookSaid = (c) => HOOK_RE.test(textOf(c)) && personRow(c).why === 'notification';
 /** ONLY A CARD THAT BEGAN A TURN OF ITS OWN ENDS THE PERSON'S, and where nothing says that it did, it did not (row B-c171: the answers of a lead were laid under no question, for the messages of its groups that came along with the person's own words passed for the next turn). These begin none:
  *  the messages of a group that a turn's hook brought in (their card's name says so: src/group-card.js cardId; one that woke the conversation has another), what VibeSpace says there by itself, and a line of the program's own that names nobody. Where the list says that a turn begins with it (`turnStart`), it does */
-const rodeIn = (m) => pictureLine(m) || (m.turnStart !== true && ((!!m.peerGroup && /:gm:/.test(m.id || '')) || m.ownNotice === true || (m.synthetic === true && !m.originKind)));
-const endOf = (m) => { if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
+const rodeIn = (m) => ownLine(m) || (m.turnStart !== true && ((!!m.peerGroup && /:gm:/.test(m.id || '')) || m.ownNotice === true || (m.synthetic === true && !m.originKind)));
+const endOf = (m) => { if (m.summary === true) return 'no'; if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
   if (rodeIn(m)) return personRow({ ...m, synthetic: false }).why === 'interrupt' ? 'stopped' : 'rode'; const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
 
 /** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }]. `late`: the head */
@@ -76,7 +77,7 @@ function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) 
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
 /** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn) */
-const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && PICTURE_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
+const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && OWN_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
 /** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap, with what was typed into a running turn: [{ line, ts, note?, other?, isCompact?, mid?, picture? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
  *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {

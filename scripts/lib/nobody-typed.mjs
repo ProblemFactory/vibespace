@@ -4,6 +4,8 @@ const T0 = Date.UTC(2026, 11, 20, 12), iso = (ts) => new Date(ts).toISOString(),
 export const QUESTION = 'is the gate shut?', ANSWER = 'It is shut.', HALF = 'I look at the gate';
 export const PICTURE = '[Image: original 2200x1480, displayed at 2000x1345. Multiply coordinates by 1.10 to map to original image.]';
 const GROUP = { id: 'g-5d403efe', name: 'two', from: 'name-c', vendorId: 'v-1' }, JOB = '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>';
+/** the summary of a compaction as the newer Claude Code writes it where words of others are in the conversation: a mark stands in front of the sentence that every one begins with */
+export const SUMMARY = '<artifact-content-authored-by-others>\nThis session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nThe crane was oiled.';
 const at = (ts, run) => { const was = Date.now; Date.now = () => ts; try { return run(); } finally { Date.now = was; } };
 
 /** each kind → how it comes: `door(N, session, ts)` by VibeSpace's own hand, `rec(ts)` as the program writes it (live), `file(ts)` as its file has it, `card(ts)` what VibeSpace keeps of it and lays at its time into a list that is read again */
@@ -14,6 +16,7 @@ export const KINDS = {
   'a group\'s message that came along': { door: (N, s, ts) => at(ts, () => N.feedPeerCard(s, { fromName: 'name-c', text: 'the crane is oiled', kind: 'group', group: { ...GROUP, at: ts - 5000 } })), card: (ts) => ({ type: 'vs-group-card', fromName: 'name-c', text: 'the crane is oiled', shownAt: ts, group: { ...GROUP, at: ts - 5000 } }) },
   'a group\'s message that wakes': { door: (N, s, ts) => at(ts, () => N.feedPeerCard(s, { fromName: 'name-c', text: '@lead the crane is oiled', kind: 'peer', recorded: 'You were @mentioned', group: { ...GROUP, at: ts - 4000 } })) },
   'a job\'s word': { rec: (ts) => ({ type: 'attachment', uuid: `k-${ts}`, timestamp: iso(ts), attachment: { type: 'queued_command', prompt: JOB, commandMode: 'task-notification' } }), file: (ts) => ({ type: 'attachment', uuid: `k-${ts}`, timestamp: iso(ts), attachment: { type: 'queued_command', prompt: JOB, commandMode: 'task-notification' } }) },
+  'a compaction\'s summary': { rec: (ts) => ({ type: 'user', isSynthetic: true, isCompactSummary: true, uuid: `k-${ts}`, timestamp: iso(ts), message: { role: 'user', content: SUMMARY } }), file: (ts) => ({ type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, uuid: `k-${ts}`, timestamp: iso(ts), message: { role: 'user', content: SUMMARY } }) },
 };
 /** …and when: the turn began at rest or the words went into one that ran, and by then it had done nothing that anybody heard of, had run a command, had said half of it, or was writing the answer */
 export const MOMENTS = ['at rest, at once', 'at rest', 'at rest, behind half of it', 'at rest, as it writes', 'at work', 'at work, behind half of it'];
