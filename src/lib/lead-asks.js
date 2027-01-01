@@ -27,7 +27,7 @@ export const liesWords = (t, lies) => (!lies ? '' : lies.with === 'lead' ? t('It
 // ── what a lead answered ──
 const known = new Map(), hears = new Set();   // `team member` → { at: as new as that, list, asks: it is on its way }
 /** whoever shows such answers hears that some came → off */
-export const onAnswers = (fn, signal) => { hears.add(fn); signal?.addEventListener('abort', () => hears.delete(fn), { once: true }); return () => hears.delete(fn); };
+export const onAnswers = (fn, signal) => { const off = () => { hears.delete(fn); signal?.removeEventListener('abort', off); }; hears.add(fn); signal?.addEventListener('abort', off, { once: true }); return off; };   // (let go before its window closes, nothing of it waits for that)
 /** the answers of the lead of `team` to its member `key`, the newest first, as far as this page has them; what is new is asked for → [{ id, rid, call, yes, kind, what, text, name, by, at }] */
 export function answersOf(team, key) {
   const last = Object.entries((team && team.led && team.led.asks && team.led.asks.last) || {}).filter(([k]) => sameConversation(k, key)).map(([, at]) => at).pop() || 0; if (!last) return []; const tag = `${team.id} ${key}`, had = known.get(tag); if (had && (had.at >= last || had.asks >= last)) return had.list;

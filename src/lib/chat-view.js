@@ -864,7 +864,7 @@ class ChatView {
     this._needsCards.start(winInfo?._listenerCtl?.signal);
     const named = () => { for (const c of this._messageList.querySelectorAll('.chat-permission-inline')) c._named?.(); this._setPendingAsks(this._asksAll || []); };
     const answeredNow = () => { named(); for (const m of this._messages || []) { const p = m && m.permission, e = p && p.resolved && this._elements?.get(m.id); if (e && !e.querySelector('.chat-permission-inline') && this._renderers._leadAnswered(p)) this._renderers.renderPermissionOverlay(e, m); } };   // (a step that is through has no such line: one that its lead allowed gets it as its answer is read)
-    this._unNamed = app?.sidebar?.hearList?.(named); onAnswers(answeredNow, winInfo?._listenerCtl?.signal);   // (a card may stand before this page's list does, and a name or a team may change while it waits)
+    this._unNamed = app?.sidebar?.hearList?.(named); this._unAnswered = onAnswers(answeredNow, winInfo?._listenerCtl?.signal);   // (a card may stand before this page's list does, and a name or a team may change while it waits)
 
     // Scroll minimap — semantic scrollbar showing turns
     // The minimap's pointer events live on the CONTAINER, not on the message
@@ -11605,7 +11605,7 @@ class ChatView {
     clearTimeout(this._historyReaskTimer); this._historyReaskTimer = null; try { this._historyAskCancel?.(); this._historyReloadCancel?.(); this._historyReadyOff?.(); } catch { }   // row B-422c: a closed view asks nothing again
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed
     try { this._needsCards?.stop(); } catch { } // lane chat-needs-you-card
-    this._unNamed?.();   // …and no card of it hears the list any more
+    this._unNamed?.(); this._unAnswered?.();   // …and no card of it hears the list any more, nor what a lead answered
     try { this._signInCard?.destroy(); } catch { } // lane door-signin-card
     try { this._sayShown(false); } catch { } this._disposedSaid = true;   // C2: a closed window is not shown — said once, then nothing more
     this._disposed = true;
