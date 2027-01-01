@@ -14,6 +14,7 @@
 //      its tooltip (the instant tooltip on a real hover) reads "全部 → UCI Max", the inbox chip still
 //      shows its number; a click on the chip opens the billing switcher, whose pool row names
 //      "全部 → UCI Max"
+//   1b the tip's box, hidden, says nothing any more, and a thing taken out of the page under the pointer leaves no tip behind
 //   2  a 2-tab chain without inbox chips resized 1240 → 400 → 1240 px ⇒ compact → icon → compact, re-decided
 //      by the ResizeObserver alone (a 200 px tab cannot hold a 30-character title beside every word)
 //   3  one window alone at 1240 px ⇒ the chip is full ("全部 → UCI Max" drawn) and the whole title shows
@@ -295,6 +296,29 @@ else await (async () => {
       ok(Array.isArray(menu) && menu.length >= 2, 'a click on the chip opens the billing switcher', S(menu));
       ok(Array.isArray(menu) && menu.some((l) => l.includes('全部') && l.includes('→ UCI Max')), `…whose pool row names "${FULL_WORDS}" (the words the chip dropped)`, S(menu));
       await ev(`document.querySelectorAll('.context-menu').forEach((m) => m.remove()); return true;`);
+    }
+
+    // ── 1b · the box of the tip, hidden ── (two things of this scene's own in the corner, above all else: no chip that is painted anew may say its tip again in between)
+    {
+      await ev(`for (const [id, left] of [['tip-says', 8], ['tip-silent', 60]]) { const d = document.createElement('div'); d.id = id; d.style.cssText = 'position:fixed;bottom:8px;width:40px;height:40px;z-index:2147483647;background:#888;left:' + left + 'px'; if (id === 'tip-says') d.dataset.tip = 'a name that is cleared'; document.body.appendChild(d); } return true;`);
+      const at = await ev(`return ['tip-says', 'tip-silent'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });`);
+      const tipNow = () => ev(`const t = document.querySelector('.instant-tooltip'); return t ? [t.style.display, t.textContent] : null;`);
+      const tipComes = async (want) => { for (let i = 0; i < 60; i++) { const t = await tipNow(); if (S(t) === S(want)) return { came: true, t }; await sleep(50); } return { came: false, t: await tipNow() }; };   // (came: it stood there in time; t: what stood there last)
+      const SAID = ['block', 'a name that is cleared'], GONE = ['none', ''];
+      await mouse('mouseMoved', ...at[0]);
+      let r = await tipComes(SAID);
+      ok(r.came, 'a pointer over a thing with a tip shows it', S(r.t));
+      await mouse('mouseMoved', ...at[1]);
+      r = await tipComes(GONE);
+      ok(r.came, 'the pointer goes: the box is hidden AND says nothing any more (a cleared name is nowhere in the page)', S(r.t));
+      await mouse('mouseMoved', ...at[0]);
+      r = await tipComes(SAID);
+      ok(r.came, 'over it again: the same tip', S(r.t));
+      await ev(`document.getElementById('tip-says').remove(); return true;`);
+      await mouse('mouseMoved', ...at[1]);
+      r = await tipComes(GONE);
+      ok(r.came, 'the thing is taken out of the page under the pointer: the next thing the pointer comes to ends its tip', S(r.t));
+      await ev(`document.getElementById('tip-silent').remove(); return true;`);
     }
 
     // ── 2 · the chain re-decides on a resize ──
