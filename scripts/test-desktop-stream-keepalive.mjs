@@ -58,7 +58,8 @@ srv.on('upgrade', (req, socket, head) => ds.handleUpgrade(req, socket, head, ds.
 await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const port = srv.address().port;
 
-async function slowReaderLeg(DSmod, PING6 = 300) {
+const ROUNDS6 = 6;
+async function slowReaderLeg(DSmod, PING6 = 600) {
   // THE MEASUREMENT (K1): the bridge's keepalive is a WebSocket PROTOCOL ping (ws.ping(); the browser's network
   // stack answers it, a hidden tab's timers never touch it). What delays the pong is the QUEUE: the RFB side pushes
   // into ws (up to WS_HIGH_WATER = 8 MiB before it pauses), a ping frame is queued BEHIND those bytes, and on a slow
@@ -68,10 +69,10 @@ async function slowReaderLeg(DSmod, PING6 = 300) {
   const flood = net.createServer((s) => { s.write('RFB 003.008\n'); const chunk = Buffer.alloc(64 * 1024, 7); let n = 0; const pump = () => { while (n < 160 && s.write(chunk)) n++; if (n < 160) s.once('drain', pump); }; pump(); });
   await new Promise((r) => flood.listen(0, '127.0.0.1', r));
   const fport = flood.address().port;
-  const logs6 = [];
-  // a round long against the relay's pacing (one 64 KiB chunk at RATE = 125 ms) — production rounds are 20 s
+  const logs6 = []; let cutAtMs = null; const heard6 = (m) => { if (cutAtMs === null && /closed \(no pong/.test(m)) cutAtMs = Date.now(); logs6.push(m); };
+  // a round long against the browser's requests: at RATE one comes each 125 to 256 ms (measured; a 64 KiB picture is a link's piece and a little more). Production rounds are 20 s
   const SILENT = DS.SILENT_ROUNDS_TO_CUT;
-  const ds6 = DSmod.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: fport }), log: { log: (m) => logs6.push(m), warn: (m) => logs6.push(m) }, pingMs: PING6 });
+  const ds6 = DSmod.create({ auth: { requestAuthed: () => true }, resolveTarget: () => ({ kind: 'rfb', port: fport }), log: { log: heard6, warn: heard6 }, pingMs: PING6 });
   const srv6 = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
   srv6.on('upgrade', (req, socket, head) => ds6.handleUpgrade(req, socket, head, ds6.upgradeId(new URL(req.url, 'http://x').pathname)));
   await new Promise((r) => srv6.listen(0, '127.0.0.1', r));
@@ -91,14 +92,17 @@ async function slowReaderLeg(DSmod, PING6 = 300) {
   const ws = new WebSocket(`ws://127.0.0.1:${relay.address().port}/api/vnc`);
   let got = 0, closed = null, pings = 0;
   // like noVNC: after every update it draws it asks for the next one (FramebufferUpdateRequest, 10 bytes)
-  let sinceAsk = 0; const FBU_REQ = Buffer.from([3, 1, 0, 0, 0, 0, 7, 128, 4, 56]);
-  ws.on('message', (m) => { got += m.length; sinceAsk += m.length; if (sinceAsk >= 64 * 1024) { sinceAsk = 0; try { ws.send(FBU_REQ); } catch { } } });
+  let sinceAsk = 0, lastAsk = Date.now(), askGap = 0; const FBU_REQ = Buffer.from([3, 1, 0, 0, 0, 0, 7, 128, 4, 56]);
+  // THE SCENE'S PREMISE IS MEASURED: the longest time without a request up to the verdict. A busy machine that let the link stand for a moment left one round of 300 ms with no
+  // request in it, and the bridge cut, as its rule says it must (the 2.369.468 candidate, red at its first try; forced: a stand of 700 ms is that line, and with a request in every round it is not cut)
+  const quiet = (at) => { askGap = Math.max(askGap, at - lastAsk); lastAsk = at; };
+  ws.on('message', (m) => { got += m.length; sinceAsk += m.length; if (sinceAsk >= 64 * 1024) { sinceAsk = 0; if (cutAtMs === null) quiet(Date.now()); try { ws.send(FBU_REQ); } catch { } } });
   ws.on('ping', () => { pings++; });
   ws.on('close', (code) => { closed = code; });
-  await new Promise((r) => ws.on('open', r));
-  await sleep(PING6 * 12);
+  await new Promise((r) => ws.on('open', r)); lastAsk = Date.now();
+  await sleep(PING6 * ROUNDS6); quiet(cutAtMs === null ? Date.now() : Math.max(cutAtMs, lastAsk));
   const cutLine = logs6.find((l) => /closed \(no pong/.test(l));
-  const live = { cut: !(closed === null && ws.readyState === 1 && !cutLine && got > 0), got, pings, cutLine };
+  const live = { cut: !(closed === null && ws.readyState === 1 && !cutLine && got > 0), got, pings, cutLine, longestWithoutRequest: askGap, round: PING6 };
   // …and the same socket, once the browser stops acknowledging anything (the relay stops reading AND stops relaying
   // pongs — a dead path), IS cut and named
   pathDead = true; for (const r of relays) { try { r.unpipe(); r.pause(); } catch { } }
@@ -110,6 +114,11 @@ async function slowReaderLeg(DSmod, PING6 = 300) {
   for (const r of relays) { try { r.destroy(); } catch { } }
   relay.close(); srv6.close(); flood.close();
   return { live, dead: deadR };
+}
+
+/** A try whose premise did not hold — a whole round's time with no request from the browser — is no reading of the bridge: said, and staged again, three at the most. */
+async function stagedReader(DSmod) {
+  for (let i = 1; ; i++) { const r = await slowReaderLeg(DSmod), l = r.live; if (l.longestWithoutRequest < l.round || i === 3) return r; console.log(`  · the scene did not hold (try ${i} of 3): ${l.longestWithoutRequest} ms without a request, in rounds of ${l.round} ms — no reading, staged again`); }
 }
 
 console.log('§1 a browser that answers pings stays connected; the bridge logs the open');
@@ -162,8 +171,9 @@ console.log('§3 the VNC server dropping its socket closes the browser side and 
 console.log('§6 lane desktop-keepalive (userW inc-muoshmqn-dect, "no pong for 40000 ms" ×6 in 12 h): a SLOW but LIVE browser behind a full send queue is never cut — its pong waits behind the bytes it is still reading; a socket that acknowledges NOTHING still is');
 {
   const RATE = 512 * 1024;
-  const r = await slowReaderLeg(DS);
-  ok(`a live browser reading at ${RATE / 1024} KiB/s behind a full queue (it asks for the next update as noVNC does) is NOT cut after 12 rounds (read ${Math.round(r.live.got / 1024)} KiB, ${r.live.pings} pings seen — they wait in the queue)`, !r.live.cut, r.live);
+  const r = await stagedReader(DS), held = (l) => l.longestWithoutRequest < l.round;
+  ok(`THE PREMISE: the browser asked for its next update in every round (the longest time without a request ${r.live.longestWithoutRequest} ms, a round ${r.live.round} ms)`, held(r.live), r.live);
+  ok(`a live browser reading at ${RATE / 1024} KiB/s behind a full queue (it asks for the next update as noVNC does) is NOT cut after ${ROUNDS6} rounds (read ${Math.round(r.live.got / 1024)} KiB, ${r.live.pings} pings seen — they wait in the queue)`, !r.live.cut, r.live);
   ok(`a path that acknowledges nothing (no pong, no bytes from the browser, no progress) is cut and NAMED within ${DS.SILENT_ROUNDS_TO_CUT} + 1 rounds`, gateOf(r.dead.named) && verdictOf(r.dead.inTime), r.dead);
   // CONTROL: the pre-lane rule (a pong or nothing) on the same path cuts the live reader — the bug, reproduced
   // the rule lives in src/ws-keepalive.js since the 2.369.202 integration (THE ONE keepalive both bridges arm, lane
@@ -176,8 +186,8 @@ console.log('§6 lane desktop-keepalive (userW inc-muoshmqn-dect, "no pong for 4
   ok('control: the liveness rule\'s needle is in the shipped source (src/ws-keepalive.js), and the bridge requires it once', gateOf(kaSrc.includes(needle)) && src.split(kaReq).length === 2);
   const kaOld = MUTK.write('src/ws-keepalive.js', editAnchor(kaSrc, needle, "  if (pong) return 'alive';", "src/ws-keepalive.js"), 'pong-only-ka');
   const OLD = MUTK.load('src/server/desktop-stream.js', editAnchor(src, kaReq, `require(${JSON.stringify(kaOld)})`, "src/server/desktop-stream.js"), 'pong-only');
-  const rc = await slowReaderLeg(OLD);
-  ok('CONTROL: the pong-only rule (2.369.118\'s) CUTS the same live reader — the 40 s cuts of the incident, reproduced', verdictOf(rc.live.cut), rc.live);
+  const rc = await stagedReader(OLD);
+  ok('CONTROL: the pong-only rule (2.369.118\'s) CUTS the same live reader, which asked in every round — the 40 s cuts of the incident, reproduced', verdictOf(rc.live.cut) && held(rc.live), rc.live);
   // the rule as a table
   const V = DS.livenessVerdict;
   ok('livenessVerdict: a pong ⇒ alive; bytes from the browser ⇒ alive; kernel progress through a backlog ⇒ draining; progress with NO backlog (our own small write) ⇒ silent; nothing ⇒ silent',
