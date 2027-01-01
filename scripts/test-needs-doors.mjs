@@ -1977,7 +1977,7 @@ console.log('⑦ THE RELEASE FACTS (verifier #4 / #5)');
   console.log(`  · verifier #5 judged: ${JSON.stringify(saw)}`);
   ok(v5.ok, `verifier #5: CHANGELOG ${en.head} «Fixed» says what a user of the release notices — no bullet names a door this version adds (${en.hasFixed ? en.fixed.length + ' bullets' : 'no «Fixed» under this head'}, the same in zh / ja; every section title one the style allows)`, { named: v5.named, ...saw });
   // CONTROLS: five planted heads, each red by name (pure inputs to the same verdict; nothing is written)
-  const H = '# Changelog\n\n## 2.369.999 — 2026-01-01\n\n';
+  const H = '# Changelog\n\n## 2027.1.1 — 2027-01-01\n\n';
   const sec = (lang, title, n) => `### ${title || SECTIONS[lang][FIXED_AT]}\n` + Array.from({ length: n }, (_, i) => `- fix ${i}`).join('\n') + '\n';
   const fx = (n) => [sec('en', null, n), sec('zh', null, n), sec('ja', null, n)];
   const changed = ['en', 'zh', 'ja'].map((l) => sec(l, SECTIONS[l][1], 1));

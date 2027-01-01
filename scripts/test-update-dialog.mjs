@@ -224,14 +224,14 @@ try {
     console.log(`update dialog — ${leg}`);
     await load({ lang, width, height, phone });
     await evalJs(`window.__updLabel = ${JSON.stringify(LABEL[lang])}; { const real = window.fetch; window.fetch = (u, o) => (String(u).includes('/api/changelog-diff') ? Promise.resolve(new Response(${JSON.stringify(JSON.stringify({ current: '1.0.0', latest: ALL.en[0].version, lang, entries: ALL[lang], atLatest: false }))}, { headers: { 'Content-Type': 'application/json' } })) : real(u, o)); } true`);
-    const f = await openUpdate({ phone }), rows = () => evalJs(`[...document.querySelectorAll('${DLG} .ucl-list > details.ucl-month')].map((d) => ({ open: d.open, words: d.querySelector('summary').textContent, n: d.querySelectorAll('.ucl-entry').length }))`);
+    const f = await openUpdate({ phone }), rows = () => evalJs(`[...document.querySelectorAll('${DLG} .ucl-list > .ucl-month')].map((b) => ({ open: b.getAttribute('aria-expanded') === 'true' && !b.nextElementSibling.hidden, words: b.textContent, n: b.nextElementSibling.querySelectorAll('.ucl-entry').length }))`);
     const r0 = await rows(), countOf = (r) => +(/· (\d+) /.exec(r.words) || [])[1];
     check(`${leg}: ${openN} versions of ${nearest} and ${before} stand open, ${older.length} older months are a row each, none of them drawn`, f.entries.length === openN && r0.length === older.length && verdictOf(r0.every((r) => !r.open && r.n === 0)), { entries: f.entries.length, rows: r0.slice(0, 3) });
     check(`${leg}: each row names its month and how many versions it holds (${r0.slice(0, 2).map((r) => r.words).join(' | ')})`, r0.reduce((n, r) => n + countOf(r), 0) === ALL.en.length - openN && verdictOf(r0.every((r, i) => r.words.includes(older[i].slice(0, 4)) && (lang !== 'zh' || r.words.startsWith(`${older[i].slice(0, 4)}年${+older[i].slice(5)}月 · `)))), r0.slice(0, 4));
     await evalJs(`document.querySelector('${DLG} .ucl-month').id = 'ucl-first'; document.querySelector('${DLG} .ucl-month').scrollIntoView({ block: 'center' }); true`); await sleep(200);
     await shot(`update-dialog-months-${lang}-${width}.png`);
-    if (phone) await tap('#ucl-first > summary'); else await click('#ucl-first > summary');
-    await until(`document.querySelectorAll('#ucl-first .ucl-entry').length > 0`); const r1 = await rows(); await sleep(200);
+    if (phone) await tap('#ucl-first'); else await click('#ucl-first');
+    await until(`document.querySelectorAll('#ucl-first + .ucl-month-list .ucl-entry').length > 0`); const r1 = await rows(); await sleep(200);
     await shot(`update-dialog-months-open-${lang}-${width}.png`);
     check(`${leg}: a press opens the month: its ${r1[0] && r1[0].n} versions stand below it, the others stay closed`, r1[0].open && r1[0].n === countOf(r1[0]) && verdictOf(r1.slice(1).every((r) => !r.open && r.n === 0)), r1.slice(0, 3));
   }
