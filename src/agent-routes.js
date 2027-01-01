@@ -813,7 +813,11 @@ function placeNow(s, id) {
   let p = null; try { p = require('./server/conversation-ops.js').teamTold(s, id); } catch (e) { console.warn(`[inject] ${id}: its place in a team was not told (${(e && e.code) || 'an error'}): asked again at its next turn`); }
   return p;
 }
-const teamPlace = (s, anew, p) => (p && (p.mark !== (s._teamTold || '') || (anew && p.mark)) ? p : null);
+/** …whole, or in two halves: where the team's material is told in the same text (`beside`; a start always) whoever leads hears its place there, and the page of how leading works with its next message. The mark says which half it has heard */
+const teamPlace = (s, anew, p, beside = anew) => {
+  const was = s._teamTold || ''; if (!p) return null; if (p.half && !anew && was === p.half.mark) return { mark: p.mark, text: p.half.page, page: true };
+  return p.mark === was && !(anew && p.mark) ? null : p.half && beside ? { mark: p.half.mark, text: p.half.text } : p;
+};
 const MANAGER_UNKNOWN = 'whether this session is a Group manager is not known yet — the conversation list could not be read (nothing is written over it); ask again once it is read';
 function isManagerSession(key) {
   if (!serverSetting('agents.allowGroupManagement')) return false;
@@ -1144,13 +1148,13 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     // r10175 (3): a drop at the stash's cap — ONE line at the HEAD, among the heads: parts.join counts it in every fit and drain below
     let dl = '';
     try { if (deliver) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
-    const now = placeNow(s, id), place = waitingOnly ? null : teamPlace(s, false, now); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
+    const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
+    const now = placeNow(s, id), place = waitingOnly ? null : teamPlace(s, false, now, ctxInjectionOn() && groups.some((g) => !(s._groupSeenAt || {})[g.id])); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
     if (s._markUnheard && !waitingOnly) { const why = s._markUnheard, line = require('./team-told.js').unheard(why); dl = dl ? `${dl}\n\n${line}` : line; carry.stage('mark-unheard', () => { if (s._markUnheard === why) s._markUnheard = false; }); }
-    // HOW TO SPEAK TO THE PERSON, in one line with every turn that they did not begin (the owner, 2027-01-01), for whoever may do it unasked. At the head, whose room is held before anything else is weighed: no cap cuts it. Not beside its place, which says it whole, and not with words that go into a turn that runs
-    if (now && now.speaks && !place && (waitingOnly || (['hub', 'own'].includes(beganBy(s, req)) && !(hookOriginated(req) && require('./server/prompt-begins.js').intoTurn(s))))) { const line = require('./team-told.js').reminder({ terminal: s.mode === 'terminal' }); dl = dl ? `${dl}\n\n${line}` : line; }
+    // HOW TO SPEAK TO THE PERSON, in one line with every turn that they did not begin (the owner, 2027-01-01), for whoever may do it unasked. At the head, whose room is held before anything else is weighed: no cap cuts it. Not beside its place, which says it whole (the page of how leading works does not), and not with words that go into a turn that runs
+    if (now && now.speaks && (!place || place.page) && (waitingOnly || (['hub', 'own'].includes(beganBy(s, req)) && !(hookOriginated(req) && require('./server/prompt-begins.js').intoTurn(s))))) { const line = require('./team-told.js').reminder({ terminal: s.mode === 'terminal' }); dl = dl ? `${dl}\n\n${line}` : line; }
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
-    const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
     if (onAgain) parts.push(`<vibespace-window-notice>\n${require('./older-in-place.js').ON_AGAIN}\n</vibespace-window-notice>`);
     if (firstOfNext.has(req)) { const w = notCarriedWords(s, groups); if (w) parts.push(w); }   // row B-0848
     // agents.contextInjection off ⇒ no group payloads/diffs (see task-context)

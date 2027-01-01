@@ -203,7 +203,7 @@ of the team works any more, VibeSpace begins one turn of yours for all of it, at
 then it is asked again once that is over, or an hour later.
 
 **When a member is archived** or leaves the team, what it handed in stays to be judged, and what it still had is nobody's: `show` lists it
-with the name of who had it, and you give it on. `task later` puts one off without losing it, `task drop` ends one that nobody wants.
+with the name of who had it, and you give it on. One that comes back (`resume` undoes an archive) has again what is still nobody's. `task later` puts one off without losing it, `task drop` ends one that nobody wants.
 
 Refusals: `no_task`, `no_right` (who may is in the words), `own_work` (you made it yourself), `not_in` (it was not handed in yet),
 `not_yours`, `not_free`, `has_it`, `task_over`, `no_row` and `row_taken` (of `--row`), `text_missing`, `text_too_long` (8,000 characters).
@@ -224,15 +224,18 @@ their leads, and give rights over those people. Nothing outside it, nothing over
 label, where that stands and its end are said from above. It does not speak first to the user unless that was given to it (`manage:report`).
 
 **Who gives you work, and to whom things go.** Your lead is the nearest one above you: the lead of your label, else of the one above that,
-else of the team. What you hand in lies with that one, and so does what you ask with `vibespace-ask`. A task can be put to a label
+else of the team. What you hand in lies with that one, and so does what you ask with `vibespace-ask`, or what your program asks for
+(`perm-…`). A task can be put to a label
 (`task new "…" --to "<label>"`): its lead gives it out.
 
 **What moves and what stays.** Under another label a conversation follows what is said there from then on; what it did and used stays where
 it was done. A right that a label's lead gave was given from that place: it stands when another one leads there, and goes with the label.
+Whoever leads there, or above it, takes it back, and nobody below. To open, or to ask the user, given from a label counts for whoever
+stands in it or below it: one that is moved out has it no more.
 `open` without `--label` puts the new one under the label of whoever opens it; the team's lead opens under none.
 
 `join` takes the people and the labels below it over to another label; the past stays under the old name. `away` is for one that holds
-nobody any more. Who made, moved or led one, and by which right, stands in the book: `vibespace-why team:label --of <member>`.
+nobody any more; brought back, a label stands below the nearest one that is there. Who made, moved or led one, and by which right, stands in the book: `vibespace-why team:label --of <member>`.
 
 Refusals: `no_label`, `name_taken` (the words say how to join the two), `name_missing`, `name_too_long` (60 characters), `circle` (it would
 stand below itself), `not_empty`, `leads_one` (one leads one label), `stands_there`, `no_right` (who may is in the words).
@@ -500,7 +503,8 @@ The whole team is the top layer, each label stands in the one above it, and a co
 | `--below no` | no label is made below it |
 
 - **What nobody set follows the layer above, and the smallest holds.** The user's own word at a label takes the place of all that
-  comes from above it; the limits of the user for the team and the mode of its lead hold over all of it.
+  comes from above it; the limits of the user for the team and the mode of its lead hold over all of it. Models of which the user allows
+  none here are refused (`model_left_out`).
 - **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,
   models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it,
   how many are at work in it, and how much it may use a day, is the word of whoever leads above that label.
@@ -509,13 +513,14 @@ The whole team is the top layer, each label stands in the one above it, and a co
   value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
   `set "Jam cook" --effort low --why "the recipe is known"`, and later `set "Jam cook" --effort follow`.
 - **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it. What the user picked in its window
-  stands whatever a label says (`set_by_person`).
+  stands whatever a label says (`set_by_person`), also what was picked before it came into the team.
+- **The money and the number of the whole team** are the user's word: you may set less with `--team`, never more.
 - It stops nothing that works.
 
 **How many are at work at once** (`--many`) counts whoever stands in that layer or below it and whose turn runs now, whoever leads there
-too. At that number a turn that the user did not type waits, and begins in its turn as one of them is done: the first come first. What the
-user types or presses begins at once. Nobody has to send anything again: what was written to one that waits is kept, and goes in with its
-turn. `show` says who waits, and how many before it. So:
+too. At that number a turn that the user did not type waits, and begins in its turn as one of them is done: the first come first, and
+whoever leads before those they lead. What the user types or presses begins at once. Nobody has to send anything again: what was written
+to one that waits is kept, and goes in with its turn. `show` says who waits, and how many before it. So:
 
 - Do not wait inside your own turn for somebody who may not begin until you are done: hand out the work, and end your turn. You hear of it.
 - One that waits for the user's yes or for an answer is not at work, and takes nobody's room.

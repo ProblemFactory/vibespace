@@ -101,7 +101,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !(b.B.tasks.size || b.B.notes.size) || team.raw.archived) return; const out = [], goneOn = new Map(store().ledOf(T).members.filter((m) => m.goneOn).map((m) => [m.key, m.goneOn]));
     const named = new Set([...b.B.notes.keys(), ...BOOK.open(b.B).flatMap((x) => [...x.have.filter((w) => !w.gone).map((w) => w.key), ...(x.giver && x.giver !== BOOK.YOU ? [x.giver] : [])])]);
     for (const key of named) { let k = key; for (let i = 0; i < 20 && goneOn.has(k); i++) k = goneOn.get(k); if (!team.here.includes(k)) k = nowOf(k, b.B, team) || k; if (k !== key && team.here.includes(k)) out.push({ did: 'moved', by: BOOK.YOU, from: key, to: k }); }   // (an id that changed while this file was not read, or while the Task Groups were not: by the list of the changed ids, before it is said that anybody left)
-    write(b, out); write(b, BOOK.leaves(b.B, team.here)); if (b.B.tasks.size) tellJudges(T);
+    write(b, out); write(b, BOOK.leaves(b.B, team.here)); write(b, BOOK.comes(b.B, team.here)); if (b.B.tasks.size) tellJudges(T);
   }
   /** what that one is called now, where the list of the changed ids says so and that one is here → its key | null */
   function nowOf(key, B, team) { const i = key.indexOf(':'), at = Math.max(0, ...BOOK.open(B).flatMap((x) => x.life.filter((y) => y.who && y.who.key === key).map((y) => y.at))), is = i > 0 ? SB.doersNow(namesNow, [{ id: key.slice(i + 1), at }])[0] : null; return is && is.id ? team.here.find((k) => sameConversation(k, `${key.slice(0, i)}:${is.id}`)) || null : null; }

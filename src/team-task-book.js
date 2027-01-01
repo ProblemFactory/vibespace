@@ -13,7 +13,7 @@
 
 const YOU = 'you';
 const STATES = Object.freeze(['none', 'work', 'waits', 'left', 'later', 'done', 'dropped']), ENDS = Object.freeze(['done', 'dropped']);
-const DID = Object.freeze(['made', 'given', 'put', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'moved', 'told', 'untold', 'note', 'noted']);
+const DID = Object.freeze(['made', 'given', 'put', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'came', 'moved', 'told', 'untold', 'note', 'noted']);
 const TEXT_MAX = 8000, WHY_MAX = 300, NAME_MAX = 120, OPEN_MAX = 500, AT_ONCE = 40, NOTE_MAX = 1000, NOTES_MAX = 50;
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -64,11 +64,12 @@ function lay(B, l) {
     case 'joined': if (who && !held(x, who.key)) { x.have.push(who); x.life.push({ s: 'work', at: l.at, to: null, n: l.n, who, why: 'joined' }); } break;
     case 'begun': { const w = who && held(x, who.key); if (!w || x.state !== 'none') break; for (const y of inHand(B, w.key)) if (y.have.length === 1) { y.place = -l.n; goes(y, 'none', l, w, { why: 'given' }); } goes(x, 'work', l, w); break; }
     case 'off': { const w = who && held(x, who.key); if (!w) break; x.have = x.have.filter((y) => y !== w); for (const y of x.life) if (y.to === null && y.who && y.who.key === w.key) y.to = l.at; x.life.push({ s: 'work', at: l.at, to: l.at, n: l.n, who: w, why: 'off', ...(l.why ? { word: l.why } : {}) }); if (!x.have.length) goes(x, 'none', l, actor(l)); break; }
-    case 'left': { const w = who && held(x, who.key); if (!w) break; x.have = x.have.filter((y) => y !== w); if (!x.have.length && !ENDS.includes(x.state) && x.state !== 'waits') { x.left = w; goes(x, 'left', l, w); } else if (!x.have.length) x.have = [{ ...w, gone: true }]; break; }
+    case 'left': { const w = who && held(x, who.key); if (!w) break; x.have = x.have.filter((y) => y !== w); if (!x.have.length && !ENDS.includes(x.state) && x.state !== 'waits') { x.left = w; x.was = x.state; goes(x, 'left', l, w); } else if (!x.have.length) x.have = [{ ...w, gone: true }]; break; }
+    case 'came': if (!who) break; if (x.state === 'left' && x.left && x.left.key === who.key) { const s = x.was === 'work' && inHand(B, who.key).length ? 'none' : ['work', 'later'].includes(x.was) ? x.was : 'none'; x.have = [who]; x.left = null; goes(x, s, l, who, { why: 'came' }); } else if (x.have.length === 1 && x.have[0].gone && x.have[0].key === who.key) x.have = [who]; break;
     case 'in': if (['work', 'none'].includes(x.state)) { x.result = words(l.text, TEXT_MAX); x.inN = l.n; goes(x, 'waits', l, actor(l), { why: 'in' }); } break;
     case 'added': if (x.state === 'waits') { x.result = words(`${x.result || ''}\n\n${words(l.text, TEXT_MAX)}`, TEXT_MAX); x.inN = l.n; } break;
     case 'taken': if (!ENDS.includes(x.state)) { x.till = null; if (l.text) x.word = oneLine(l.text); goes(x, 'done', l, actor(l), l.text ? { word: oneLine(l.text) } : {}); } break;
-    case 'back': if (x.have.length) { x.backs++; const gone = x.have.every((w) => w.gone); if (gone) { x.left = x.have[0]; x.have = []; goes(x, 'left', l, x.left, { why: 'back', from: actor(l), word: words(l.text, TEXT_MAX) }); } else {
+    case 'back': if (x.have.length) { x.backs++; const gone = x.have.every((w) => w.gone); if (gone) { x.left = x.have[0]; x.was = 'work'; x.have = []; goes(x, 'left', l, x.left, { why: 'back', from: actor(l), word: words(l.text, TEXT_MAX) }); } else {
       x.have = x.have.filter((w) => !w.gone); const busy = inHand(B, x.have[0].key).some((y) => y !== x), more = { why: 'back', from: actor(l), word: words(l.text, TEXT_MAX) }; goes(x, 'work', l, x.have[0], more); if (busy) { x.life[x.life.length - 1].to = l.at; x.place = -l.n; goes(x, 'none', l, x.have[0], { why: 'given' }); } } } break;
     case 'later': if (!ENDS.includes(x.state)) { x.till = l.till || null; goes(x, 'later', l, actor(l), { ...(l.till ? { till: l.till } : {}), ...(l.why ? { word: l.why } : {}) }); } break;
     case 'again': if (x.state === 'later') { x.till = null; x.place = l.n; goes(x, 'none', l, x.have[0] || actor(l), x.have[0] ? { why: 'given' } : {}); } break;
@@ -159,6 +160,14 @@ function leaves(B, here) {
   const out = []; for (const x of open(B)) for (const w of x.have) if (!w.gone && !here.includes(w.key)) out.push({ t: x.id, did: 'left', by: w.key, name: w.name, to: w.key }); return out;
 }
 
+/** …AND WHOEVER COMES BACK (an archive that was undone) has again what is still nobody's and was its own, in the state it had then → lines. What somebody else has by now stays there */
+function comes(B, here) {
+  const out = []; for (const x of open(B)) { const w = x.state === 'left' ? x.left : x.have.length === 1 && x.have[0].gone ? x.have[0] : null; if (w && here.includes(w.key)) out.push({ t: x.id, did: 'came', by: w.key, name: w.name, to: w.key, toName: w.name }); }
+  // (one whose hand was given on meanwhile begins the next of its line, as ever)
+  for (const key of new Set(out.map((l) => l.to))) { const its = out.filter((l) => l.to === key).map((l) => B.tasks.get(l.t)).filter((x) => x.state === 'left'); if (!inHand(B, key).length && !its.some((x) => x.was === 'work')) { const next = [...its.filter((x) => x.was !== 'later'), ...inLine(B, key)].sort(byLine)[0]; if (next) out.push({ t: next.id, did: 'begun', by: key, name: out.find((l) => l.to === key).name, to: key }); } }
+  return out;
+}
+
 // ── as it is told ──
 /** the day of an instant in the reader's zone → '2026-12-29' */
 function dayOf(ms, zone) { try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms); } catch { return new Date(ms).toISOString().slice(0, 10); } }
@@ -180,4 +189,4 @@ function notePlan(B, by, { text = '', done = null } = {}) {
 }
 const notesOf = (B, key) => (B.notes.get(key) || []).map((x, i) => ({ n: i + 1, text: x.text, at: x.at }));
 
-module.exports = { notePlan, notesOf, YOU, STATES, ENDS, DID, TEXT_MAX, WHY_MAX, NAME_MAX, OPEN_MAX, AT_ONCE, readLine, fresh, lay, fold, open, inHand, inLine, judgeOf, waitsFor, newsFor, mayShape, idsOf, plan, leaves, dayOf, rowOf, wholeOf, daysOf, nameOf };
+module.exports = { notePlan, notesOf, YOU, STATES, ENDS, DID, TEXT_MAX, WHY_MAX, NAME_MAX, OPEN_MAX, AT_ONCE, readLine, fresh, lay, fold, open, inHand, inLine, judgeOf, waitsFor, newsFor, mayShape, idsOf, plan, leaves, comes, dayOf, rowOf, wholeOf, daysOf, nameOf };
