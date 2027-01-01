@@ -342,7 +342,7 @@ console.log('⑨ every surface that shows a conversation its own items is a SURF
   };
   const S0 = surfaceCensus(CN.SURFACES);
   ok(S0.length === 0, `every surface is a row and says the truth about \`about\` (${Object.keys(CN.SURFACES).length} rows: ${Object.entries(CN.SURFACES).map(([k, r]) => k + (r.about === true ? '' : r.about === false ? ' (own key by law)' : ' (deferred)')).join(', ')})`, S0);
-  ok(Object.values(CN.SURFACES).filter((r) => r.about === 'deferred').length === 3, 'the deferred surfaces are named — the title-bar badge, the mini inbox, the session row\'s marker count the conversation\'s own key only (a watch request counts on the chip, not on the badge)');
+  ok(Object.values(CN.SURFACES).filter((r) => r.about === 'deferred').length === 4, 'the deferred surfaces are named — the title-bar badge, the mini inbox, the session row\'s marker and since when it waits count the conversation\'s own key only (a watch request counts on the chip, not on the badge)');
   // lane artifacts-by-intent (.401): the ask route's own read for the Artifacts list is a row — the conversation's own key BY LAW (an ask is
   // filed only under askKey, never with `about`); dropped from the registry it is named; the day it reads `about` it is red until its row says so
   ok(!!CN.SURFACES['ask-artifacts'] && CN.SURFACES['ask-artifacts'].file === 'src/agent-routes/status.js' && CN.SURFACES['ask-artifacts'].fn === 'asksOf' && CN.SURFACES['ask-artifacts'].about === false, 'the ask route\'s read for the Artifacts list (asksOf) is a row: the conversation\'s own key by law (about: false)', CN.SURFACES['ask-artifacts']);

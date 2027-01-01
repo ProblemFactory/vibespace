@@ -548,6 +548,7 @@ const SURFACES = Object.freeze({
   'title-badge': { file: 'src/lib/user-todos-layout.js', fn: 'inboxBadgeFor', about: 'deferred', what: 'the window title bar\'s mini inbox badge (2.369.169)' },
   'mini-inbox': { file: 'src/lib/user-todos-layout.js', fn: 'miniInboxEntries', about: 'deferred', what: 'the title-bar mini inbox popover' },
   'session-marker': { file: 'src/lib/user-todos-layout.js', fn: 'sessionMark', about: 'deferred', what: 'a session row\'s «needs you · N» (lane foryou-honest)' },
+  'session-since': { file: 'src/lib/user-todos-layout.js', fn: 'firstAsked', about: 'deferred', what: 'since when a row waits for the person, or for its lead (row B-5418)' },
   'ask-artifacts': { file: 'src/agent-routes/status.js', fn: 'asksOf', about: false, what: 'the Artifacts list\'s «给你看的» rows an ask named (lane artifacts-by-intent: the registry\'s rebuild folds the asks THIS conversation filed, open or answered, under its key or the webui: placeholder) — no For-you item is drawn; an ask is filed ONLY under the conversation\'s own key (askKey) by the ask route, never with `about` (the store refuses `via: \'ask\'` from any other filer), so no `about` item can be one' },
 });
 

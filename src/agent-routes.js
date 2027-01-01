@@ -79,7 +79,7 @@ const clipBytes = (text, max) => { const b = Buffer.from(String(text), 'utf-8');
 // block). The census names the three by their door names.
 const msgPeerRow = (ep, st, lv) => ({
   name: ep.t.name ? agentText(ep.t.name, { kind: 'line', max: 200 }) : null, conversationId: ep.cid, level: lv,
-  groups: GM.livingOf(ep.groups), state: (!st.past && st.state) || null, stateReason: !st.past && st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
+  groups: GM.livingOf(ep.groups), state: st.state || null, stateReason: st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
   machine: ep.t.host || null, mode: ep.t.mode || null,
 });
 /** row B-5418: what an agent hears of a group beside its name: it is its team's own room (`team`), the user is not in it (`person: false`) */
@@ -2233,7 +2233,7 @@ app.get('/api/agent/msg/peers', (req, res) => {
     if (ep.cid === (who.now || who.cid)) continue;   // itself (a job: the conversation it speaks for, by the id that one has now)
     const lv = msgAcl.levelFor(ep, myGroups, _groupExtVis, who.speaksIn);
     if (!msgAcl.canSee(lv)) continue;
-    const st = sessionStatus.get(sessionStatusKey(ep.t, ep.id)) || sessionStatus.get(`webui:${ep.id}`) || {};
+    const said = sessionStatus.get(sessionStatusKey(ep.t, ep.id)) || sessionStatus.get(`webui:${ep.id}`) || {}, st = said.past ? {} : said;   // (what is over is told to nobody: row B-5418)
     peers.push(msgPeerRow(ep, st, lv));   // lane peer-census verify r1: a peer's name and its own status reason take the belt
   }
   let ge = null; try { ge = engineAs(who, groupsEngine()); } catch { }
