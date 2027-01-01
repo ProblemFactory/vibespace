@@ -8,6 +8,11 @@ import { checker } from './check.mjs';
 import { mutantCopies } from '../mutant-copy.mjs';
 import { claudeTalk, CONV } from './claude-talk.mjs';
 
+/** how many bytes one record of this file takes, by the product's own store: a scene about room counts in these, and not by a number that stood when a record was larger */
+export async function recordBytes({ STORE, open, dir, file, conv }) {
+  const st = STORE.create({ open, dir, most: 2 ** 40, down: 2 ** 40 }); await st.make({ program: 'claude', conv, who: conv, whose: { conv }, mark: 'm', where: { files: [file], conv } }); st.close(); let n = 0;
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (!e.name.startsWith('index.db')) n += fs.statSync(p).size; } }; walk(dir); return n;
+}
 export function world(name) {
   const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'), require = createRequire(import.meta.url), at = (rel) => path.join(REPO, rel), { ok, report } = checker(), J = JSON.stringify, DIR = scratchDir(name); process.env.HOME = path.join(DIR, 'home'); fs.mkdirSync(process.env.HOME, { recursive: true });
   const V = require(at('src/server/record-view.js')), REC = require(at('src/server/conversation-record.js')), LINES = require(at('src/server/own-lines-store.js')), N = require(at('src/normalizers.js')), T = require(at('src/transcript-service.js')), OWN = require(at('src/own-lines.js')), BELT = require(at('src/agent-output-belt.js')), STORE = require(at('src/record-store.js')), A = require(at('src/sessions-assemble.js')), MC = mutantCopies(name, REPO), store = require(at('src/harnesses')).get('claude').store;

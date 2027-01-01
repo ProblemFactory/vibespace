@@ -31,7 +31,7 @@ function begin(db, meta = {}) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 /** what the reader knew at one of them, as it was written down (src/record-state.js `stateOf`) */
-const knowsOf = (db, ord) => JSON.parse(Buffer.from(db.prepare('SELECT state FROM stop WHERE ord = ?').get(ord).state).toString('utf8'));
+const knowsOf = (db, ord) => JSON.parse(FORM.unpacked(db.prepare('SELECT state FROM stop WHERE ord = ?').get(ord).state).toString('utf8'));
 /** A NEW FILE, beside the one in force: whatever a making that was broken off left under its name goes first, and it goes itself where this one breaks off. `fn(db)` lays it; the database stays open for whoever asked → what `fn` says */
 function anew(open, file, meta, fn) {
   const away = () => { for (const x of ['', '-wal', '-shm', '-journal']) fs.rmSync(file + x, { force: true }); }; fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); away();
@@ -104,7 +104,7 @@ function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = (
       if (ord > base) put.run(ord, ...v); else { change.run(...v, ord); changed++; }
     }
     if (first < Infinity) turns(db, first);
-    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'); for (const s of stops) keep.run(s.ord, JSON.stringify(s.places), Buffer.from(s.state, 'utf8')); if (ownFile) parts(db, stops);
+    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'); for (const s of stops) keep.run(s.ord, JSON.stringify(s.places), FORM.packed(Buffer.from(s.state, 'utf8'))); if (ownFile) parts(db, stops);
     db.prepare(`DELETE FROM stop WHERE ord NOT IN (SELECT ord FROM stop ORDER BY ord DESC LIMIT ${STOPS})`).run();
     const fact = db.prepare('INSERT INTO facts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v'); for (const [k, v] of Object.entries({ status: mm.status(), chat: typeof mm.chatSaid === 'function' ? mm.chatSaid() : null, todos: mm.taskState ? mm.taskState().todos : null, queue: mm.queueState ? mm.queueState() : [], till, holes })) fact.run(k, JSON.stringify(v ?? null));
     if (counted.length || strikes.length) { const spans = (cards) => { const out = []; for (const o of cards.map((c) => at.get(c)).sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === o - 1) l[1] = o; else out.push([o, o]); } return out; }; fact.run('counted', JSON.stringify([...counted.filter((x) => x.by <= base), ...strikes.map((x) => ({ by: at.get(x.by), its: spans(x.its) }))])); }

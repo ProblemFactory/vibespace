@@ -12,6 +12,7 @@
  * This file is PURE: names, cuts, digests, the tables' words. Who writes and who reads: src/record-worker.js, src/server/conversation-record.js.
  */
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { rowOf: homeOf } = require('./card-homes.js');
 const { takenBack } = require('./card-search-text.js');
 
@@ -124,6 +125,8 @@ const SCHEMA = Object.freeze([
   'CREATE TABLE part (ord INTEGER PRIMARY KEY, places TEXT NOT NULL)',
   'CREATE TABLE alias (old TEXT PRIMARY KEY, name TEXT NOT NULL) WITHOUT ROWID',
 ]);
+/** WHAT A READER KNOWS AT A PLACE (`stop.state`), as it lies in the record: packed, for it says the same names again and again. A ninth is left of it, in a millisecond or two; it was two thirds of a short conversation's record */
+const packed = (bytes) => zlib.deflateRawSync(bytes, { level: 1 }), unpacked = (blob) => zlib.inflateRawSync(Buffer.from(blob));
 const CARD_COLUMNS = Object.freeze(['name', 'turn', 'role', 'kind', 'tool', 'fold', 'ts', 'src', 'at', 'line', 'marks', 'who', 'grp', 'native', 'uuid', 'body', 'fat', 'rest', 'rev']);
 
 /** WHOSE RECORD: the program, the machine, the conversation and, for a helper's, its own id; `folder`: that of the program's own file, for a copied one may go on in two of them → the stem of its file. Its `made` number is part of the file's name: a record that is made again is another file, and nothing is ever renamed over one that is open */
@@ -131,4 +134,4 @@ const stemOf = ({ program, host = '', conv, helper = '', folder = '' }) => crypt
 const fileOf = (stem, made) => `${stem.slice(0, 2)}/${stem}.${Number(made)}.db`;
 const fileIn = (name) => { const m = /^([0-9a-f]{32})\.(\d{1,9})\.db$/.exec(String(name)); return m ? { stem: m[1], made: Number(m[2]) } : null; };
 
-module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, revOf, rowOf, marked, cutAs, cardOf, marksOf, stemOf, fileOf, fileIn };
+module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, packed, unpacked, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, revOf, rowOf, marked, cutAs, cardOf, marksOf, stemOf, fileOf, fileIn };

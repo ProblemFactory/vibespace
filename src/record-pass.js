@@ -102,7 +102,7 @@ function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, si
     for (const [at, i] of struck) if (!here.has(at) && (!stood.has(at) || ledger.rwAt[i] >= line0)) { const was = byAt.get(at), kind = ledger.markAt(i); if (was && JSON.parse(was.body).rewound !== kind) again(FORM.marked(was, { rewound: kind })); }
     behind(db, border && border.ids ? border : null, left ? left.beside.border : null, again);
     const cards = close(db, base, moved); if (turn < Infinity) MAKER.turns(db, turn);
-    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'), above = db.prepare('SELECT COUNT(*) AS n FROM card WHERE at < ?'); for (const s of stops) keep.run(Number(above.get(s.places.mint).n), JSON.stringify(s.places), s.state);
+    const keep = db.prepare('INSERT OR REPLACE INTO stop (ord, places, state) VALUES (?, ?, ?)'), above = db.prepare('SELECT COUNT(*) AS n FROM card WHERE at < ?'); for (const s of stops) keep.run(Number(above.get(s.places.mint).n), JSON.stringify(s.places), FORM.packed(s.state));
     db.prepare(`DELETE FROM stop WHERE ord NOT IN (SELECT ord FROM stop ORDER BY ord DESC LIMIT ${STOPS})`).run();
     if (done) done(cards); db.exec('COMMIT');
     return { cards, laid, changed, turn, pass, stops: Number(db.prepare('SELECT COUNT(*) AS n FROM stop').get().n) };
@@ -153,5 +153,5 @@ async function make({ open, dir, stem, made = 0, above = 0, files, conv, inputs 
 }
 /** the places it may go on from, the newest first; and what one of them knows */
 const stopsOf = (db) => db.prepare('SELECT ord, places FROM stop ORDER BY ord DESC').all().map((r) => ({ ord: Number(r.ord), places: JSON.parse(r.places) }));
-const stateOf = (db, ord) => Buffer.from(db.prepare('SELECT state FROM stop WHERE ord = ?').get(ord).state);
+const stateOf = (db, ord) => FORM.unpacked(db.prepare('SELECT state FROM stop WHERE ord = ?').get(ord).state);
 module.exports = { FIELDS, STOPS, save, load, lay, make, stopsOf, stateOf, stopsIn };
