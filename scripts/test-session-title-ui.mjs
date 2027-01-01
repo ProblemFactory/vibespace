@@ -250,7 +250,7 @@ process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >
   console.log('\ng — a new chat is asked for its name, once (row B-333c)');
   {
     const asks = () => fs.readFileSync(ASKS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), type = (sid, text) => ws.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text, msgId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }));
-    const book = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')).identities || {}).flat().filter((x) => x && x.reason === 'conversation-name').length; } catch { return null; } };
+    const book = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')).budget.identities || {}).flat().filter((x) => x && x.reason === 'conversation-name').length; } catch { return null; } };
     const D = await create('g', 'claude', path.join(ROOT, 'asked')); await open(D, 'claude', path.join(ROOT, 'asked')); await sleep(1500); type(D.sid, SAID);
     const named = verdictOf(await until(async () => (await view(D)).cards.includes(ASKED), 20000)), g = await view(D); await until(async () => String((await view(D)).win || '').startsWith(ASKED), 8000); const g2 = await view(D);
     ok(named && g.liveTitle === ASKED && String(g2.win || '').startsWith(ASKED), 'after its first answer the row and the window say the name that Claude gave it, in the person\'s own language', S([g, g2.win]));
