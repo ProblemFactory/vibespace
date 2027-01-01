@@ -620,7 +620,7 @@ module.exports = {
   nowFrom: (({ recorded, format }) => Object.freeze({
     begins: recorded('2.1.312', 'its own state word (session_state_changed: running)'), ends: recorded('2.1.312', 'the turn\'s result, and its state word idle'),
     thinks: format('the vendor\'s stream: a block of thinking begins and ends', { where: 'a chat of this computer that shows its words as they come' }), writes: format('the vendor\'s stream: the letters of a text', { where: 'a chat of this computer that shows its words as they come' }),
-    runs: recorded('2.1.312', 'the call of its Bash tool, till its result'), works: recorded('2.1.312', 'the call of a tool, till its result'), you: recorded('2.1.332', 'its state word requires_action, and the question it sends'),
+    runs: recorded('2.1.312', 'the call of its Bash tool, till its result'), works: format('the call of any other tool, till its result'), you: recorded('2.1.332', 'its state word requires_action, and the question it sends'),
     helpers: recorded('2.1.312', 'the call of its Agent tool, till its result'), behind: recorded('2.1.281', 'its own list of what runs behind (background_tasks_changed)'),
     terminal: recorded('2.1.358', 'the small record it keeps of each of its processes (sessions/<pid>.json: busy, idle, waiting and for what)'),
     kept: (side) => ({ helpers: side.facts && Array.isArray(side.facts.bg) ? side.facts.bg.filter((t) => /^(local_)?(agent|workflow)$/.test(String((t && t.type) || ''))).length : null, asks: [], left: [] }),

@@ -21,10 +21,10 @@ const { chipAsksOf } = require('../helper-ask.js');
 function nowIn(s, fold, { works, asks = [] }) {
   const mm = s._normalizer, kept = s._nowKept || NONE, still = asks.filter((a) => !skippedIn(s, a)).pop(), n = SAID.nowOf(fold, { works, waits: still ? still.at : 0 }); if (n.does === 'you') return n; if (works && kept.asks.length) return { ...n, does: 'you', at: null };
   const left = works ? null : asks.filter((a) => skippedIn(s, a) && a.at >= ((fold.turns[fold.turns.length - 1] || {}).at || 0)).pop(); if (left) return { does: 'you', since: left.at, at: left.at, left: true };   // (`left`: its turn is over and the question stands: src/conv-now.js)
-  if (!works && kept.left.length) return { does: 'you', since: null, at: null, left: true };
+  if (!works && kept.left.length) return { does: 'you', since: null, at: null, left: true }; if (!works && still) return { does: 'you', since: still.at, at: still.at, left: true };   // (a helper that works on behind the turn asks: the turn's own are over with it)
   if ((!works || mm._turnLive === false) && (mm.helpersNow?.() ?? kept.helpers) > 0) return { ...n, does: 'helpers' };
-  if (!works) return n; const step = stepOn(mm.messages), sees = mm.seesNow?.() || null;
-  return step && (step.does !== 'helpers' || !sees) ? { ...n, ...step } : { ...n, does: sees || 'on' };   // (a helper works beside it: what it does itself goes before that)
+  if (!works) return n; const step = stepOn(mm.messages, mm._turnStartPending), sees = mm.seesNow?.() || null;
+  return step && sees !== 'thinks' && sees !== 'writes' && (step.does !== 'helpers' || !sees) ? { ...n, ...step } : { ...n, does: sees || 'on' };   // (what it does itself goes before what runs on beside it: a helper, a command that it left open)
 }
 const NONE = Object.freeze({ helpers: null, asks: Object.freeze([]), left: Object.freeze([]) });
 /** …what its wrapper's file (`side`) says of it as the hub's start reads it, by its program's own row (src/harnesses/now-from.js `kept`) */
@@ -37,8 +37,8 @@ function settled(s, m) {
 /** ONE THAT STANDS STILL FOR NOBODY: a program that cannot ask in the middle of its turn (Antigravity) leaves the step out, goes on, and its card offers to run it after all. While that turn runs it says what it does; once it is over, what was left out in it waits for the person, till they answer or the next turn begins */
 const skippedIn = (s, a) => { const id = a.msgId || a.card, m = id ? s._normalizer.messageIndex?.get(id) : null; return isSkipped(m); }, isSkipped = (m) => !!(m && m.permission && m.permission.skipped);
 /** the newest step of the turn at the end of a list that runs still → { does, at } | null */
-function stepOn(l) {
-  for (let i = l.length - 1, n = 0; i >= 0 && n < CARDS; i--, n++) { const c = l[i]; if (c.role === 'user' && c.turnStart !== false && !c.midTurn && !isResult(c)) return null; if (c.role === 'tool' && !isSkipped(c) && !SAID.isDone(c)) return { does: { helper: 'helpers', command: 'runs' }[SAID.kindOf(c)] || 'works', at: Number(c.ts) || null }; }
+function stepOn(l, none = false) {
+  if (!none) for (let i = l.length - 1, n = 0; i >= 0 && n < CARDS; i--, n++) { const c = l[i]; if (c.role === 'user' && c.turnStart !== false && !c.midTurn && !isResult(c)) return null; if (c.role === 'tool' && !isSkipped(c) && !SAID.isDone(c)) return { does: { helper: 'helpers', command: 'runs' }[SAID.kindOf(c)] || 'works', at: Number(c.ts) || null }; if (c.turnStart === true) return null; }   // (a turn that the program began itself has no card of a person's; `none`: it has none at all yet)
   return null;
 }
 const isResult = (c) => Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result');
@@ -77,7 +77,7 @@ let up = null; const current = () => up;
 const sights = new WeakMap();   // session → what its list saw last
 function sees(id, s, m = null) {
   settled(s, m);
-  const said = require('./team-said.js').current(), mm = s._normalizer; if (!mm || !(up?.looked() || said?.looked())) return;
+  const said = require('./team-said.js').current(), mm = s._normalizer; if (!mm) return; if (!(up?.looked() || said?.looked())) { sights.delete(s); return; }   // (a page that looks later is told all anew: what was seen before it is nothing it knows)
   const k = s._nowKept || NONE, is = `${mm.seesNow?.()} ${mm.helpersNow?.()} ${k.asks.length} ${k.left.length}`; if (sights.get(s) === is) return; sights.set(s, is); up?.heard(id, s); said?.heard(id, s, null);
 }
 module.exports = { create, current, acted, nowIn, sees, restored, TELL_MS, CARDS };

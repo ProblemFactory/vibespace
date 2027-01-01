@@ -426,7 +426,7 @@ module.exports = {
     begins: recorded('1.5.25', 'the prompt goes to its process'), ends: recorded('1.5.25', 'the line «result» of its stream'), thinks: null, writes: recorded('1.5.25', 'the pieces of its answer, till that step is done'),
     runs: format('the step of a command, active till it is done'), works: recorded('1.5.25', 'any other step of a tool, active till it is done'), you: format('a step that stands still for a yes, in its store'),
     helpers: recorded('1.5.25', 'the step invoke_subagent, and the helper\'s own record'), behind: format('each helper\'s own conversation in its store, till its last step is done'), terminal: null,
-    kept: (side) => ({ helpers: count(side.helpersOn) ?? count(side.subsOpen), asks: [], left: names(side.pendingRequests) }),   // (`subsOpen`: an older wrapper's, with those it still looks for)
+    kept: (side) => ({ helpers: count(side.helpersOn) ?? count(side.subsOpen), asks: [], left: names(side.pendingRequests).filter((k) => (side.pendingRequests[k] || {}).last === true) }),   // (`subsOpen`: an older wrapper's, with those it still looks for · `last`: what its newest turn left out. A card stays open till somebody presses it, and the turns go on behind it; an older wrapper does not say which, and then nothing is said)
   }))(require('./now-from.js')),
   compactionSaid: null,   // its wrapper writes no word of one
   artifactsOf: agyArtifactsOf,

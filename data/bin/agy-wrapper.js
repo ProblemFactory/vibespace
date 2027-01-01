@@ -1196,7 +1196,7 @@ function softDenyCard(line) {
     { optionId: 'skip', name: 'Keep skipped', kind: 'reject_once' },
   ];
   pendingDenies.set(requestId, { tool, rule: canRule ? rule : null });
-  meta.pendingRequests = { ...(meta.pendingRequests || {}), [requestId]: { id: requestId, method: 'soft-deny', toolCallId: requestId, options } };
+  meta.pendingRequests = { ...(meta.pendingRequests || {}), [requestId]: { id: requestId, method: 'soft-deny', toolCallId: requestId, options, last: true } };   // `last`: of the newest turn (src/harnesses/antigravity.js `kept`: the hub's next start tells no older one as a question that waits)
   record('permission_request', { requestId, sessionId: meta.sessionId, toolCall, options, skipped: { tool: tool === 'a tool' ? '' : tool, ...(canRule ? { rule } : {}) } });   // `skipped`: what the page words the card by (src/lib/notice-words.js skippedToolWords)
   scheduleMeta();
 }
@@ -1669,7 +1669,7 @@ async function runPrompt(text, opts = {}) {
   mine.since = Date.now();   // B-f3d9 W4: the turn's start, the wait's T (waitsFor)
   record('prompt_start', { promptId, blocks: 1, queueId: ids.queueId, msgId: ids.msgId, ...(opts.nudge ? { begunBy: 'reminder' } : {}) });
   mine.dispatched = true;
-  mine.tools = new Map(); lastTurn = mine;
+  mine.tools = new Map(); lastTurn = mine; for (const p of Object.values(meta.pendingRequests || {})) delete p.last;
   openSteps.clear(); closedSteps.clear();   // B-60a0 U2: the ledger is THIS turn's
   turnOpenOn.add(child);
   sayWaitIfChanged();   // B-f3d9 W4: a turn starts with entries still queued — they wait on THIS turn now
