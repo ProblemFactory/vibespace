@@ -101,8 +101,6 @@ const PERSON_WHYS = Object.freeze(['typed', 'tray-answer', 'command']);
 const OTHER_WHYS = Object.freeze(['attachment', 'note', 'auto-resume', 'notice', 'peer', 'notification', 'interrupt', 'compact']);
 const CLI_TAG_RE = /^<(command-name|local-command|task-notification|system-reminder|vibespace-task-context|vibespace-reminder)/; // the renderer's notification shapes (moved here from renderUserMsg)
 const STOP_HOOK_RE = /^(?:A session-scoped Stop hook is now active|Stop hook feedback:)/;
-/** the row of a turn that a hold cut (both readers; the page's words: src/lib/notice-words.js rowWords) */
-const HELD_ROW = 'A turn that it began by itself was stopped: its team has it on hold';
 const INTERRUPT_RE = /^\[Request interrupted by user(?: for tool use)?\]/; // permission-outcome rows Jw / Ud, letter for letter (test-message-origin pins it to the census)
 const COMMAND_NAME_RE = /<command-name>\s*\/?([^<\s][^<]{0,250})<\/command-name>/;   // any name: a plugin's has a colon in it, others a hyphen or a space
 // The other order Claude Code writes a command in (seen in records of 2.1.83 to 2.1.354, their shape alone: 主开发 r16545): the message's tag, the
@@ -192,4 +190,4 @@ function turnPreviewOf(m, max = 60) {
   return { preview: (cut > max / 2 ? s.slice(0, cut) : s.slice(0, max)) + '…', ...other };
 }
 
-module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, HELD_ROW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };
+module.exports = { NOTE_MARKER, NOTE_TAGS, COMPACT_PREVIEW, PERSON_WHYS, OTHER_WHYS, noteKindOfText, userNoteOf, personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf, wordsBack, turnPreviewOf, isCompactSummaryText };

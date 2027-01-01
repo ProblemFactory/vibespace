@@ -37,7 +37,7 @@ function typedOn(m) {
 const saysOn = (c) => c.role === 'assistant' && c.status !== 'streaming' && isTextCard(c);
 /** will it stand in the room, as it is typed now? */
 const isTalk = (text) => !!typedOn({ role: 'user', typed: true, content: [{ type: 'text', text }] });
-/** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over, and what ran goes on), 'rode' (it came along with what ran, and says nothing of it), 'words' (it ends the words where there are some), 'stopped', 'held' (a hold cut what the program began by itself: what stands before it was over), 'yes' */
+/** a card in a person's place that nobody typed: does it end what was open? 'no' (it is passed over, and what ran goes on), 'rode' (it came along with what ran, and says nothing of it), 'words' (it ends the words where there are some), 'stopped', 'held' (a hold cut what the program began by itself, src/message-window.js heldCutOf: what stands before it was over), 'yes' */
 function endsBy(why, own = false) { return why === 'note' ? 'words' : why === 'interrupt' ? 'stopped' : ['auto-resume', 'compact', 'attachment'].includes(why) || (why === 'notification' && own) ? 'no' : 'yes'; }
 /** what a hook of the person's own says as the agent stops: a note like VibeSpace's, whatever it asks for */
 const HOOK_RE = /^\s*Stop hook feedback:/, hookSaid = (c) => HOOK_RE.test(textOf(c)) && personRow(c).why === 'notification';

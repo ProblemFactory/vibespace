@@ -128,6 +128,7 @@ const REKEY_HOLDERS = [
   row('mm', '_landedFloats', 'moved', 'the ids of cards that took their place: the member moves', MAPSET),
   row('mm', '_tornBack', 'cannot', 'how many messages the hub gave back as torn, whose wrapper says so a moment later: ' + NUM),
   row('mm', '_webuiCopies', 'moved', 'a webui msgId → {cliUuid, id, ran}: the copy\'s card id moves, so a copy still unclaimed is claimed after the re-key', (x, from, to) => { if (x instanceof Map) for (const v of x.values()) FIELD('id')(v, from, to); }),
+  row('mm', '_stopMark', 'moved', 'the program\'s own word of an interruption, drawn in the turn that runs ({id}): its card\'s id moves, so the turn\'s end still finds it', FIELD('id')),
   row('mm', '_openedBy', 'moved', 'the card that opened a turn above held floats ({id, landed}): its id moves; landed are the cards themselves', FIELD('id')),
   row('mm', '_rewindAsked', 'moved', 'a rewind asked: its last card\'s id (lastId, the cut\'s bound) moves', FIELD('lastId')),
   row('mm', '_rewindPressed', 'moved', 'a rewind pressed: its last card\'s id (lastId, the cut\'s bound) moves', FIELD('lastId')),

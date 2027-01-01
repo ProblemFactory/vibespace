@@ -18,7 +18,7 @@ const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, c
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
-const { shellSaid, personRow, HELD_ROW } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
+const { shellSaid } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
 const { VIBESPACE_NOTICE_HEAD } = require('./notification-senders.js'); // PURE: the head our notifications open with (S3 verify F3: a peer record's PATH, peerOriginOf)
 const { offerOf, offerResolution } = require('./reset-credit.js'); // PURE: the reset-credit offer a peer card may carry (design-reset-credits §5) + its resolution (lane reset-path R3)
 const { refOf: channelRefOf } = require('./channel-ref.js'); // PURE (B-c127): a channel notice's conversation — `peerChannel`
@@ -244,6 +244,7 @@ function peerOriginOf(origin, text) {
  *    'task'         a background task's own notification (origin.kind 'task-notification'); whose it was: src/server/turn-log.js heard, off the same record
  *    'server'       any other origin VibeSpace or the CLI wrote (its kind kept)
  *    'unrecorded'   no record, or a record nothing names — NEVER «the person» unproved (主开发, 2026-11-18 09:01Z) */
+const BARE_STOP = /^\[Request interrupted by user(?: for tool use)?\]$/;   // the program's marker and nothing beside it (src/permission-outcome.js rows Jw and Ud)
 /** B-fcd6 (主开发 r5807's first law): the wrapper's `webui_stop_hold` on the result of a turn the CLI began BY ITSELF after a Stop
  *  (data/bin/chat-wrapper.js holdTurn: interrupted on its init) → the row's fact, closed words only: WHAT woke it (`by`: 'task' a
  *  background task's end · 'held' a frame the CLI still held · 'cli' nothing it named), the tasks' own words (the agent's, at most
@@ -1073,12 +1074,6 @@ class MessageManager extends MessageWindow {
   /** …and the record that opens the next turn (r3): the first person / hub / assistant / tool record, or the turn's hook note,
    *  made after a live turn ended (every card made here passes `_create`; a tool card is minted by hand — it calls this too). */
   _create(fields) { return this._turnStartOf(super._create(fields)); }
-  /** A TURN THAT THE PROGRAM BEGAN BY ITSELF while its team has it on hold, and that its wrapper cut (`webui_hold_cut`): nobody pressed Stop. The program's own line «[Request interrupted by user]», which came right before, is marked as that (`heldCut`: it ends nobody's turn,
-   *  src/private-room.js endOf; the page words it), and nothing else is drawn. A program that wrote no such line: a row of its own says it */
-  _heldCut(emit) {
-    for (let i = this.messages.length - 1, n = 0; i >= 0 && n < 8; i--, n++) { const m = this.messages[i]; if (m.role === 'assistant' || m.heldCut || m.turnIndex < this.turnIndex - 1) break; if (m.role !== 'user' || personRow(m).why !== 'interrupt') continue; m.heldCut = true; if (emit) this._emit({ op: 'edit', id: m.id, fields: { heldCut: true, status: 'complete' } }); return; }   // (with its status the card is drawn anew)
-    const msg = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: HELD_ROW, row: { code: 'held' } }] }); if (emit) this._emit({ op: 'create', message: msg });
-  }
   _turnStartOf(msg) {
     // ('owed': the turn runs already, its first card was an attempt that was taken back; row B-f955. The mark is the next card's of the program's own: what a person or the hub adds meanwhile entered a running turn)
     if (this._turnStartPending && (msg.role === 'assistant' || msg.role === 'tool' || (this._turnStartPending !== 'owed' && (msg.role === 'user' || (msg.role === 'system' && msg.content?.[0]?.hookData))))) {
@@ -1675,6 +1670,7 @@ class MessageManager extends MessageWindow {
       return;
     }
     if (raw.subtype === 'init') {
+      this._stopMark = null;   // a turn begins: what an earlier one left of an interruption is not this one's
       // THE TURN'S STAMPS (lane claude-steer-inject r8): the client uuids this turn consumed, said by the CLI itself — frames
       // run together as ONE record are ALL named here, in their order (measured on 2.1.308 and 2.1.312: [C, D] for the one
       // record under D's uuid). The batch claim's FIRST witness (_claimWebuiCopy, r9); an init that names none clears them.
@@ -1980,6 +1976,7 @@ class MessageManager extends MessageWindow {
         if (this._afloat.includes(m)) continue; // lane midturn-order: an afloat message is below the turn, never its start
         if (m.content?.[0]?.stopLate?.own) continue; // B-28b1: the Stop's own late row is no part of the turn (the mark rides the record)
         if (m.content?.[0]?.stopHeld?.own) continue; // B-fcd6: nor is the hold's own row
+        if (m.content?.[0]?.heldCut) continue; // …nor the one of a team's hold
         if (m.role === 'user' && !m.synthetic) break; // the turn began here: nothing of ours precedes it
         if (m.role === 'assistant' || m.role === 'tool' || (m.role === 'system' && m.status !== 'complete')) {
           m.meta = { ...(m.meta || {}), turn };
@@ -3052,6 +3049,7 @@ class MessageManager extends MessageWindow {
       // Provenance for the notification classifier (userRecordOf's stamps: origin wins over promptSource, a typed record
       // is never demoted by its words)
       Object.assign(msg, u.stamps);
+      if (!raw._fromWebui && !raw.origin && BARE_STOP.test(u.text.trim())) this._stopMark = { id: msg.id };   // the program's own word that its turn was stopped: whose stop it was says the turn's end, right behind it (_processResult)
       const contentStr = typeof raw.message?.content === 'string' ? raw.message.content : '';
       if (msg.originKind === 'task-notification') {
         // CLOSE THE TASK LIFECYCLE (2.233.0, real report "popup 20条无完成
@@ -3278,13 +3276,17 @@ class MessageManager extends MessageWindow {
     // (`text` empty, `stopLate.own`): the renderer says them in the reader's language, so search, an export or a preview never
     // shows another language's sentence.
     const lateRaw = raw.webui_stop_late && typeof raw.webui_stop_late === 'object' ? raw.webui_stop_late : null;
-    const cutByHold = !!raw.webui_hold_cut && typeof raw.webui_hold_cut === 'object', drawsRow = !!(raw.is_error || (raw.subtype && raw.subtype !== 'success')) && !cutByHold && !(raw.webui_jump && typeof raw.webui_jump === 'object');   // B-60a0 U4 (r14080 (ii)): a turn a JUMP stopped draws no «Interrupted» (the person's own cancel's row) — the jump's notice is that stop's one line
+    const drawsRow = !!(raw.is_error || (raw.subtype && raw.subtype !== 'success')) && !(raw.webui_jump && typeof raw.webui_jump === 'object');   // B-60a0 U4 (r14080 (ii)): a turn a JUMP stopped draws no «Interrupted» (the person's own cancel's row) — the jump's notice is that stop's one line
     const stopLate = lateRaw ? { how: lateRaw.how === 'answered' ? 'answered' : 'billed', cut: lateRaw.cut !== false } : null;
     // B-fcd6 (r5807's first law): a turn the CLI began by itself after a Stop, interrupted on its init — said ONCE the same way: beside
     // the result's own row, else as a row of its own (no words stored: the renderer says them in the reader's language)
     const holdRaw = raw.webui_stop_hold && typeof raw.webui_stop_hold === 'object' ? raw.webui_stop_hold : null;
     const stopHeld = holdRaw ? stopHeldOf(holdRaw) : null;
-    if (cutByHold) this._heldCut(emit);
+    // ON HOLD IN ITS TEAM: the program began this turn by itself and its wrapper stopped it. Nobody pressed Stop, so no «Interrupted» is drawn: one row says what happened, in the place of the program's own word of the interruption where that stands
+    // in this turn (one row, never two), else as a row of its own
+    const heldCut = MessageWindow.heldCutOf(raw.webui_hold_cut), mark = heldCut && this._stopMark ? this.messageIndex.get(this._stopMark.id) : null; this._stopMark = null;
+    if (mark) { mark.heldCut = heldCut; if (emit) this._emit({ op: 'edit', id: mark.id, fields: { status: 'complete', heldCut } }); }
+    else if (heldCut) { const cm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', heldCut }] }); if (emit) this._emit({ op: 'create', message: cm }); }
     if (stopLate && !drawsRow) {
       const lm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', stopLate: { ...stopLate, own: true }, ...(stopHeld ? { stopHeld } : {}) }] });
       if (emit) this._emit({ op: 'create', message: lm });
@@ -3292,7 +3294,7 @@ class MessageManager extends MessageWindow {
       const hm = this._create({ role: 'system', status: 'interrupted', content: [{ type: 'system_info', text: '', stopHeld: { ...stopHeld, own: true } }] });
       if (emit) this._emit({ op: 'create', message: hm });
     }
-    if (drawsRow) {
+    if (drawsRow && !(heldCut && raw.subtype === 'error_during_execution')) {   // (an error that the turn met before it was stopped is told all the same)
       const [label, code] = raw.subtype === 'error_during_execution' ? ['Interrupted', 'interrupted']   // `code`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
         : raw.subtype === 'error_max_turns' ? ['Max turns reached', 'max-turns']
         : raw.subtype === 'error_max_budget_usd' ? ['Budget exceeded', 'budget']

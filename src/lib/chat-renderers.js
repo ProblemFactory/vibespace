@@ -1063,6 +1063,10 @@ function appendStopLines(el, late, held) {
 }
 
 const addLine = (el, text, cls) => { const line = document.createElement('div'); line.className = `chat-system ${cls}`; line.textContent = text; el.appendChild(line); };
+/** ON HOLD IN ITS TEAM: the line of a turn that the program began by itself and that was stopped for that, no Stop of anybody's (src/message-window.js heldCutOf); where its request had gone to the model first, that is said, for it may cost */
+export const heldCutLine = (h) => (h && h.late
+  ? t('On hold: its program began a turn by itself, and it was stopped. Its request had already gone to the model, so it may be billed.')
+  : t('On hold: its program began a turn by itself, and it was stopped.'));
 /** r14303 (主开发 r14302, the owner's «A 先写明一句»): A COMMAND MAY STILL RUN — the Codex reader's own fact on its interrupted row (a
  *  command the turn began had not ended at the Stop; the vendor's interrupt ends the turn, not its command, measured twice). One line
  *  under the row, worded here in the reader's language; a row with no fact (the Claude reader's, a turn that ran no command) says nothing */
@@ -1253,7 +1257,7 @@ class ChatRenderers {
     // B-3d90 (1, 4): the CLI's compaction summary and its interrupt marker — records nobody typed (personRow) — are
     // system cards: the summary behind the expander, the marker as one line (a stop happened — by the person or by the product; the words are the CLI's)
     if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), note: this._rewindEndsHere() ? t('You cannot rewind to messages above this, except where “Rewind to here” still shows.') : '', detail: rawText.trim() });
-    if (origin.why === 'interrupt' && msg.heldCut) return this._renderNotificationMsg(rawText, { label: rowWords({ row: { code: 'held' } }, t), detail: '' });   // …its team has it on hold, and its wrapper cut what it began by itself (src/message-manager.js _heldCut)
+    if (origin.why === 'interrupt' && msg.heldCut) return this._heldCutRow(msg.heldCut);   // …and where its team's hold stopped it, that is what the one line says
     if (origin.why === 'interrupt') return this._renderNotificationMsg(rawText, { label: t('Turn stopped'), detail: INTERRUPT_ONLY_RE.test(rawText.trim()) ? '' : rawText.trim() }); // the marker says THAT a stop happened, never who pressed it (a stop the product sends writes the same marker); the result row says «Interrupted»
     // A FOR-YOU INBOX REPLY (design-user-inbox-reply D1.8): the user's own
     // message, sent from the inbox, opening with `[For you reply #<id>]` + the
@@ -2828,6 +2832,7 @@ class ChatRenderers {
         appendStopLines(el, msg.content?.[0]?.stopLate, msg.content?.[0]?.stopHeld);   // r13556: the ONE helper the error row uses too
         return { el, sideEffect: null };
       }
+      if (msg.content?.[0]?.heldCut) { const cel = this._heldCutRow(msg.content[0].heldCut); appendCommandRunning(cel, msg.content[0]); return { el: cel, sideEffect: null }; }
       const late = msg.content?.[0]?.stopLate;
       const held = msg.content?.[0]?.stopHeld;   // B-fcd6 (r5807): the hold's word — what woke the turn the CLI began by itself
       if (held && held.own) { const [first, ...more] = heldLines(held); const hel = this.appendSystem(first); hel.classList.add('chat-stop-held'); for (const l of more) addLine(hel, l, 'chat-stop-held'); return { el: hel, sideEffect: null }; }
@@ -2850,6 +2855,8 @@ class ChatRenderers {
     }
     return null;
   }
+
+  _heldCutRow(h) { const el = this.appendSystem(heldCutLine(h)); el.classList.add('chat-held-cut'); return el; }
 
   /** The task-lifecycle chip as a renderer method — the card render and
    *  ChatView's in-place Workflow patch share this ONE spelling. */

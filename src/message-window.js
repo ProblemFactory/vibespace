@@ -498,6 +498,9 @@ class MessageWindow {
 
   /** A MESSAGE THAT THE WRAPPER ITSELF LOST (主开发 r19242): its line came torn, or the file that held it could not be read. Each of the four says it as a code with its facts (`webui_says`; `says` of a notice), beside its English; → what goes to the page, each fact
    *  at its length, or null for a record without it (an older wrapper's: its text stands). The page's words: src/lib/notice-words.js wrapperFactWords */
+  /** ON HOLD IN ITS TEAM (piece 3 of spending): a turn that the program began by itself, and that its wrapper stopped for that (Claude: `webui_hold_cut` on the turn's result; Codex: `hold` on its end) → the row's fact: what began it, by a closed
+   *  word, and whether its request had gone to the model before the cut. No words are stored: the page says it in the reader's language. null: no hold stopped it */
+  static heldCutOf(h) { return h && typeof h === 'object' ? { by: ['timer', 'helper', 'message', 'goal'].includes(h.by) ? h.by : 'other', ...(h.late ? { late: true } : {}) } : null; }
   static lostSays(x) {
     const facts = x && x.code === 'line-torn' ? ['to', 'bytes'] : x && x.code === 'frame-lost' ? ['to', 'why'] : null;
     if (!facts) return null;
