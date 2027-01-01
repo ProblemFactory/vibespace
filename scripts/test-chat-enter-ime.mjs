@@ -184,6 +184,13 @@ ok('…the IME return, then the Enter decision through the guard (send ⇒ preve
 ok('compositionstart / compositionend on the textarea feed the guard', gateOf(ci.includes("this._textarea.addEventListener('compositionstart', () => this._enterGuard.compositionstart());")) && verdictOf(ci.includes("this._textarea.addEventListener('compositionend', () => this._enterGuard.compositionend());")));
 ok('the ime line is a role=status node under the composer, hidden by IME_HINT_MS', gateOf(/this\._imeHint\.setAttribute\('role', 'status'\)/.test(ci)) && gateOf(/this\._sendHint, this\._imeHint\);/.test(ci)) && verdictOf(/setTimeout\(\(\) => \{ this\._imeHint\.hidden = true; \}, IME_HINT_MS\)/.test(ci)));
 ok('chat-view hands chat.enterSends to the composer (default on)', verdictOf(read('src/lib/chat-view.js').includes("getEnterSends: () => this.app?.settings?.get('chat.enterSends') !== false,")));
+// (审查 S2, 2026-12-31: under the button stands the key that sends; changed in the settings it stood still until the next turn) the line itself, run with a stand-in view
+{
+  const line = (read('src/lib/chat-view.js').match(/^ *for \(const key of \['chat\.enterSends', 'chat\.touchEnterSends'\]\) onSetting\(.*$/m) || [''])[0], heard = {}; let wrote = 0;
+  if (line) new Function('onSetting', line).call({ _chatInput: { _updateSendModes: () => { wrote++; } } }, (key, fn) => { heard[key] = fn; });
+  for (const fn of Object.values(heard)) fn(false);
+  ok('a change of either setting writes the key that sends anew at once, in an open chat', wrote === 2 && Object.keys(heard).join() === 'chat.enterSends,chat.touchEnterSends', { wrote, heard: Object.keys(heard) });
+}
 const rec = read('src/lib/incident-recorder.js');
 ok('…and a capture + passive keyup listener writes actionKeyUpWords (a modifier let go) into the same ring', gateOf(/document\.addEventListener\('keyup', \(e\) => \{\n\s+const w = actionKeyUpWords\(e\);[^\n]*\n\s+if \(w\) push\(rings\.action, CAP\.action, \{ t: Date\.now\(\), k: 'key', \.\.\.w, el: describeEl\(e\.target\) \}\);\n\s+\}, \{ capture: true, passive: true \}\);/.test(read('src/lib/incident-recorder.js'))) && verdictOf(/import \{ actionKeyWords, actionKeyUpWords, imeMarker \} from '\.\/chat-enter-keys\.js';/.test(read('src/lib/incident-recorder.js'))));
 ok('the recorder writes actionKeyWords + imeMarker into the action ring', gateOf(/const w = actionKeyWords\(e\);/.test(rec)) && gateOf(/k: 'key', \.\.\.w, el:/.test(rec)) && gateOf(/const m = imeMarker\(type, e\.target, e\.data\);/.test(rec)) && verdictOf(/'compositionstart', 'compositionend'/.test(rec)));

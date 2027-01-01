@@ -1475,15 +1475,15 @@ export class ChatStatusBar {
     this._reconcile(this._arranged(chips));
   }
 
-  /** THE SMALL WORDS THAT SAY WHAT A VALUE IS («Effort High», «Context used 32%»: chat-status-says) are there while there is room, and go first: where a mark would be cut with them that is whole without them, the strip is as it was before them. Looked at once
+  /** THE SMALL WORDS THAT SAY WHAT A VALUE IS («Effort High», «Context used 32%»: chat-status-says) are there while there is room, and go first: where more of the marks is hidden with them than without them, the strip is as it was before them. Looked at once
    *  for each width and each text, in the next picture's own frame; a strip that nobody sees is asked nothing */
   _moreSoon() {
     if (this._moreRaf || typeof requestAnimationFrame !== 'function') return;
     this._moreRaf = requestAnimationFrame(() => {
       this._moreRaf = 0; const bar = this._element; if (this._disposed || !bar.isConnected || bar.closest('[data-undrawn]')) return;
       const w = bar.clientWidth, key = `${w}|${bar.textContent}`; if (!w || key === this._moreKey) return; this._moreKey = key;
-      const cut = () => [...bar.querySelectorAll(':scope > [data-chip] > span')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).length;
-      bar.classList.remove('chat-status-terse'); const had = cut(); if (!had) return; bar.classList.add('chat-status-terse'); if (cut() >= had) bar.classList.remove('chat-status-terse');
+      const hidden = () => { let sum = 0; for (const e of bar.querySelectorAll(':scope > [data-chip], :scope > [data-chip] > span')) { const d = e.scrollWidth - e.clientWidth; if (d > 1 && e.clientWidth > 0) sum += d; } return sum; };   // how much, not how many: a long title is cut either way; the marks too: some hold bare text
+      bar.classList.remove('chat-status-terse'); const had = hidden(); if (!had) return; bar.classList.add('chat-status-terse'); if (hidden() >= had) bar.classList.remove('chat-status-terse');
     });
   }
 

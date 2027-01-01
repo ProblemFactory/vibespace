@@ -764,6 +764,7 @@ class ChatView {
     // a settings change used to take effect on the NEXT message only.
     onSetting('chat.collapseRuns', () => this._updateRuns());
     onSetting('chat.collapseKinds', () => this._updateRuns());
+    for (const key of ['chat.enterSends', 'chat.touchEnterSends']) onSetting(key, () => this._chatInput?._updateSendModes());   // another key sends now: the one that stands under the button, and the line below the box
     // Search open/close changes no list children — watch the bar's class so
     // runs expand while searching (reveal must reach hidden members) and
     // re-collapse after.
