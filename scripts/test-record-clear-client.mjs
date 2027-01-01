@@ -329,11 +329,12 @@ const saveLayout = async (P) => {
 // that draws the title, and there alone a word can stand that nothing draws: both ways are walked, the window that goes on covering and the one that was laid under the others meanwhile
 const JOBT = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')`, COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
 const jobMeasured = async (P, { under = false, label = '' } = {}) => {
-  await P.evalJs(`app.wm.focusWindow(${JOBT}.id); true`);
-  const measured = await P.waitFor(`!${COVERS}.hidden && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.full > 0`, 6000);
+  // (this window is born 420 wide, and a bar under 440 says nothing of what it covers and is not measured, save in the one frame before its width is known: a slow machine met that frame, twice. A person who makes it wider has it measured every time)
+  await P.evalJs(`app.wm.resizeWindowTo(${JOBT}.id, { w: 620, h: 420 }); app.wm.focusWindow(${JOBT}.id); true`);
+  const measured = await P.waitFor(`!${COVERS}.hidden && ${COVERS}.offsetWidth > 0 && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.full > 0`, 6000);
   if (under) await P.evalJs(`(() => { const j = ${JOBT}; for (const w of [...app.wm.windows.values()]) if (w !== j) app.wm.focusWindow(w.id); return true; })()`);
   const as = under ? await P.waitFor(`${COVERS}.hidden`, 6000) : true;
-  check(`${label}(the title that names the job was measured while its window covered another${under ? ', and the window covers none as the clear comes' : ', as it goes on doing'})`, gateOf(measured) && gateOf(as), [measured, as]);
+  check(`${label}(the title that names the job was measured while its window covered another${under ? ', and the window covers none as the clear comes' : ', as it goes on doing'})`, gateOf(measured) && gateOf(as), [measured, as, await P.evalJs(`(() => { const w = ${JOBT}, b = ${COVERS}; return { bar: w.titleBar.offsetWidth, cls: w.titleBar.className, hidden: b.hidden, sign: b.offsetWidth, n: b._n, fit: w.titleSpan._fitT ? w.titleSpan._fitT.full : null }; })()`)]);
 };
 /** how many titles (a window's, a tab's) keep the round's word in what was measured of them */
 const keptMeasure = (P, r) => P.evalJs(`((parts) => { const w = parts.join('-'); return [...document.querySelectorAll('.window-title, .tab-label')].filter((e) => JSON.stringify(e._fitT || null).includes(w)).length; })(${J(PARTS[r])})`);
@@ -624,10 +625,9 @@ try {
   const tmut = tsrc.replace(GUARD, 'const cleared = [];');
   MUT.write(STP, tmut, 'sidebar-guard-drops-clear', { esm: true });
   // …and a title's measure as it first was (row B-5418): it keeps the words it measured, and they stand as the title changes
-  const WJ = 'src/lib/window.js', FIRST = [['    win.titleSpan._fitT = null;', ''], ['tabEl._fitT = null; ', ''], ['label._fitT = { mark, font, full, min };', 'label._fitT = { text, font, full, min };'], ['if (c && c.mark === mark && c.font === font) return c;', 'if (c && c.text === text && c.font === font) return c;']];
-  const wsrc = fs.readFileSync(path.join(repo, WJ), 'utf8');
-  check('CONTROL: the anchors (what is kept of a title that was measured, and that it goes with its words) are present once each', gateOf(FIRST.every(([a]) => wsrc.split(a).length === 2)));
-  const wmut = FIRST.reduce((s, [a, b]) => s.replace(a, b), wsrc);
+  const WJ = 'src/lib/window.js', wsrc = fs.readFileSync(path.join(repo, WJ), 'utf8');
+  check('CONTROL: the anchors (what is kept of a title that was measured, and that it goes with its words) are present once each', wsrc.split('    win.titleSpan._fitT = null;').length === 2 && wsrc.split('tabEl._fitT = null; ').length === 2 && wsrc.split('label._fitT = { mark, font, full, min };').length === 2 && wsrc.split('if (c && c.mark === mark && c.font === font) return c;').length === 2);
+  const wmut = wsrc.replace('    win.titleSpan._fitT = null;', '').replace('tabEl._fitT = null; ', '').replace('label._fitT = { mark, font, full, min };', 'label._fitT = { text, font, full, min };').replace('if (c && c.mark === mark && c.font === font) return c;', 'if (c && c.text === text && c.font === font) return c;');
   MUT.write(WJ, wmut, 'title-measure-keeps-words', { esm: true });
   await buildBundle([{ rel: JP, contents: mutated }, { rel: SPP, contents: smut }, { rel: STP, contents: tmut }, { rel: WJ, contents: wmut }]);
   await reload(P1);
