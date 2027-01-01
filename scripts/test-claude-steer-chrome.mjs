@@ -1563,10 +1563,6 @@ else {
   const bubble = (k, text) => ev(`(() => { const m = (window.__${k}._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes(${S(text)})).pop(); const el = m && document.querySelector('[data-steer-leg="${k}"] [data-msg-id="' + m.id + '"]'); const chip = el && el.querySelector('[data-queue-state]'); return { state: m ? m.queueState || null : null, chip: chip ? chip.dataset.queueState : null, label: chip ? chip.textContent : null }; })()`);
   const STRIP = (k) => `(() => { const s = document.querySelector('[data-steer-leg="${k}"] .chat-queue-strip'); return { visible: !!(s && !s.classList.contains('hidden') && s.getBoundingClientRect().height > 0), text: s ? s.textContent : '', edits: s ? s.querySelectorAll('[data-queue-op="edit"]').length : 0, removes: s ? s.querySelectorAll('[data-queue-op="remove"]').length : 0, steers: s ? s.querySelectorAll('[data-queue-op="steer"]').length : 0 }; })()`;
   const HINT = (k) => `(() => { const root = document.querySelector('[data-steer-leg="${k}"]'); const h = root && root.querySelector('.chat-send-hint'); const hb = root && root.querySelector('.chat-hold-btn'); const sb = root && root.querySelector('.chat-steer-btn'); const vis = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0; return { hint: h && vis(h) ? h.textContent : '', hold: vis(hb), bolt: vis(sb) }; })()`;
-  /** ON A PHONE the hold is the last row behind the «+», in words (2026-12-31: a lone clock beside the box said nothing to whoever saw it first): its rows, and a press on it */
-  const plusOpen = async (k) => (await realClick(`[data-steer-leg="${k}"] .chat-plus-btn`)) && (await until(() => ev(`!!document.querySelector('.chat-plus-sheet .context-menu-item:last-child')`), 3000, 50));
-  const plusRows = async (k) => { if (!(await plusOpen(k))) return null; const rows = await ev(`[...document.querySelectorAll('.chat-plus-sheet .context-menu-item')].map((e) => e.textContent.trim())`); await ev(`(document.querySelectorAll('.chat-plus-sheet').forEach((e) => e.remove()), true)`); return rows; };
-  const holdOnPhone = async (k) => (await plusOpen(k)) && realClick('.chat-plus-sheet .context-menu-item:last-child'), HOLD_ROW = 'Send when this turn is over';
   const waitTurnEnd = (k, ms = 20000) => until(async () => !(await streaming(k)), ms, 150);
   /** Every user bubble holding `text` in window `k`: how many, and each one's chip (⑧ — the same message is drawn once). */
   const bubbles = (k, text) => ev(`(window.__${k}._messages || []).filter((x) => x.role === 'user' && JSON.stringify(x.content).includes(${S(text)})).map((m) => { const el = document.querySelector('[data-steer-leg="${k}"] [data-msg-id="' + m.id + '"]'); const chip = el && el.querySelector('[data-queue-state]'); return { state: m.queueState || null, chip: chip ? chip.dataset.queueState : null }; })`);
@@ -1715,21 +1711,21 @@ else {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await sleep(800);
     // the phone face sends with its Send button (a touch keyboard's Enter is a newline there)
-    const phoneIdle = { ...(await ev(HINT('v1'))), rows: await plusRows('v1') };
+    const phoneIdle = await ev(HINT('v1'));
     // ⑧ needs this turn alive across a server restart: its tool (LONGER-) ends only when the leg RELEASES it, after the page is back
     // (the stand-in's STAND_IN_RELEASE_FILE) — never a clock: a fixed 18 s tool could end while a loaded runner restarted
     await focus('v1'); await cdp('Input.insertText', { text: 'TOOL-4 LONGER- a phone turn' });
     await realClick('[data-steer-leg="v1"] .chat-send-btn');
     await until(() => streaming('v1'), 10000, 100);
     await sleep(400);
-    const phone = { ...(await ev(HINT('v1'))), rows: await plusRows('v1') };
+    const phone = await ev(HINT('v1'));
     await focus('v1'); await cdp('Input.insertText', { text: 'PHONE-E held with the button' });
-    const held6 = await holdOnPhone('v1');
+    const held6 = await realClick('[data-steer-leg="v1"] .chat-hold-btn');
     await until(async () => (await ev(STRIP('v1'))).visible, 6000, 100);
     const strip6 = await ev(STRIP('v1'));
     await shot('6-phone-hold-button');
-    ok(gateOf(phone.rows) && phone.rows.at(-1) === HOLD_ROW && !phone.hold && !phone.bolt && phone.hint === '', '⑥ ≤ 768 px mid-turn: to send as the turn is over is the last row behind the «+», no clock beside Send (no bolt — Send itself hands it over), the hint line is hidden', phone);
-    ok(gateOf(phoneIdle.rows) && phoneIdle.rows.at(-1) === HOLD_ROW && !phoneIdle.bolt, '⑥ …and at IDLE too: the hold door is the capability\'s, never the streaming flag\'s (r2 — a lagging client still has it; at idle it is a plain send)', phoneIdle);
+    ok(gateOf(phone.hold) && !phone.bolt && phone.hint === '', '⑥ ≤ 768 px mid-turn: the hold button shows beside Send (no bolt — Send itself hands it over), the hint line is hidden', phone);
+    ok(gateOf(phoneIdle.hold) && !phoneIdle.bolt, '⑥ …and at IDLE too: the hold door is the capability\'s, never the streaming flag\'s (r2 — a lagging client still has it; at idle it is a plain send)', phoneIdle);
     ok(gateOf(held6) && gateOf(strip6.visible) && gateOf(/PHONE-E held with the button/.test(strip6.text)) && !cliGot('PHONE-E held'), '⑥ …a tap on it HOLDS the message (a strip row; the CLI never got it)', { held6, miss: realClick.lastMiss, strip6 });
     await cdp('Emulation.clearDeviceMetricsOverride');
 
@@ -1777,7 +1773,7 @@ else {
     await until(() => streaming('v1'), 10000, 100);
     await sleep(400);
     await focus('v1'); await cdp('Input.insertText', { text: 'PHONE-H held, then the hub restarts at +50 ms' });
-    const heldH = await holdOnPhone('v1');
+    const heldH = await realClick('[data-steer-leg="v1"] .chat-hold-btn');
     const saidH = await until(async () => (await ev(STRIP('v1'))).visible, 6000, 10);   // the hold SAID: the wrapper's queue record reached the page
     await sleep(50);   // (the hold's word was heard before this, and it is in the file before it is said: nothing here waits for the 50 ms)
     const fileH = wrapperFile('PHONE-H held, then the hub restarts'), atStopH = { copy: fileH.some((x) => x.type === 'user' && x.webui_copy && S(x.message).includes('PHONE-H held')), queueRecord: fileH.some((x) => x.type === 'queue_changed' && S(x.items || []).includes('PHONE-H held')) };

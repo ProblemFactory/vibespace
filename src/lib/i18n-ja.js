@@ -17661,6 +17661,7 @@ export default {
   "level::Effort": "推論",
   "context::used": "使用",
   "Send when this turn is over": "このターンが終わったら送信",
+  "send::Queue": "後で",
   "perm::Ask each time": "毎回確認",
   "perm::Accept edits": "編集を自動承認",
   "perm::Plan only": "計画のみ",

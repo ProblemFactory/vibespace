@@ -24,7 +24,7 @@
 //     real CSS and the real toast; the hub's refusal (send_failed) stubbed: the give-back road called as chat-view's _giveRefusedBack
 //     calls it (ChatInput.refusedSend with THAT send's msgId), the toast's words read from src/lib/chat-view.js's own text. A send,
 //     then words typed since: the refused words come back IN FRONT, a blank line between. PNG refused-send-words-back-en-520.png
-//   ⑧ the row's words of the first look: of what a value is, there while there is room and the first to go; the key that sends, by its name; on a phone the clock is a row behind the «+»
+//   ⑧ the row's words of the first look: of what a value is, there while there is room and the first to go; the key that sends, by its name; where the clock stood the word «Queue», no wider and no higher
 // PNGs: PHONE_COMPOSER_PNG_DIR (default: the scratch dir; else the kit's --shots folder VS_UI_SHOTS_DIR), named <PHONE_COMPOSER_TAG|after>-390.png, -412.png,
 //   -412-light.png, -390-rec.png, -390-settings.png, -390-sheet.png, -390-shot.png, desk-1100.png
 import fs from 'node:fs';
@@ -366,7 +366,8 @@ console.log('② desk 1100 — the composer + bar untouched (DOM signature pinne
   // re-pinned for the hints that can be put away (row B-5e94, lane bl-jobs; 2e686a054277 → f12fa1911aca, by arithmetic: the whole signature that the heavy read 7deb243f6-20261228121712h-box printed, without exactly
   // button.chat-stash-go.chat-stash-away and button.hint-x.chat-stash-x(svg(path)) before the strip's list, both hidden, and button.hint-x.chat-todo-x(svg(path)) behind the open step, hashes to 2e686a054277)
   // re-pinned for the words of the row (2026-12-31, row B-5418; f12fa1911aca → 54a34a556009, by arithmetic: the whole signature without the span in the hold button and the span.chat-status-says in the level, and with the lock's svg(rect,path) in the mode, hashes to f12fa1911aca)
-  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || '54a34a556009';
+  // re-pinned for the word in the clock's place (2026-12-31, row B-5418; 54a34a556009 → 335174bc3881, by arithmetic: the whole signature with (svg(circle,path),span) laid back into button.chat-hold-btn.hidden hashes to 54a34a556009)
+  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || '335174bc3881';
   ok('desk: the composer + bar DOM signature is the pinned desk one (no + door, no in-field mic, no ⋯)', crypto.createHash('sha1').update(sig).digest('hex').slice(0, 12) === DESK_SIG && !/chat-plus-btn|chat-input-field|chat-status-more/.test(sig), sig);   // stale-pins: kept — a «gone» check: no ⋯ in the desk signature
   // ALSO (lane bl-tests-chrome, .412): a missed pin prints the WHOLE signature, in pieces a log keeps whole (ok() cuts a detail at
   // 700 chars and the signature is ~1650), so the next re-pin is placed by a diff against the last one, not by arithmetic
@@ -535,10 +536,17 @@ console.log('⑧ what the row under the box says at the first look (2026-12-31):
   await d.ev(`(window.__ci._getEnterSends = () => false, window.__ci._updateSendModes(), true)`); keys.newline = await d.ev(KEY); await d.ev(`(window.__ci._getEnterSends = () => true, window.__ci._updateSendModes(), true)`);
   await d.ev(`(window.__ci.setQueue([], { queue: true, steer: true, queueOps: true, enterDoor: 'steer' }), window.__ci.showTyping(), true)`); keys.runs = await d.ev(KEY); await d.tap('.chat-expand-btn'); keys.runsTall = await d.ev(KEY); await d.ev(`(window.__ci._isTouch = () => true, window.__ci._updateSendModes(), true)`); keys.touch = await d.ev(KEY); d.close();
   ok('⑧ under the send button stands the key that sends, by its name: Enter; with Ctrl in the tall box and where the person set Enter to be a new line; while a turn runs the pointer reads what it does then; on a touch screen whose Enter is a new line nothing', JSON.stringify(keys) === JSON.stringify({ plain: ['Enter', 'Enter sends'], tall: ['Ctrl+Enter', 'Ctrl+Enter sends'], again: ['Enter', 'Enter sends'], newline: ['Ctrl+Enter', 'Ctrl+Enter sends'], runs: ['Enter', 'Enter sends now·Alt+Enter queues until the turn ends'], runsTall: ['Ctrl+Enter', 'Ctrl+Enter sends now·Alt+Enter queues until the turn ends'], touch: ['', ''] }), keys);
-  const t = await page(390, 844, { phone: true }); await t.ev(`(window.__ci.setQueue([], { queue: true, steer: true, queueOps: true, enterDoor: 'steer' }), window.__held = 0, window.__ci._onHoldChord = () => { window.__held++; }, true)`);
-  const clock = await t.ev(`document.querySelector('.chat-hold-btn').getClientRects().length`); await t.tap('#frame .chat-plus-btn'); const rows8 = await t.ev(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent.trim())`); await t.shot(`${TAG}-390-sheet-hold.png`, 420);
-  await t.ev(`(document.querySelector('.chat-plus-sheet .context-menu-item:last-child').click(), true)`); const held = await t.ev('window.__held'); t.close();
-  ok('⑧ 390: no lone clock beside the box: to send as the turn is over is the last row behind the «+», in words, and it does that', clock === 0 && JSON.stringify(rows8) === JSON.stringify(['拍照', '照片', '文件', '文件夹', '等这一轮结束再发']) && held === 1, { clock, rows8, held });
+  // the button that keeps a message to the end of the turn: a word in the room the clock had (the lead's word: one press, in its place); the clock is laid back by hand, and the row has the same places
+  for (const [lang, word, sentence] of [['zh', '排队', '等这一轮结束再发'], ['en', 'Queue', 'Send when this turn is over'], ['ja', '後で', 'このターンが終わったら送信']]) {
+    const t = await page(390, 844, { phone: true, lang }); await t.ev(`(window.__ci.setQueue([], { queue: true, steer: true, queueOps: true, enterDoor: 'steer' }), window.__held = 0, window.__ci._onHoldChord = () => { window.__held++; }, true)`);
+    const ROW = `(() => { const at = (q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Math.round(n * 10) / 10); }; return [at('.chat-input-wrap'), at('.chat-hold-btn'), at('.chat-send-col')]; })()`, ink = (q) => `(() => { const e = document.querySelector('${q}'), r = document.createRange(); r.selectNodeContents(e); return { word: e.textContent, room: e.clientWidth, ink: r.getBoundingClientRect().width }; })()`;
+    const row = await t.ev(ROW), face = await t.ev(ink('.chat-hold-btn')); await t.shot(`${TAG}-390-hold-${lang}.png`, 220);
+    await t.tap('.chat-hold-btn'); const held = await t.ev('window.__held');
+    await t.tap('#frame .chat-plus-btn'); const rows8 = await t.ev(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent.trim())`); if (lang === 'zh') await t.shot(`${TAG}-390-sheet-hold.png`, 420); await t.ev(`(document.querySelector('.chat-plus-sheet .context-menu-item:last-child').click(), true)`); const twice = await t.ev('window.__held');
+    const clock = await t.ev(`(document.querySelector('.chat-hold-btn').innerHTML = '<svg width="16" height="16" style="display:block"></svg>', ${ROW})`); t.close();
+    ok(`⑧ 390 ${lang}: to send as the turn is over stands beside the send button in one word («${word}»), in the place and the size the clock had, and one press does it`, face.word === word && face.ink > 0 && face.ink <= face.room - 2 && JSON.stringify(row) === JSON.stringify(clock) && row[1][2] === 36 && held === 1, { face, row, clock, held });
+    ok(`⑧ 390 ${lang}: the whole sentence is the last row behind the «+», and does the same`, rows8.length === 5 && rows8.at(-1) === sentence && twice === 2, { rows8, twice });
+  }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

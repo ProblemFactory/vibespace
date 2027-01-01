@@ -10,7 +10,7 @@ import { resumeRoad, uploadMark, askLanded } from './upload-resume.js';   // B-e
 const UPLOAD_ERROR_MS = 10000;   // B-bf17 (主开发 r8059 (B)): a failure's words in the chat line stand 10 s, or until a tap on them
 import { UI_ICONS, FILE_ICONS } from './icons.js';
 import { composerSendModes, slashCompletionList } from './agent-meta.js';
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { fsErrorText } from './file-explorer-ops.js';   // B-3b03 follow-up: a refused upload in the reader's language
 import { askUploadStands, skippedWords } from './upload-ask.js';   // B-1db4: a name that stands where it lands is asked about first
 import { listNames } from '../upload-plan.js';
@@ -540,7 +540,7 @@ export class ChatInput {
         sheetRow(UI_ICONS.image, t('Photos'), () => attachInput.click()),
         sheetRow(FILE_ICONS.unknown, t('File'), () => fileInput.click()),
         sheetRow(FILE_ICONS.folder, t('Folder'), () => dirInput.click()),
-        this._sendModes().allowHoldChord ? sheetRow(UI_ICONS.clock, t('Send when this turn is over'), () => this._holdBtn.click()) : null,   // (a lone clock beside the box: nobody could say what it was)
+        this._sendModes().allowHoldChord ? sheetRow(UI_ICONS.clock, t('Send when this turn is over'), () => this._holdBtn.click()) : null,   // (what «Queue» beside the box does, in a sentence)
       ].filter(Boolean), 'context-menu', { extraClass: 'chat-plus-sheet' });
     };
     const field = document.createElement('div');
@@ -582,7 +582,7 @@ export class ChatInput {
     this._holdBtn.type = 'button';
     this._holdBtn.title = t('Queue it until the turn ends');
     this._holdBtn.setAttribute('aria-label', t('Queue it until the turn ends'));
-    this._holdBtn.innerHTML = `${UI_ICONS.clock}<span>${escHtml(t('Send when this turn is over'))}</span>`;   // (a touch screen with room for it; a phone has it behind the «+»)
+    this._holdBtn.textContent = tc('send', 'Queue');   // (a lone clock: nobody could say what it was. One word of its size; the whole sentence is the last row behind the «+»)
     this._holdBtn.onclick = () => { if (this._onHoldChord) this._onHoldChord(); else this.holdNow(); };
 
     const sendCol = document.createElement('div');

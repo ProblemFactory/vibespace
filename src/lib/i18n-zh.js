@@ -17662,6 +17662,7 @@ export default {
   "level::Effort": "推理",
   "context::used": "已用",
   "Send when this turn is over": "等这一轮结束再发",
+  "send::Queue": "排队",
   "perm::Ask each time": "每次询问",
   "perm::Accept edits": "自动接受编辑",
   "perm::Plan only": "只做计划",
