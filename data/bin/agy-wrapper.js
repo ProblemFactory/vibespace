@@ -1236,7 +1236,7 @@ function resolveSoftDeny(msg) {
 // THE FOLDER: 0700, of a name that nobody guesses, made with this process; a wrapper lives for weeks and who sweeps a temp folder does not know it, so it is looked at as each turn begins and made again under the same name.
 const ASK = require(path.join(__dirname, '..', '..', 'src', 'agy-ask.js')), FORM = require(path.join(__dirname, '..', '..', 'src', 'acp-form.js')), net = require('net');
 const ASK_INPUT_MAX = 2 * 1024 * 1024, ASK_HELLO_MS = 10000;
-const askDir = (() => { const name = `vs-ask-${require('crypto').randomBytes(6).toString('hex')}`, own = path.join(require('os').tmpdir(), name); return Buffer.byteLength(own) <= 90 ? own : path.join('/tmp', name); })(), askDoor = path.join(askDir, 'ask');   // (a socket's path has 107 bytes)
+const askDir = (() => { const name = `vs-agyq-${require('crypto').randomBytes(6).toString('hex')}`, own = path.join(require('os').tmpdir(), name); return Buffer.byteLength(own) <= 90 ? own : path.join('/tmp', name); })(), askDoor = path.join(askDir, 'ask');   // (a socket's path has 107 bytes)
 const asks = new Map();      // requestId → { conn, form, ask, nth, step, late }
 const askConns = new Set();  // every hook that stands here
 let askServer = null, askSeq = 0, askSteps = [];   // `askSteps`: the steps of this turn that were held here ({ step }), till the stream says them over
