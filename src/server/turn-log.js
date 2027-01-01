@@ -291,7 +291,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
             const all = rest.length ? Buffer.concat([b, rest]) : b, nl = at > 0 ? all.indexOf(10) : -1; if (at > 0 && nl < 0) { rest = all; continue; } rest = at > 0 ? Buffer.from(all.subarray(0, nl)) : Buffer.alloc(0);
             const lines = all.toString('utf8', nl + 1).split('\n'); for (let i = lines.length - 1; i >= 0 && on; i--) if (lines[i]) on = B.take(lines[i]);
           }
-        } finally { await fh.close().catch(() => { }); }
+        } finally { await fh.close().catch(fault); }
         if (!on) break;
       }
     } catch (e) { fault(e); return { open: new Map(), settles: false, seen: 0, bytes }; }   // (what cannot be read is not known, and nothing is said)
