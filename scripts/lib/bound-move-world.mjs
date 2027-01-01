@@ -27,6 +27,10 @@ export const AGY = need('src/harnesses/antigravity.js'), QM = need('src/quota-mo
 const AW = need('src/harnesses/antigravity-wall.js'), AS = need('src/agy-store.js'), OPS = need('src/server/conversation-ops.js'), CHS = need('src/server/conversation-holders.js');
 export const ENG_REL = 'src/server/usage-pool-engine.js', AR_REL = 'src/server/auto-resume.js', ENG = need(ENG_REL), AR = need(AR_REL);
 export const { CWD, registry, creator, wsDoor, page: pageIn } = runWorld('goeson');
+/** WHICH ACCOUNT'S FOLDER HAS A CONVERSATION'S FILE: the real lookup asks this hub's own accounts (src/agy-discover.js holdersOf), and these worlds have theirs. A conversation of a world stands in its account's, and the mover carries it on.
+ *  `HELD.asked = false`: a program with no such lookup */
+export const HELD = Object.assign(new Map(), { asked: true });
+need('src/harnesses/index.js').get('antigravity').store.holders = async (id) => (HELD.asked ? { holders: HELD.has(id) ? [HELD.get(id)] : [], unread: [] } : null);
 export const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 /** looks every two milliseconds: a suite over this world waits for a continue about a hundred times */
 export const until = async (fn, ms = 6000) => { for (const t0 = Date.now(); Date.now() - t0 < ms;) { if (fn()) return true; await tick(2); } return !!fn(); };
@@ -67,7 +71,7 @@ export function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow
     if (found) { OPS.noteRun(w.sessions, found[0], found[1]); w.sessions.delete(found[0]); }
     if (by.kind !== 'pool') w.ends.push({ at: Date.now(), by: { kind: 'human' } });
     const endedAt = Date.now(); await tick(5);   // the end first, the files after it
-    if (w.during) w.during();
+    if (w.during) w.during(); HELD.set(o.id, o.to);
     if (w.CH) await w.CH.land('antigravity', o.id, {});
     return w.answer ? w.answer(o) : Object.defineProperty({ ok: true, code: 'moved', live: true, restartOn: o.to, from, to: o.to }, 'endedAt', { value: endedAt, enumerable: false });
   };
@@ -90,7 +94,7 @@ export function world({ eng: EM = ENG, ar: AM = AR, settings = {}, mode = 'allow
   ar = w.ar = { ...core, noteFireOutcome: (...a) => { w.calls.push(['refused', ...a]); return core.noteFireOutcome(...a); }, noteRecovered: (...a) => { w.calls.push(['recovered', ...a]); return core.noteRecovered(...a); } };
   /** a live conversation of the pool; `page` = somebody has it open */
   w.conv = ({ cid = CID(), account = w.LEFT, page = true, on = true, ...over } = {}) => {
-    const id = 'sg-' + (++seq), client = { readyState: 1, sent: [], send(m) { this.sent.push(JSON.parse(m)); } };
+    HELD.set(cid, account); const id = 'sg-' + (++seq), client = { readyState: 1, sent: [], send(m) { this.sent.push(JSON.parse(m)); } };
     const s = { _webuiId: id, backend: 'antigravity', backendSessionId: cid, _accountId: account, _poolMark: { pool: w.P }, name: 'Talk ' + id, mode: 'chat', cwd: CWD, buffer: '', pty: { write() { } }, _spawnModel: MODEL, _model: MODEL, _isStreaming: false, _turnOpenedAt: 0,
       _historyLoaded: true, clients: new Map(page ? [[client, true]] : []), _normalizer: { injectPeerCard: (c) => { w.said.push({ id, text: c.text }); return true; } }, ...(on === null ? {} : { _autoResume: on }), ...over };
     w.sessions.set(id, s);

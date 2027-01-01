@@ -14,7 +14,7 @@ import { scratchDir, anchored } from './scratch.mjs';   // FIRST of the lib impo
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { loadLifecycle } from './layout-dup-world.mjs';
-import { REPO, J, say, cry, legTimes, read, need, AGY, ENG_REL, CWD, registry, creator, wsDoor, pageIn, until, LINE, CID, nth, world, moved } from './lib/bound-move-world.mjs';
+import { REPO, J, say, cry, legTimes, read, need, AGY, ENG_REL, CWD, registry, creator, wsDoor, pageIn, until, LINE, CID, nth, world, moved, HELD } from './lib/bound-move-world.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -64,7 +64,8 @@ say('— ⑥ NO PAGE OPEN: THE HUB STARTS IT');
   const off = await byHub({ on: null });
   ok(off.asks.length === 0 && off.s === null && off.w.sent.length === 0, 'its switch is off: the hub starts nothing (it waits for its Resume press, as before)', seen(off));
   const pure = M.write(PURE_IR, anchored(read(PURE_IR), "(pool && it.own === true) || goOn || it.accountJudged === true ? ['account'] : []", "(pool && it.own === true) || it.accountJudged === true ? ['account'] : []", 'the account is not stated'), 'reopen-unstated');
-  const r = await byHub({ irs: M.load(IR_REL, anchored(read(IR_REL), "require('../inbox-reopen.js')", `require(${J(pure)})`, 'the server half over it'), 'reopen-unstated-hub') });
+  HELD.asked = false;   // (where the accounts' folders are asked, the create itself finds the conversation on the other one and refuses by name; this is the line of the reopen alone)
+  const r = await byHub({ irs: M.load(IR_REL, anchored(read(IR_REL), "require('../inbox-reopen.js')", `require(${J(pure)})`, 'the server half over it'), 'reopen-unstated-hub') }); HELD.asked = true;
   ok(r.account === 'Work' && r.w.sent.length === 0, 'RED, a reopen that does not state the account: it comes back on the one it left, and nothing is sent', seen(r));
 
   // WHAT KEEPS THE HUB FROM STARTING IT: nothing is sent, what the move owed is forgotten, and whoever opens it next is told «nothing was sent»
