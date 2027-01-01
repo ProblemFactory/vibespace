@@ -4,7 +4,8 @@
 // and how each is held: scripts/lib/doors-model.mjs.
 //   ① every door has one row, every row a door, and no row says of its check what the code does not: one that says «this
 //     VibeSpace's own page» with no such question in the handler is red, and so is one that says less than the code asks. An address the
-//     tool cannot read, and a request handed to what nobody has read, are red by name
+//     tool cannot read, and a request handed to what nobody has read, are red by name; so is a pattern of the gate (src/door.js) that
+//     no address here meets, for then the gate's word of that address is not known
 //   ② a door with no row is answered with the row it wants, which is taken as it stands once its words in capitals are said
 //   ③ the same words as the tables of verbs, and each verb table stands behind a door (src/automation-keys.js, src/frontend-verbs.js,
 //     src/routes/team-agent.js); ownerOf() answers in the shape of src/interface/owners.js
@@ -40,6 +41,7 @@ const rows = rowsOf(), faults = (r = rows, x = real, of = checksOf) => M.registe
 // ① the register and the code
 const addresses = real.doors.filter((d) => d.kind === 'address').length, messages = real.doors.length - addresses;
 ok(addresses > 1000 && messages > 60, `the tool reads the hub: ${addresses} addresses in ${new Set(real.doors.map((d) => d.file)).size} files, ${messages} messages of a page's sockets`);
+const GATE = read('src/door.js'), gate = M.gateFaults(GATE, rows.map((r) => r.row.at)); ok(gate.length === 0, 'each pattern by which the gate lets an address by is met by one of the register', gate);
 const wrong = faults(); ok(wrong.length === 0, `every door has its row, and every row says what the code does (${rows.length} rows)`, wrong);
 
 // ② the row that the error writes out, for each kind of door there is: taken out of the register, and put back as the error has it
@@ -76,6 +78,10 @@ const TEAMS = 'src/routes/teams.js', MAKE = "app.post('/api/teams', person(", ro
 red('an address with no row', /^POST \/api\/teams\/new-door \(src\/routes\/teams\.js\): NO ROW/, copy(cut(TEAMS, MAKE, `app.post('/api/teams/new-door', person(() => ({ ok: true })));\n  ${MAKE}`)));
 red('a message with no row', /^ws:new-word \(src\/ws-handler\.js\): NO ROW/, copy(cut('src/ws-handler.js', "case 'claude-signin-hold': {", "case 'new-word': { break; }\n        case 'claude-signin-hold': {"), /new-word/));
 red('a door that the gate lets by where a word in its address is long enough, and its row says the sign-in', /^POST \/api\/frontend\/v1\/:verb: the gate lets it by without a sign-in/, faults(rows.map((r) => (r.row.verbs === 'src/frontend-verbs.js' ? { ...r, row: { ...r.row, who: 'sign-in', by: undefined } } : r))));
+const gateIs = (from, to) => { if (GATE.split(from).length !== 2) throw new Error(`src/door.js has not «${from}» once any more: write this red anew`); return M.gateFaults(GATE.replace(from, () => to), rows.map((r) => r.row.at)); };
+red('a gate that knows a longer word than any we fill an address with', /^src\/door\.js lets by \/\^.*frame-host.*\{32\}/, gateIs('frame-host\\/f\\/[A-Za-z0-9_-]{24}', 'frame-host\\/f\\/[A-Za-z0-9_-]{32}'));
+red('…or one of other letters', /^src\/door\.js lets by \/\^.*frame-host.*\[0-9a-f\]/, gateIs('frame-host\\/f\\/[A-Za-z0-9_-]{24}', 'frame-host\\/f\\/[0-9a-f]{24}'));
+red('…or a pattern that stands elsewhere', /^src\/door\.js: «SEALED\.test\(p\)» is no pattern/, gateIs('/^\\/sealed\\/[A-Za-z0-9_-]{24}\\//.test(p)', 'SEALED.test(p)'));
 red('a row whose door is gone', /^GET \/api\/gone \(hub\): no such door any more/, faults([...rows, { module: 'hub', row: { ...row('GET /api/version').row, at: 'GET /api/gone' } }]));
 red('a row that claims our own page, and the code asks for the gate alone', /^POST \/api\/accounts: the row says «page», and the code asks for «sign-in»/, faults(rows.map((r) => (r.row.at === 'POST /api/accounts' ? { ...r, row: { ...r.row, who: 'page' } } : r))));
 red('a row that says less than the code asks', /^POST \/api\/teams: the row says «sign-in», and the code asks for «page» \(person\)|^POST \/api\/teams: it asks by person/, faults(rows.map((r) => (r.row.at === 'POST /api/teams' ? { ...r, row: { ...r.row, who: 'sign-in', by: undefined } } : r))));

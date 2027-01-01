@@ -476,6 +476,18 @@ export function registerFaults({ rows, doors, unread, checksOf, classOf }) {
 export const FILLS = Object.freeze(['x', 'abcdefgh', 'abcdefghijklmnopqrstuvwx']);
 /** …the class that src/door.js gives an address: 'page' only where it is that with every one of them. `of(sample)` → the class of one request */
 export function classOfAll(at, of) { const all = FILLS.map((w) => of(sampleOf(at, w))); return all.find((k) => k !== 'page') || 'page'; }
+/** THE GATE'S OWN PATTERNS (`/…/.test(p)` in src/door.js) AGAINST THOSE WORDS: one that no address here meets, whatever it is filled with, knows a word that FILLS has not (its
+ *  length, its letters), and the address it is for would pass as the page's own → [why]. `ats`: the addresses of the register */
+export function gateFaults(src, ats) {
+  const out = [], paths = ats.flatMap((at) => FILLS.map((w) => sampleOf(at, w).path)), ast = parse(src); if (!ast) return ['src/door.js cannot be read']; let n = 0;
+  walk(ast, (x) => {
+    if (x.type !== 'CallExpression' || x.callee.type !== 'MemberExpression' || !['test', 'exec', 'match'].includes(x.callee.property.name) || ![x.callee.object, ...x.arguments].some((a) => a.type === 'Identifier' && a.name === 'p')) return;
+    const re = [x.callee.object, ...x.arguments].find((a) => a.type === 'Literal' && a.regex); n++;
+    if (!re) { out.push(`src/door.js: «${src.slice(x.start, x.end)}» is no pattern that stands there: write it out`); return; }
+    if (!paths.some((p) => new RegExp(re.regex.pattern, re.regex.flags).test(p))) out.push(`src/door.js lets by ${re.raw}, and no address of the register is that with any of the words ${FILLS.join(', ')}: add one that is to FILLS (scripts/lib/doors-model.mjs)`);
+  });
+  return n ? out : ['src/door.js: no pattern found in it: what reads them here is out of date'];
+}
 /** an address as a request would have it: each parameter filled, a pattern by a path it takes → { method, path } */
 export function sampleOf(at, fill = 'x') {
   const [m, ...rest] = at.split(' '), p = m === 'USE' ? rest.join(' ').replace(/\/?$/, '/abcdefghijklmnopqrstuvwx/y') : rest.join(' ');   // what is mounted takes everything below it
