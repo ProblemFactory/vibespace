@@ -31,8 +31,8 @@ const beganBy = (c) => (c.originKind === 'peer-message' ? { by: 'agent', name: c
 const isResult = (c) => Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result');
 
 function ends(s, at, how) { const t = s.open && last(s); if (t) { t.until = Math.max(t.seen, Math.min(at, Math.max(t.seen, at)) === at && at - t.seen < 1000 ? at : t.seen); if (how) t.stopped = true; if (!t.said && t.was) t.said = t.was; t.was = null; t.tool = null; delete t.mid; delete t.unsure; if (s.shut) t.shut = true; } s.open = s.shut = false; }
-/** …by a card, and no end of it was heard. Was it in the middle of its work then, a step the last thing in it? A program ends a turn with words, or with none, never with a step: so what it said last there may be no answer yet (`half`; owedIn) */
-function cutBy(s, at) { const t = s.open && last(s), half = !!t && !!t.said && !!t.tool && t.tool.at >= t.said.at; ends(s, at); if (half) t.half = true; }
+/** …by a card, and no end of it was heard. Was it in the middle of its work then, a step the last thing in it? A program ends a turn with words, or with none, never with a step: so what it said last there may be no answer yet (`half`; owedIn). Not where a reminder stands behind those words: what it does then is not the work that it was asked for */
+function cutBy(s, at) { const t = s.open && last(s), half = !!t && !s.shut && !!t.said && !!t.tool && t.tool.at >= t.said.at; ends(s, at); if (half) t.half = true; }
 /** …and of a turn that is read out of a file, by the last `cards` before its end */
 function halfIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i]; if (c && c.role === 'tool') return true; if (c && c.role === 'assistant' && !isThought(c)) return false; } return false; }
 /** the turn goes on after all (a limit was over, a summary was made): as it stood */
@@ -180,27 +180,28 @@ const reportOf = (r) => ({ id: `r:${r.id}`, at: Number(r.at), mine: false, repor
 const isFor = (t) => !t.mine && !!t.said && t.said.to === true, flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 /** A QUESTION WITH NO ANSWER UNDER IT IS OWED ONE (主开发 r19944). A card in a person's place ended their turn before it had said anything, or in the middle of its work (`half`), and whether that card began a turn of its own or came into theirs is told by the program's list, which has been wrong in ways that nobody had thought of (row B-c171). So what the same conversation says last next
- *  is shown to them as well, whoever began that turn: at the worst one message more than they asked for, and never a question that stands there with nothing. Not of one that they stopped, that failed, or that is still at work; only until a turn ended with words; and where the next thing said is for them already (a report, words with the mark) that is it. What is known to be no answer stays where it was: what a hook or a job made it say behind one.
- *  `turns`: of one conversation or of several (`who`) → the question → the turns whose last words are shown for it, the last one of them the nearest to an answer */
+ *  is shown to them as well, whoever began that turn: at the worst one message more than they asked for, and never a question that stands there with nothing. Not of one that they stopped, that failed, or that is still at work; only until a turn ended with words, and of several that were cut off one after the other the last one alone; and where the next thing said is for them already (a report, words with the mark) that is it. What is known to be no answer stays where it was: what a hook or a job made it say behind one.
+ *  `turns`: of one conversation or of several (`who`) → the question → the turn whose last words are shown for it */
 function owedIn(turns) {
   const out = new Map(), open = new Map();
   const saidAt = (t) => (t.mine ? t.at : (t.said || t.failed || t).at);
   for (const t of [...(turns || [])].sort((a, b) => saidAt(a) - saidAt(b))) {
-    if (t.apart) continue; const q = open.get(t.who); if (t.mine) { if ((!t.said || t.half) && !(t.mid || []).length && !(t.asked || []).length && t.until !== null && !t.stopped && !t.failed) open.set(t.who, t); else open.delete(t.who); continue; } if (!q || !(t.said || t.failed)) continue; if (!t.half || isFor(t) || t.report) open.delete(t.who); if (t.said) out.set(q, [...(out.get(q) || []), t]);
+    if (t.apart) continue; const q = open.get(t.who); if (t.mine) { if ((!t.said || t.half) && !(t.mid || []).length && !(t.asked || []).length && t.until !== null && !t.stopped && !t.failed) open.set(t.who, t); else open.delete(t.who); continue; } if (!q || !(t.said || t.failed)) continue; if (!t.half || isFor(t) || t.report) open.delete(t.who); if (t.said) out.set(q, t);
   }
   return out;
 }
-/** …and is that what the turn that ended last came to, in a chat's list by `until`? → the question with those words as its own, as src/private-room.js lastTurn has a turn | null. It is news in that talk as an answer is (src/server/room-answers.js) */
-function lastOwed(cards, { until = Infinity, most = 4000 } = {}) {
+/** …and is that what the turn that ended last came to, in a chat's list by `until`? → the question with those words as its own, as src/private-room.js lastTurn has a turn | null. It is news in that talk as an answer is (src/server/room-answers.js).
+ *  `ended`: when the turn before that one was heard to end, which no card says */
+function lastOwed(cards, { until = Infinity, ended = 0, most = 4000 } = {}) {
   const list = Array.isArray(cards) ? cards : [], by = (c) => !(Number(c && c.ts) > until); let i = list.length - 1; for (let n = 0; i >= 0 && !(by(list[i]) && typedOn(list[i])); i--) if (++n >= most) return null; if (i < 0) return null;
-  const turns = of(list.slice(i).filter(by)).turns.filter((t) => !t.apart), t = last({ turns }), q = [...owedIn(turns)].find(([, l]) => l.includes(t)); return q ? { at: q[0].at, card: q[0].typed[0].card || null, text: q[0].typed[0].text, said: { text: t.said.text, at: t.said.at, card: t.said.card }, until: Infinity } : null;
+  const turns = of(list.slice(i).filter(by)).turns.filter((t) => !t.apart), t = last({ turns }); for (const [n, x] of turns.entries()) if (x.half && ended >= x.seen && !(turns[n + 1] && turns[n + 1].at <= ended)) delete x.half; const q = [...owedIn(turns)].find(([, x]) => x === t); return q ? { at: q[0].at, card: q[0].typed[0].card || null, text: q[0].typed[0].text, said: { text: t.said.text, at: t.said.at, card: t.said.card }, until: Infinity } : null;
 }
 
 /** THE LINES OF THE TALK, the oldest first, from the turns of whoever is in it (`who`: whose; one conversation, or a whole team) and what they ask the person (`asks`: [{ id, at, open }]):
  *  { k: 'typed', id, at, turn, line, to? }, an answer of theirs to a question of the program's own too · { k: 'answer', id, at, turn, said?: words on the way, of a turn that runs }, which is every message to the person: an answer, what an agent marked for them, what it reported to them · { k: 'answers', id, at, of, items: [turn, …] } who answers a message that went to several, in one, in the order it was written to them (`one`: the talk is of one of them alone, and shows its own answer) · `sent`: messages that stand in no chat yet (onItsWay) · `owes`: owedIn's, of all the turns there are, where `turns` are some of them · `posts`: what was said between them and the team in its room (src/server/team-said.js postsOf) · { k: 'ask', id, at, ask }, but for one whose answer stands here and carries it ·
  *  { k: 'told', id, at, items: [{ id, at, text, turn }] } what was told unasked between two of the others, in one */
 function linesOf(turns, asks = [], { one = false, posts = [], sent = [], owes = owedIn(turns) } = {}) {
-  const paid = new Set([...owes.values()].flat()), inMany = new Set();   // the turns whose words are shown for a question · …in the line of answers to a message that went to several
+  const paid = new Set(owes.values()), inMany = new Set();   // the turns whose words are shown for a question · …in the line of answers to a message that went to several
   const all = [], several = new Map(), reports = (turns || []).filter((t) => t.report), its = new Map();   // the message to several → its line of answers · a report to the person → the turn it was made in
   for (const r of reports) { const t = turns.find((x) => !x.report && !x.apart && x.who === r.who && x.at <= r.at && (x.until === null || r.at <= x.until + 1e3)); if (t) { const l = its.get(t); if (l) l.push(r); else its.set(t, [r]); } }
   const twice = new Set([...its].flatMap(([t, l]) => (t.mine || isFor(t) ? l.filter((r) => t.said && flat(r.said.text) === flat(t.said.text)) : t.failed ? [] : [t])));   // (the same words are not said twice; and where the turn was for somebody else, and reported to the person, its own last words tell them nothing more)
@@ -215,7 +216,7 @@ function linesOf(turns, asks = [], { one = false, posts = [], sent = [], owes = 
       all.push({ k: 'typed', id: k ? `m:${k}` : x.card || `${t.id}:${i}`, at: x.at, turn: t, line: x, ...(x.talk ? { to: x.talk.to } : {}) }); if (k) { const a = { k: 'answers', id: `n:${k}`, at: x.at, of: x.talk, items: [] }; several.set(k, a); all.push(a); }
     }
     for (const w of t.mid || []) all.push({ k: 'answer', id: `w:${w.card || w.at}`, at: w.at, turn: t, said: w });
-    const for1 = owes.get(t); if (many) { several.get(many).items.push(for1 ? for1[for1.length - 1] : t); for (const x of for1 || []) inMany.add(x); continue; }   // (whatever they are asked last is what their last words answer)
+    const for1 = owes.get(t); if (many) { several.get(many).items.push(for1 || t); if (for1) inMany.add(for1); continue; }   // (whatever they are asked last is what their last words answer)
     if (t.said || (t.until !== null && !for1)) all.push({ k: 'answer', id: `a:${t.id}`, at: t.said ? Math.max(t.said.at, t.typed[t.typed.length - 1].at) : t.until, turn: t });
   }
   for (const p of posts) all.push(p.who ? { k: 'answer', id: `g:${p.id}`, at: p.at, turn: { id: `g:${p.id}`, at: p.at, who: p.who, mine: true, typed: [], said: { at: p.at, card: null, text: p.text }, until: null, steps: 0 } } : { k: 'typed', id: `g:${p.id}`, at: p.at, turn: { who: null }, line: { at: p.at, text: p.text }, to: p.to });

@@ -61,13 +61,13 @@ function create({ groups, update, append, aloneOf = () => null, speaks = () => n
     const end = { at, opened, how, endAt: stampOf(rec), typed: typedBy(cid, typedAt), before: before ? before.at : 0, carried, used: null }, stillWaits = !!how && (before ? before.theirs && !!before.how : mayWait(cid, session, at));
     end.theirs = end.typed === true || !(opened > began) || goesOnWith(cid, session, at) || stillWaits;   // (the rule: the head)
     ends.delete(cid); ends.set(cid, end); if (ends.size > ENDS_MAX) ends.delete(ends.keys().next().value);
-    const settled = inTurn(cid, () => settleBy(cid, session, end)); if (!how || how === 'failed') inTurn(cid, () => talkSaid(cid, session, at)); return settled;
+    const settled = inTurn(cid, () => settleBy(cid, session, end)); if (!how || how === 'failed') inTurn(cid, () => talkSaid(cid, session, at, before ? before.at : 0)); return settled;
   }
   /** …and where the person began it in that chat, or its agent marked its last words for them: those are news in the room of the two. Asked behind what it owed, for a report of that turn stands there by then */
-  async function talkSaid(cid, session, at) {
+  async function talkSaid(cid, session, at, ended) {
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-    const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastOwed(listOf(session), { until: at }) || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
+    const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastOwed(listOf(session), { until: at, ended }) || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
     if (marked && speaks(cid) === false) { if (session) session._markUnheard = 'right'; return null; }   // (it is told so with its next turn: src/agent-routes.js)
     if (!isNews(room, turn)) return null;
     return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = newsOf(g, turn, at, (gr.ownerRead && Number(gr.ownerRead[g.id])) || 0); return wrote([g.id]); });
