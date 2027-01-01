@@ -78,6 +78,7 @@ export const STORES = [
   ['src/server/sent-record.js', 'early held reported', 'begun-again', "its own letGo(session) is called at every let-go: what was sent before an id is the next one's first, what was reported stands by the id"],
   ['src/server/session-stdout.js', 'startingHere metaHolds metaDeleteOwed _metaTombstones', 'window', "the record's own queues, one a socket"],
   ['src/server/session-stdout.js', 'ringHolds', 'chat', "a chat's ring"],
+  ['src/server/stdout/codex-events.js', 'wordsOf', 'run', "the name that a chat's wrapper last said of its thread, which it says again with each record: only another one is news"],
   ['src/server/stdout/acp-events.js', 'overWaiting', 'chat', "what a chat's wider mode was picked over while it waits for the running turn: gone once no turn runs in another"],
   ['src/server/claude-there.js', 'waits', 'window', "a terminal on a paired machine whose first conversation is asked there: over once it holds one, and its next step takes the row away", 'by hand'],
   ['src/server/claude-there.js', 'unheld', 'window', "since when its machine says that it holds no such terminal, and over which link: a word about the terminal, whichever conversation it shows, gone at any other answer"],
