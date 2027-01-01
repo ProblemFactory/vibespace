@@ -56,6 +56,7 @@ const { takeBack, nthAct, modeSwitched } = require('./input-road.js');   // an A
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
 const { PLAN_TOOLS } = require('../main-ask.js');
 const OVER = require('./main-asks.js');   // when a question of before a start is over (`settledOf`)
+const WHO = require('./who-asks.js');
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt, road, broadcast }
@@ -148,7 +149,7 @@ function fileItem(session, ask) {
   if (!userTodos || !key) return false;
   try {
     const asked = (helperAskAt(session._normalizer, ask.requestId) || {}).ask || {};   // the waiting list's row names the question; what it asks for is on the question itself (its card's, or held with none)
-    const it = H.inboxItemFor({ ...ask, input: asked.input, description: asked.description }, { label: ask.label || '', sessionId: idOf(session) });
+    const it = WHO.named(H.inboxItemFor({ ...ask, input: asked.input, description: asked.description }, { label: ask.label || '', sessionId: idOf(session) }), session, idOf(session), { of: true });   // (its first line names the helper, which the person never opened)
     // lane ui-needs-a-button (reader follow-up #1): an item the PERSON hid for this request («Stop reminding (the conversation stays
     // paused)») IS its filing — a re-file would reopen it (the store reopens a closed copy), and a restart forgets `e.filed`
     const mine = (x) => x && x.action && it.action && x.action.type === it.action.type && String(x.action.requestId) === String(it.action.requestId);

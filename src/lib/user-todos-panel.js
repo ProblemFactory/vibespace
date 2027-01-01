@@ -31,7 +31,7 @@ import { SHEET_ROOTS, DIALOG_ROOTS, personDialogOf } from './form-yield.js'; // 
 import { rowOf as attentionRow, toastWorthy, PARKED, FOLD_HEAD, settingsPolicy, bandKey, BANDS, CAP_KEY } from '../attention-model.js'; // PURE: THE attention list (lane foryou-folds) — an arrival's band (the toast rule), the 搁置 band, the fold's words; the owner's switches + cap (lane attention-predicate-shared, settingsPolicy — their ONE reader)
 import { sortGroups, openLayout, nextLayout, entriesFor, splitNotices, badgeOf, bandLayout, bandEntries, inboxBadgeFor, miniInboxEntries, noticeGroups, noticeChips, noticeFilterFor, tabCounts, NOTICE_FILTER_KEY, HISTORY_SEEN_KEY, noticeReadAll, openCount, sessionMark, firstAsked, firstLine } from './user-todos-layout.js'; // PURE: the append-only order while the popup is open (inc-mtw02kbq-kj96) — the notices' groups and the bands' slots (lane foryou-folds); notices split (2.369.118); notices by origin + the tab counts (B-328d)
 import { inboxModel, tierCounts, actionWords, mountProposalRows, proposalPressOf, heldWords } from './user-todos-actions.js'; // THE client model (§9): the store, the live facts (the running dot + the reply verdict, D1.5/D1.7), the words, every verb — shared with the For-you window
-import { trayWhere } from './user-todos-layout.js'; // lane S3: the new-item toast names the corner the tray sits in on this device
+import { trayWhere, labelled } from './user-todos-layout.js'; // lane S3: the new-item toast names the corner the tray sits in on this device
 import { renderRow, patchRow, applyLive, replyBoxEl, reconcileKeyed, agoText as agoTextOf, reachFor, pickReach, forgetReachPicks, controlKey } from './user-todos-row.js'; // THE row renderer (one spelling of a row; keyed patching keeps a reply box alive)
 import { anchorFixedPopup, copyText, createPopover, escHtml, fetchJson, getToastHistory, isTouchDevice, onOutsidePress, showContextMenu, showToast, stripLegacyRecordToasts, uiScale, chromeAvoidRects, frontRects, seenAt, toastDeskSpot, placeToastsSoon, MODAL_OPEN_EVENT, markTyped, sayTodosNotSaved } from './utils.js';
 import { UI_ICONS } from './icons.js';
@@ -307,7 +307,7 @@ export function installUserTodos(app) {
   };
   // a record's toast is worded from the LIVE store — its label and its words (a cleared item reads the sentence; one no longer
   // in the snapshot, nothing): the entry itself keeps the head only
-  const histWords = (e) => { if (!e || !e.ref || e.ref.kind !== 'todo') return ''; const it = byId(e.ref.id); return it ? `${nameFor(it.sessionKey, [it])}: ${wordsOf(it)}` : ''; };
+  const histWords = (e) => { if (!e || !e.ref || e.ref.kind !== 'todo') return ''; const it = byId(e.ref.id); return it ? labelled(nameFor(it.sessionKey, [it]), wordsOf(it)) : ''; };
   const renderHistory = () => {
     markHistorySeen(); // the page is being LOOKED AT — its unread count clears
     const h = getToastHistory();
@@ -1796,7 +1796,7 @@ export function installUserTodos(app) {
         // the history keeps the HEAD + the item's id — never its words (lane-redact verify r4) NOR its label: a Background
         // Work ask's label (`sessionName`, what nameFor() falls back to) IS the job's name (verify r5, reproduced in chrome);
         // the label and the words are looked up live wherever the entry is shown
-        const el = showToast(`${head} · ${nameFor(i.sessionKey, [i])}: ${wordsOf(i, { arrival: true })}`, { history: { m: head, ref: { kind: 'todo', id: i.id } } });
+        const el = showToast(`${head} · ${labelled(nameFor(i.sessionKey, [i]), wordsOf(i, { arrival: true }))}`, { history: { m: head, ref: { kind: 'todo', id: i.id } } });
         if (el) { el.dataset.todoId = i.id; el.dataset.todoHead = head; }
         // the click keeps the item's ID and key, never the item (lane-redact verify r5, a heap snapshot: the toast's handler
         // kept the original record — its words — reachable for the toast's life after a clear); it jumps with the LIVE record
@@ -1814,7 +1814,7 @@ export function installUserTodos(app) {
       const it = byId(el.dataset.todoId);
       const b = el.querySelector('.global-toast-body');
       if (!it || !b || typeof el.dataset.todoHead !== 'string') continue;
-      const want = `${el.dataset.todoHead} · ${nameFor(it.sessionKey, [it])}: ${wordsOf(it, { arrival: true })}`;
+      const want = `${el.dataset.todoHead} · ${labelled(nameFor(it.sessionKey, [it]), wordsOf(it, { arrival: true }))}`;
       if (b.textContent !== want) b.textContent = want;
     }
     renderBtn(); renderPanel(); renderMini(); scheduleBadges(); renderHome();

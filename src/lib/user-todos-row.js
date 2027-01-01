@@ -29,6 +29,7 @@
 // ctx   = {t, nameFor(key, items), wordsOf(item), detailOf(item),
 //          replyState(item) → {show, enabled, why}, optionsOf(item) → [label] (the chips: the agent's options, else
 //          its detail's parsed — lane foryou-honest, PURE src/ask-options.js), mini?}
+import { whoseWords } from './who-asks-view.js';   // row B-5418: an item whose first line has the name says below it whose that one is
 import { escHtml, formatSize } from './utils.js'; // formatSize: a size a person reads (the proposal card's memory)
 import { cutOffWords, isProposal, cardSig } from '../end-proposal.js'; // PURE (CJS, lane login-request-card piece 3b): what would be cut off, in the person's words
 import { vsLinkHtml } from './internal-link-door.js'; // lane login-request-card piece 1: THE drawing of a conversation / desktop link
@@ -780,7 +781,7 @@ function partsOf(entry, ctx) {
     // lane foryou-honest (acceptance round 2): the age keeps its separator — ONE nowrap span « · 3min ago», its space inside
     // (no break before the dot), so a long name wraps INSIDE itself and no line starts with «·»; an expiry's dot rides the age
     const age = escHtml(agoText(i.createdAt, t)) + (exp ? ' ·' : '');
-    meta = (notice || entry.band ? `<span class="ut-sess" title="${escHtml(t('Go to this session'))}">${dot}${escHtml(ctx.nameFor(i.sessionKey, [i]))}</span><span class="ut-age"> · ${age}</span>` // lane foryou-honest (P3-8): the name is the tray row's door to its conversation
+    meta = (notice || entry.band ? `<span class="ut-sess" title="${escHtml(t('Go to this session'))}">${dot}${escHtml(whoseWords(t, i, ctx.nameFor(i.sessionKey, [i])))}</span><span class="ut-age"> · ${age}</span>` // lane foryou-honest (P3-8): the name is the tray row's door to its conversation
       : `<span class="ut-age">${age}</span>`) + (exp ? `<span class="ut-exp"> ${escHtml(exp)}</span>` : '');
     ageWords = (notice || entry.band ? ' · ' : '') + agoText(i.createdAt, t) + (exp ? ' ·' : '');
     expWords = exp ? ' ' + exp : null;

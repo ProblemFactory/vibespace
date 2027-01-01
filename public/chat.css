@@ -82,6 +82,7 @@
 .chat-status-outbox-waiting { color: var(--accent); font-weight: 600; }
 .chat-status-outbox-wait { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 999px; padding: 0 6px; }
 .chat-status-dropdown-note { font-size: 10px; color: var(--text-dim); padding: 6px 10px 4px; border-top: 1px solid var(--border); line-height: 1.45; max-width: 260px; }
+.chat-status-dropdown-note.chat-status-perm-only { font-size: 11px; color: var(--text); padding: 4px 10px 6px; border-top: 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 /* Design canvas chip + popover (2.366.0) */
 .chat-status-design { color: var(--accent); font-weight: 600; }
 .chat-status-design-empty { opacity: 0.45; filter: grayscale(0.6); }
@@ -699,6 +700,11 @@
   font-size: 12px; color: var(--text); font-weight: 500;
 }
 .chat-permission-label { color: var(--yellow); font-weight: 700; }
+/* who asks, above what it asks (src/lib/who-asks-view.js): its name as plain as the text of the chat, what is known of it below */
+.chat-ask-who { overflow-wrap: anywhere; line-height: 1.45; }
+.chat-ask-who-name { font-weight: 700; color: var(--text); }
+.chat-ask-who-about { font-size: 12px; color: var(--text-secondary); }
+.chat-said-asks { color: var(--yellow, #e5c07b); font-weight: 600; }   /* beside the name over a card in the talk: its line looked like any other word of that one */
 .chat-permission-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
 .chat-permission-question { display: flex; flex-direction: column; gap: 6px; min-width: 180px; flex: 1 1 180px; }
 
@@ -943,6 +949,12 @@
    accent-fg text on it — a dark button with dark words, read as "disabled" and
    clicked again. The hover keeps the button green. */
 .chat-perm-btn.chat-perm-allow:hover { background: var(--green); border-color: var(--green); color: var(--accent-fg); opacity: 0.85; }
+/* GREEN IS «THIS STEP, ONCE» (row B-5418): a yes that lets by more, every tool for a turn or a folder from now on, is not
+   green. Two of three readers would have pressed the green «everything for this turn» for the small one */
+.chat-perm-btn.chat-perm-allow.chat-perm-wide { background: var(--bg-input); color: var(--red); border-color: var(--red); }
+.chat-perm-btn.chat-perm-allow.chat-perm-wide:hover { background: var(--bg-hover); color: var(--red); border-color: var(--red); opacity: 1; }
+/* a step that waits for a yes does not run (a browser without :has shows the word as before) */
+.chat-permission-inline:has(.chat-permission-prompt) ~ .chat-tool-output-pending { display: none; }
 .chat-permission-what { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
 .chat-permission-also { color: var(--text-dim); }
 .chat-permission-scope, .chat-permission-withheld { font-size: 11px; color: var(--text-secondary); margin-top: -4px; }
@@ -958,8 +970,9 @@
 .chat-permission-always-what { font-size: 11px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .chat-permission-always-head { color: var(--text-dim); }
 .chat-permission-always-line { padding-left: 10px; }
-.chat-perm-always { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.chat-perm-always:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+/* …and one that holds from now on is never the filled one: three of three readers would have pressed it by its look alone, on a card that has no «once» */
+.chat-perm-btn.chat-perm-always { background: var(--bg-input); color: var(--text); border-color: var(--accent); }
+.chat-perm-btn.chat-perm-always:hover { background: var(--bg-hover); border-color: var(--accent-hover); }
 .chat-perm-deny { background: var(--bg-input); color: var(--text); }
 .chat-perm-deny:hover { background: var(--bg-hover); }
 /* Ask-card submit is a primary accent CTA (its base classes are perm-btn/allow) */

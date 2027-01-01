@@ -15,6 +15,7 @@ import { TerminalSession, droppedPath } from './terminal.js';
 import { InteractiveScreen, hidden } from './interactive-screen.js';
 import { InteractiveBox, InteractiveHand, noFiles } from './interactive-box.js';
 import { InteractiveAsks } from './interactive-asks.js';
+import { whoFacts, whoLine } from './who-asks-view.js';
 import { byItselfSentence, heldOverText } from './stopped-why.js';
 import { isConversationGone } from './ws.js';
 import { showToast } from './utils.js';
@@ -62,7 +63,7 @@ export class InteractiveWindow {
     line.setAttribute('role', 'status'); this.screen = new InteractiveScreen({ ws, sessionId }); box.append(this.screen.element); winInfo.content.append(box, line); this.hand = new InteractiveHand({ ws, sessionId }); this._applyFontSize(T._getGlobalFontSize()); this.setFontFamily(T._getGlobalFontFamily());
     ws.on(sessionId, (m) => this._hear(m)); this._all = (m) => { if (m.type === 'terminal-waiting' && m.terminal === sessionId) this.box?.waiting(Array.isArray(m.waiting) ? m.waiting : []); }; ws.onGlobal(this._all);
     this._link = (up) => { if (up && !winInfo.exited) ws.send({ type: 'attach', sessionId, ...itselfWord(asksByItself(winInfo, app)) }); }; ws.onStateChange(this._link);   // the socket came back: this page is one of its pages again
-    document.addEventListener('visibilitychange', () => this.look(), { signal });
+    document.addEventListener('visibilitychange', () => this.look(), { signal }); this._unNamed = app?.sidebar?.hearList?.(() => this.asks?.named());
     winInfo.element.addEventListener('mousedown', () => this._setWaiting(false, { seen: true }), { signal });
     box.addEventListener('dragover', (e) => e.preventDefault()); box.addEventListener('drop', (e) => { e.preventDefault(); this.drop(e); });   // (left to the browser a file would open in the page's place)
     box.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'g' && winInfo._editorDoSave) { e.preventDefault(); e.stopPropagation(); winInfo._editorDoSave(); } }, true);   // as in a terminal: over the program's own editor, open under its screen, that key saves it and closes it
@@ -88,7 +89,7 @@ export class InteractiveWindow {
   fact() { return { fact: factWords(this.facts, { cards: true }), urgent: needs(this.facts) || this.facts?.stage === 'page', box: true }; }
   /** what stands under the cards (terminal-cards.js _build): made once, with the pane */
   foot() {
-    const show = () => this.cards?.show('terminal', { press: true }); this.asks ||= new InteractiveAsks({ hand: this.hand, show, open: (file) => this.app.openEditor?.(file, file.split('/').pop(), { attended: true }), words: (text) => this.box?.put(text), says: (r) => this.box?.say(r) }); this.box ||= new InteractiveBox({ app: this.app, sessionId: this.sessionId, hand: this.hand, show, win: this.winInfo });
+    const show = () => this.cards?.show('terminal', { press: true }); this.asks ||= new InteractiveAsks({ hand: this.hand, show, open: (file) => this.app.openEditor?.(file, file.split('/').pop(), { attended: true }), who: (row, of) => whoLine(t, whoFacts(this.app, this.sessionId), { row, of }), words: (text) => this.box?.put(text), says: (r) => this.box?.say(r) }); this.box ||= new InteractiveBox({ app: this.app, sessionId: this.sessionId, hand: this.hand, show, win: this.winInfo });
     this.asks.left = () => { if (this.cards?.face === 'cards' && !this.app.isTouch) lateFocus(this.box, { win: this.winInfo }); }; this._under();
     if (!this._slides) { this._slides = new ResizeObserver(() => this.asks.slid()); this._slides.observe(this.box.element); this._slides.observe(this.cards?.line || this.line); }   // the box grows with its words, the line with what it says: the cards above them move
     return { asks: this.asks.element, box: this.box.element };
@@ -125,7 +126,7 @@ export class InteractiveWindow {
   _applyFontSize(px) { this.screen.element.style.setProperty('--ixs-size', `${px}px`); this.cards?.setFontSize(px); }
   setFontFamily(family) { this.screen.element.style.setProperty('--ixs-font', family); }
   dispose() {
-    this._ctl.abort(); this.ws.offStateChange(this._link); this.ws.off(this.sessionId); this.ws.offGlobal(this._all); this._slides?.disconnect(); this.cards?.dispose(); this.asks?.dispose(); this.box?.dispose(); this.hand.dispose(); this._notRead(null); this.screen.dispose();
+    this._ctl.abort(); this._unNamed?.(); this.ws.offStateChange(this._link); this.ws.off(this.sessionId); this.ws.offGlobal(this._all); this._slides?.disconnect(); this.cards?.dispose(); this.asks?.dispose(); this.box?.dispose(); this.hand.dispose(); this._notRead(null); this.screen.dispose();
     this._exitOverlayEl?.remove(); this._exitOverlayEl = null; this._box.remove(); this.line.remove();
   }
 }

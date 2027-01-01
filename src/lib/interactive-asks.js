@@ -34,20 +34,22 @@ export function requestText(tool, input) {
 
 /** one card. It is built once for its ask, and a second time where it could show a part only: nothing else in it changes under a finger */
 class Ask {
-  constructor(ask, { hand, show, over, grew = () => { } }) {
-    Object.assign(this, { hand, show, over, grew, out: false, gone: false, much: false, fields: [], picks: [] });
+  constructor(ask, { hand, show, over, who = null, grew = () => { } }) {
+    Object.assign(this, { hand, show, over, who, grew, out: false, gone: false, much: false, fields: [], picks: [] });
     this.element = el('section', 'ixa-card'); this.element.dataset.ask = String(ask.id); this.element.tabIndex = -1; this.says = el('div', 'ixa-says'); this.says.setAttribute('role', 'status');
     this._draw(ask); if (ask.cut) this._whole();
   }
   /** what it shows, and its buttons. WHO SAYS YES HAS SEEN ALL OF IT: while only a part stands here no yes goes out, and a press on one says why. `odd` = the signs nobody sees in the whole call, by the hub; else they are looked for in what stands here */
   _draw(ask, odd = null) {
     const typed = this.fields.map((f) => f.value), at = this.fields.indexOf(document.activeElement), had = this.element.contains(document.activeElement); Object.assign(this, { ask, since: performance.now(), buttons: [], yeses: new Set(), below: [], fields: [] });
-    this.actions = el('div', 'chat-permission-actions'); this.element.replaceChildren(); if (ask.agentId) this.element.append(el('div', 'ixa-helper', { textContent: ask.agent ? t('A helper asks ({name}). The terminal does not show this.', { name: words(ask.agent) }) : t('A helper asks. The terminal does not show this.') }));
+    this.actions = el('div', 'chat-permission-actions'); this.element.replaceChildren(); this.named(); if (ask.agentId) this.element.append(el('div', 'ixa-helper', { textContent: ask.agent ? t('A helper asks ({name}). The terminal does not show this.', { name: words(ask.agent) }) : t('A helper asks. The terminal does not show this.') }));
     this[askKind(ask.tool)](ask, odd || hiddenCharsOf(ask.input)); for (const [i, f] of this.fields.entries()) if (typed[i]) { f.value = typed[i]; if (f.row) f.row.hidden = false; }
     if (ask.cut) { this.part = el('span', '', { textContent: t('Only a part of it is shown here.') }); this.again = el('button', 'term-standing-btn secondary', { type: 'button', textContent: t('Look again') }); this.again.hidden = true; this.again.addEventListener('click', () => this._whole()); this.element.append(el('div', 'ixa-note', {}, this.part, this.again)); }
     const there = ask.agentId ? this._button('secondary', t('Ask me in the terminal instead'), () => this.letGo()) : this._button('secondary', tc('interactive', 'Go to the terminal'), () => this.show()); if (ask.agentId) there.title = t('If Claude Code cannot ask there, it counts as No.');
     this.actions.append(there); this.element.append(this.actions, ...this.below, this.says); if (had) (this.fields[at] || this.element).focus({ preventScroll: true });
   }
+  /** who asks, above the rest of it (./who-asks-view.js whoLine) → is it another than it was? */
+  named() { const line = this.who ? this.who(askKind(this.ask.tool), !!this.ask.agentId) : null, had = this.line; if ((had ? had.textContent : '') === (line ? line.textContent : '') && (!had || had.parentNode === this.element)) return false; if (had) had.remove(); this.line = line; if (line) this.element.insertBefore(line, this.element.firstChild); return true; }
   /** the whole of it, from the hub: then the card is drawn once more, and a press that was under way is none for that one */
   async _whole() {
     this.again.hidden = true; const r = await this.hand.act('whole', { call: this.ask.id }); if (this.gone || this.out) return;
@@ -64,7 +66,7 @@ class Ask {
     if (typeof ask.input.description === 'string' && ask.input.description) this.element.append(el('div', 'ixa-note', { textContent: words(ask.input.description) }));
     this.element.append(requestPre(requestText(ask.tool, ask.input), 'chat-permission-cmd ixa-request')); if (odd.length) this.element.append(el('div', 'chat-permission-hidden', { textContent: t('This request holds {n} hidden character(s) that can make text read differently from what runs: {codes}. Each is shown as ⟦U+…⟧. Allow needs a second press.', { n: odd.length, codes: odd.join(', ') }) }));
     let armed = 0; const yes = (say) => (b) => { if (odd.length) { const v = secondPressVerdict(armed, Date.now()); if (v === 'arm') { armed = Date.now(); b.textContent = t('Press again to allow'); b.classList.add('armed'); return; } if (v === 'early') return; } this.answer({ say }); };
-    this.actions.append(this._yes('chat-perm-allow', t('Allow'), yes('yes')), this._button('chat-perm-deny', t('No'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
+    this.actions.append(this._yes('chat-perm-allow', t('Allow once'), yes('yes')), this._button('chat-perm-deny', t('No'), () => this.answer({ say: 'no' }))); this._why(t('No, and say why…'));
     if (offers.folder) { const b = this._yes('', t('Allow, and this folder for this conversation'), yes('folder')); b.title = `${words(offers.folder.directories.join('\n'))}\n${t('Claude Code still asks before each command.')}`; this.actions.append(b); }
     if (offers.edits) this.below.push(el('div', 'ixa-wider', {}, el('span', 'ixa-note', { textContent: t('A wider mode: from then on files are changed without asking.') }), this._yes('', t('Allow, and accept edits for this conversation'), yes('edits'))));
   }
@@ -138,16 +140,18 @@ const offWords = ({ kind, why, words: got }) => {
 };
 /** all of them, the oldest first */
 export class InteractiveAsks {
-  constructor({ hand, show, open = null, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, open, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; this.off = el('div', 'ixa-off'); this.off.setAttribute('role', 'status'); this.off.hidden = true; this.element.append(this.off); }
+  constructor({ hand, show, open = null, who = null, words = () => { }, says = () => { } }) { Object.assign(this, { hand, show, open, who, cards: new Map(), over: (text, r) => { if (text) words(text); if (r) says(r); } }); this.element = el('div', 'ixa'); this.element.hidden = true; this.off = el('div', 'ixa-off'); this.off.setAttribute('role', 'status'); this.off.hidden = true; this.element.append(this.off); }
   /** …a page's card is made anew where anything that stands on it is another by now: a yes is for what the person has read */
   told(facts) {
     const page = facts && facts.stage === 'page' && facts.page?.rows ? facts.page : null, asks = facts && facts.stage === 'runs' ? (facts.open || []).filter((a) => a.held) : page ? [{ id: `page ${JSON.stringify(page)}`, page }] : [], ids = new Set(asks.map((a) => a.id));
     let moved = false; let left = null; for (const [id, c] of this.cards) if (!ids.has(id)) { moved = true; left = c; const had = c.element.contains(document.activeElement); c.end(); this.cards.delete(id); if (had) this.left?.(); }
-    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = a.page ? new Page(a.page, { hand: this.hand, show: this.show, open: this.open }) : new Ask(a, { hand: this.hand, show: this.show, over: this.over, grew: () => this.slid() }); this.cards.set(a.id, c); this.element.append(c.element); if (a.page && left instanceof Page && left.page.is === a.page.is) left.moved(c); }
+    for (const a of asks) if (!this.cards.has(a.id)) { moved = true; const c = a.page ? new Page(a.page, { hand: this.hand, show: this.show, open: this.open }) : new Ask(a, { hand: this.hand, show: this.show, over: this.over, who: this.who, grew: () => this.slid() }); this.cards.set(a.id, c); this.element.append(c.element); if (a.page && left instanceof Page && left.page.is === a.page.is) left.moved(c); }
     const off = facts && facts.stage === 'runs' ? (facts.off || []).map(offWords).join('\n') : ''; if (this.off.textContent !== off) { this.off.textContent = off; this.off.hidden = !off; moved = true; }
     if (moved) this.slid();   // one came or went
     this.element.hidden = !this.cards.size && !off;
   }
+  /** this page's list tells more of who asks, or something else of it */
+  named() { if ([...this.cards.values()].filter((c) => c.named?.()).length) this.slid(); }
   /** they stand elsewhere now (one of them came or went; what stands below them grew): a press that was meant for something else is none for them */
   slid() { for (const c of this.cards.values()) c.since = performance.now(); }
   has(id) { return id === undefined ? this.cards.size > 0 : this.cards.has(id); }

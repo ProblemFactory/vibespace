@@ -16,6 +16,7 @@ import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one 
 import { ChatSearch } from './chat-search.js';
 import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded, toUserHtml } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
+import { whoFacts } from './who-asks-view.js';   // who asks, on this chat's cards
 import { wrapperWords, activityWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
@@ -786,6 +787,7 @@ class ChatView {
     this._renderers = new ChatRenderers({
       subagentKnown: (id) => !!this._messages?.some((m) => m?.taskInfo?.subId === id), // lane agy-subagent-cards: a conversation:// link's sub has a card here
       ownLine: (put) => (this._endKeeper ? this._endKeeper.line(put) : put()), // B-7b3d: a line of the page's own, in view for who stands at the end
+      whoAsks: () => whoFacts(this.app, this.sessionId),
       getSessionCtx: () => this._getSessionIds(), // view-only/terminated windows keep host+cwd via openSpec
       resumeCancelWords: (c) => this._resumeCancelSay(c), // r12958 (6): this page's Cancel ended the load — «You cancelled», said once
       // lane door-healthy-chat: how many permission prompts this conversation has shown (the loaded ones + the pending set) — the third offers «let it work in this folder»
@@ -857,6 +859,7 @@ class ChatView {
     this._attnDock.setAttribute('aria-label', t('Waiting for you'));
     this._needsCards = new NeedsCards(this);
     this._needsCards.start(winInfo?._listenerCtl?.signal);
+    this._unNamed = app?.sidebar?.hearList?.(() => { for (const c of this._messageList.querySelectorAll('.chat-permission-inline')) c._named?.(); });   // (a card may stand before this page's list does, and a name or a team may change while it waits)
 
     // Scroll minimap — semantic scrollbar showing turns
     // The minimap's pointer events live on the CONTAINER, not on the message
@@ -11593,6 +11596,7 @@ class ChatView {
     clearTimeout(this._historyReaskTimer); this._historyReaskTimer = null; try { this._historyAskCancel?.(); this._historyReloadCancel?.(); this._historyReadyOff?.(); } catch { }   // row B-422c: a closed view asks nothing again
     try { this._outboxOff?.(); } catch { } // lane outbox-session-chip: the chip stops hearing the outbox feed
     try { this._needsCards?.stop(); } catch { } // lane chat-needs-you-card
+    this._unNamed?.();   // …and no card of it hears the list any more
     try { this._signInCard?.destroy(); } catch { } // lane door-signin-card
     try { this._sayShown(false); } catch { } this._disposedSaid = true;   // C2: a closed window is not shown — said once, then nothing more
     this._disposed = true;

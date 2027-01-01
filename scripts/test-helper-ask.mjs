@@ -359,7 +359,7 @@ console.log('⑤ wiring');
   const sb = read('src/lib/chat-status-bar.js');
   check('⑤ the status bar words the chip through waitingChip and routes its click', gateOf(/waitingChip\(this\._pendingAsks, t\)/.test(sb)) && verdictOf(/chat-status-turnstate\.chat-status-clickable/.test(sb)));
   const rr = read('src/lib/chat-renderers.js');
-  check('⑤ the renderer draws helper asks on the Agent card with THE permission card, and a stopped Agent call in words', gateOf(/this\.renderHelperAsks\(el, msg\)/.test(rr)) && gateOf(/this\.renderPermissionOverlay\(row, \{ permission: ask \}, \{ mount \}\)/.test(rr)) && verdictOf(/isStopRejection\(resultText\)/.test(rr)));
+  check('⑤ the renderer draws helper asks on the Agent card with THE permission card, and a stopped Agent call in words', gateOf(/this\.renderHelperAsks\(el, msg\)/.test(rr)) && gateOf(/this\.renderPermissionOverlay\(row, \{ permission: ask \}, \{ mount, who: 'helper' \}\)/.test(rr)) && verdictOf(/isStopRejection\(resultText\)/.test(rr)));
   const up = read('src/lib/user-todos-panel.js'), ua = read('src/lib/user-todos-actions.js'); // §9 (2026-09-27): jump moved VERBATIM into THE client model — the popup and the For-you window both call it
   check('⑤ a helper-ask item in For you lands on the card (not only the conversation)', gateOf(/item\?\.action\?\.type === 'helper-ask'/.test(ua)) && gateOf(/view\.jumpToPendingAsk\(rid\)/.test(ua)) && verdictOf(/const jump = \(key, item\) => model\.jump\(key, item, \{ close: \(\) => \{ hidePopup\('jump'\); hideHome\(\); \} \}\);/.test(up))); // lane phone-first-screen: the close steps the phone's page aside too
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');

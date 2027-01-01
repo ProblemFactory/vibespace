@@ -40,6 +40,7 @@ const T = require('../terminal-says.js');
 const W = require('../window-standing.js');
 const P = require('../terminal-word.js');
 const A = require('../interactive-ask-item.js');
+const WHO = require('./who-asks.js');
 const { capsOf } = require('../backend-caps.js');
 const { listedFor } = require('./session-meta-verdict.js');   // (node builtins only)
 const { MAIN_ASK_INBOX_MS } = require('../main-ask.js');   // one clock for whoever waits for the person
@@ -112,7 +113,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
     if (had && had.status === 'open' && had.action && had.action.cid && had.action.cid !== wait.cid) { takeBack([had], 'wait-over'); return true; }   // (told of the conversation before, by a hub before this one)
     if (had && (had.status === 'open' || !(had.resolvedBy === 'ended' || (wait.ask && had.resolvedBy === 'wait-over')))) return true;   // («ended» is this file's own word for a window it had not found: that one is back. A call that is asked again is the same one, and it is told)
     try {
-      ut.add(key, { ...(wait.ask ? A : T).itemFor(id, wait, { name: s.name, cid: wait.cid }), origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: s.name || null });
+      ut.add(key, { ...WHO.named((wait.ask ? A : T).itemFor(id, wait, { name: s.name, cid: wait.cid }), s, id, { of: !!(wait.ask && wait.ask.agentId) }), origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: s.name || null });
       log.log(`[says] ${id}: its terminal has waited for the person since ${new Date(wait.from).toISOString()} (${wait.kind}): one item in For you`); return true;
     } catch (e) { if (!wait.said) log.warn(`[says] ${id}: the item was not filed (${(e && e.code) || 'an error'}); it is tried again while the terminal waits`); wait.said = true; return false; }
   }

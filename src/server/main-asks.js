@@ -26,6 +26,7 @@ const M = require('../main-ask.js');
 const { pendingAsksOf, HELPER_ASK_ACTION } = require('../helper-ask.js');
 const { addAsksObserver } = require('../normalizers');
 const { inTurn } = require('./turn-facts.js');
+const WHO = require('./who-asks.js');
 
 let deps = null;                   // { userTodos, sessionKeyFor, activeSessions, log, readAskedAt, persistAskedAt }
 const perSession = new WeakMap();  // session → Map<requestId, {timer, filed, at}>
@@ -85,7 +86,7 @@ function fileItem(session, ask) {
   // stays paused)») — a re-file would reopen it (the store reopens a closed copy), and a restart forgets `e.filed`
   if (hiddenItemsOf(key).some((it) => String(it.action.requestId) === ask.requestId)) return true;
   try {
-    const it = M.inboxItemFor(ask, { name: nameOf(session), sessionId: idOf(session) });
+    const it = WHO.named(M.inboxItemFor(ask, { name: nameOf(session), sessionId: idOf(session) }), session, idOf(session));
     userTodos.add(key, { ...it, origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: nameOf(session) || null });
     log?.log?.(`[main-ask] ${idOf(session)}: ${ask.row} ask ${ask.requestId} (${ask.tool}) unanswered for ${M.MAIN_ASK_INBOX_MS / 1000} s — filed in For you`);
     return true;

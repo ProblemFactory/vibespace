@@ -822,6 +822,8 @@ const teamActs = (() => {
 })();
 require('./conversation-ops.js').provide({ teamStart: (key, facts) => teamActs.atStart(key, facts), teamActs });
 memberHolds.onEnd(async (h) => { const sum = await holdWrappers.over(h).catch(() => null); teamActs.holdEnded({ ...h, sum }); }); memberHolds.start();
+// …and an item about a step that waits for the person says whose conversation it is (src/server/who-asks.js)
+require('./who-asks.js').install({ tasks: () => getTasks && getTasks(), keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, nameOf: (key) => teamActs.nameOf(key) || '' });
 // …and the user sees who was put off, with a press for each (src/server/hold-card.js)
 const holdCard = require('./hold-card.js').create({ holds: () => memberHolds, tasks: () => getTasks && getTasks(), userTodos: () => userTodos, nameOf: (key) => { try { return teamActs.nameOf(key) || key; } catch { return key; } }, log: (m) => console.warn(`[hold] ${m}`) });
 memberHolds.onChange((T) => holdCard.draw(T)); holdCard.look();

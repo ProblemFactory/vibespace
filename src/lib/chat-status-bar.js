@@ -25,6 +25,7 @@ const PHONE_MQ = typeof window !== 'undefined' && window.matchMedia ? window.mat
  *  this starts its composer at one line. The NARROW one is the strip's arrangement now (src/lib/strip-table.js — lane
  *  mask-value-shape): the SAME two rows below ONE_ROW_PX, the short forms at SHORT_FORM_PX; nothing behind ⋯ / ﹀. */
 export const SHORT_WINDOW_PX = 300;
+import { whoFacts, onlyLine } from './who-asks-view.js';   // whose mode it is, over the list of them
 import { modeFromWords } from './notice-words.js'; // PURE (B-b79a): from when on a picked mode holds, under the mode's menu
 const NO_ROOM = /the disk of this machine is full/, NO_DISK = /disk refused the record of a start/;   // B-a89e: src/agentd/agentd.js's two words for a start that its disk did not take
 const INPUT_SHUT = /no longer takes what is sent to it/, INPUT_LATE = /did not read in time what was sent to it/;   // B-4f35: src/agentd/attach-cli.js's lines for a program that lives and has closed its input, or was given more than its machine holds for it
@@ -2704,6 +2705,7 @@ export class ChatStatusBar {
     const modes = this._permissionModes?.length ? this._permissionModes : ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'];
     const dropdown = showDropdown(el);
     if (!dropdown) return;
+    const only = onlyLine(t, whoFacts(this._app, this._sessionId), { waits: this._pendingAsks.length > 0 }); if (only) dropdown.appendChild(only);   // (主开发 r19889: a person who took a helper for their own conversation put it into the mode that never asks)
     for (const mode of modes) {
       const item = document.createElement('div');
       item.className = 'chat-status-dropdown-item chat-status-perm-item' + (mode === this._statusPermMode ? ' active' : '') + (permissionModeDanger(this._backend, mode) ? ' danger' : '');

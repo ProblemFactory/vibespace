@@ -37,7 +37,7 @@ import { verdictOf as verdictOfGuard, gateOf } from './lib/check.mjs';
 // the viewer's zone (page-time prints the For-you instants in the page's zone = this process's when none is set — lane
 // ui-language): pinned, so a UTC runner reads the same clock as this box
 process.env.TZ = 'America/Los_Angeles';
-const { openLayout, nextLayout, entriesFor } = await import(path.join(ROOT, 'src/lib/user-todos-layout.js'));
+const { openLayout, nextLayout, entriesFor, labelled } = await import(path.join(ROOT, 'src/lib/user-todos-layout.js'));
 let pass = 0, fail = 0;
 const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + m); } else { fail++; console.log('  ✗ ' + m + (e !== undefined ? ' — ' + JSON.stringify(e) : '')); } };
 // B-0d3e: a red control's product edit, its anchor judged BY NAME — any count but one (for 'all' / 'join' / 'first' or a /g
@@ -2068,7 +2068,7 @@ console.log('㉗ THE ANNOUNCE (lane needs-card-tail r10 addendum; r11) — the b
   const CV = fs.readFileSync(path.join(ROOT, 'src/lib/chat-view.js'), 'utf8'), UT = fs.readFileSync(path.join(ROOT, 'src/lib/utils.js'), 'utf8');
   const ap = P.slice(P.indexOf('  const apply = (next) => {'), P.indexOf('  // THE MODEL\'S THREE BROADCASTS'));
   const an = P.slice(P.indexOf('  // ── THE ANNOUNCE (lane needs-card-tail r10 addendum'), P.indexOf('  const apply = (next) => {'));
-  const gate = ap.indexOf('if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue;'), toast = ap.indexOf("const el = showToast(`${head} · ${nameFor(i.sessionKey, [i])}: ${wordsOf(i, { arrival: true })}`, { history: { m: head, ref: { kind: 'todo', id: i.id } } });"), call = ap.indexOf('announce(i); // lane needs-card-tail r11');
+  const gate = ap.indexOf('if (!toastWorthy(attentionRow(i, now), attnPolicy())) continue;'), toast = ap.indexOf("const el = showToast(`${head} · ${labelled(nameFor(i.sessionKey, [i]), wordsOf(i, { arrival: true }))}`, { history: { m: head, ref: { kind: 'todo', id: i.id } } });"), call = ap.indexOf('announce(i); // lane needs-card-tail r11');
   ok(an.length > 2000 && gate > 0 && toast > gate && call > toast && ap.split('announce(').length === 2 && !/announceWorthy|row\.band === PARKED|policyOf/.test(P) && verdictOfGuard(/if \(prevKnown\.has\(i\.id\)\) continue;/.test(ap)), 'RED-able (r11 — 7ec6c6dcf ran its own rule BEFORE the gate and `continue`d past the toast): ONE attention policy — the announce rides the toast rule\'s own gate (toastWorthy(attentionRow, attnPolicy())), AFTER the toast (its words, its history entry, its tap — unchanged); no rule of its own, no dead 搁置 check');
   ok(gateOf(/w\.element\.classList\.add\('window-waiting', 'window-announce'\);/.test(an)) && gateOf(/w\._notifyChanged\?\.\(\);/.test(an)) && !/blink-fade|setInterval\([^)]*window-waiting/.test(an), 'the flash is THE existing waiting blink (`window-waiting` + _notifyChanged: the title bar, the taskbar button, a tab group\'s tab, a hidden desktop\'s tab) — never a second mechanism');
   ok(gateOf(/w\._waitWhy\.add\('ask'\);/.test(an)) && gateOf(/why\?\.delete\('ask'\);\n\s+if \(!why\?\.size && w\.element\.classList\.contains\('window-waiting'\)\)/.test(an)) && gateOf(/if \(!answered\) why\?\.clear\(\);/.test(an)) && gateOf(/\(this\.winInfo\._waitWhy \|\| \(this\.winInfo\._waitWhy = new Set\(\)\)\)\.add\('turn'\);/.test(CV)) && gateOf(/_clearWaiting\(\) \{\n\s+this\.winInfo\._waitWhy\?\.clear\(\);/.test(CV)) && !/_annOwns/.test(P), 'RED-able (r11 — 7ec6c6dcf decided once whose blink it was): THE BLINK HAS REASONS — the announce adds \'ask\', a turn\'s end \'turn\'; an answer elsewhere drops \'ask\' only and the blink ends only when no reason is left; seeing the window acknowledges them all');
@@ -2091,7 +2091,7 @@ console.log('㉘ THE ANNOUNCE IS THE TOAST, GROWN (lane needs-card-tail r11 — 
     knownIds: new Set(), todos: { open: [], resolved: [] }, attnPolicy: () => null, toastWorthy: AM.toastWorthy, attentionRow: AM.rowOf,
     PARKED: AM.PARKED, policyOf: AM.policyOf, announceWorthy: FA2.announceWorthy, // (7ec6c6dcf's own rule: gone since r11 — its RED copy runs it)
     trayWhere: () => 'bottom right', trayRect: () => null, t: (k, p) => String(k).replace(/\{(\w+)\}/g, (_, x) => (p && p[x] != null ? p[x] : '')),
-    showToast: (m, o) => { calls.toast.push({ m, o }); return node(); }, nameFor: () => 'ops', wordsOf: (i) => i.text, jump() {}, // (B-99f7: the arrival's option rides the same reader)
+    showToast: (m, o) => { calls.toast.push({ m, o }); return node(); }, nameFor: () => 'ops', wordsOf: (i) => i.text, labelled, jump() {}, // (B-99f7: the arrival's option rides the same reader)
     byId: (id) => [...S.todos.open, ...S.todos.resolved].find((i) => i.id === id),
     btn: { classList: { remove() {}, add: () => { calls.pulse++; } } }, announce: (i) => { calls.announce.push(i.id); },
     renderBtn() {}, renderPanel() {}, renderMini() {}, scheduleBadges() {}, renderHome() {}, annRefresh() {}, forgetReachPicks() {}, sweepBoxes() {},

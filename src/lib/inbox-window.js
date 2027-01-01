@@ -21,6 +21,7 @@
 // A registered window type (`inbox`, singleton), so layout restore, cross-client sync,
 // desktops, tab groups and the taskbar work for free; `app.openInbox({itemId, sessionKey})`
 // is THE door (the popup's ⤢, a row's ⤢, the mini inbox's ⤢, ⚙ Communication ▸ For you…).
+import { whoseWords } from './who-asks-view.js';   // row B-5418: an item whose first line has the name says below it whose that one is
 import { buttonsOf } from '../foryou-actions.js';   // lane queued-is-not-woke: a row's declared buttons
 import { t, tc, resolveLang } from './i18n.js';
 import { cardWords } from './app-card-model.js'; // design 009: THE words of an app install's one card
@@ -193,7 +194,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const sub = rowPreview(model.detailOf(i), 160); // the CUT form — the pane has the whole text
     const cut = run && run.cmd ? rowPreview(run.cmd, 160) : sub; // r7: a run card's preview is its command (lane vault-standing-request r2: a standing request has none — its words)
     const bits = [];
-    if (!st.scopeKey || e.notice || e.tail) bits.push(model.nameFor(i.sessionKey, [i]));
+    if (!st.scopeKey || e.notice || e.tail) bits.push(whoseWords(t, i, model.nameFor(i.sessionKey, [i])));
     bits.push(agoText(e.resolved ? (i.resolvedAt || i.createdAt) : i.createdAt, t));
     if (e.resolved) bits.push(statusWords(i, t)); // r3: a hidden pointer «hidden — nothing was decided»
     else if (model.optionsFor(i).length) bits.push(t('{n} options', { n: model.optionsFor(i).length })); // lane foryou-honest: a parsed «A …；B …» counts too

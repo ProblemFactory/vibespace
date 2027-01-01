@@ -106,6 +106,8 @@ export function saidLine(l, t, { now = Date.now() } = {}) {
   };
   return String(t(l.key, Object.fromEntries(Object.entries((l && l.params) || {}).map(([k, v]) => [k, word(k, v)])))).trim();
 }
+/** PURE. An item's words in one line behind its conversation's name (a toast, the history of them): the name once, also where the words begin with it. */
+export const labelled = (name, words) => (String(words).startsWith(`${name} `) ? words : `${name}: ${words}`);
 /** PURE. An item's sentence: its i18n words when it filed them, else its own text (an agent's ask). */
 export function itemTextOf(i, said) { return i && i.i18n && i.i18n.text ? said(i.i18n.text) : (i && i.text) || ''; }
 /** PURE. An item's detail as LINES: its i18n lines when it filed them, else its stored detail split on newlines. */

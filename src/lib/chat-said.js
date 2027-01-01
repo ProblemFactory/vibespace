@@ -9,6 +9,8 @@ import { linesOf, firstLine, isFor, nowOf, onItsWay, owedIn, requestOf, withSend
 import { helperAskHead } from '../helper-ask.js';
 import { rowWords, wrapperWords } from './notice-words.js';
 import { requestPre } from './chat-renderers.js';
+import { besideWords, whoFacts, whoLine } from './who-asks-view.js';
+import { rowOf } from '../who-asks.js';
 import { needsOf, recordsOf } from '../foryou-actions.js';
 import { notLookedWords } from './reader-words.js';
 import { CHAT_PICTURES_MAX, mdImageUrl, pictureEnding } from './md-images.js';
@@ -64,9 +66,9 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   /** THE CARD OF A PROGRAM THAT STANDS STILL: the chat's own card, its presses and its form (./chat-renderers.js), sent to the chat it is of; what else its step holds is a press away */
   function cardOf(c, at, e) {
     const sid = sidOf(c.who), r = c.who === own && view._renderers ? view._renderers : Object.assign(Object.create(view._renderers), { sessionId: sid, _onPermissionResolve: () => {}, _getSessionCtx: null, _getPermissionPromptCount: null }), what = el('div', 'chat-helper-ask-what'), mount = el('div', 'chat-helper-ask-mount'), all = btn('', () => whole({ who: c.who, id: c.card, idx: c.idx, steps: 0 }), 'chat-said-done'), p = { ...c.permission };
-    all.textContent = t('The whole of it'); all.title = t('Show everything that was done for it'); e.classList.add('chat-said-needs'); e.append(head(c.who, at)); if (c.kind === 'helper') e.appendChild(el('div', 'chat-said-helper', helperAskHead(c.label || '', t)));
+    all.textContent = t('The whole of it'); all.title = t('Show everything that was done for it'); e.classList.add('chat-said-needs'); const over = head(c.who, at); over.querySelector('b')?.after(el('span', 'chat-said-asks', besideWords(t, rowOf(p)))); e.append(over); const whose = whoLine(t, whoFacts(app, sid), { bare: true }); if (whose) e.appendChild(whose); if (c.kind === 'helper') e.appendChild(el('div', 'chat-said-helper', helperAskHead(c.label || '', t)));
     // ALL THAT IT WOULD DO stands above its presses: in the chat the card of the step has it, and here there is none
-    if (p.kind !== 'user_input') { const words = requestOf(c.patch ? { ...p, input: { ...p.input, patch: c.patch } } : p); what.append(el('span', 'chat-helper-ask-tool', p.toolName || ''), ...(words ? [requestPre(words, 'chat-helper-ask-cmd')] : [])); e.appendChild(what); } e.appendChild(mount); r.renderPermissionOverlay(e, { permission: p }, { mount }); if (c.card) e.appendChild(all); return e;
+    if (p.kind !== 'user_input') { const words = requestOf(c.patch ? { ...p, input: { ...p.input, patch: c.patch } } : p); what.append(el('span', 'chat-helper-ask-tool', p.toolName || ''), ...(words ? [requestPre(words, 'chat-helper-ask-cmd')] : [])); e.appendChild(what); } e.appendChild(mount); r.renderPermissionOverlay(e, { permission: p }, { mount, who: false }); if (c.card) e.appendChild(all); return e;
   }
   /** an answer that never came to the chat it was for: its card asks again, and why is said where the chat itself is not the one that says it */
   const off = app.ws.onGlobal((m) => { if (m.type !== 'error' || !/^permission-/.test(m.code || '')) return; for (const [id, e] of drawn) if (e._ask && e._ask.c && e._ask.c.id === String(m.requestId) && sidOf(e._ask.c.who) === m.sessionId) { drawn.delete(id); if (e._ask.c.who !== own) showToast(m.message || m.error, { type: 'error' }); draw(); } }); signal.addEventListener('abort', () => off?.());

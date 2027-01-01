@@ -15,6 +15,8 @@ import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id 
 import { sandboxCardWords, afterErrorWords, noticeWords, asksCardWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords, jumpNoticeWords, wrapperWords, rowWords, skippedToolWords, skippedToolAnswered } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
+import { whoLine } from './who-asks-view.js';   // who asks, on every card that waits for the person
+import { yesOf, rowOf, reachOf } from '../who-asks.js';   // PURE: …and how far its plain yes goes
 import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
 import { waitChipTitle } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age and the starts the stream showed
 import { track } from './telemetry-client.js';
@@ -1085,7 +1087,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null, fromFile = false }) {
+  constructor({ whoAsks = null, ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null, fromFile = false }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -1112,6 +1114,7 @@ class ChatRenderers {
     this._compact = compact;
     this._messageList = messageList;
     this._onPermissionResolve = onPermissionResolve || (() => {});
+    this._whoAsks = whoAsks;   // what this page knows of the conversation (./who-asks-view.js whoFacts); absent = its cards name nobody
     this._onFork = onFork || null;
     this._onRewind = onRewind || null; // B-437e «Rewind to here» (chat-view _rewindFromMessage); absent = no button
     this._canRewind = canRewind || null; // …and is the conversation live here (a read-only / history view draws none)
@@ -2264,7 +2267,7 @@ class ChatRenderers {
         mount.className = 'chat-helper-ask-mount';
         row.appendChild(mount);
         // THE ONE permission card, mounted here: `ask` IS the permission object (the click marks it)
-        this.renderPermissionOverlay(row, { permission: ask }, { mount });
+        this.renderPermissionOverlay(row, { permission: ask }, { mount, who: 'helper' });
       } else {
         const w = helperAskSettledWords(state, t, ask);
         const line = document.createElement('div');
@@ -2908,6 +2911,14 @@ class ChatRenderers {
     return `<div class="chat-wf-live">${keys.map((k) => `<div class="chat-wf-phase" data-phase="${k}"><span class="chat-wf-phase-title">${escHtml(phaseTitle(k) || t('Agents'))}</span>${byPhase.get(k).map(chip).join('')}</div>`).join('')}<div class="chat-wf-foot">${tally}${usage}</div></div>`;
   }
 
+  /** WHO ASKS, above what it asks, on a card that waits (主开发 r19889: a helper that another conversation had opened was allowed everything by a person who took it for their own). `opts.who`: 'helper', the head of its card names the helper,
+   *  and the conversation stands below it · false, the caller says it itself (the talk). Said again as the page's list tells more of it (chat-view `_named`) */
+  _saysWho(section, p, { who = true } = {}) {
+    if (!who || !this._whoAsks || p.resolved || p.late || p.stale) return; const box = section.querySelector('.chat-permission-prompt'); if (!box) return;
+    const say = () => { const had = box.querySelector(':scope > .chat-ask-who'), line = whoLine(t, this._whoAsks(), { row: rowOf(p), of: who === 'helper' }); if ((had ? had.textContent : '') === (line ? line.textContent : '')) return; if (had) had.remove(); if (line) box.prepend(line); };
+    section._named = say; say();
+  }
+
   renderPermissionOverlay(el, msg, opts = {}) {
     if (!msg.permission) return;
     // Remove existing permission overlay
@@ -3135,7 +3146,7 @@ class ChatRenderers {
       // pick the button style). The reply carries the chosen optionId.
       const cls = (k) => /^allow_always/.test(k || '') ? 'chat-perm-always' : /^allow/.test(k || '') ? 'chat-perm-allow' : 'chat-perm-deny';
       const cut = skippedToolWords(msg.permission.skipped, t);   // VibeSpace's own card, not an agent's: a tool that Antigravity skipped. Its words are the page's
-      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${cut ? escHtml(cut.head) : t('Permission: {tool}', { tool: escHtml(msg.permission.toolName) })}</span><div class="chat-permission-actions">${msg.permission.options.map((o) => `<button class="chat-perm-btn ${cls(o.kind)}" data-option-id="${escHtml(String(o.optionId))}">${escHtml(cut?.names[o.optionId] || o.name || String(o.optionId))}</button>`).join('')}</div>${cut ? `<div class="chat-permission-always-what chat-permission-does">${cut.does.map((l) => `<div class="chat-permission-always-line">${escHtml(l)}</div>`).join('')}</div>` : ''}</div>`;
+      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${cut ? escHtml(cut.head) : t('Permission: {tool}', { tool: escHtml(msg.permission.toolName) })}</span><div class="chat-permission-actions">${(cut ? cut.order.map((id) => msg.permission.options.find((o) => o.optionId === id)).filter(Boolean) : msg.permission.options).map((o) => `<button class="chat-perm-btn ${cls(o.kind)}${cut?.wide.includes(o.optionId) ? ' chat-perm-wide' : ''}" data-option-id="${escHtml(String(o.optionId))}">${escHtml(cut?.names[o.optionId] || o.name || String(o.optionId))}</button>`).join('')}</div>${cut ? `<div class="chat-permission-always-what chat-permission-does">${cut.does.map((l) => `<div class="chat-permission-always-line">${escHtml(l)}</div>`).join('')}</div>` : ''}</div>`;
       for (const btn of section.querySelectorAll('.chat-perm-btn')) btn.addEventListener('click', () => {
         const o = msg.permission.options.find((x) => String(x.optionId) === btn.dataset.optionId) || null;
         const approved = !!o && /^allow/.test(o.kind || '');
@@ -3193,7 +3204,7 @@ class ChatRenderers {
       // …and the WHOLE request with each one marked, open on the card — a pending Write / Edit card has no Input block,
       // and a hidden character may sit in a field the command line does not show
       const hiddenInputHtml = hidden.length ? `<details class="chat-diff chat-permission-hidden-input" open><summary class="chat-diff-summary">${escHtml(t('The whole request, each hidden character marked'))}</summary><pre class="chat-permission-cmd">${revealedHtml(JSON.stringify(msg.permission.input || {}, null, 2))}</pre></details>` : '';
-      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${t('Permission: {tool}', { tool: revealedHtml(toolName) })}</span>${summaryHtml}${agentPermissionWhatHtml(ac)}${cmdHtml}${alwaysWhatHtml}${withheldHtml}${hiddenHtml}${hiddenInputHtml}<div class="chat-permission-actions"><button class="chat-perm-btn chat-perm-allow">${hidden.length ? escHtml(t('Allow…')) : t('Allow')}</button>${always.length ? `<button class="chat-perm-btn chat-perm-always"${alwaysTitle}>${t('Always Allow')}</button>` : ''}${folderBtnHtml}<button class="chat-perm-btn chat-perm-deny">${t('Deny')}</button></div>${folderWhatHtml}</div>`;
+      section.innerHTML = `<div class="chat-permission-prompt"><span class="chat-permission-label">${UI_ICONS.lock} ${t('Permission: {tool}', { tool: revealedHtml(toolName) })}</span>${summaryHtml}${agentPermissionWhatHtml(ac)}${cmdHtml}${alwaysWhatHtml}${withheldHtml}${hiddenHtml}${hiddenInputHtml}<div class="chat-permission-actions"><button class="chat-perm-btn chat-perm-allow${['turn', 'folder'].includes(reachOf(msg.permission)) ? ' chat-perm-wide' : ''}">${hidden.length ? escHtml(t('Allow…')) : escHtml(t(yesOf(msg.permission).key, yesOf(msg.permission).params))}</button>${always.length ? `<button class="chat-perm-btn chat-perm-always"${alwaysTitle}>${t('Always Allow')}</button>` : ''}${folderBtnHtml}<button class="chat-perm-btn chat-perm-deny">${t('Deny')}</button></div>${folderWhatHtml}</div>`;
       section.querySelector('.chat-perm-folder')?.addEventListener('click', () => {
         // the press names the answer only (F6): the server sends ITS record's folder offer
         this.ws.send({ type: 'permission-response', sessionId: this.sessionId, requestId: msg.permission.requestId, approved: true, folder: true });
@@ -3227,6 +3238,7 @@ class ChatRenderers {
       });
     }
 
+    this._saysWho(section, msg.permission, opts);
     // `opts.mount` (lane S1): a helper's ask on its Agent card carries its own place
     if (opts.mount) { opts.mount.appendChild(section); return; }
     const toolUse = el.querySelector('.chat-tool-use') || el.querySelector('.chat-tool-pending');

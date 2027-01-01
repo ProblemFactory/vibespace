@@ -290,7 +290,7 @@ console.log('⑤d THE ARRIVAL\'s words (B-99f7) — a run ask\'s toast and annou
   const PSRC = fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-panel.js'), 'utf8');
   const ASRC = fs.readFileSync(path.join(ROOT, 'src/lib/user-todos-actions.js'), 'utf8');
   const wired = { of: /const wordsOf = \(i, o\) => \(isCleared\(i\) \? clearedText\(\) : \(o && o\.arrival && arrivalWords\(i, \{ t \}\)\) \|\| /.test(ASRC),
-    toast: /showToast\(`\$\{head\} · \$\{nameFor\(i\.sessionKey, \[i\]\)\}: \$\{wordsOf\(i, \{ arrival: true \}\)\}`/.test(PSRC), reword: /const want = `\$\{el\.dataset\.todoHead\} · \$\{nameFor\(it\.sessionKey, \[it\]\)\}: \$\{wordsOf\(it, \{ arrival: true \}\)\}`;/.test(PSRC),
+    toast: /showToast\(`\$\{head\} · \$\{labelled\(nameFor\(i\.sessionKey, \[i\]\), wordsOf\(i, \{ arrival: true \}\)\)\}`/.test(PSRC), reword: /const want = `\$\{el\.dataset\.todoHead\} · \$\{labelled\(nameFor\(it\.sessionKey, \[it\]\), wordsOf\(it, \{ arrival: true \}\)\)\}`;/.test(PSRC),
     card: /const annWords = \(it\) => announceWords\(it, \{ who: nameFor\(it\.sessionKey, \[it\]\), what: wordsOf\(it, \{ arrival: true \}\),/.test(PSRC) };
   ok(verdictOf(Object.values(wired).every(Boolean)), `the panel says it on every arrival surface: the arrival toast, its re-word from the current record, the announce card — through the model's ONE wordsOf (its arrival option), a cleared item's sentence first (${J(wired)})`, wired);
   const { mutantCopies } = await import('./mutant-copy.mjs');

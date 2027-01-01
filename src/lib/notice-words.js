@@ -313,12 +313,12 @@ export function activityWords(code, text, t) {
   }
 }
 /** THE CARD OF A TOOL THAT ANTIGRAVITY SKIPPED for want of an approval, in the reader's language (`skipped` of its permission: the tool, the rule it offers; data/bin/agy-wrapper.js softDenyCard, whose `options` these are):
- *  its head, the names of its buttons by their ids, and what each «Allow» does. null = no such card (the caller names it as any other). PURE */
+ *  its head, the names of its buttons by their ids and their `order`, which of them lets by more than this step (`wide`: not in the green of «once»), and what each «Allow» does. THE ONE THAT ALLOWS NOTHING STANDS FIRST (主开发 r19889): «once» was taken for this one step, and it starts Antigravity again with every tool allowed. null = no such card (the caller names it as any other). PURE */
 export function skippedToolWords(skipped, t) {
   if (!skipped || typeof skipped !== 'object') return null;
-  const rule = String(skipped.rule || ''), once = t('Allow once and retry'), always = rule ? t('Allow {rule} and retry', { rule }) : '', does = (label, value) => t('{label}: {value}', { label, value });
-  return { head: withTool(skipped.tool, t, (tool) => t('Antigravity skipped {tool}: it needs approval', { tool })), names: { retry: once, skip: t('Keep skipped'), ...(rule ? { rule: always } : {}) },
-    does: [...(rule ? [does(always, t("the rule goes into this Google account's own Antigravity settings, Antigravity restarts on this conversation and is asked to retry."))] : []),
+  const rule = String(skipped.rule || ''), once = t('Allow everything for this turn, then retry'), always = rule ? t('Allow {rule} from now on, then retry', { rule }) : '', does = (label, value) => t('{label}: {value}', { label, value });
+  return { head: withTool(skipped.tool, t, (tool) => t('Antigravity skipped {tool}: it needs approval', { tool })), names: { retry: once, skip: t('Do not allow: leave it skipped'), ...(rule ? { rule: always } : {}) }, order: ['skip', 'rule', 'retry'], wide: ['retry'],
+    does: [...(rule ? [does(always, t("the rule goes into this Google account's own Antigravity settings and holds for every conversation on that account, until you take it out there. Antigravity restarts on this conversation and is asked to retry."))] : []),
       does(once, t("Antigravity restarts on this conversation with EVERY tool approved for one turn and is asked to retry. The turn after that is back in this conversation's mode."))] };
 }
 /** …and once it is answered: what was skipped, and the answer by the name of its button (`said` where the answer names none of them). null = no such card. PURE */
