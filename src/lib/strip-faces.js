@@ -40,7 +40,7 @@ export function effortFace(value, tc) {
  *  title, out of the same table). WHICH face a value wears is the harness's own declared row (agent-meta BACKEND_META[…].permissionModeFaces — a
  *  value means what ITS harness says: codex «default» is not claude's «ask every time»); this table only words the face. */
 const PERM_FACES = (tc, t) => ({
-  'Ask every time': tc('perm', 'Ask every time'), 'Ask before a command': tc('perm', 'Ask before a command'), 'Command needs your yes': tc('perm', 'Command needs your yes'), 'All allowed': tc('perm', 'All allowed'),
+  'Ask every time': tc('perm', 'Ask every time'), 'Ask before a command': tc('perm', 'Ask before a command'), 'Command only with your yes': tc('perm', 'Command only with your yes'), 'All allowed': tc('perm', 'All allowed'),
   'Plan only': tc('perm', 'Plan only'), 'Stop what is risky': tc('perm', 'Stop what is risky'), 'Allowed beforehand': tc('perm', 'Allowed beforehand'),
   'Read only': tc('perm', 'Read only'), 'Only after an error': tc('perm', 'Only after an error'), 'Make changes': tc('perm', 'Make changes'), Default: t('Default'),
   'Request review': tc('perm', 'Request review'), 'Own setting': tc('perm', 'Own setting'),

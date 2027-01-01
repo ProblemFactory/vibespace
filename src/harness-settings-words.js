@@ -14,6 +14,8 @@
 // with the real t() when it derives the schema rows; a `how` in prose is a dictionary entry too (src/lib/cli-config-chips.js
 // applyHead: t(how)), a flag, an env name or a file's name has none and stays literal.
 const t = (s) => s;
+/** …and of a sentence whose {params} are filled where it is read (src/lib/own-mode-row.js) */
+const i18nKey = (s) => s;
 
 // THE WORDS OF A PERMISSION MODE, ONE PLACE FOR EVERY DOOR (主开发 r19954). Two modes were both called «Never ask»: the one lets everything through, the other refuses what nobody allowed beforehand, and three people who had never seen
 // the page took them for one another. program → the value its CLI takes → [the sentence a person reads where a mode is picked, the badge's short word]. Read by the chat's menu, the New Session form, the cards and the notices
@@ -43,7 +45,7 @@ const PERMISSION_MODE_WORDS = {   // (a badge beside '': of a chat in which none
     // this row (what none saved means is said by OWN_MODE below). `default` = the bar's word for none picked, none named yet
     '': [t("Antigravity’s own setting")], default: [t("Default: Antigravity’s own setting"), 'Default'],
     // its headless chat cannot wait for a yes: a command is left out, and the person is asked behind it; in its terminal it asks first. The sentence is true of both (主开发 r19992), «ask before a command» was not
-    'accept-edits': [t("Edit files without asking; a command needs your yes"), 'Command needs your yes'], auto: AUTO, plan: PLAN, bypassPermissions: ALL,
+    'accept-edits': [t("Edit files without asking; a command only with your yes"), 'Command only with your yes'], auto: AUTO, plan: PLAN, bypassPermissions: ALL,
     'request-review': [null, 'Request review'], 'always-proceed': [null, 'All allowed'],   // (the two names that its init says at a start with none picked, B-2063 A)
   },
 };
@@ -56,8 +58,8 @@ const OWN_MODE = {
   antigravity: { name: 'Antigravity', of: 'account', handed: [], again: false, says: { default: ASK[0], 'always-proceed': ALL[0] } },
 };
 const OWN_MODE_WORDS = {
-  now: t("{program}’s own setting (now: {mode})"), none: t("{program}’s own setting (none is picked there)"), unread: t("{program}’s own setting (which one it is now cannot be read)"),
-  noneWhy: t("With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not."), auto: AUTO[0],
+  now: i18nKey("{program}’s own setting (now: {mode})"), none: i18nKey("{program}’s own setting (none is picked there)"), unread: i18nKey("{program}’s own setting (which one it is now cannot be read)"),
+  noneWhy: i18nKey("With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not."), auto: AUTO[0],
 };
 // WHO JUDGES WHAT IS RISKY, for who rests on that mode alone (the line a pointer brings): only what the program's own public page says. Claude Code: «a classifier model reviews actions before they run and blocks the ones it judges risky»
 // (code.claude.com/docs/en/permission-modes, read 2027-01-01). Antigravity's page (antigravity.google/docs/cli/settings, the same day) says what its Auto does and not who judges: nothing is said of it
@@ -296,7 +298,7 @@ const HARNESS_SETTINGS_WORDS = {
       },
       defaultPermissionMode: {
         label: t("Default permission mode"),
-        description: t("What a new Antigravity session does when a step needs your approval. In a chat Antigravity cannot ask you: it skips that step and says so in the chat. With “Allow everything, never ask” it does every step."),
+        description: t("What a new Antigravity session does at a step it would ask you about. In a chat Antigravity cannot ask you: it skips that step and says so in the chat. With “Allow everything, never ask” it does every step."),
         details: [t("With no mode picked here, the one saved in Antigravity counts. With none saved there either, it starts in “Never ask, stop what is risky” where Antigravity offers that mode, and in “Ask every time” where it does not.")],
         how: '--mode · --dangerously-skip-permissions',
         options: modeOptions('antigravity', ['', 'accept-edits', 'auto', 'plan', 'bypassPermissions']),

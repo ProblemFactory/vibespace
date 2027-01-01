@@ -873,6 +873,16 @@
    "sites": 2
   },
   {
+   "id": "chat-asks-with-none-picked",
+   "file": "src/server/permission-rules.js",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "modeNow, a floor: a chat with no mode picked asks every time since 2.1.302, by the vendor's page; every later build, and one that nobody can name, has that answer. Of an older one the form's first row says that none is picked there",
+   "suite": "test-own-mode-row",
+   "match": "version-literal",
+   "sites": 1
+  },
+  {
    "id": "interactive-form-since",
    "file": "src/interactive-claude.js",
    "keyedOn": "version",

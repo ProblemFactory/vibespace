@@ -254,8 +254,8 @@ const mode1 = (x) => x.split(', ')[0], partOf = (o, was) => { const parts = [], 
 const wasOne = choices(ONE), ec = partOf(OPS, wasOne), ecr = partOf(ANY, wasOne), ROADS2 = ['Restart', 'Resume'].map((r) => ec.kinds.some((x) => x.startsWith(r)));
 ok(wasOne.size === 896 && same(ROADS2, [true, true]) && !ec.odd.length && ecr.odd.length > 0, `${wasOne.size} choices of them: ${ec.n} start in another mode than where the two are taken for one, each where «Ask every time» was picked and another side names none, and as by a page that has heard of it (RED, none named is the widest of all: ${ecr.odd.length} that nobody asked for)`, { kinds: ec.kinds, odd: ec.odd.slice(0, 6), red: ecr.odd.slice(0, 2) });
 say(`     ${ec.kinds.join('\n     ')}`);
-const pairs = [['claude', 'default', ''], ['claude', '', 'default'], ['claude', 'manual', ''], ['claude', '', ''], ['claude', 'default', 'default'], ['claude', 'plan', ''], ['claude', 'acceptEdits', ''], ['codex', 'default', ''], ['codex', '', 'default'], ['opencode', '', '']].map((x) => Math.sign(HAND.inOrder(...x)));
-ok(same(pairs, [-1, 1, -1, 0, 0, -1, 1, 0, 0, 0]), 'the two are weighed so for a program whose own setting lies in files; Codex is handed its `default` by name, so there none named is that very one', pairs);
+const pairs = [['default', ''], ['', 'default'], ['manual', ''], ['', ''], ['default', 'default'], ['plan', ''], ['acceptEdits', '']].map((x) => Math.sign(HAND.inOrder('claude', ...x))), OTHERS = require(path.join(REPO, 'src/harnesses')).ids().filter((b) => (require(path.join(REPO, 'src/backend-caps.js')).capsOf(b).permissionRules || {}).source !== 'settings-files');
+ok(same(pairs, [-1, 1, -1, 0, 0, -1, 1]) && OTHERS.length > 2 && OTHERS.every((b) => !(HAND.inOrder(b, 'default', '') < 0) && !(HAND.inOrder(b, '', 'default') > 0)) && HAND.inOrder('codex', 'default', '') === 0, 'the two are weighed so for a program whose own setting lies in files; Codex is handed its `default` by name, so there none named is that very one', pairs);
 }
 
 say('— ⑦ WHAT «DEFAULT» STANDS FOR, AND A LIST FROM BEFORE THIS RULE');

@@ -79,7 +79,6 @@
     "Helper “{name}” needs your approval to use {tool}",
     "Helper “{name}” needs your approval to use {tool} — click to go ",
     "How \"needs attention\" is decided",
-    "How a new Antigravity session handles tools that need approval. ",
     "If the final page fails to load (address starts with 127.0.0.1 —",
     "If your workspace needs an admin’s approval, the Install button ",
     "Import failed",

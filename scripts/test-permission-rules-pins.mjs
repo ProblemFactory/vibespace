@@ -33,8 +33,8 @@ console.log('— Part 1: the PURE model + renderer');
   check('the ACP wrapper\'s unknown-verb path NAMES the new verb (data/bin/acp-wrapper.js is the loud template)',
     /Unknown stdin verb[\s\S]{0,240}read-permission-rules/.test(acp));
   const routes = fs.readFileSync(path.join(REPO, 'src/server/permission-rules.js'), 'utf8');
-  check('the server module registers exactly ONE GET (the read) and ONE POST (the human-triggered oracle) — no write route',
-    (routes.match(/app\.(get|post|put|patch|delete)\(/g) || []).join(',') === 'app.get(,app.post(');
+  check('the server module registers exactly TWO GETs (the read; which mode the program\'s own setting is now: a word, for the form\'s first row) and ONE POST (the human-triggered oracle) — no write route',
+    (routes.match(/app\.(get|post|put|patch|delete)\(/g) || []).join(',') === 'app.get(,app.get(,app.post(' && /app\.get\('\/api\/permission-mode-now', \.\.\.mw, async \(req, res\) => \{[\s\S]{0,200}?res\.json\(\{ mode: await modeNow\(/.test(routes) && !/writeFile|appendFile|createWriteStream|\brename\(/.test(routes));
   const pure = fs.readFileSync(path.join(REPO, 'src/permission-rules.js'), 'utf8');
   check('the PURE module imports nothing at all (PURE tier)', !/require\(|^import /m.test(pure));
 }
