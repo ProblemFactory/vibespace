@@ -236,11 +236,12 @@ const CUTS = Object.freeze({
   kind: (row, p) => ({ key: p.by.kind, name: null }),
   pay: (row, p) => ({ key: idOf(p.pay), name: null }),
   day: (row, p, book, dayOf) => ({ key: dayOf(Number(row.ts) || 0), name: null }),   // (a day of whoever reads it, by the calendar: the distance from UTC is another one on the two sides of a clock change)
+  cell: (row, p, book, dayOf, cell) => (cell ? cell(row, p) : { key: null, name: null }),   // (as whoever asks cuts it: src/server/team-used.js)
   turn: (row, p) => ({ key: p.turn ? p.turn.t : null, name: null, ...(p.turn ? { sid: p.turn.sid, at: p.turn.at, till: p.turn.seen || p.turn.till, end: p.turn.end, by: p.turn.by, first: p.by, of: p.turn.of, w: p.turn.w, task: p.task, label: p.label, ...(p.turn.joined ? { joined: p.turn.joined } : {}) } : {}) }),
 });
 /** THE SUMS. `take(row)` a request (in the order of time), `answer()` → { total, afterLimit, notKnown: { before, gap, unsaid, elsewhere }, by: { <cut>: [row…] } }.
- *  `dayOf(ts)`: which day that is ('YYYY-MM-DD') where the days are meant (src/zone-days.js); none: UTC. `price(row)` → its list price, or null where nobody knows one. `only(row, place)` → does it count at all? · `memberOf(row)`: whose it is, by whoever asks; none: the conversation that it is of now */
-function sums(book, { by = ['starter'], price = () => null, only = null, memberOf = null, first = null, dayOf = (ts) => new Date(ts).toISOString().slice(0, 10) } = {}) {
+ *  `dayOf(ts)`: which day that is ('YYYY-MM-DD') where the days are meant (src/zone-days.js); none: UTC. `price(row)` → its list price, or null where nobody knows one. `only(row, place)` → does it count at all? · `cell(row, place)` → { key, name }: the cut `cell`, by whoever asks · `memberOf(row)`: whose it is, by whoever asks; none: the conversation that it is of now */
+function sums(book, { by = ['starter'], price = () => null, only = null, memberOf = null, cell = null, first = null, dayOf = (ts) => new Date(ts).toISOString().slice(0, 10) } = {}) {
   const cuts = by.filter((c) => Object.prototype.hasOwnProperty.call(CUTS, c)), total = bucket(), afterLimit = bucket(), notKnown = Object.fromEntries(NOT_KNOWN.map((k) => [k, bucket()])), rows = Object.fromEntries(cuts.map((c) => [c, new Map()]));
   const firsts = first || new Map();
   return {
@@ -254,7 +255,7 @@ function sums(book, { by = ['starter'], price = () => null, only = null, memberO
       if (p.limit) addTo(afterLimit, row, usd, p.turn);
       if (p.why) addTo(notKnown[p.why], row, usd, p.turn);
       for (const c of cuts) {
-        const { key, ...words } = c === 'member' && memberOf ? { key: memberOf(row), name: null } : CUTS[c](row, p, book, dayOf), k = key === null ? '' : key, m = rows[c];
+        const { key, ...words } = c === 'member' && memberOf ? { key: memberOf(row), name: null } : CUTS[c](row, p, book, dayOf, cell), k = key === null ? '' : key, m = rows[c];
         let r = m.get(k); if (!r) m.set(k, r = { key, words, b: bucket() });
         else for (const [w, v] of Object.entries(words)) if (v && !r.words[w]) r.words[w] = v;
         addTo(r.b, row, usd, p.turn);

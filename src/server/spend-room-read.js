@@ -138,9 +138,11 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
     const sizes = uniq(seen.value).map((ident) => { let r = null; try { r = ident.startsWith('id:') ? null : E.estimator.ratesFor(ident); } catch { r = null; } return ROOM.sizeOf((r || {}).sevenDay); }), known = sizes.filter((x) => x > 0), least = known.length ? Math.min(...known) : null;
     return { ok: true, full: least === null ? null : sizes.reduce((n, x) => n + (x > 0 ? x : least), 0), accounts: sizes.length, counted: sizes.length - known.length };
   }
+  /** …and of one account alone, in list dollars → null: not learned */
+  async function weekOf(id) { const E = seams(); if (!E || byUse(id)) return null; const seen = await E.ahead(() => (E.estimator.resolveIdentity(id) || {}).identityKey || null); if (!seen || !seen.ran || !seen.value) return null; const n = ROOM.sizeOf((E.estimator.ratesFor(seen.value) || {}).sevenDay); return n > 0 ? n : null; }
   /** …does this conversation run on one that is paid by use */
   function paysByUse(s) { const E = seams(); if (!E || !s) return false; const scope = E.poolOf(s) || E.usageCacheKeyFor(s); return !!scope && byUse(scope); }
-  Object.assign(roomFor, { weekFor, paysByUse, byUse });
+  Object.assign(roomFor, { weekFor, weekOf, paysByUse, byUse });
   /** an account in words for another reader (src/server/team-spent.js); while the engine is not up its id alone */
   roomFor.accountWord = (id) => { const E = seams(); return E ? wordOf(E, id) : { id }; };
   return roomFor;

@@ -1883,6 +1883,7 @@ export const SUITES = [
   { name: 'test-team-layers', tier: 'fast', why: 'in-process · 700 ms' }, // what each layer of a team sets: who may, how far, an opening, a change and its taking back, whoever runs, the person's pick, room, the book, the command, the door; a red copy each
   { name: 'test-team-words', tier: 'fast', why: 'in-process · 700 ms' }, // what whoever leads a team is told, and every word it names: say, note, who, ask-user, take-in with its card, a task at the opening, a reason; a red copy each
   { name: 'test-team-by-hand', tier: 'fast', why: 'in-process · 500 ms' }, // the person's own presses on the page of a team: a new one with its first task, one that is there put in, who went and where to, out of the real book of decisions; a red copy each
+  { name: 'test-team-used', tier: 'fast', why: 'in-process · 600 ms' }, // who used what of a team, for its page: the cuts by label, conversation and task over the real ledger, log and learned weeks, dollars apart from shares, one walk for all layers; red copies
   { name: 'test-team-spent', tier: 'fast', why: 'in-process · 1500 ms' }, // what a team spent: the act, the agent's door and its words over the real turn log, ledger and Task Groups
   { name: 'test-member-hold-acts', tier: 'fast', why: 'in-process · 900 ms' },
   { name: 'test-member-hold-roads', tier: 'fast', why: 'in-process · 7000 ms' },
