@@ -8,7 +8,7 @@
 //   · IDS, NEVER NAMES OF THINGS: a chat's title, an account's address, an entry's name are looked up when they are shown. Kept as words: a person's device, the acting conversation's name (not one with an address in it). No message, no
 //     command line, no value.
 // A line is made here alone (`lineOf`): an unknown field, act, key or author throws, for whoever writes one has forgotten the table below. How it is read: `newest` (the last word of a key, and who gave it that value), `namesOf`, `walk`, `wayTo`. In words: src/why-words.js.
-const { trailKeys, principalKey, placeOf, movesWithId } = require('./grant-model.js');
+const { principalKey, placeOf } = require('./grant-model.js'), { trailKeys, movesWithId } = require('./trail-grants.js');
 const { redactSecrets } = require('./secret-shapes.js');
 const { insideFolder, folderOnHost } = require('./task-membership.js');
 
@@ -67,7 +67,7 @@ const RULES = Object.freeze({
 const HOWS = Object.freeze(['card', 'plan', 'named', 'saved', 'default', 'backup', 'file', 'start', 'archived', 'machine-removed', 'group-deleted', 'left-team', 'not-saved', 'rolled-back', 'repaired', 'copy', 'store', 'next', 'ran']);
 
 // ── the keys ──
-/** …of the grants (src/grant-model.js spells them), of the Task Groups, a mode, a folder and a machine's list. The last part of a key may hold a `|`, no other one does; of a grant it is the thing */
+/** …of the grants (src/trail-grants.js spells them), of the Task Groups, a mode, a folder and a machine's list. The last part of a key may hold a `|`, no other one does; of a grant it is the thing */
 const K = Object.freeze({
   ...trailKeys,
   /** the right by which an entry of a row lets one in, as the judges answer it (GM.admits' hits: { row, entry }): who leads and a share stand in it by name there */

@@ -48,7 +48,7 @@ const LABELS = 1000;
 async function play(seed, steps) {
   const H = await import('./lib/why-world.mjs'), { me, as, by, may, askP, settle, tasks, store, T, key, CID, names, TR, K, lines, live, TEAM, TG, real, C, set, R, EXIT, GM, PERSON, PERSON2, nextStart, nap } = H, r = dice(seed), IDS = ['lead', 'one', 'two', 'out'], IN = IDS.slice(0, 3), log = [], wrong = [], had = new Map(), sum = { asked: 0, turned: 0, keys: 0, behind: 0 };
   /** everything that stands, by the stores themselves */
-  const state = () => { const m = new Map(); for (const t of Object.values(tasks._state.tasks)) for (const [k, v] of Object.entries(TG.partOf(t))) m.set(k, v); for (const row of GM.DOORS.flatMap((d) => real.rowsOfDoor(d))) for (const s of GM.setsOf(null, row)) m.set(s.k, s.to); return m; };
+  const state = () => { const m = new Map(); for (const t of Object.values(tasks._state.tasks)) for (const [k, v] of Object.entries(TG.partOf(t))) m.set(k, v); for (const row of GM.DOORS.flatMap((d) => real.rowsOfDoor(d))) for (const s of H.src('trail-grants.js').setsOf(null, row)) m.set(s.k, s.to); return m; };
   // THE TRUTH: of every key that stands who gave it and when (`gave`), and of one that a clear carried on, who had given it before that (`first`)
   const gave = new Map(), first = new Map(), past = new Map(), whose = new Map(IDS.map((w) => [CID[w], w])), went = new Map(); let prev = state(); const who = (b) => (b.kind === 'hub' ? `hub:${b.id}` : `${b.kind}:${b.id || ''}`), P = () => r.of([PERSON, PERSON2]), agent = (w) => `agent:${CID[w]}`, t0 = Date.now();
   // («not for this one», said by a member that has left: it stands as the lead's word from then on, and whoever said it is still who said it)

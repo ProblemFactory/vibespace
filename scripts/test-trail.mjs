@@ -21,11 +21,11 @@ import { mutantCopies } from './mutant-copy.mjs';
 
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), src = (f) => require(path.join(REPO, 'src', f)), read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const { ok, report } = checker(), J = JSON.stringify, same = (a, b) => J(a) === J(b), M = mutantCopies('trail', REPO), ROOT = scratchDir('trail');
-const T = src('trail.js'), GM = src('grant-model.js'), GS = src('server/grants-store.js'), WHO = src('server/who-acts.js'), TRAIL = src('server/trail.js'), W0 = src('server/trail-worker.js');
+const T = src('trail.js'), GM = { ...src('grant-model.js'), ...src('trail-grants.js') }, GS = src('server/grants-store.js'), WHO = src('server/who-acts.js'), TRAIL = src('server/trail.js'), W0 = src('server/trail-worker.js');
 let dirs = 0; const folder = (tag) => { const d = path.join(ROOT, `${++dirs}-${tag}`, 'data'); fs.mkdirSync(d, { recursive: true }); return d; };
 const id = (n) => `${String(n).repeat(8)}-1111-4111-8111-111111111111`, C = (n, more) => ({ kind: 'conversation', key: id(n), ...more }), who = (n) => `conversation:${id(n)}`, thrown = (fn) => { try { fn(); return ''; } catch (e) { return e.code || e.message; } };
 const CHAT = 'conversation:acct/chat', G = T.K.grant, PERSON = { kind: 'person', id: 'aabbccddeeff', name: 'Chrome, Windows' }, quiet = { log() { } };
-const kOf = (n) => T.K.grant('exit', 'h:run', who(n)), cutOf = (f, from, to, tag) => M.load(f, anchored(read(f), from, to, tag), tag);
+const kOf = (n) => T.K.grant('exit', 'h:run', who(n)), cutOf = (f, from, to, tag) => { const m = M.load(f, anchored(read(f), from, to, tag), tag); return f === 'src/trail-grants.js' ? { ...src('grant-model.js'), ...m } : m; };
 
 console.log('① a line is made in one place');
 {
@@ -45,10 +45,10 @@ console.log('① a line is made in one place');
 console.log('② what a change of a row decided');
 {
   const unsaid = (GMx) => GMx.DOORS.flatMap((d) => (GMx.SETTINGS[d] ? Object.keys(GMx.ENTRY_FIELDS[d] || {}).filter((f) => !GMx.SETTINGS[d][f] && !GMx.SETTINGS_UNSAID[`${d}.${f}`]).map((f) => `${d}.${f}`) : [d])), gone = (GMx) => GMx.DOORS.length;
-  const noDoor = cutOf('src/grant-model.js', "exit: {}, 'browser-login': {}, connection: {}, 'sign-in-place': {},", "exit: {}, 'browser-login': {}, connection: {},", 'a-door-without-a-row'), noField = cutOf('src/grant-model.js', "  'channel-reach': { level: whole, authority: whole },", "  'channel-reach': { level: whole },", 'a-field-without-a-word');
+  const noDoor = cutOf('src/trail-grants.js', "exit: {}, 'browser-login': {}, connection: {}, 'sign-in-place': {},", "exit: {}, 'browser-login': {}, connection: {},", 'a-door-without-a-row'), noField = cutOf('src/trail-grants.js', "  'channel-reach': { level: whole, authority: whole },", "  'channel-reach': { level: whole },", 'a-field-without-a-word');
   ok(gone(GM) === 14 && unsaid(GM).length === 0 && same(unsaid(noDoor), ['sign-in-place']) && same(unsaid(noField), ['channel-reach.authority']), 'all fourteen doors, each setting of an entry in words or left out for a reason (RED: a door without a row, a setting without a word, each by name)', { gm: unsaid(GM), noDoor: unsaid(noDoor), noField: unsaid(noField) });
   const row = (to, except = [], more = {}) => ({ door: 'channel-reach', resource: CHAT, to, except, ...more }), draft = C(1, { level: 'visible', authority: 'draft' }), send = C(1, { level: 'visible', authority: 'send' }), raise = GM.setsOf(row([draft]), row([send]));
-  const blind = cutOf('src/grant-model.js', "if (!same(had, v)) out.push(", 'if (had === null) out.push(', 'names-alone');
+  const blind = cutOf('src/trail-grants.js', "if (!same(had, v)) out.push(", 'if (had === null) out.push(', 'names-alone');
   ok(same(raise, [{ k: G('channel-reach', CHAT, who(1)), from: { level: 'visible', authority: 'draft' }, to: { level: 'visible', authority: 'send' } }]) && blind.setsOf(row([draft]), row([send])).length === 0, 'a draft raised to sending shows (RED, by the names alone, as the record before it did: nothing changed)', raise);
   ok(same(GM.setsOf(row([draft, C(2)], [C(3)]), row([draft], [C(4)])).map((s) => [T.partsOf(s.k).head, T.partsOf(s.k).who, s.from, s.to]), [['grant', who(2), true, null], ['except', who(4), null, true], ['except', who(3), true, null]]) && GM.setsOf(row([draft]), row([{ ...draft, name: 'Another name', at: 9, by: 'user' }])).length === 0, 'one less, one left out, one let in again; a name, a time or a word of who is no decision');
   const command = { program: '/usr/bin/psql', arg: 'made-up-argument' }, v = GM.setsOf(null, { door: 'vault-use', resource: 'secrets:secret:db#secret', to: [C(1, { scopes: [{ host: 'db.example.test', until: 99 }, { command, until: 98, source: 'card' }, { kind: 'window', until: 97 }], mac: 'a'.repeat(64) })], except: [] })[0].to;
