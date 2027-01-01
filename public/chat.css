@@ -2413,8 +2413,8 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .af-ago { font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .chat-artifacts-panel .chat-artifact-more, .af-window .chat-artifact-more { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: var(--radius-sm); visibility: hidden; color: var(--text-dim); }
 .chat-artifacts-panel .chat-artifact-more svg, .af-window .chat-artifact-more svg { width: 14px; height: 14px; }
-.chat-artifact-row:hover .chat-artifact-more, .chat-artifact-row:focus .chat-artifact-more, .chat-artifact-row:focus-within .chat-artifact-more, .af-trow:hover .chat-artifact-more, .af-trow:focus .chat-artifact-more, .af-trow:focus-within .chat-artifact-more { visibility: visible; }
-@media (hover: none) { .chat-artifacts-panel .chat-artifact-more, .af-window .chat-artifact-more { visibility: visible; } }
+.chat-artifact-row:hover .chat-artifact-more, .chat-artifact-row:focus .chat-artifact-more, .chat-artifact-row:focus-within .chat-artifact-more, .af-trow:hover .chat-artifact-more, .af-trow:focus .chat-artifact-more, .af-trow:focus-within .chat-artifact-more { visibility: inherit; }
+@media (hover: none) { .chat-artifacts-panel .chat-artifact-more, .af-window .chat-artifact-more { visibility: inherit; } }
 .chat-artifacts-panel .chat-status-dropdown-note { max-width: none; }
 /* lane artifacts-by-intent (owner 2026-11-06, 「根本找不到想找的东西」): the BANDS (给你看的 · 做出来的 · 顺带改的) read as
    sections, «for you» in the accent; a section over 8 rows sub-groups by FOLDER (an indented head with its count) */
@@ -2445,7 +2445,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
   .chat-artifacts-panel .chat-artifact-name { font-size: 16px; }
   .chat-artifacts-panel .chat-artifact-meta, .chat-artifacts-panel .af-ago { font-size: 14px; }
   .chat-artifacts-panel .chat-artifact-meta { white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } /* a meta that does not fit takes a second line, never cut (artifacts-by-intent .403: the page's «20 min ago» took 2 px from «referee · …/out · Document» at 360 in DejaVu) */
-  .chat-artifacts-panel .chat-artifact-more { visibility: visible; width: 44px; height: 44px; }
+  .chat-artifacts-panel .chat-artifact-more { visibility: inherit; width: 44px; height: 44px; }
   .chat-artifacts-panel .af-key { display: none; }
 }
 .af-window { display: flex; height: 100%; min-height: 0; font-size: 12px; color: var(--text); background: var(--bg-dialog); }

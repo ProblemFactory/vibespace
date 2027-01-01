@@ -5720,7 +5720,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-row .badge-team-news:hover { filter: brightness(1.1); }
 .team-t-thr { position: relative; flex: 1; min-width: 0; }
 .team-t-pane { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; visibility: hidden; }
-.team-t-pane.on { visibility: visible; }
+/* INHERIT, never `visible`: a window on another desktop, or one the Stage put away, is hidden on its frame, and a part that says `visible` is drawn over whatever stands there, with the caret still in its box */
+.team-t-pane.on { visibility: inherit; }
 .team-t-pane .chanwin-title-row { gap: 6px; }
 .team-t-back { display: none; }
 .team-t-wait { display: none; position: absolute; inset: 0; padding: 24px; }
@@ -5732,7 +5733,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .team-t.narrow > .team-t-thr { position: absolute; inset: 0; visibility: hidden; }
 .team-t.narrow .team-t-pane { visibility: hidden; }
 .team-t.narrow.in-room > .team-t-side { visibility: hidden; }
-.team-t.narrow.in-room .team-t-pane.on { visibility: visible; }
+.team-t.narrow.in-room:not(.is-waiting) > .team-t-thr, .team-t.narrow.in-room .team-t-pane.on { visibility: inherit; }
 .team-t.narrow .team-t-back { display: inline-flex; }
 .team-t.narrow .team-t-out { display: none; }
 /* the seat: whoever sits in it is a window's content, laid out as in its own frame */

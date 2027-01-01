@@ -59,13 +59,15 @@ export function registerCommandModeCommands() {
         .filter(([, w]) => !w._hiddenByDesktop && !(w._tabChain && w._tabChain.tabs[0] !== w.id))
         .map(([id]) => id);
       if (cycleIds.length > 0) {
-        const curIdx = cycleIds.indexOf(wm.activeWindowId);
-        const nextId = cycleIds[(curIdx + 1) % cycleIds.length];
-        const nextWin = wm.windows.get(nextId);
+        // (row B-5418: a chat that sits in its team's window is found by that window's frame, and the keys go to whoever sits in the frame that comes forward)
+        const curIdx = cycleIds.indexOf(wm.frameOf?.(wm.activeWindowId) ?? wm.activeWindowId);
+        const frame = cycleIds[(curIdx + 1) % cycleIds.length], nextId = wm._whoSits?.(frame) ?? frame;
+        const nextWin = wm.windows.get(frame);
         if (nextWin && nextWin.isMinimized) { wm.witnessGeometry?.(nextId); wm.restore(nextId); } // the user's act: witnessed (verify r4 ③)
         else wm.focusWindow(nextId);
         const session = app.sessions.get(nextId);
         if (session) session.focus();
+        else { const at = globalThis.document?.activeElement, was = at?.closest?.('.window'); if (was && was !== nextWin?.element) at.blur(); }   // …and where nobody takes them, the window behind has them no more: what is typed next was sent to a chat the person had left
       }
     },
   });

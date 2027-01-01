@@ -5,6 +5,7 @@
 //   ② the frame named by itself (the task bar, the window list) shows who sits in it; one that leaves takes its content along, and whoever is left stays
 //   ③ closed, nobody is asked and nobody is ended · ④ nobody comes in by a drag, and what is opened from a seated window stands by itself
 //   ⑤ THE RULE: where a conversation of a team is born that a person opens, and when it is not (a record, another page, an open nobody pressed, the Stage, no team) · ⑥ one that goes on after a stop sits where it sat
+//   ⑦ (beside ②) from window to window by the keyboard the letters go to whoever is in front; and no part of a window says for itself that it is to be seen: one on another desktop is out of sight whole
 //   RED copies of each: the host hidden behind its guest, a strip over the seat, the question at the close, the frame that shows itself, a drag that gets in, a record's window that is moved
 // Run: node scripts/test-team-seat.mjs
 import './scratch.mjs';   // FIRST (B-ba47): the re-home before any of this suite's code
@@ -79,6 +80,28 @@ console.log('② named by itself, and left');
   const old = (G) => { const o = world(G ? { G } : {}); try { o.wm.createTabChain(o.F, o.T); o.wm.addToTabChain(o.F._tabChain, o.A); o.wm.closeWindow('F'); const inSeat = o.A.content.parentNode === o.seat && o.T.content.parentNode === o.T.element && !hid(o.T); o.wm._detachFromChain(o.T._tabChain, 'A'); const out = o.A.content.parentNode === o.A.element; o.wm.closeWindow('T'); return [inSeat, out, [...o.wm.windows.keys()].join()]; } catch (e) { return String(e.message); } };
   const heir = old(), stuck = old(await red(TG, 'if (gw === newHost) newHost.element.appendChild(gw.content); else this._holdIn(newHost, gw);', 'newHost.element.appendChild(gw.content);', 'beside-the-seat-it-inherits')); ok(same(heir, [true, true, 'A,B']) && stuck === 'not its child', 'a team\'s window that was one tab of an older group becomes its first: the others stand in its seat, can be put out, and it can be closed. RED (they are laid beside it): neither, till the page is loaded again', { heir, stuck });
   const y = world(); y.wm.createTabChain(y.T, y.A); y.wm.addToTabChain(y.T._tabChain, y.B); y.wm.closeWindow('T'); ok(!y.wm.windows.has('T') && y.wm.windows.has('A') && y.wm.windows.has('B') && y.A.element.contains(y.A.content) && y.A.element.contains(y.B.content), 'a team that is gone: whoever sat there stands on the desktop still', [...y.wm.windows.keys()]);
+}
+
+// …and from window to window by the keyboard (Ctrl+\\, Tab): who is in front has the keys. The block of commands as it stands in src/lib/command-mode.js, run over the real window manager
+{
+  const CM = 'src/lib/command-mode.js', block = (s) => s.slice(s.indexOf('export function registerCommandModeCommands() {') + 'export '.length, s.indexOf('\nregisterCommandModeCommands();')), cycle = (src) => { let run = null; new Function('registerCommand', 'showInputDialog', 'showToast', 't', `${block(src)}\nregisterCommandModeCommands();`)((c) => { if (c.id === 'activeWindow.cycle') run = c.run; }, null, null, String); return run; };
+  /** the caret stands in A's box; after each step: which window is in front, and where the letters go */
+  const walk = (src, { sits = true, part = false } = {}) => {
+    const x = world(), { wm } = x, sessions = new Map(), box = (w) => ({ closest: (q) => (q === '.window' ? w.element : null), blur() { document.activeElement = null; }, of: w.id }), run = cycle(src), steps = []; if (sits) wm.createTabChain(x.T, x.B); if (part) wm.switchTab(x.T._tabChain, 0);   // (another part of the team's window is on show, and nobody sits in front)
+    for (const w of [x.A, x.B]) sessions.set(w.id, { focus() { if (!w.content.classList.contains('tab-hidden')) document.activeElement = box(w); } }); wm.focusWindow('A'); sessions.get('A').focus(); for (let i = 0; i < 3; i++) { run({ app: { wm, sessions } }); steps.push([wm.activeWindowId, document.activeElement?.of || null].join()); } document.activeElement = null; return steps.join(' ');
+  };
+  const src = text(CM), now = walk(src), plain = walk(src, { sits: false }), chart = walk(src, { part: true }); ok(now === 'F, B,B A,A' && plain === 'B,B F, T,' && chart === 'F, T, A,A', 'from a chat to the team\'s window and on: the letters go to whoever sits in it, every window has its turn, and one without a box leaves them to nobody', { now, plain, chart });
+  const frame = walk(anchored(src, 'nextId = wm._whoSits?.(frame) ?? frame;', 'nextId = frame;', 'the-frame-itself')), lost = walk(anchored(src, 'cycleIds.indexOf(wm.frameOf?.(wm.activeWindowId) ?? wm.activeWindowId)', 'cycleIds.indexOf(wm.activeWindowId)', 'the-seated-one-is-no-window')), stays = walk(anchored(src, 'if (was && was !== nextWin?.element) at.blur();', '', 'the-caret-stays'));
+  ok(!frame.includes('B,B') && lost !== now && stays.startsWith('F,A'), 'RED (the frame named by itself · the seated one is not found among the windows · the caret left where it was): the team\'s window in front without its chat · the walk begins again at the first · what is typed for the next window goes to the chat before', { frame, lost, stays });
+}
+
+console.log('⑦ out of sight is out of sight');
+{
+  // a window on another desktop is hidden on its frame (`visibility`, src/lib/view-visibility.js windowMarks): a part that says `visible` for itself is drawn over the desktop that is on show, its box takes the keys, and only a chat's own window has a second mark against that
+  const says = (css) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{([^{}]*)\}/g)].filter((m) => /(?:^|[;\s])visibility:\s*visible/.test(m[2])).flatMap((m) => m[1].split(',').map((x) => x.trim())), OWN = /^\.window\.seamless[.:]|data-undrawn|window-titlebar|window-content/, loud = (css) => says(css).filter((x) => !OWN.test(x));
+  const style = text('public/style.css'), chat = text('public/chat.css'), all = [...loud(style), ...loud(chat)]; ok(!all.length && says(style).length >= 2, 'no part of a window says by itself that it is to be seen: it is seen with its window', all);
+  const reds = [anchored(style, '\n.team-t-pane.on { visibility: inherit; }', '\n.team-t-pane.on { visibility: visible; }', 'the-open-talk'), anchored(chat, '.chat-artifacts-panel .chat-artifact-more { visibility: inherit;', '.chat-artifacts-panel .chat-artifact-more { visibility: visible;', 'a-button-on-a-phone')].map((x) => loud(x).join()); ok(same(reds, ['.team-t-pane.on', '.chat-artifacts-panel .chat-artifact-more']), 'RED (as it stood): the open talk, and a phone\'s buttons beside a file, are named', reds);
+  ok(/\.team-t\.narrow\.in-room:not\(\.is-waiting\) > \.team-t-thr, \.team-t\.narrow\.in-room \.team-t-pane\.on \{ visibility: inherit; \}/.test(style) && style.indexOf('.team-t.narrow.in-room:not(.is-waiting) > .team-t-thr') > style.indexOf('.team-t.narrow > .team-t-thr { position: absolute; inset: 0; visibility: hidden; }'), 'in a narrow window the talk that is open shows the part around it too, which a list on show hides');
 }
 
 console.log('③ closed');
