@@ -6057,9 +6057,11 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-w-body textarea { resize: vertical; line-height: 1.5; }
 .team-w-body input:focus, .team-w-body select:focus, .team-w-body textarea:focus { outline: none; border-color: var(--accent); }
 .team-w-ask { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; font-size: 11px; color: var(--text-secondary); }
-/* its chart (src/lib/team-chart-view.js): the cards and the lines as the hub laid them out, the same as a table, and beside either what there is to say of one. A line is accent where one may manage the other, yellow and broken where they only write to each other */
+/* its chart (src/lib/team-chart-view.js): the cards and the lines as the hub laid them out, the same as a table, and beside either what there is to say of one. Talk is orange, the thicker the more; who may manage whom a green arrow beside it; what is not told of steps back */
 .team-w-body.team-w-pic { padding: 0; overflow: hidden; }
-.team-c { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.team-c { --team-talk: var(--yellow, #f59e0b); display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* (orange in every theme, also in one whose yellow is a pale one) */
+@supports (color: color-mix(in srgb, red, red)) { .team-c { --team-talk: color-mix(in srgb, var(--yellow, #f59e0b) 80%, var(--red, #ef4444)); } }
 .team-c [hidden] { display: none; }
 .team-c-bar, .team-c-legend { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 7px 12px; color: var(--text-secondary); font-size: 11px; }
 .team-c-bar { border-bottom: 1px solid var(--border); }
@@ -6067,7 +6069,7 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-c-legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .team-c-legend svg { flex: none; }
 .team-c-no { color: var(--yellow, #e5c07b); }
-.team-c-no:empty, .team-c-note:empty, .team-c-first:empty { display: none; }
+.team-c-no:empty, .team-c-note:empty, .team-c-first:empty, .team-c-away:empty { display: none; }
 .team-c-first { margin-left: auto; }
 .team-c-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); color: var(--yellow, #e5c07b); }
 .team-c-dim, .team-c-legend > .team-c-dim { color: var(--text-dim); }
@@ -6077,30 +6079,29 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-c-size { position: relative; }
 .team-c-plane { position: absolute; transform-origin: 0 0; }
 .team-c-plane > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.team-c-v { fill: none; stroke: var(--yellow, #e5c07b); stroke-dasharray: 7 6; stroke-linejoin: round; opacity: .88; }
-.team-c-v.managed { stroke: var(--accent); stroke-dasharray: none; }
-.team-c-tip { fill: var(--accent); }
+.team-c-v { fill: none; stroke: var(--team-talk); stroke-linejoin: round; stroke-linecap: round; }
+.team-c-over { fill: none; stroke: var(--green, #22c55e); stroke-width: 1.8; stroke-linejoin: round; }
+.team-c-tip { fill: var(--green, #22c55e); }
 .team-c-hit { fill: none; stroke: transparent; stroke-width: 18; }
 .team-c-line { cursor: pointer; transition: opacity var(--transition); }
-.team-c-line:hover .team-c-v { opacity: 1; }
+.team-c-line:hover .team-c-v, .team-c-line.own .team-c-v { stroke-opacity: 1; }
 .team-c-line:focus { outline: none; }
 .team-c-line:focus-visible .team-c-hit { stroke: color-mix(in srgb, var(--accent) 30%, transparent); }
-.team-c-line.dim { opacity: .18; }
-.team-c-card { position: absolute; z-index: 1; width: var(--card-w); height: var(--card-h); box-sizing: border-box; transform: translate(-50%, -50%); padding: 7px 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: var(--radius-sm); background: var(--bg-titlebar); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: opacity var(--transition); }
+.team-c-line.dim { opacity: .07; }
+.team-c-card { position: absolute; z-index: 1; box-sizing: border-box; transform: translate(-50%, -50%); padding: 0 8px 0 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: var(--radius-sm); background: var(--bg-titlebar); color: var(--text); font: inherit; font-size: 14px; line-height: 16px; text-align: center; cursor: pointer; transition: opacity var(--transition); }
 .team-c-card:hover { border-color: var(--border-active); }
 .team-c-card.lead { border-color: var(--accent); }
+/* (whoever leads stands there also while it is stopped) */
+.team-c-card.stopped { border-style: dashed; color: var(--text-dim); }
 .team-c-card.on, .team-c-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
 .team-c-card.dim { opacity: .35; }
-.team-c-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.team-c-l1 .session-card-badge { margin-left: auto; flex: none; }
-.team-c-l1 .team-dot, .team-c-side .team-dot { flex: none; margin-top: 0; }
+.team-c-card .team-dot { position: absolute; left: 10px; top: calc(50% - (var(--rows, 1) - 1) * 8px - 4px); margin-top: 0; }
+.team-c-side .team-dot { flex: none; margin-top: 0; }
 .team-c-name { min-width: 0; font-weight: 600; }
-.team-c-l1 .team-c-name, .team-c-for { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-c-l2 { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--text-secondary); font-size: 11px; }
-.team-c-l2 .session-card-badge { flex: none; }
-.team-c-for { min-width: 0; }
-.team-c-for:empty { display: none; }
-.team-c-all { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.team-c-card .team-c-name { max-width: 100%; }
+.team-c-card .team-c-name > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-c-card .team-c-name > .team-c-cut { display: none; }
+.team-c-card .team-c-name > .team-c-under, .team-c-all { color: var(--text-secondary); font-size: 12px; font-weight: 400; }
 .team-c-empty { position: absolute; left: 50%; bottom: 12%; transform: translateX(-50%); width: min(340px, 90%); text-align: center; color: var(--text-secondary); line-height: 1.6; }
 .team-c-side { flex: none; box-sizing: border-box; width: 264px; margin: 8px 8px 8px 0; overflow-y: auto; padding: 12px; border: 1px solid var(--border-active); border-radius: var(--radius); background: var(--bg-dialog); container-type: inline-size; }
 .team-c-side:focus { outline: none; }
@@ -6111,6 +6112,10 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-c-side ul { list-style: none; margin: 0; padding: 0; }
 .team-c-side ul:not(.team-w-things) li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 2px 0; overflow-wrap: anywhere; }
 .team-c-side li .team-c-dim { text-align: right; }
+.team-c-side .team-c-stops li { display: block; padding: 0; }
+.team-c-stops button { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.team-c-stops button:hover, .team-c-stops button:focus-visible { background: var(--bg-hover); }
+.team-c-side .team-c-stops .team-c-dim { text-align: left; font-size: 11px; }
 .team-c-side .team-w-use { margin: 0; padding: 0; border: 0; background: none; }
 .team-c-side .team-w-acts { justify-content: flex-start; margin-top: 12px; }
 .team-c-side .team-w-says { margin-top: 8px; }

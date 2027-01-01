@@ -11,7 +11,7 @@
  *   GET    /api/teams/:id/said     ?key=&before=&limit= the talk of the person with each of them, by turns, without what was done (src/server/team-said.js) → { parts: [{ key, turns, works, now, more, unread? }], sends, rest?, away? }: `rest` = whoever is not loaded here, each asked for by its `key`; `away` = whoever is archived, asked for once. New words come by the socket (`talk-said`) to a page that said `team-said-watch`
  *   GET    /api/teams/:id/among    ?before=&limit= what they say to each other, of all their rooms, by time → { records, more }
  *   POST   /api/teams/:id/say      { to: [<session key>], text, pictures? } what the person writes, typed in the chat of each → { ok, id, sent, not: [{ key, code, error }] }
- *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
+ *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub for a wide window, or with ?form=tall for a narrow one: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
  *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
@@ -63,7 +63,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   })));
   app.get('/api/teams/:id/among', look(talks((s, team, _, req) => s.among({ team, ...q(req) }))));
   app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, named: b.named, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
-  app.get('/api/teams/:id/chart', look((id) => teams.chart(id)));
+  app.get('/api/teams/:id/chart', look((id, _, req) => teams.chart(id, { form: req.query.form === 'tall' ? 'tall' : 'wide' })));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.get('/api/teams/:id/told', look((id, _, req) => teams.told(id, { member: req.query.member })));

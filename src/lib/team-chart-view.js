@@ -1,6 +1,8 @@
-// THE CHART OF A TEAM, ON ITS OWN PAGE (row B-5418; 主开发 r18278 / r18279 after the owner's picture, lane bl-design): the first tab of ./team-window.js. Who deals with whom, how much, and who manages whom; the same as a table;
+// THE CHART OF A TEAM, IN ITS WINDOW (row B-5418; 主开发 r18278 / r18279 after the owner's picture, lane bl-design): one of the four parts of ./team-window.js. Who deals with whom, how much, and who manages whom; the same as a table;
 // and beside either, behind a press on a card or a line, what there is to say of it and to do with it.
-// THE HUB LAYS IT OUT (GET /api/teams/:id/chart, src/server/team-chart.js), so every page shows one picture. Here it is drawn as it was given, everybody in the same size.
+// THE HUB LAYS IT OUT (GET /api/teams/:id/chart, src/server/team-chart.js), once for windows that are wide and once for those that are narrow (PURE formOf), so all pages of one form show one picture. Here it is drawn as it was given.
+//   WHAT IS DRAWN (the owner's law of 2026-12-31): talk is orange, the thicker the more is said; who manages whom a green arrow, beside the talk where both are; whoever may manage the whole team has a word for it on its card and no arrows. A name
+//   stands whole. AT THE POINTER, or behind a press, a card keeps its lines and its partners, and all else steps back. Who is stopped is not on it: a word says how many, and opens their list.
 //   THE FIRST LOOK SHOWS THE WHOLE TEAM (主开发 r19010; PURE firstLook), and so does each picture and each size of the window after it, until a hand moves the picture or makes it larger (Ctrl or ⌘ with the wheel, two fingers on a touchpad; what
 //   the browser itself makes larger, as a phone does, nothing here hears of). From then on its size and its place stand (`moved`), and a press brings the first look back. While something is told of beside the picture nothing changes its size either.
 //   ASKED FOR ONLY WHILE SOMEBODY LOOKS (PURE `asker`): at the tab's opening, when a group of the page's list or the team itself moved meanwhile, and as long as the hub says that the picture goes on (`more`). What came while the window was
@@ -14,13 +16,15 @@ import { ago, num } from './page-time.js';
 import { UI_ICONS } from './icons.js';
 import { teamNo } from './team-words.js';
 import { managesSome, rightName, rightsList } from './team-managing.js';
-import { W, H, inView, firstLook, few, asker } from '../team-chart.js';
+import { inView, spotOf, firstLook, formOf, few, asker, nameOn, loudest, loud, leaves, beside, drawnAs } from '../team-chart.js';
 import { sameConversation } from '../task-membership.js';
 import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 
-const HEARD_MS = 700, MOVE_MS = 420, MOST = 2, WHEEL = 0.0015;   // a burst of messages is one look; how long a new picture is gone to; as large as a hand may make it, and how much a turn of the wheel does
+const HEARD_MS = 700, MOVE_MS = 420, MOST = 2, WHEEL = 0.0015, ASIDE = 6;   // a burst of messages is one look; how long a new picture is gone to; as large as a hand may make it, how much a turn of the wheel does; and how far beside the talk an arrow goes
 const SVG = 'http://www.w3.org/2000/svg', PARTS = ['head', 'says', 'tells', 'acts', 'uses'];
 let made = 0;
+/** the word on the card of whoever may manage the whole team */
+const ALL = () => tc('team', '→ everybody');
 
 /**
  * `teamId`; `facts()`: the team as GET /api/teams/:id gave it; `nameOf(key)`; `stateOf(member)` → { does, words }; `whereOf(key)`: its agent and its folder, in words; `actsOf(member)`: the presses of that one, drawn; `saysOf(member)`: what
@@ -30,12 +34,11 @@ let made = 0;
 export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysOf, isNow = () => false, note, uses, press, put }) {
   const url = `/api/teams/${encodeURIComponent(teamId)}/chart`, head = `team-c-head-${++made}`, and = (l) => l.join(resolveLang() === 'en' ? ', ' : '、');
   const el = document.createElement('div'); el.className = 'team-c';
-  el.innerHTML = `<div class="team-c-bar"><div class="ns-seg" role="group">${['chart', 'table'].map((m) => `<button type="button" data-act="c-${m}">${escHtml(m === 'chart' ? tc('team', 'Picture') : tc('team', 'Table'))}</button>`).join('')}</div><span>${escHtml(t('Last 7 days'))}</span><span class="team-c-no" role="status"></span><span class="team-c-first"></span></div>
-    <div class="team-c-note" role="note"></div><div class="team-c-view"><div class="team-c-scroll"><div class="team-c-size"><div class="team-c-plane"><svg><defs><marker id="${head}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="15" markerHeight="15" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="team-c-tip" d="M0 0L10 5L0 10z"/></marker></defs></svg></div></div></div><p class="team-c-empty" hidden></p><div class="team-c-table" hidden></div><aside class="team-c-side" tabindex="-1" hidden></aside></div>
-    <div class="team-c-legend"><span><svg width="38" height="12" aria-hidden="true"><path class="team-c-v managed" d="M0 6H27" stroke-width="2"/><path class="team-c-tip" d="M26 1l11 5-11 5z"/></svg>${escHtml(t('may manage the other'))}</span><span><svg width="30" height="8" aria-hidden="true"><path class="team-c-v" d="M0 4H30" stroke-width="3"/></svg>${escHtml(t('neither manages the other'))}</span><span>${escHtml(t('The closer and the thicker, the more they write'))}</span><span class="team-c-dim" data-led hidden>${escHtml(t('The lead may manage everybody. It has an arrow to whom it writes with, and to whom nobody else manages.'))}</span><span class="team-c-dim">${escHtml(t('Press a card or a line for more.'))}</span></div>`;
-  const $ = (cls) => el.querySelector(`.team-c-${cls}`), scroll = $('scroll'), size = $('size'), plane = $('plane'), svg = plane.querySelector('svg'), side = $('side'), table = $('table'), empty = $('empty'), says = $('no'), top = $('note'), first = $('first');
-  plane.style.setProperty('--card-w', `${W}px`); plane.style.setProperty('--card-h', `${H}px`);
-  let chart = null, no = null, on = false, closed = false, mode = 'chart', sel = null, mine = false;   // `on`: the tab is shown; `sel`: { key } | { a, b }, what the panel tells of; `mine`: what that one may use was opened by its panel
+  el.innerHTML = `<div class="team-c-bar"><div class="ns-seg" role="group">${['chart', 'table'].map((m) => `<button type="button" data-act="c-${m}">${escHtml(m === 'chart' ? tc('team', 'Picture') : tc('team', 'Table'))}</button>`).join('')}</div><span>${escHtml(t('Last 7 days'))}</span><span class="team-c-away"></span><span class="team-c-no" role="status"></span><span class="team-c-first"></span></div>
+    <div class="team-c-note" role="note"></div><div class="team-c-view"><div class="team-c-scroll"><div class="team-c-size"><div class="team-c-plane"><svg><defs><marker id="${head}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="team-c-tip" d="M0 0L10 5L0 10z"/></marker></defs></svg></div></div></div><p class="team-c-empty" hidden></p><div class="team-c-table" hidden></div><aside class="team-c-side" tabindex="-1" hidden></aside></div>
+    <div class="team-c-legend"><span><svg width="30" height="8" aria-hidden="true"><path class="team-c-v" d="M1 4H29" stroke-width="3.5"/></svg>${escHtml(t('the thicker, the more they write'))}</span><span><svg width="38" height="12" aria-hidden="true"><path class="team-c-over" d="M0 6H27"/><path class="team-c-tip" d="M26 1l11 5-11 5z"/></svg>${escHtml(t('may manage the other'))}</span><span data-led hidden><span class="team-c-all">${escHtml(ALL())}</span>${escHtml(t('may manage everybody'))}</span><span class="team-c-dim">${escHtml(t('Press a card or a line for more.'))}</span></div>`;
+  const $ = (cls) => el.querySelector(`.team-c-${cls}`), scroll = $('scroll'), size = $('size'), plane = $('plane'), svg = plane.querySelector('svg'), side = $('side'), table = $('table'), empty = $('empty'), says = $('no'), top = $('note'), first = $('first'), stops = $('away');
+  let chart = null, no = null, on = false, closed = false, mode = 'chart', sel = null, mine = false, form = null, over = null;   // `on`: the tab is shown; `sel`: { key } | { a, b } | { stopped: true }, what the panel tells of; `form`: of which form a picture is asked for; `over`: the card that the pointer is on; `mine`: what that one may use was opened by its panel
   let pos = null, zoom = 1, drawn = 1, away = false, raf = 0, rests = false, moved = false, whole = true, stood = null; const off = { x: 0, y: 0 }, left = { x: 0, y: 0, w: 0, h: 0 };   // `pos`: where the picture's zero is on the screen, null: nobody has seen it yet; `zoom`: as large as it is to be drawn, `drawn`: as large as it is just now; `off`: the frame's place where the window is larger; `away`: it takes no room on the screen now, and what the browser says then of how far it is moved is no hand's; `rests`: every card is at its place; `moved`: by hand, or for what was pressed, so its size and its place stand; `whole`: the first look has everybody in it; `stood`: the first look as it was drawn last, and in a window of what size; `left`: how far it was moved here, and the window's size then: anything else is a hand's
   const cards = new Map(), lines = new Map(), now = new Map();   // key → its card · «a b» → its line · key → where its card is drawn now
 
@@ -43,17 +46,22 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   /** is it on the screen: its window may be put away, on another desktop, behind another tab of its group, and the browser's own tab hidden */
   const seen = () => !document.hidden && el.getClientRects().length > 0 && (typeof el.checkVisibility === 'function' ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden');   // (in an undrawn chat's group the computed one says visible: style.css, data-undrawn)
   const when = asker({ seen, later: (fn) => { const id = setTimeout(fn, HEARD_MS); return () => clearTimeout(id); }, ask: async () => {
-    const r = await fetchJson(url); if (closed) return false; const came = !!(r && r.ok);
+    shaped(); const r = await fetchJson(form === 'tall' ? `${url}?form=tall` : url); if (closed) return false; const came = !!(r && r.ok);
     if (came) { const was = chart; chart = r; no = null; take(was); } else no = teamNo(r); follow(); return came && r.more === true;
   } });
+  /** which form this page is of now: by all the room there is, so that the panel beside the picture changes nothing, and as it is once a hand was on it → is that another one than the picture's */
+  const shaped = () => { const v = $('view'); if ((!moved && !sel || !form) && v.offsetWidth && v.offsetHeight) form = formOf({ w: v.offsetWidth, h: v.offsetHeight }, form); return !!chart && !!form && form !== chart.form; };
   const memberOf = (key) => facts().members.find((m) => sameConversation(m.key, key)) || null;
   const lineOf = (a, b) => chart.lines.find((l) => l.a === a && l.b === b) || null;
   const talkOf = (a, b) => (chart.talk || []).find((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a)) || { direct: 0, named: 0, handed: 0, group: 0, last: 0 };
 
   // ── the picture ──
   const AXES = [['x', 'w', 'clientWidth', 'scrollLeft', 'left', 'width'], ['y', 'h', 'clientHeight', 'scrollTop', 'top', 'height']];
-  /** where what is told of stands in the picture, as [from, to] in both directions */
-  const spot = () => { const at = sel ? (sel.key ? [sel.key] : [sel.a, sel.b]).map((k) => chart.at[k]).filter(Boolean) : []; return at.length ? { x: [Math.min(...at.map((p) => p.x)) - W / 2, Math.max(...at.map((p) => p.x)) + W / 2], y: [Math.min(...at.map((p) => p.y)) - H / 2, Math.max(...at.map((p) => p.y)) + H / 2] } : null; };
+  /** where what is told of stands in the picture: a card, with its partners where there is room for them (PURE spotOf), or the two of a line */
+  const spot = () => {
+    const at = (l) => l.map((k) => chart.at[k]).filter(Boolean), own = sel && !sel.stopped ? at(sel.key ? [sel.key] : [sel.a, sel.b]) : []; if (!own.length) return null;
+    return spotOf(own, sel.key ? at(chart.lines.flatMap((l) => (l.a === sel.key ? [l.b] : l.b === sel.key ? [l.a] : []))) : [], zoom, { x: scroll.clientWidth, y: scroll.clientHeight });
+  };
   const looks = (of = scroll) => firstLook(chart.box, { w: of.offsetWidth, h: of.offsetHeight });
   /** the frame in the window. Until a hand was on it, the first look; else as large and where it is. `see`: what is told of is moved to where it is seen; `anew`: it begins as if nobody had seen it. Nothing while the window shows nothing */
   function settle(see = false, anew = false) {
@@ -84,7 +92,7 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   function called(k, n) {
     const c = cards.get(k); cards.delete(k); cards.set(n, c); c.dataset.key = n; if (now.has(k)) { now.set(n, now.get(k)); now.delete(k); } const of = (x) => (x === k ? n : x);
     for (const [two, g] of [...lines]) { const as = two.split(' ').map(of).join(' '); if (as !== two) { lines.delete(two); lines.set(as, g); g.dataset.key = as; } }
-    if (!sel) return; if (sel.key === k && mine) { uses.show(k, false); uses.show(n, true); } sel = sel.key ? { key: of(sel.key) } : { a: of(sel.a), b: of(sel.b) };
+    if (!sel) return; if (sel.key === k && mine) { uses.show(k, false); uses.show(n, true); } sel = sel.stopped ? sel : sel.key ? { key: of(sel.key) } : { a: of(sel.a), b: of(sel.b) };
     if (side._of) { side._of = side._of.split(' ').map(of).join(' '); side.firstElementChild.dataset.key = side._of; }
   }
   /** where each card is on the screen now, in a picture whose frame is `o`; null: nobody saw one */
@@ -93,7 +101,7 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   function take(was) {
     for (const k of [...cards.keys()]) if (!Object.hasOwn(chart.at, k)) { const n = Object.keys(chart.at).find((x) => !cards.has(x) && isNow(k, x)); if (n) called(k, n); }
     const from = onScreen(was && was.box);
-    if (sel && (sel.key ? !chart.at[sel.key] : !lineOf(sel.a, sel.b))) choose(null); scroll.hidden = mode !== 'chart'; settle(); drawCards(); drawLines(); go(from);
+    if (sel && (sel.stopped ? !chart.stopped.length : sel.key ? !chart.at[sel.key] && !chart.stopped.includes(sel.key) : !lineOf(sel.a, sel.b))) choose(null); if (over && !chart.at[over]) over = null; scroll.hidden = mode !== 'chart'; settle(); drawCards(); drawLines(); dims(); go(from); if (shaped()) when.heard();   // (its window may have changed its form while the answer came)
   }
   /** `from`: where each card is on the screen now, null: nobody saw one. One that is new comes from whoever opened it */
   function go(from) {
@@ -105,33 +113,41 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
     if (!start || (z === zoom && Math.max(0, ...to.map(([k, p]) => Math.hypot(p.x - start.get(k).x, p.y - start.get(k).y))) < 1)) return at(1);
     const t0 = performance.now(), step = (ms) => { const q = Math.max(0, Math.min(1, (ms - t0) / MOVE_MS)); at(1 - (1 - q) ** 3); if (q < 1) raf = requestAnimationFrame(step); }; at(0); raf = requestAnimationFrame(step); return undefined;
   }
-  /** where the way from `p` to `q` leaves the card that stands at `p` */
-  const edge = (p, q) => { const dx = q.x - p.x, dy = q.y - p.y, z = Math.min((W / 2 + 4) / Math.abs(dx || 0.01), (H / 2 + 4) / Math.abs(dy || 0.01)); return { x: p.x + dx * z, y: p.y + dy * z }; };
   function place() {
     const o = chart.box; plane.style.transform = drawn === 1 ? '' : `scale(${drawn})`; for (const [k, c] of cards) { const p = now.get(k); c.style.left = `${p.x - o.x}px`; c.style.top = `${p.y - o.y}px`; }
-    for (const l of chart.lines) { const a = now.get(l.a), b = now.get(l.b), way = rests ? l.way : [], all = [edge(a, way[0] || b), ...way, edge(b, way[way.length - 1] || a)], d = `M${all.map((p) => `${Math.round((p.x - o.x) * 10) / 10} ${Math.round((p.y - o.y) * 10) / 10}`).join('L')}`; for (const p of lines.get(`${l.a} ${l.b}`).children) p.setAttribute('d', d); }
+    const path = (way) => drawnAs(way.map((p) => ({ x: p.x - o.x, y: p.y - o.y })));
+    /** from card to card, cut where it leaves the one and comes to the other */
+    const cut = (way, a, b) => way.map((p, i) => (i === 0 ? leaves(p, way[1], a) : i === way.length - 1 ? leaves(p, way[i - 1], b) : p));
+    for (const l of chart.lines) { const a = { ...chart.at[l.a], ...now.get(l.a) }, b = { ...chart.at[l.b], ...now.get(l.b) }, all = [a, ...(rests ? l.way : []), b], [talk, arrow, hit] = lines.get(`${l.a} ${l.b}`).children, d = path(cut(all, a, b)); talk.setAttribute('d', d); hit.setAttribute('d', d); arrow.setAttribute('d', l.talk ? path(cut(beside(all, ASIDE), a, b)) : d); }
   }
   /** …after the window or what stands beside it took another size, or the picture is on the screen again */
-  const refit = (see = false) => { if (!on || mode !== 'chart' || !chart || !settle(see)) return; if (rests || !now.size) { cancelAnimationFrame(raf); go(null); } };
+  const refit = (see = false) => { if (on && mode === 'chart' && shaped()) when.heard(); if (!on || mode !== 'chart' || !chart || !settle(see)) return; if (rests || !now.size) { cancelAnimationFrame(raf); go(null); } };
   function drawCards() {
     for (const [k, c] of cards) if (!Object.hasOwn(chart.at, k)) { c.remove(); cards.delete(k); }
     for (const k of Object.keys(chart.at)) {
       let c = cards.get(k); if (!c) { c = document.createElement('button'); c.type = 'button'; c.className = 'team-c-card'; c.dataset.act = 'c-card'; c.dataset.key = k; plane.insertBefore(c, svg); cards.set(k, c); }   // (before the lines: a key goes from card to card first)
-      const m = memberOf(k) || { key: k }, s = stateOf(m), name = nameOf(k), all = chart.whole.includes(k), line = m.lead ? '' : m.for || '';
-      const html = `<span class="team-c-l1"><span class="team-dot" data-does="${s.does || 'off'}" aria-hidden="true"></span><span class="team-c-name">${escHtml(name)}</span>${m.lead ? `<span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>` : ''}</span><span class="team-c-l2">${all ? `<span class="team-c-all session-card-badge">${escHtml(t('Manages all'))}</span>` : ''}<span class="team-c-for">${escHtml(line)}</span></span>`;
-      if (c._html !== html) { c._html = html; c.innerHTML = html; } c.classList.toggle('lead', !!m.lead); c.title = [name, s.words, all ? t('It has a right over the whole team') : '', line].filter(Boolean).join('\n'); c.setAttribute('aria-label', [name, m.lead ? t('Lead') : all ? t('Manages all') : '', s.words, line].filter(Boolean).join(', '));
-      c.classList.toggle('on', !!sel && sel.key === k); c.classList.toggle('dim', !!sel && !sel.key && sel.a !== k && sel.b !== k); c.setAttribute('aria-pressed', String(!!sel && sel.key === k));
+      const m = memberOf(k) || { key: k }, s = stateOf(m), name = nameOf(k), all = chart.whole.includes(k), line = m.lead ? '' : m.for || '', { lines: two, under } = nameOn(name), p = chart.at[k];
+      const html = `<span class="team-dot" data-does="${s.does || 'off'}" aria-hidden="true"></span><span class="team-c-name"><span>${escHtml(two[0])}</span>${two[1] ? `<span class="team-c-cut">${escHtml(name.trim().slice(two[0].length, -two[1].length))}</span><span${under ? ' class="team-c-under"' : ''}>${escHtml(two[1])}</span>` : ''}</span>${all ? `<span class="team-c-all">${escHtml(ALL())}</span>` : ''}`;
+      c.style.width = `${p.w}px`; c.style.height = `${p.h}px`; c.style.setProperty('--rows', String(two.length + (all ? 1 : 0)));
+      if (c._html !== html) { c._html = html; c.innerHTML = html; } c.classList.toggle('lead', !!m.lead); c.classList.toggle('stopped', m.runs === false); c.title = [name, s.words, m.lead ? t('Lead') : all ? t('It has a right over the whole team') : '', line].filter(Boolean).join('\n'); c.setAttribute('aria-label', [name, m.lead ? t('Lead') : all ? t('Manages all') : '', s.words, line].filter(Boolean).join(', '));
+      c.setAttribute('aria-pressed', String(!!sel && sel.key === k));
     }
   }
+  /** WHAT STANDS OUT: a card that is told of, or that the pointer is on, with its lines and whom they lead to; a line with its two. All else steps back */
+  function dims() {
+    const one = sel && !sel.stopped ? sel : over ? { key: over } : null, of = (l) => !near || (one.key ? l.a === one.key || l.b === one.key : l.a === one.a && l.b === one.b), near = one && (!one.key || chart.at[one.key]) ? new Set(one.key ? [one.key] : [one.a, one.b]) : null;   // (one that is stopped may be told of: it is not on the picture, and nothing steps back)
+    if (near) for (const l of chart.lines) if (of(l)) near.add(l.a).add(l.b);
+    for (const [k, c] of cards) { c.classList.toggle('on', !!sel && sel.key === k); c.classList.toggle('dim', !!near && !near.has(k)); } for (const l of chart.lines) lines.get(`${l.a} ${l.b}`).classList.toggle('dim', !of(l));
+  }
   /** a line in words */
-  const lineWords = (l) => `${nameOf(l.a)}, ${nameOf(l.b)}: ${and([l.ab && [l.a, l.b], l.ba && [l.b, l.a]].filter(Boolean).map(([x, y]) => t('“{one}” may manage “{other}”', { one: nameOf(x), other: nameOf(y) }))) || t('neither manages the other')}`;
+  const lineWords = (l) => `${nameOf(l.a)}, ${nameOf(l.b)}: ${and([...(l.talk ? [t('{n} messages in 7 days', { n: num(l.talk) })] : []), ...[l.ab && [l.a, l.b], l.ba && [l.b, l.a]].filter(Boolean).map(([x, y]) => t('“{one}” may manage “{other}”', { one: nameOf(x), other: nameOf(y) }))])}`;
   function drawLines() {
-    const want = new Map(chart.lines.map((l) => [`${l.a} ${l.b}`, l])); for (const [k, g] of lines) if (!want.has(k)) { g.remove(); lines.delete(k); }
+    const want = new Map([...chart.lines].sort((a, b) => a.talk - b.talk).map((l) => [`${l.a} ${l.b}`, l])), most = loudest(chart.lines); for (const [k, g] of lines) if (!want.has(k)) { g.remove(); lines.delete(k); }
     for (const [k, l] of want) {
-      let g = lines.get(k); if (!g) { g = document.createElementNS(SVG, 'g'); g.append(document.createElementNS(SVG, 'path'), document.createElementNS(SVG, 'path')); g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); g.dataset.act = 'c-line'; g.dataset.key = k; g.children[1].setAttribute('class', 'team-c-hit'); svg.appendChild(g); lines.set(k, g); }
-      const v = g.children[0], own = !!sel && sel.a === l.a && sel.b === l.b; v.setAttribute('class', `team-c-v${l.ab || l.ba ? ' managed' : ''}`); v.setAttribute('stroke-width', String(Math.min(8, 1.4 + l.weight / 8) + (own ? 2 : 0)));
-      for (const [at, has] of [['marker-end', l.ab], ['marker-start', l.ba]]) if (has) v.setAttribute(at, `url(#${head})`); else v.removeAttribute(at);
-      g.setAttribute('class', `team-c-line${sel && !own && sel.key !== l.a && sel.key !== l.b ? ' dim' : ''}`); g.setAttribute('aria-label', lineWords(l)); g.setAttribute('aria-pressed', String(own));
+      let g = lines.get(k); if (!g) { g = document.createElementNS(SVG, 'g'); for (const cls of ['team-c-v', 'team-c-over', 'team-c-hit']) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('class', cls); g.appendChild(p); } g.setAttribute('class', 'team-c-line'); g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button'); g.dataset.act = 'c-line'; g.dataset.key = k; svg.appendChild(g); lines.set(k, g); }
+      const [v, arrow] = g.children, own = !!sel && sel.a === l.a && sel.b === l.b, s = l.talk ? loud(l.talk, most) ** 2 : 0; v.style.display = l.talk ? '' : 'none'; v.setAttribute('stroke-width', String(Math.round((0.9 + 4.1 * s) * 100) / 100)); v.setAttribute('stroke-opacity', String(Math.round((0.4 + 0.6 * s) * 100) / 100));
+      arrow.style.display = l.ab || l.ba ? '' : 'none'; for (const [at, has] of [['marker-end', l.ab], ['marker-start', l.ba]]) if (has) arrow.setAttribute(at, `url(#${head})`); else arrow.removeAttribute(at);
+      g.classList.toggle('own', own); g.setAttribute('aria-label', lineWords(l)); g.setAttribute('aria-pressed', String(own));
     }
   }
 
@@ -158,8 +174,10 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
     return { head: `<h3><span class="team-c-name">${escHtml(`${nameOf(l.a)} · ${nameOf(l.b)}`)}</span>${shut()}</h3>`, says: '', acts: '', uses: '',
       tells: `${part(t('Messages of the last 7 days'), chart.talk ? rowsHtml([[t('Directly or by name'), num(r.direct + r.named)], [t('In a group'), num(r.group)], [t('Tasks handed over'), num(r.handed)], [t('Last time'), r.last ? ago(r.last) : t('none')]]) : plain(t('How much they write to each other cannot be read now.')))}${can(l.a, l.b, l.can.ab)}${can(l.b, l.a, l.can.ba)}${l.can.ab.length || l.can.ba.length ? '' : part(t('Who manages whom'), plain(t('Neither manages the other: they only write to each other.')))}` };
   }
+  /** who is stopped: each opens what there is to say of it, and to do with it */
+  const ofStopped = () => ({ head: `<h3><span class="team-c-name">${escHtml(t('Stopped members'))}</span>${shut()}</h3>`, says: '', acts: '', uses: '', tells: `<ul class="team-c-stops">${chart.stopped.map((k) => { const m = memberOf(k) || { key: k }; return `<li><button type="button" data-act="c-card" data-key="${escHtml(k)}"><span class="team-c-name">${escHtml(nameOf(k))}</span>${m.for ? `<span class="team-c-dim">${escHtml(m.for)}</span>` : ''}</button></li>`; }).join('')}</ul>` });
   function tell(m, l) {
-    const key = m ? m.key : `${l.a} ${l.b}`, all = m ? ofMember(m) : ofLine(l); if (side._of !== key) { side._of = key; side.setAttribute('aria-label', m ? nameOf(m.key) : lineWords(l)); side.innerHTML = `<div data-key="${escHtml(key)}">${PARTS.map((p) => `<div class="team-c-part" data-p="${p}"></div>`).join('')}</div>`; side.scrollTop = 0; }
+    const key = m ? m.key : l ? `${l.a} ${l.b}` : 'stopped', all = m ? ofMember(m) : l ? ofLine(l) : ofStopped(); if (side._of !== key) { side._of = key; side.setAttribute('aria-label', m ? nameOf(m.key) : l ? lineWords(l) : t('Stopped members')); side.innerHTML = `<div data-key="${escHtml(key)}">${PARTS.map((p) => `<div class="team-c-part" data-p="${p}"></div>`).join('')}</div>`; side.scrollTop = 0; }
     const held = side.contains(document.activeElement); for (const p of PARTS) put(side.querySelector(`[data-p="${p}"]`), p === 'acts' && all.acts ? `<div class="team-w-acts">${all.acts}</div>` : all[p]);
     if (held && !side.contains(document.activeElement)) side.focus({ preventScroll: true });   // (the button that was held is another one now)
   }
@@ -170,18 +188,22 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   function follow() {
     if (closed || !facts()) return; when.wakes(); const pic = mode === 'chart'; for (const b of el.querySelectorAll('.ns-seg button')) { const here = b.dataset.act === `c-${mode}`; b.classList.toggle('on', here); b.setAttribute('aria-pressed', String(here)); }
     put(says, chart && no ? `${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('c-again', t('Try again'))}` : chart && !chart.talk ? escHtml(t('How much they write to each other cannot be read now.')) : ''); put(top, note());
-    const alone = chart && few(Object.keys(chart.at).length, !!facts().lead), was = side.hidden; scroll.hidden = !chart || !pic; table.hidden = !chart || pic; $('legend').hidden = !chart || !pic; $('legend').querySelector('[data-led]').hidden = !facts().lead; empty.hidden = !!chart && (!(pic && alone) || !!sel);   // (what is told of the one that stands there takes its place)
-    put(empty, !chart ? (no ? `${escHtml(no)} ${press('c-again', t('Try again'))}` : escHtml(t('Loading…'))) : escHtml(alone === 'lead' ? t('Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.') : t('No members yet')));
-    if (!chart) { side.hidden = true; return; } if (!pic) { side.hidden = true; word(); return void put(table, tableHtml()); } drawCards(); drawLines();
-    const m = sel && sel.key ? memberOf(sel.key) : null, l = sel && !sel.key ? lineOf(sel.a, sel.b) : null, waits = !!sel && !!sel.key && !m && side._of === sel.key && Object.hasOwn(chart.at, sel.key); if (sel && !m && !l && !waits) { choose(null); return follow(); }   // (`waits`: the team's list and the chart come one after the other, and only one of them has its new name yet, or knows that it left: what is told of it stands until both have)
+    const alone = chart && few(Object.keys(chart.at).length, !!facts().lead, chart.stopped.length), was = side.hidden; scroll.hidden = !chart || !pic; table.hidden = !chart || pic; $('legend').hidden = !chart || !pic; $('legend').querySelector('[data-led]').hidden = !chart || !chart.whole.length; put(stops, chart && pic && chart.stopped.length ? press('c-stopped', t('Stopped: {n}', { n: num(chart.stopped.length) })) : ''); empty.hidden = !!chart && (!(pic && alone) || !!sel);   // (what is told of the one that stands there takes its place)
+    put(empty, !chart ? (no ? `${escHtml(no)} ${press('c-again', t('Try again'))}` : escHtml(t('Loading…'))) : escHtml(alone === 'lead' ? t('Only the lead is here now. Tell it what you want done: it brings in others, and they come up here by themselves.') : alone === 'stopped' ? t('None of its members runs now.') : t('No members yet')));
+    if (!chart) { side.hidden = true; return; } if (!pic) { side.hidden = true; word(); return void put(table, tableHtml()); } drawCards(); drawLines(); dims();
+    const m = sel && sel.key ? memberOf(sel.key) : null, l = sel && sel.a ? lineOf(sel.a, sel.b) : null, waits = !!sel && !!sel.key && !m && side._of === sel.key && (Object.hasOwn(chart.at, sel.key) || chart.stopped.includes(sel.key)); if (sel && !m && !l && !waits && !(sel.stopped && chart.stopped.length)) { choose(null); return follow(); }   // (`waits`: the team's list and the chart come one after the other, and only one of them has its new name yet, or knows that it left: what is told of it stands until both have)
     if (on && m && !uses.has(m.key)) { mine = true; uses.show(m.key, true); } side.hidden = !sel; if (waits) return; if (sel) tell(m, l); else { side._of = null; side.innerHTML = ''; } if (was !== side.hidden) refit(!!sel); word();
   }
   function act(name, x) {
     if (name === 'c-again') return when.read(); if (name === 'c-chart' || name === 'c-table') { if (mode === name.slice(2)) return undefined; mode = name.slice(2); follow(); refit(!!sel); return undefined; }
     if (name === 'c-first') { choose(null); follow(); const from = onScreen(chart.box); moved = false; if (settle(false, true)) go(from); follow(); cards.get((facts().members.find((m) => m.lead) || {}).key)?.focus({ preventScroll: true }); return undefined; }   // (the button goes: the hand is on whoever leads then)
-    if (name === 'c-shut') { const back = sel && (sel.key ? cards.get(sel.key) : lines.get(`${sel.a} ${sel.b}`)); choose(null); follow(); back?.focus({ preventScroll: true }); return undefined; }
+    if (name === 'c-shut') { const back = sel && (sel.key && cards.has(sel.key) ? cards.get(sel.key) : sel.a ? lines.get(`${sel.a} ${sel.b}`) : stops.firstElementChild); choose(null); follow(); back?.focus({ preventScroll: true }); return undefined; }
+    if (name === 'c-stopped') { const same = !!sel && !!sel.stopped; choose(same ? null : { stopped: true }); follow(); if (sel) { refit(false); side.focus({ preventScroll: true }); } return undefined; }
     const key = x.dataset.key, l = name === 'c-line' ? chart.lines.find((r) => `${r.a} ${r.b}` === key) : null, same = !!sel && (l ? sel.a === l.a && sel.b === l.b : sel.key === key); choose(same ? null : l ? { a: l.a, b: l.b } : { key }); follow(); if (sel) { refit(true); side.focus({ preventScroll: true }); } return undefined;
   }
+  // (a finger has no pointer that rests on a card: there the press does it)
+  plane.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const c = e.target.closest('.team-c-card'), k = c ? c.dataset.key : null; if (k !== over && chart) { over = k; dims(); } });
+  plane.addEventListener('pointerleave', () => { if (over && chart) { over = null; dims(); } });
   el.addEventListener('keydown', (e) => { const x = e.target.closest('.team-c-line'); if (x && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act('c-line', x); } else if (e.key === 'Escape' && sel && mode === 'chart') { e.stopPropagation(); act('c-shut'); } });
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (!scroll.clientWidth) { away = true; return; } refit(); away = false; when.wakes(); }) : null, back = () => when.wakes(); ro?.observe(scroll); document.addEventListener('visibilitychange', back);
   return { el, follow, heard: when.heard, act, anew() { for (const p of side.querySelectorAll('.team-c-part')) p._html = null; },
