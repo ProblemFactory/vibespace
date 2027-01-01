@@ -30,13 +30,16 @@ const looked = async () => {
   const a = await openBench({ root, scene: { model: () => [{ text: ['The first words. ', { hold: 'more' }, 'The late words.'] }] }, knobs: { pace: 0.1 }, terminal: wrapped({ hub: (o) => { const s = create(o), { keys } = s; s.keys = (...x) => (shut ? way.then(() => keys(...x)) : keys(...x)); return s; } }) });
   try { await a.ready(); await a.ask('go'); await a.rest(); shut = true; await a.type('behind it'); a.key('queue'); await a.pause(700); const before = a.has(/^Queued/), picture = amid(a, 'queued', 0); go(); await picture; return [before, a.has(/^Queued/), a.faults]; } finally { await a.end(); }
 };
-const [, both, slow, picture, ...late] = await Promise.all([playAll(names, { ok, root: ROOT, pace: 0.1, terminal: wrapped }), waited(), Promise.all(['mode-no', 'trust-again'].map(async (n) => [n, await playScene(n, { root: path.join(ROOT, `late-${n}`), ...LATE(1200), terminal: wrapped() })])),
-  looked(), inTurn(KEYS, 'ctrl-c'), inTurn(KEYS, 'backslash-busy', 'between-now'), inTurn(FIRST, 'dont-ask')]);
+const READ = ['letters', 'letters-broken'], readLate = (hasty) => Promise.all(READ.map((n) => playScene(n, { root: path.join(ROOT, `read-${hasty ? 'hasty' : 'late'}-${n}`), pace: 0.1, faults: { readLate: 250 }, hasty, terminal: wrapped() })));
+const [, both, slow, picture, readOnes, hastyOnes, ...late] = await Promise.all([playAll(names, { ok, root: ROOT, pace: 0.1, terminal: wrapped }), waited(), Promise.all(['mode-no', 'trust-again'].map(async (n) => [n, await playScene(n, { root: path.join(ROOT, `late-${n}`), ...LATE(1200), terminal: wrapped() })])),
+  looked(), readLate(false), readLate(true), inTurn(KEYS, 'ctrl-c'), inTurn(KEYS, 'backslash-busy', 'between-now'), inTurn(FIRST, 'dont-ask')]);
 for (const [n, why] of Object.entries(NOT)) console.log(`  · ${n} is played on the bench’s own terminal alone: ${why}`);
 console.log('② a program that begins late, is heard late and gets its keys late, as on a loaded machine');
 ok(JSON.stringify(both) === '[false,true,[]]', 'the wait of a scene that runs by the stand-in’s clock is over before the program stands; the one for a start is not', both);
 for (const [n, p] of slow) ok(!p.faults.length && !p.differs.length, `${n}: as recorded`, [...p.faults, ...p.differs]);
 ok(JSON.stringify(picture) === '[false,true,[]]', 'the time of a scene alone is over before the key has come; the picture of a running turn is taken when it has', picture);
+readOnes.forEach((p, i) => ok(!p.faults.length && !p.differs.length, `${READ[i]}: as recorded, each piece of its reply read 0.25 s late`, [...p.faults, ...p.differs]));
+hastyOnes.forEach((p, i) => ok(!p.faults.length && p.differs.length > 0, `RED (the time alone ends a wait): ${READ[i]} differs then`, [...p.faults, ...p.differs]));
 for (const [n, p] of late.flat()) ok(!p.faults.length && !p.differs.length, `${n}: as recorded, ${n === 'dont-ask' ? 'its first call heard 0.3 s behind its answer' : 'each key 0.25 s on its way'}`, [...p.faults, ...p.differs]);
 console.log(`  (all ${Date.now() - T0} ms)`);
 report();

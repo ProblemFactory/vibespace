@@ -5,7 +5,7 @@
 // stops the program at each of its steps: a small number holds, a large one is to be looked at. The numbers stand in the log and beside the recording (TIME, SHOW: NAME.times), never in a point: no two runs have the same.
 import { EVENTS } from '../lib/interactive-bench.mjs';
 import { apartDoor } from '../lib/interactive-wrapped.mjs';
-import { bash, boxOf, clearBox, idle, maybe, read, seen, send } from '../lib/interactive-wanted.mjs';
+import { bash, begun, boxOf, clearBox, idle, maybe, read, seen, send } from '../lib/interactive-wanted.mjs';
 
 const SHOWS = 'MessageDisplay', ID = 'message_id', none = { events: EVENTS.filter((ev) => ev !== SHOWS) }, byWrapper = { apart: { events: [SHOWS], open: (W) => apartDoor(W, { [SHOWS]: { hold: 0, keep: [ID, 'index', 'final'] } }) } };
 /** each of these calls into the log as it comes; `then` = how it is answered (nothing: at once) */
@@ -89,7 +89,7 @@ export const broken = {
   async drive(a) {
     const old = () => a.has(/A line of the first try/);
     await begin(a); await maybe(a, () => a.came(SHOWS).length > 0, 2500); await seen(a, 'first-try'); a.release('cut'); await maybe(a, () => a.has(/^API error/), 1000); a.snap('broken-off'); a.verdict('the words of the first try stand as it breaks off', old());
-    a.verdict('it asks again by itself', await maybe(a, () => a.asked().length > 1, 12000)); await a.pause(500); await seen(a, 'asked-again'); a.verdict('they stand till the second one begins', old());
+    a.verdict('it asks again by itself', await begun(a, () => a.asked().length > 1, 12000)); await a.pause(500); await seen(a, 'asked-again'); a.verdict('they stand till the second one begins', old());
     a.release('again'); await maybe(a, () => a.has(/A line of the second try/), 2500); await seen(a, 'second-try'); a.verdict('they are gone behind its first line', !old()); a.release('more'); await idle(a, 12000); await a.pause(500); await seen(a, 'end');
     a.verdict('the words of the first try are gone from the screen', !old()); a.verdict('the record holds none of them', !kept(a).some((t) => /first try/.test(t))); a.verdict('the second try has a number of its own', idsOf(a).length === 2); a.verdict('the turn ends well', a.came('Stop').length === 1);
   },

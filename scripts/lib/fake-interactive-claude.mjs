@@ -23,6 +23,7 @@
 //     silentFrom n        nothing more is printed from the n-th frame on     chunk n              printed n bytes at a time
 //     inTwo [words, ms]   a print that holds these words comes in two, so long apart: what a loaded machine makes of one picture
 //     pieceLate ms        the second piece of an answer's words is so long on its way: those behind it are heard first
+//     readLate ms         each piece of a reply, and its end, is read so much later: a loaded machine gives the program its core late
 //     dialogLate k        a dialog opens k times as long behind its call
 //     notes k · escNote k the row «again to exit», and the row «again to clear», stand k times as long
 //     tries k · lastTry n the waits behind a fault of the model take k times as long, their words unchanged; the n-th of them never ends
@@ -538,11 +539,11 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
       const end = (f, v) => { if (over) return; over = true; for (const b of blocks) if (b.item) { if (f === reject && !t.cut) b.item.breaks(b.text); else if (f === resolve) b.item.over(); } side.requests--; delete side.reading[msg.id]; touched(); t.req = null; f(v); };
       side.requests++; touched();
       const req = http.request(new URL('/v1/messages?beta=true', env.ANTHROPIC_BASE_URL), { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), authorization: `Bearer ${env.ANTHROPIC_AUTH_TOKEN || ''}`, 'anthropic-version': '2023-06-01' } }, (res) => {
-        res.setEncoding('utf8');
+        res.setEncoding('utf8'); const read = F.readLate ? (f) => (...x) => { setTimeout(f, F.readLate, ...x); } : (f) => f;
         if (res.statusCode !== 200) { let e = ''; res.on('data', (c) => { e += c; }); res.on('end', () => { let m = ''; try { m = JSON.parse(e).error.message; } catch { } end(reject, { wall: { status: res.statusCode, message: m } }); }); return; }
-        res.on('data', (c) => { buf += c; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const l = buf.slice(0, i).split('\n').find((x) => x.startsWith('data: ')); buf = buf.slice(i + 2); if (l) { event(JSON.parse(l.slice(6))); side.reading[msg.id] = (side.reading[msg.id] || 0) + 1; touched(); } } });
-        res.on('end', () => (stop ? end(resolve, { blocks, id: msg.id }) : end(reject, t.cut ? CUT : { wall: { status: 0, message: 'the reply broke off' } })));
-        res.on('error', () => end(reject, t.cut ? CUT : { wall: { status: 0, message: 'the reply broke off' } }));
+        res.on('data', read((c) => { buf += c; let i; while ((i = buf.indexOf('\n\n')) >= 0) { const l = buf.slice(0, i).split('\n').find((x) => x.startsWith('data: ')); buf = buf.slice(i + 2); if (l) { event(JSON.parse(l.slice(6))); side.reading[msg.id] = (side.reading[msg.id] || 0) + 1; touched(); } } }));
+        res.on('end', read(() => (stop ? end(resolve, { blocks, id: msg.id }) : end(reject, t.cut ? CUT : { wall: { status: 0, message: 'the reply broke off' } }))));
+        res.on('error', read(() => end(reject, t.cut ? CUT : { wall: { status: 0, message: 'the reply broke off' } })));
       });
       req.on('error', (e) => end(reject, t.cut ? CUT : { wall: { status: 0, message: e.code || 'no answer' } }));
       t.req = { destroy: () => { req.destroy(); end(reject, CUT); } };

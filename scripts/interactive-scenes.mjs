@@ -45,7 +45,7 @@ export const RECORDED = Object.freeze({
   commands: { file: 'commands' },
   'always-rule': { file: 'again', pick: 'alwaysRule' }, 'between-now': { file: 'again', pick: 'betweenNow' }, 'behind-quiet': { file: 'again', pick: 'quiet' }, 'backslash-busy': { file: 'again', pick: 'backslash' },
   'trust-yes': { file: 'folders', pick: 'trust' }, 'trust-again': { file: 'folders', pick: 'trustAgain' }, 'trust-brings': { file: 'folders', pick: 'brings' }, 'trust-and-mode': { file: 'folders', pick: 'both' }, 'trust-and-mode-again': { file: 'folders', pick: 'bothAgain' }, 'mode-no': { file: 'folders', pick: 'modeNo' },
-  letters: { file: 'letters', pick: 'paragraphs' }, 'letters-none': { file: 'letters', pick: 'paragraphsNone' }, 'letters-wrapper': { file: 'letters', pick: 'paragraphsWrapper' }, 'letters-marks': { file: 'letters', pick: 'marks' }, 'letters-tool': { file: 'letters', pick: 'tool' }, 'letters-stop': { file: 'letters', pick: 'stopped' }, 'letters-broken': { file: 'letters', pick: 'broken' }, 'letters-late': { file: 'letters', pick: 'late' },   // what stands of a reply while it is written, and in the call for a finished line
+  letters: { file: 'letters', pick: 'paragraphs' }, 'letters-none': { file: 'letters', pick: 'paragraphsNone' }, 'letters-wrapper': { file: 'letters', pick: 'paragraphsWrapper' }, 'letters-marks': { file: 'letters', pick: 'marks' }, 'letters-tool': { file: 'letters', pick: 'tool' }, 'letters-stop': { file: 'letters', pick: 'stopped' }, 'letters-broken': { file: 'letters', pick: 'broken', faults: { tries: 10 } }, 'letters-late': { file: 'letters', pick: 'late' },   // what stands of a reply while it is written, and in the call for a finished line
 });
 /** ASKED FOR AND NOT RECORDED YET, in the order they are to be played: the stand-in plays them to their end and refuses by name what nobody has shown it; how the program answers is what the recording will say. Then its row moves up into RECORDED.
  *  The three that stand here now were played on 2026-12-31 and stay: they are measures (their numbers: docs/kb-file-structure.md «A REPLY WHILE IT IS WRITTEN»), with fewer lines on the stand-in */
@@ -129,12 +129,13 @@ export function mayStart(program, sure, env = process.env, has = fs.existsSync) 
 
 /** plays one recording's scene → { text, bytes, faults, differs, assumed, outside }. `enough` = the first fault ends it (who only asks
  *  whether there is one). `terminal` = the wrapper of the product in place of the bench's own terminal (lib/interactive-wrapped.mjs) */
-export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { }, before = false } = {}) {
+export async function playScene(name, { program = null, sure = false, build = null, pace = 1, faults = {}, enough = false, terminal = null, root, say = () => { }, before = false, hasty = false } = {}) {
   const why = program ? mayStart(program, sure) : null; if (why) throw new Error(why);
   const r = await sceneOf(name), scene = before ? r.scene.before : r.scene, bound = scene.bound || (WANTED[name] ? 120000 : 60000);
   if (scene.before) { const p = await playScene(name, { program, sure, build, pace, faults, terminal, root, say, before: true }); if (p.outside || p.faults.length) return { ...p, first: true }; }   // an earlier start in the same made-up world, under a tracer of its own. One that went wrong is what comes back (`first`), and it is never written under the name of the start behind it
   const tracer = program ? traced(program, path.join(root, before ? 'trace-before.txt' : 'trace.txt')) : null; let outside = null, a = null, watch = null;
   a = await openBench({ root: path.join(root, 'world'), scene, knobs: { build: build || r.build || '2.1.358', pace, faults: { ...(r.faults || {}), ...faults } }, launch: tracer && tracer.launch, sure, terminal, say });
+  if (hasty) a.still = () => true;   // (a red control: a time that is over is the end of it, as before)
   const stop = new Promise((done) => {
     const over = (why) => { if (!outside) { outside = why; say('!!', `${why}: the program is ended`); a.end().then(done); } };
     if (tracer) watch = setInterval(() => tracer.look(say, over), 50); else if (enough) watch = setInterval(() => { if (a.faults.length) done(); }, 10);

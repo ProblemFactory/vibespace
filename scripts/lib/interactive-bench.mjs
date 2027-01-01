@@ -210,7 +210,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   }
 
   const a = {
-    ...W, W, real, now, sleep, pace, state, reqs, calls, rows, faults, raw, seen, exit: () => exit, say, record, side, screen, cursor, rest, whole, until, HOLD,
+    ...W, W, real, now, sleep, pace, state, reqs, calls, rows, faults, raw, seen, exit: () => exit, say, record, side, screen, cursor, rest, whole, still: settled, until, HOLD,
     /** real time the program itself measures (a chord's three seconds): shorter on the stand-in, whose own clocks run faster too */
     pause: (ms) => sleep(ms * pace),
     write, key: (k) => write(KEYS[k] ?? k),

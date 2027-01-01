@@ -14,10 +14,11 @@ export function planSteps({ u, body, state }) {
   return /plans\//.test(u) && /File created|updated successfully/.test(u) ? [{ tool: 'ExitPlanMode', input: {} }] : null;
 }
 
-/** waits for something that may not come → did it? */
+/** waits for something that may not come → did it? THE TIME ALONE SAYS NOTHING OF THE STAND-IN: a second and a half of a scene are 150 ms of the machine's, and a loaded one had not brought the letters to the screen by then (red twice in a row in a public run,
+ *  01-01: «letters» and «letters-broken»). What it was sent is read and shown first; what is not there once it has nothing left to do will not come */
 export async function maybe(a, f, ms = 8000) {
-  const end = a.now() + ms * Math.max(a.pace, 0.1);
-  while (!f()) { if (a.exit() || a.now() > end) return !!f(); await a.sleep(a.real ? 25 : 4); }
+  const end = a.now() + ms * Math.max(a.pace, 0.1), last = end + 10000, over = () => a.real || a.still() || !a.side() || a.now() > last;
+  while (!f()) { if (a.exit() || (a.now() > end && over())) return !!f(); await a.sleep(a.real ? 25 : 4); }
   return true;
 }
 /** …for what a start brings: its first page or its box. A PROGRAM BEGINS ON THE MACHINE'S TIME, whatever clock the scene runs by: the stand-in's is ten times as fast, and of eight seconds a loaded machine had 0.8 left for a whole start
