@@ -19,6 +19,7 @@ import { nameOfConv, sessionDisplayName } from '../session-name.js'; // lane ses
 import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact's words (the card's chip prints them)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
+import { ownModeAsk, tellsOwnMode } from './own-mode-row.js'; // the first row of the permission modes: which one the program's own setting is now
 import { savedMode as startsIn, byHandOf } from '../saved-mode.js'; // PURE CJS (row B-4e07): the mode a conversation starts in, a plan that stands beside the saved one first
 import { stashHintChip } from './stash-strip.js'; // 2026-09-27: "N waiting" — what waits for this agent's next turn (the stash fact)
 import { stoppedWhyOf, keptAccountOf } from './stopped-why.js'; // lane dead-socket-keeps-chat-meta: a stopped row says WHY (its process ended while the server was down)
@@ -1121,6 +1122,11 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         note.className = 'session-config-note'; permRow.appendChild(note); permRow.addEventListener('change', judge); judge();
       }
       pop.appendChild(permRow);
+      // the row that names no mode says what that comes to, as the New Session form does (./own-mode-row.js). Where Settings name a mode, that row is theirs and stays «Default»; so it does where the conversation goes on in the mode it was in
+      if (!defaults.permission && tellsOwnMode(backend, { again: true, terminal: resumeMode !== 'chat' })) {
+        const sel = permRow.querySelector('select'), first = [...sel.options].find((o) => !o.value);
+        if (first) ownModeAsk({ waitMs: 0 }).show({ backend, cwd: s.cwd || '', host: s.host || '', args: settings?.get(`${prefix}.defaultExtraArgs`) || '' }, ({ text, title }) => { first.textContent = text; first.title = title; });
+      }
       // Account (billing identity) — local Claude sessions only. Resume with a
       // different account = the quota-escape hatch: subscription limit hit →
       // switch to an API key here and Resume, the conversation continues on

@@ -168,6 +168,25 @@ function* seedWalk(dir, real, { hooks = false } = {}) {
     if (machineUnread) saidUnread(path.join(realCli, 'settings.json'), machineUnread, "the machine's Antigravity settings (the account's first copy)"); else { try { yield ['writeFile', sp, seed, { mode: 0o600, flag: 'wx' }]; } catch { } }
   }
 }
+/** WHICH MODE ITS OWN SETTINGS NAME, FOR A START THAT NAMES NONE (主开发 r19992; the program's own page of its settings: src/harness-settings-words.js OWN_MODE) → a word of its modes · '' = none is saved there: it starts in Auto where that is available, else in
+ *  its Default · null = not known. `agentMode`: its Default is saved as '' (the changelog of 1.5.7). `toolPermission` outranks it: «strict» asks of every mode but a plan, «always-proceed» of none; what the sandbox lets run without asking has no
+ *  word among our modes, so beside an edits' mode it is not known */
+function modeSavedIn(s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  const m = s.agentMode, mode = m === undefined ? '' : m === '' ? 'default' : ['default', 'accept-edits', 'auto', 'plan'].includes(m) ? m : null, rule = s.toolPermission;
+  if (!mode && mode !== '') return null;
+  if (mode === 'plan' || rule === undefined || rule === 'request-review') return mode;
+  return rule === 'strict' ? 'default' : rule === 'always-proceed' ? rule : rule === 'proceed-in-sandbox' && (mode === 'auto' || mode === '') ? mode : null;
+}
+const SETTINGS_REL = path.join('.gemini', 'antigravity-cli', 'settings.json'), SETTINGS_MAX = 1 << 20;
+/** …read in the home that the conversation will run in. One that no start has made yet gets the machine's file (seedWalk), so that one is read for it. Nothing is made or written, and nothing else of the home is opened */
+async function ownMode(home, real = machineHome()) {
+  for (const root of home === real ? [real] : [home, real]) {
+    const file = path.join(root, SETTINGS_REL);
+    try { const st = await fs.promises.stat(file); if (!st.isFile() || st.size > SETTINGS_MAX) return null; return modeSavedIn(JSON.parse((await fs.promises.readFile(file, 'utf8')).replace(/^\uFEFF/, ''))); } catch (e) { if (!e || e.code !== 'ENOENT') return null; }
+  }
+  return '';
+}
 // THE HOOK IN FRONT OF ITS QUESTION TOOL (r19884), IN AN ACCOUNT'S OWN HOME. Its global hooks stand in ~/.gemini/config/hooks.json; the machine's own is written by the one writer of every CLI's file (src/harness-config.js), and an account's
 // `.gemini/config` is a link to that folder where the person has one. Where not, the program makes a folder of its own there at its first start (it keeps its projects in it), which mirrors nothing: our one entry is then put into THAT folder's
 // file, or taken out, by the same switch. `askWanted` → { on, cmd: our hook's command as the register writes it }, null: nobody here knows (a tool, a suite): the file is left as it is
@@ -453,6 +472,7 @@ module.exports = {
   settingsPrefix: 'antigravity',
   settings: HARNESS_SETTINGS.antigravity,
   spawn: { permissionOrder: BACKEND_CAPS.antigravity.modeOrder },   // row B-4492: which of its modes is the stricter
+  ownMode,   // 主开发 r19992: which mode its own setting names now, for a person who picks none (src/server/permission-rules.js modeNow)
   configFiles: { hooks: HOOKS_FILE },   // (our one entry, in front of its question tool: `inject.askHook`)
   models,
   // the models agy reports for an account (the menu's rows once it has; `models` above = the answer before) — a person's act only

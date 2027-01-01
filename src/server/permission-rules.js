@@ -61,6 +61,8 @@ const DROP_INS_MAX = 50;
 const { localAtRoot, CLI_TOO } = require('../claude-local-root.js');   // the repository's own local file, by the one rule that a start and a paired machine go by too (rows B-36ef, B-487f)
 /** How long one bounded `codex app-server` config read may take. */
 const CODEX_READ_TIMEOUT_MS = 20000;
+/** How long a person's form waits for the one settings file of a program in an account's home: a folder that does not answer says «not known». */
+const MODE_NOW_MS = 4000;
 /** An oracle's output is shown in a modal; cap what we read out of it. */
 const ORACLE_MAX_BYTES = 256 * 1024;
 
@@ -360,6 +362,29 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
     return PR.unavailable(backend, 'unknown', 'no reader is wired for this harness', { cwd: q.cwd || null, scope });
   }
 
+  // ── which mode the program's own setting is now (主开发 r19992) ──
+  /**
+   * What a person reads at the first row of a list of permission modes, the one that names none (src/lib/own-mode-row.js): the mode a NEW conversation of this program would start in there → its word · '' = none is picked there, and what the
+   * program does then hangs on more than we read · null = not known, never a guess: another machine's files, a pool (which account it starts on is not known before it starts), a file that could not be read, a program that lets nobody read it.
+   * ONE READER EACH: a program whose setting lies in files is read for the folder as a fork and an automation key read it (fork-start.js ownSettingOf), another one by its own hook, in the home of the account (`ownMode`, src/harnesses/index.js).
+   * NOTHING PICKED is «asks every time» for a chat of Claude Code alone: a terminal of it starts in Auto where it may, and so did some chats before 2.1.302 (the vendor's page, named at src/harness-settings-words.js OWN_MODE).
+   */
+  async function modeNow({ backend = 'claude', cwd = '', host = '', accountId = '', terminal = false } = {}) {
+    try {
+      const h = harnesses.get(backend), at = cwd.replace(/^~(?=$|\/)/, os.homedir());
+      if (host || !h || (at && !path.isAbsolute(at))) return null;
+      if (typeof h.ownMode === 'function') {
+        const id = accountId || require('./conversation-ops.js').openDefaults(backend, { accounts }).accountId || 'subscription', a = id === 'subscription' ? null : accounts.get(id);
+        if (id !== 'subscription' && (!a || a.type !== 'subscription' || a.backend !== backend)) return null;   // (a pool: one account or another)
+        let bound = null; const got = h.ownMode(a ? path.join(accounts.dataDir, h.creds.subsDirName, id) : h.creds.sharedHome());
+        return await Promise.race([got, new Promise((r) => { bound = setTimeout(() => r(null), MODE_NOW_MS); })]).finally(() => clearTimeout(bound));
+      }
+      if ((capsOf(backend).permissionRules || {}).source !== 'settings-files') return null;
+      const r = await require('./fork-start.js').ownSettingOf({ backend, cwd: at, accounts });
+      return !r ? null : r.layer || !(terminal || PR.older(versionHere(accounts), '2.1.302')) ? r.mode : '';
+    } catch { return null; }
+  }
+
   // ── ruling 6: the human-triggered local oracles ──
   /**
    * Run ONE registered oracle. There is no path here that takes an argv from a
@@ -434,6 +459,10 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
         res.status(500).json({ error: e.message });
       }
     });
+    app.get('/api/permission-mode-now', ...mw, async (req, res) => {
+      const q = (k) => (req.query[k] ? String(req.query[k]) : '');
+      res.json({ mode: await modeNow({ backend: q('backend') || 'claude', cwd: q('cwd'), host: q('host'), accountId: q('accountId'), terminal: q('mode') === 'terminal' }) });
+    });
     // HUMAN-TRIGGERED ONLY (ruling 6). POST because it spawns a process — a
     // GET would be pre-fetchable by a browser and by every crawler that sees
     // the URL, which is exactly the "never on a timer" rule losing by accident.
@@ -446,7 +475,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
 
   return {
     read, readClaudeRules, readOpencodeRules, readViaSession,
-    onWrapperRecord, runOracle, registerRoutes,
+    onWrapperRecord, modeNow, runOracle, registerRoutes,
     SETTINGS_MAX_BYTES, ORACLE_MAX_BYTES, CODEX_READ_TIMEOUT_MS,
   };
 }

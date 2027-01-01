@@ -148,13 +148,18 @@ function paysAnother(told, pays, hostId = null, found = false) {
   const on = (x) => (x.on === null || x.on === undefined ? null : word(x.on)), there = told.own === true && !!on(told);
   return on(told) !== on(pays) || (found === true && !there && (!pays.id || pays.id === 'subscription')) || (hostId ? word(told.id) !== pays.id : there);
 }
-/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage answers (src/mount-door.js: asked of
- *  memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Else the word the settings table names for its empty row (Codex: `default`) */
+/** THE PROGRAM'S OWN SETTING IN A FOLDER, as its files say it → src/permission-rules.js claudeDefaultMode's answer, or null: not known. Claude's own setting is read as the automation keys read it, for a folder of this machine whose storage
+ *  answers (src/mount-door.js: asked of memory, before any read); settings of another machine, or handed over in the start's own arguments, are read by nobody here. Asked by a fork (below) and by whoever shows the setting to a person
+ *  (src/server/permission-rules.js modeNow) */
+async function ownSettingOf({ backend, hostId = null, cwd, settings = false, accounts = null }) {
+  if (hostId || settings || require('../mount-door.js').blocked(word(cwd))) return null;
+  try { const r = await bounded(ownSetting(backend, word(cwd), require('./permission-rules.js').versionHere(accounts)), OWN_MS); return (r && r.ok && !r.unsure && word(r.mode) && r) || null; } catch { return null; }   // (`unsure`: a fork that names no mode would run in what an older program takes from a project's file)
+}
+/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known: of a program whose setting lies in files, what they say of that folder; else the word the settings table names for its empty row (Codex: `default`) */
 async function ownModeOf({ harness, backend, hostId, cwd, settings, accounts = null }) {
   const caps = capsOf(backend);
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
-  if (hostId || settings || require('../mount-door.js').blocked(word(cwd))) return null;
-  try { const r = await bounded(ownSetting(backend, word(cwd), require('./permission-rules.js').versionHere(accounts)), OWN_MS); return (r && r.ok && !r.unsure && word(r.mode)) || null; } catch { return null; }   // (`unsure`: a fork that names no mode would run in what an older program takes from a project's file)
+  const r = await ownSettingOf({ backend, hostId, cwd, settings, accounts }); return r ? word(r.mode) : null;
 }
 
 /** WHAT OF THE INSTANCE'S ARGUMENTS A BRANCH TAKES (①–④ above; `fence`: hand-mode.js fenceAt; `asks`: the program's ask-first mode) → { words, left: the ones that name a mode, left behind, or null · hand: by ① · all: by ② (the start names what the run is in, no argument lays it) } */
@@ -244,4 +249,4 @@ async function modelGoes(ws, data, { activeSessions, adapterRegistry, accounts =
   try { ws.send(JSON.stringify({ type: 'model-goes', reqId: data.reqId, models })); } catch { /* the page that asked is gone */ }
 }
 
-module.exports = { branchOf, ownModeOf, paysOf, payerOf, paidBy, whoIs, removedNow, payerHas, staysBehind, paysAnother, answer, resumePays, modelGoes, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };
+module.exports = { branchOf, ownModeOf, ownSettingOf, paysOf, payerOf, paidBy, whoIs, removedNow, payerHas, staysBehind, paysAnother, answer, resumePays, modelGoes, UNREAD, PAYER_UNREAD, PAYER_LOST, NO_MODE_THERE, NOT_JUDGED };

@@ -7523,7 +7523,11 @@ export default {
   "Allow everything, never ask": "すべて許可、聞かない",
   "Build — make changes": "ビルド — 変更できる",
   "Plan only — proposes before it edits; a command can still change files": "計画だけ、まだ編集しない。実行するコマンドはファイルを変えうる",
-  "Default (Claude Code’s own setting)": "既定（Claude Code 自体の設定）",
+  "Claude Code’s own setting": "Claude Code 自体の設定に従う",
+  "{program}’s own setting (now: {mode})": "{program} 自体の設定に従う（現在：{mode}）",
+  "{program}’s own setting (none is picked there)": "{program} 自体の設定に従う（そちらでは未選択）",
+  "{program}’s own setting (which one it is now cannot be read)": "{program} 自体の設定に従う（現在どれなのかは読み取れません）",
+  "With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not.": "{program} で何も選んでいないときは、「{auto}」が使えればそれで始まり、使えなければ毎回聞きます。",
   "Ask every time": "毎回聞く",
   "Ask before a command, not before an edit": "コマンドの前だけ聞く、編集は聞かない",
   "Never ask, stop what is risky": "聞かない、危険なことは止める",
@@ -14110,9 +14114,10 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新しい Antigravity セッションが最初に使うモデルの slug（空欄 = Antigravity 自身の選択）。「agy models」 でログインが使えるモデルを一覧できます。不明な slug は名前を挙げて拒否されます。",
   "Default effort": "既定の推論レベル",
   "Reasoning effort for new Antigravity sessions (--effort).": "新しい Antigravity セッションの推論レベル（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「すべて許可、聞かない」はすべて実行します。",
+  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「すべて許可、聞かない」はすべて実行します。ここで選んでいないときは Antigravity に保存したモードに従います。そちらにも保存がなければ、「聞かない、危険なことは止める」が使えればそれで始まり、使えなければ毎回聞きます。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "Antigravity セッションの起動時に追加する Antigravity CLI 引数。",
-  "Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)": "既定（Antigravity に保存したモード。なければ、使える環境では「聞かない、危険なことは止める」）",
+  "Antigravity’s own setting": "Antigravity 自体の設定に従う",
+  "Default: Antigravity’s own setting": "既定：Antigravity 自体の設定に従う",
   "{who} wants to run a command with a stored secret": "{who} が保管庫のシークレットを使ってコマンドを実行しようとしています", // lane vault-run-door
   "«Always» (with the second password) also turns on «Usable by agent runs» for this entry — it opens it for THIS conversation; any grants you paused stay paused.": "「常に許可」（本人確認が必要）を押すと、この項目の「エージェントの実行で使用可」もオンになります——開くのはこの会話だけで、あなたが一時停止した他の許可は停止したままです。", // lane vault-run-door
   "{tool} on this machine changed: {from} → {to} (a root-owned tool — runs continue)": "このマシンの {tool} が変更されました：{from} → {to}（root 所有のツール——実行は継続します）", // lane vault-agent-own r18 (item 5): the drift FYI notice

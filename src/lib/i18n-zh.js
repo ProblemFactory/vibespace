@@ -7524,7 +7524,11 @@ export default {
   "Allow everything, never ask": "全部放行，不问",
   "Build — make changes": "构建——可以改动",
   "Plan only — proposes before it edits; a command can still change files": "只做计划，先不动手；它跑的命令仍可能改动文件",
-  "Default (Claude Code’s own setting)": "默认（Claude Code 自己的设置）",
+  "Claude Code’s own setting": "照 Claude Code 自己的设置",
+  "{program}’s own setting (now: {mode})": "照 {program} 自己的设置（现在是：{mode}）",
+  "{program}’s own setting (none is picked there)": "照 {program} 自己的设置（那里没选过）",
+  "{program}’s own setting (which one it is now cannot be read)": "照 {program} 自己的设置（现在是哪一种，读不到）",
+  "With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not.": "{program} 那里没选过时：能用「{auto}」就用它，不能用时每次都问。",
   "Ask every time": "每次都问",
   "Ask before a command, not before an edit": "跑命令前问，改文件不问",
   "Never ask, stop what is risky": "不问，危险的会拦下",
@@ -14111,9 +14115,10 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新的 Antigravity 会话起步用的模型 slug（留空 = 沿用 Antigravity 自己的选择）。「agy models」 会列出你的登录可用的模型；未知的 slug 会被点名拒绝。",
   "Default effort": "默认推理强度",
   "Reasoning effort for new Antigravity sessions (--effort).": "新 Antigravity 会话的推理强度（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；「全部放行，不问」则全部执行。",
+  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；「全部放行，不问」则全部执行。这里没选时，用在 Antigravity 里保存的那一种；那里也没保存过，能用「不问，危险的会拦下」就用它，不能用时每次都问。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "启动 Antigravity 会话时追加的 Antigravity CLI 参数。",
-  "Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)": "默认（用你在 Antigravity 里保存的模式；没保存过就是「不问，危险的会拦下」，前提是能用）",
+  "Antigravity’s own setting": "照 Antigravity 自己的设置",
+  "Default: Antigravity’s own setting": "默认：照 Antigravity 自己的设置",
   "{who} wants to run a command with a stored secret": "{who} 想用保险库里的密钥运行一条命令", // lane vault-run-door
   "«Always» (with the second password) also turns on «Usable by agent runs» for this entry — it opens it for THIS conversation; any grants you paused stay paused.": "按「总是允许」（需验证是你）也会为此条目打开「可供 agent 运行使用」——它只为当前这个对话打开；你暂停的其他授权仍保持暂停。", // lane vault-run-door
   "{tool} on this machine changed: {from} → {to} (a root-owned tool — runs continue)": "本机的 {tool} 已变更：{from} → {to}（由 root 安装的工具——运行照常继续）", // lane vault-agent-own r18 (item 5): the drift FYI notice

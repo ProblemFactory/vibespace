@@ -298,6 +298,7 @@
   "/api/otel-stats",
   "/api/pages",
   "/api/pages/by-path",
+  "/api/permission-mode-now",
   "/api/permission-rules",
   "/api/plugins",
   "/api/plugins/:id/status",

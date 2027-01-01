@@ -30,7 +30,7 @@ const ALL = [t("Allow everything, never ask"), 'All allowed'];   // (the one bad
 const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
 const PERMISSION_MODE_WORDS = {
   claude: {
-    '': [t("Default (Claude Code’s own setting)")], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
+    '': [t("Claude Code’s own setting")], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
     acceptEdits: EDITS, auto: AUTO, bypassPermissions: ALL, dontAsk: BEFOREHAND, plan: PLAN,
   },
   codex: {
@@ -40,11 +40,23 @@ const PERMISSION_MODE_WORDS = {
   opencode: { '': [t("Default")], build: [t("Build — make changes"), 'Make changes'], plan: PLAN },
   antigravity: {   // agy 1.4.3: --mode accept-edits|auto|plan, bypass = --dangerously-skip-permissions
     // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for
-    // this row. `default` = the bar's word for none picked, none named yet
-    '': [t("Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)")], default: [t("Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)"), 'Default'],
+    // this row (what none saved means is said by OWN_MODE below). `default` = the bar's word for none picked, none named yet
+    '': [t("Antigravity’s own setting")], default: [t("Default: Antigravity’s own setting"), 'Default'],
     'accept-edits': EDITS, auto: AUTO, plan: PLAN, bypassPermissions: ALL,
     'request-review': [null, 'Request review'], 'always-proceed': [null, 'All allowed'],   // (the two names that its init says at a start with none picked, B-2063 A)
   },
+};
+// A PROGRAM'S OWN SETTING SAYS WHICH MODE IT IS NOW (主开发 r19992): «Default» was the first row of the list, and three readers of three asked what that is. The programs whose own setting can be read (`of`: it goes by the conversation's folder, or by
+// the account it runs on), what the first row then says (src/lib/own-mode-row.js), and `handed`: an argument that hands the program a settings file of its own, which nobody reads here. `says` = a word of its settings that stands for another thing in
+// the table above. `again` = a chat that is taken up again starts in it too, as a new one does (code.claude.com/docs/en/sessions «Permission mode on resume», read 2027-01-01; Antigravity goes on in the conversation's own).
+// NONE PICKED THERE is no mode: since 2.1.283 a terminal of Claude Code starts in Auto where it may (code.claude.com/docs/en/permission-modes), Antigravity since 1.5.7 (its saved one: antigravity.google/docs/cli/settings, read 2027-01-01); a chat of Claude Code asks every time, and the hub says that one by its name
+const OWN_MODE = {
+  claude: { name: 'Claude Code', of: 'folder', handed: ['--settings'], again: true },
+  antigravity: { name: 'Antigravity', of: 'account', handed: [], again: false, says: { default: ASK[0], 'always-proceed': ALL[0] } },
+};
+const OWN_MODE_WORDS = {
+  now: t("{program}’s own setting (now: {mode})"), none: t("{program}’s own setting (none is picked there)"), unread: t("{program}’s own setting (which one it is now cannot be read)"),
+  noneWhy: t("With none picked there, {program} starts in “{auto}” where that is available, and asks every time where it is not."), auto: AUTO[0],
 };
 /** the badge's short word per mode of one program (agent-meta's row) */
 const modeFacesOf = (id) => Object.fromEntries(Object.entries(PERMISSION_MODE_WORDS[id]).filter(([, w]) => w[1]).map(([mode, w]) => [mode, w[1]]));
@@ -278,7 +290,7 @@ const HARNESS_SETTINGS_WORDS = {
       },
       defaultPermissionMode: {
         label: t("Default permission mode"),
-        description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything."),
+        description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not."),
         how: '--mode · --dangerously-skip-permissions',
         options: modeOptions('antigravity', ['', 'accept-edits', 'auto', 'plan', 'bypassPermissions']),
       },
@@ -341,4 +353,4 @@ function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
   return out;
 }
 
-module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, modeFacesOf, withWords, wordsCensus };
+module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, OWN_MODE, OWN_MODE_WORDS, modeFacesOf, withWords, wordsCensus };

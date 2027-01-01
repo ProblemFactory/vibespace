@@ -641,7 +641,7 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
     /** the turns that follow: timers and answers, each counted by itself → the most walks of one. What a timer returns is not waited for: the chips' probe returns its answer, and that is a turn behind it */
     const later = async () => { let most = 0; for (let n = 0; due.length && n < 40; n++) { const h = due.shift(); most = Math.max(most, (await counted(() => { h.f(); })).walks); } out.dry = out.dry !== false && !due.length; due.length = 0; return most; };
     const send = async (el, kind, ev = {}) => { for (const f of [...(el.on[kind] || [])]) { f({ type: kind, isTrusted: true, target: el, preventDefault() { }, stopPropagation() { }, ...ev }); await settle(); } };
-    const self = { sidebar: sb, _ns: null, _nsTaskIds() { return this._ns ? this._ns.taskIds : []; }, _nsPaintFoot() { this._nsRefusal(); }, _nsProbeGit() { }, _nsFolderCommitted() { }, _taskCwdSuggestions: () => [] };
+    const self = { sidebar: sb, _ns: null, _nsTaskIds() { return this._ns ? this._ns.taskIds : []; }, _nsPaintFoot() { this._nsRefusal(); }, _nsProbeGit() { }, _nsPaintOwnMode() { }, _nsFolderCommitted() { }, _taskCwdSuggestions: () => [] };
     new Function('App', '$', 't', 'nameHint', 'createRefusal', 'terminalOnly', 'document', OWN)({ prototype: self }, $, say, M.nameHint, M.createRefusal, () => false, document);
     new Function('document', 'pathField', 'appGroups', 't', SETUP).call(self, document, Field.pathField, Field.appGroups, say); new Function('$', LETTER).call(self, $);
     const pf = self._cwdField, name = els['input-session-name'];

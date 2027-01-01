@@ -49,6 +49,7 @@ import { openVaultWindow } from './vault-window.js';
 import { withCreateAccess } from '../new-session-spec.js';
 import { codexPermissionOf, codexFenceSays } from '../codex-permission-table.js'; // PURE: what each Codex mode is, as the adapter and the chat wrapper read it
 import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional arguments name a permission mode too
+import { ownModeAsk } from './own-mode-row.js'; // the first row of the permission modes: which one the program's own setting is now
 
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
@@ -139,6 +140,7 @@ export function installNewSessionForm(App) {
       $(id)?.addEventListener('change', () => this._nsRender());
     }
     $('input-extra-args')?.addEventListener('input', () => { this._nsPaintFoot(); this._nsPaintModeArgs(); });
+    $('input-extra-args')?.addEventListener('input', () => this._nsPaintOwnMode());   // (a settings file named there is read by nobody here)
     $('input-extra-args')?.addEventListener('input', () => { const { gives, next } = this._nsBeforeTick(); if (this._ns && gives + next !== this._nsTickSaid) this._nsPaintRight(); });   // row B-604a: a flag typed there may change what is known of a tick
     $('row-tools')?.addEventListener('click', (e) => this._nsToolsClick(e));
     $('ns-foot-info')?.addEventListener('click', (e) => { const c = e.target.closest('[data-chip]'); if (c) this._nsReveal(c.dataset.chip); });
@@ -157,7 +159,8 @@ export function installNewSessionForm(App) {
   App.prototype._nsOpen = function ({ taskIds = [] } = {}) {
     this._nsSetup();
     const known = new Set((this.sidebar?._tasks || []).map((g) => g.id));
-    this._ns = { ...this._ns, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null, team: null, teamKept: null, convIds: null, leads: null, there: null, teamBusy: null, third: null };
+    this._ns?.ownMode?.drop();   // (read again at every opening: its file may have changed since)
+    this._ns = { ...this._ns, ownMode: null, taskIds: (Array.isArray(taskIds) ? taskIds : []).filter((id) => known.has(id)), ticks: {}, keyTicks: {}, keys: null, tools: {}, fence: null, adapters: null, grains: {}, excepts: {}, open: {}, harness: null, isGit: false, gitFor: '', cwd: null, folder: null, team: null, teamKept: null, convIds: null, leads: null, there: null, teamBusy: null, third: null };
     this._nsAdmits = null; this._nsAdmitsAsk = null; // the profiles' admission is asked again on every open (their lists may have changed since)
     this._nsLiveOwed = false; this._nsHold?.drop(); // B-a858: nothing owed or held from an earlier open
     const more = $('ns-more-toggle');
@@ -298,6 +301,7 @@ export function installNewSessionForm(App) {
     const name = $('input-session-name');
     if (name && !this._nsTeam?.()) name.placeholder = (v && v.status === 'ok' && nameHint(v.path)) || t('My Project');
     if (v && v.status === 'ok') this._nsProbeGit(v.path);
+    this._nsPaintOwnMode();
     this._nsPaintFoot();
   };
   App.prototype._nsProbeGit = function (path) {
@@ -352,6 +356,7 @@ export function installNewSessionForm(App) {
     this._nsPaintGroups();
     this._nsPaintTeam?.();
     this._nsPaintTools();
+    this._nsPaintOwnMode();
     this._nsPaintModeArgs();
     this._nsPaintFence();
     this._nsPlaceFold();
@@ -383,6 +388,13 @@ export function installNewSessionForm(App) {
     note.classList.toggle('hidden', !says);
     note.textContent = !says ? '' : says.terminal ? t('Codex’s sandbox does not work on this machine: in a terminal it runs without one, and most commands and file changes are made without asking you.')
       : t('Codex’s sandbox does not work on this machine: “{picked}” starts as “{real}” here, which may change files.', { picked: says.dropped || label(sel.value || 'default'), real: label(says.as) });
+  };
+
+  /** THE ROW THAT NAMES NO MODE says which one the program's own setting is now, for the folder, the account and the machine that stand in the form (./own-mode-row.js) */
+  App.prototype._nsPaintOwnMode = function () {
+    const ns = this._ns, sel = $('input-permission'); if (!ns || !sel) return;
+    (ns.ownMode || (ns.ownMode = ownModeAsk())).show({ backend: $('input-backend')?.value || 'claude', cwd: ns.cwd?.status === 'ok' ? ns.cwd.path : '', host: $('input-host')?.value || '', account: $('input-account')?.value || '', args: $('input-extra-args')?.value || '', terminal: $('input-mode')?.value === 'terminal' },
+      ({ text, title }) => { const row = [...sel.options].find((o) => !o.value); if (row) { row.textContent = text; row.title = title; } sel.title = sel.selectedOptions[0]?.title || ''; });
   };
 
   /** …and WHERE THE ADDITIONAL ARGUMENTS NAME A MODE TOO (row B-4492): said, the pick stays as it is. Whether they give way to it is the hub's rule, and that asks whether Codex's sandbox works on the machine it starts on: a paired one's is taken to (hand-mode.js fenceAt) */
