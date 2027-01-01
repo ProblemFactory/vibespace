@@ -3,7 +3,7 @@
 // reader of its stream and its REAL list, to the one word that a page shows (src/conv-now.js doesOf, src/server/conv-now.js). The rule: WHAT IS SEEN IS SAID, WHAT IS NOT SEEN IS SAID TO BE NOT SEEN; nothing is read out of an agent's words.
 // WHERE THE LINES COME FROM stands at each play: `recorded` = said by the real program (a fixture that says so) · `format` = made here after the program's own protocol, for nobody has recorded that moment yet. The description of each program says the same of each state (`nowFrom`, ⑥).
 //   ① Claude Code · ② Codex · ③ OpenCode · ④ Antigravity · ⑤ several steps at once · ⑥ no program without a row for each state · each rule with a red copy
-//   ⑦ a page that looks is told at once · ⑧ the hub begins anew in the middle, and a program that is killed
+//   ⑦ a page that looks is told at once · ⑧ the hub begins anew in the middle, a link that is lost and back, a program that is killed
 // Run: node scripts/test-states-by-program.mjs [--table: the walks, line by line]
 import { scratch, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
@@ -124,7 +124,7 @@ console.log('⑦ …and a page that looks is told at once');
   ok(is === 'thinks - works thinks helpers rests' && quiet, 'a thought that begins, the input of a tool, a helper that is through behind the turn: each is told once as it comes, and nobody is told where no page looks', [is, quiet]); ok(deaf === '- - - - - -', 'RED (the list alone tells): none of them comes to the page before the next card does', deaf);
 }
 
-console.log('⑧ the hub begins anew in the middle, and a program that is killed');
+console.log('⑧ the hub begins anew in the middle, a link that is lost, and a program that is killed');
 {
   // the real wrappers' own files, as they stood with a question open, or with a helper at work behind the turn; a list that is empty, as each is behind a start of the hub
   const HUBF = 'src/server/conv-now.js', HN = require('../' + HUBF), { restoredStreaming } = require('../src/turn-state.js'), CF = require('../src/conversation-facts.js'), n = (method, params) => ({ method, params: { threadId: 'th', turnId: 'tu', ...params } }), CX = path.join(REPO, 'data/bin/codex-chat-wrapper.js'), OC = path.join(REPO, 'data/bin/acp-wrapper.js');
@@ -146,6 +146,11 @@ console.log('⑧ the hub begins anew in the middle, and a program that is killed
   ok(/createMessageManager\(session\.backend \|\| 'claude', id\); require\('\.\/conv-now\.js'\)\.restored\(session, wrapperObs\);/.test(text('src/server/boot-restore.js')), 'the hub\'s start hands each chat its wrapper\'s file');
   // one question is over with its turn, though nobody said how it was answered
   const c = back(H, 'codex', cAsk.side), ev = (type) => ({ type: 'event_msg', payload: { type, turn_id: 'tu' } }); c.hears(ev('task_complete')); const w1 = c.word(); c.hears(ev('task_started')); ok(w1 === 'rests' && c.word() === 'on', 'its turn ends with that question open, and another begins: it waits for nobody any more', [w1, c.word()]);
+  // the link to its machine is lost in the middle, and back: the two whose wrapper holds one up (the other two's has no word for it: their program ends with its pipe, and the chat is over, as below)
+  const { linkDownWord } = require('../src/server/input-road.js'), { notReached } = require('../src/conv-now.js'), wire = (b, m) => (b === 'codex' ? { type: 'event_msg', payload: { type: '_remote_state', ...m } } : { type: '_remote_state', ...m });
+  const link = (b, l, rest) => { const k = H.open(b), w = () => k.word({ away: notReached(linkDownWord(k.s)) }), out = []; for (const r of l) k.hears(r); out.push(w()); k.hears(wire(b, { state: 'reconnecting', attempts: 1, holds: 1 })); out.push(w()); k.hears(wire(b, { state: 'connected' })); out.push(w()); for (const r of rest) k.hears(r); out.push(w()); return out.join(' '); };
+  const lost = [link('claude', [state('running'), { type: 'assistant', uuid: 'a1', message: { id: 'm1', role: 'assistant', model: 'x', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } }], [{ type: 'user', uuid: 'r1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] } }, { type: 'result', subtype: 'success', uuid: 'res' }, state('idle')]), link('codex', cAsk, [ev('task_complete')]), link('codex', cKid, [{ type: 'event_msg', payload: { type: 'webui_helpers', threads: [] } }])];
+  ok(lost.join(' · ') === 'runs away runs rests · you away you rests · helpers away helpers rests', 'the link is lost in the middle of a command, of a question, of a helper\'s work: it is not reached, and says nothing else; once it is back it does what it did, and what ended meanwhile is over', lost);
   // killed in the middle of a step, each of them
   const dead = [['claude', [state('running'), { type: 'assistant', uuid: 'a1', message: { id: 'm1', role: 'assistant', model: 'x', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] } }]], ['codex', cAsk.slice()], ['opencode', oAsk.slice()], ['antigravity', aKid.slice()]].map(([b, l]) => { const k = H.open(b); for (const r of l) k.hears(r); const w = k.word(); k.ends(); return `${w}→${k.word()}`; });
   ok(dead.join(' ') === 'runs→stopped you→stopped you→stopped helpers→stopped', 'a program that is killed in the middle of a step, a question or a helper\'s work runs no more, and nothing of it stays', dead);
