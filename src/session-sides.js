@@ -35,7 +35,7 @@ const FIELDS = {
     _webuiId _opencodePtyId _olderPageEpoch _bulkRead _loadedAt _searchIx _artifactsTimer _taskRecordsTimer _csiAccepted _startSubagentWatcher _retireCompaction _settleTurnLane
     _interruptTimer _exitAsked _wrapperFrameFile _userInputAt _machineInputAt _stdinAckReceived _lastPtyDataAt _leftBehind _leftBehindLines _killAnswered _killAsk _holderId _ending
     _endSettle _endState _killPresses _stopAskedAt _ptyOpenedAt _restoreBuf _attachFailed _attachPending _bridgeHeldInputs _attachProbeHeals _bridgeHeals _bridgeCatchUp _bridgeEmptyHeals
-    _interactiveKept _pendingEditor _inputAt _holdTold _holdSettled _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
+    _interactiveKept _pendingEditor _inputAt _holdTold _holdSettled _holdLook _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _agentPressAt _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
     _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _codexRests _codexOpen _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
     _browserWent _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _usageHeard _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind _hintsSeen
