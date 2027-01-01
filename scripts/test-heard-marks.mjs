@@ -33,6 +33,8 @@ console.log('① the place');
   const many = H.createEar(); for (let i = 0; i < 50; i++) many.take(lines({ type: 'x', i })); ok(many.mark().lines.length === H.KEPT, 'no more than a few are kept');
   const whole3 = lines(CX.begin('1'), CX.end('1'), CX.begin('2'), CX.word('w'), CX.end('2'), { type: 'event_msg', payload: { type: 'token_count' } }), [x, y, z] = H.standing(whole3);
   ok(x + y + z === whole3 && /"1"/.test(x) && !/"2"/.test(x) && /"2"/.test(y) && !/"1"/.test(y) && /token_count/.test(z) && H.standing(lines(CX.end('1'), CX.begin('2')))[1] === '' && H.standing('')[1] === '', 'the last turn that ended stands by itself; behind one that runs, none does');
+  const TRY = (o) => ({ type: 'event_msg', payload: { type: 'task_failed', ...o } }), half = lines(CX.begin('1'), TRY({ turn_id: '1', willRetry: true }), TRY({ in_turn: true }), CX.word('on')), e3 = H.createEar(); e3.take(half); const open = e3.mark().end; e3.take(lines(TRY({ turn_id: '1' })));
+  ok(H.standing(half)[1] === '' && open === null && e3.mark().end !== null && H.standing(half + lines(TRY({ turn_id: '1' })))[1].startsWith(half.slice(0, 40)), 'an error in the middle of a turn, which the program tries again, is no end of it');
   const t = lines(...Array.from({ length: 300 }, (_, i) => ({ i, t: 'y'.repeat(900) }))), cut = H.slices(t); ok(cut.join('') === t && cut.length > 3 && cut.every((q) => q.endsWith('\n') && q.length <= H.SLICE) && H.slices('a'.repeat(200000)).length === 1, 'a long text in pieces of whole lines; a line is never cut');
 }
 
@@ -66,9 +68,9 @@ const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map() }
 const settled = (h, w, asked) => until(() => w.asked >= asked, 2000).then(() => sleep(8));
 
 console.log('② a hub that starts anew');
-const between = async (K = BASE, { starts = 1, cut = false } = {}) => {
+const between = async (K = BASE, { starts = 1, cut = false, other = null } = {}) => {
   const dir = folder(), w = wrapperIn(dir), a = hub(dir, w, K); await settled(a, w, 1); w.say(CX.begin('t1'), CX.word('the first words')); await sleep(5); const runs = a.s()._isStreaming; a.dies();
-  w.say(CX.word('said to nobody'), CX.back('a message that did not go in'), CX.end('t1')); if (cut) { const t = fs.readFileSync(w.buf, 'utf8'); fs.writeFileSync(w.buf, t.slice(t.indexOf('\n', t.indexOf('the first words')) + 1)); } const out = { runs, ends: 0, backs: 0 }; let h = null;
+  w.say(CX.word('said to nobody'), CX.back('a message that did not go in'), CX.end('t1')); if (cut) { const t = fs.readFileSync(w.buf, 'utf8'); fs.writeFileSync(w.buf, t.slice(t.indexOf('\n', t.indexOf('the first words')) + 1)); } if (other) { fs.mkdirSync(path.join(dir, 'usage-history'), { recursive: true }); const L = require(path.join(REPO, 'src/turn-lines.js')), at = Date.now(); fs.writeFileSync(path.join(dir, 'usage-history', L.fileOf(L.monthOf(at))), other === 'torn' ? 'x' : lines({ hub: 'up', at: at - 1e6 }, { t: 'x', at }, { hub: 'up', at, ...(other === 'keeps' ? { heard: 1 } : {}) }, { hub: 'down', at })); await sleep(3); } const out = { runs, ends: 0, backs: 0 }; let h = null;
   for (let i = 0; i < starts; i++) { h = hub(dir, w, K); await settled(h, w, 2 + i); w.say(CX.word('live ' + i)); await sleep(5); out.ends += h.heard('end').length; out.backs += h.heard('back').length; out.first = out.first || h.met.map((m) => m.what).join(); out.now = h.s()._isStreaming; out.drawn = [h.drawn('the first words'), h.drawn('said to nobody'), h.drawn('live 0')]; h.dies(); }
   return out;
 };
@@ -76,6 +78,7 @@ const between = async (K = BASE, { starts = 1, cut = false } = {}) => {
   const g = await between(); ok(J(g) === J({ runs: true, ends: 1, backs: 1, first: 'back,end', now: false, drawn: [1, 1, 1] }), 'a turn that ended, and a message that was handed back, while no hub ran: both reach their readers, once and in their order, the turn is over, and every line stands once in what is drawn', g);
   const three = await between(BASE, { starts: 3 }); ok(three.ends === 1 && three.backs === 1 && J(three.drawn) === '[1,1,1]', 'the hub starts three times: heard once all the same', three);
   const cut = await between(BASE, { starts: 3, cut: true }); ok(J([cut.ends, cut.backs, cut.now, cut.drawn]) === J([1, 1, false, [0, 1, 1]]), 'more was said meanwhile than the wrapper\'s file keeps, so the lines heard last are not there any more: what is there is heard, once in three starts', cut);
+  const older = await between(BASE, { other: 'older' }), keeps = await between(BASE, { other: 'keeps' }); ok(older.ends === 0 && older.backs === 0 && older.drawn[1] === 1 && keeps.ends === 1, 'another hub ran here since, one that does not say how far it heard: nothing is heard by the places of before, and every line is drawn; one that keeps them too is no other', { older, keeps });
   const LAST = { ...BASE, BR: M.load(BOOT, anchored(read(BOOT), 'HM.goesOn(raw, heard)', 'HM.placeIn(raw, heard.lines)', 'by-its-lines'), 'by-its-lines') }, rc = await between(LAST, { cut: true }); ok(rc.ends === 0 && rc.drawn[1] === 1, 'RED CONTROL (by those lines alone): drawn, and nobody hears it', rc);
   { const f = path.join(folder(), 'x.buf'), was = lines(CX.begin('t1'), CX.end('t1')); fs.writeFileSync(f, was); const rb = Object.assign(BASE.BR.restoreBufOf(f, Buffer.from(was)), { fence: true, unheard: lines(CX.end('t1')) }), same = BASE.BR.catchUpOf(rb); fs.appendFileSync(f, lines(CX.word('later'))); const more = BASE.BR.catchUpOf(rb); fs.writeFileSync(f, lines(CX.word('another')));
     const gone = BASE.BR.catchUpOf(rb), n = (c) => (c.text.match(/task_complete|later|another/g) || []).join(); ok(n(same) === 'task_complete' && same.rb === rb && n(more) === 'task_complete,later' && !!more.rb && n(gone) === 'task_complete' && !!gone.skipped, 'the file is cut at its front between the read and the attach: what nobody had heard is in hand, and is heard', { same: n(same), more: n(more), gone: [n(gone), gone.skipped] }); }
@@ -98,11 +101,14 @@ console.log('③ a hub that was killed');
 
 console.log('④ a line that is made again');
 {
-  const again = async (K = BASE) => {
+  const again = async (K = BASE, { slow = 0 } = {}) => {
     const dir = folder(), w = wrapperIn(dir), h = hub(dir, w, K); await settled(h, w, 1); w.say(CX.begin('t1'), CX.word('heard')); await sleep(5); w.line = null; w.say(CX.word('while it was down'), CX.end('t1'));
-    h.E.reattachLocalPty(w.id, h.s(), 'the suite'); await settled(h, w, 2); await sleep(20); w.say(CX.word('live')); await sleep(8); const r = { ends: h.heard('end').length, runs: h.s()._isStreaming, drawn: [h.drawn('"heard"'), h.drawn('while it was down'), h.drawn('"live"')] }; h.dies(); return r;
+    const rd = fs.promises.readFile; if (slow) fs.promises.readFile = async (f, ...x) => { if (f === w.buf) await sleep(slow); return rd(f, ...x); };
+    h.E.reattachLocalPty(w.id, h.s(), 'the suite'); await settled(h, w, 2); await sleep(20 + slow); fs.promises.readFile = rd; w.say(CX.word('live')); await sleep(8); const r = { ends: h.heard('end').length, runs: h.s()._isStreaming, drawn: [h.drawn('"heard"'), h.drawn('while it was down'), h.drawn('"live"')] }; h.dies(); return r;
   };
   const g = await again(); ok(J(g) === J({ ends: 1, runs: false, drawn: [1, 1, 1] }), 'the line to its wrapper went and came back, and the turn ended between: it is over for the hub too, and every line stands once', g);
+  const SOON = anchored(read(SS), 'const FENCE_WAIT_MS = 3000,', 'const FENCE_WAIT_MS = 60,', 'soon'), late = await again({ ...BASE, SS: M.load(SS, SOON, 'soon') }, { slow: 200 }), early = await again({ ...BASE, SS: M.load(SS, anchored(SOON, 'gate.met = true; clearTimeout(gate.timer);', 'gate.met = true;', 'runs-on'), 'runs-on') }, { slow: 200 });
+  ok(J(late) === J(g) && early.ends === 0 && early.drawn[1] === 0, 'its file is read slowly, longer than a fence is waited for: nothing of it is lost. RED CONTROL (that wait runs on): the gate opens before the file was read, and the words are in no history', { late, early });
   const NO = { ...BASE, SS: M.load(SS, anchored(read(SS), '  setupSessionPty(session, id, newPty, { fence });', '  setupSessionPty(session, id, newPty);', 'line-alone'), 'line-alone') }, r = await again(NO); ok(r.ends === 0 && r.runs === true && r.drawn[1] === 0, 'RED CONTROL (the line alone): the turn runs on for ever, and the words are in no history', r);
 }
 

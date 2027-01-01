@@ -9,7 +9,7 @@
 //                                                               A turn that ended before its program read them is followed by one that they opened, and they stand in both
 //   { h, t, at }                                                the turn `t` launched the helper `h` (its later requests are that turn's)
 //   { was, now, at }                                            the conversation goes on under another id (/clear, a copy at a resume)
-//   { hub: 'up' | 'down', at }                                  the hub's own life. `settles` beside an `up`: this hub says what became of a turn that ran as the one before it went
+//   { hub: 'up' | 'down', at, heard? }                          the hub's own life. `settles` beside an `up`: this hub says what became of a turn that ran as the one before it went
 // `by` = { kind, id, name }: what started it, by the name of that time (masked by the writer). A turn that CARRIES ON another one (a helper of
 // it ended, a continue behind a limit, a goal's next round) names that turn in `of`, and every sum goes to the first cause.
 // WHAT NOBODY SAW IS «unknown», NEVER A GUESS: between a turn's end and the next start; from the last moment a hub saw to the next opening the
@@ -47,7 +47,7 @@ const endLine = ({ t, at, end, seen = null, left = false, unseen = false }) => (
 const joinedLine = ({ t, at, by, w = null }) => ({ t, at, joined: starter(by), ...(w ? { w: String(w).slice(0, WHY_MAX) } : {}) });
 const helperLine = ({ h, t, at }) => ({ h: String(h).slice(0, ID_MAX), t, at });
 const movedLine = ({ was, now, at }) => ({ was, now, at });
-const hubLine = (hub, at, { settles = false } = {}) => ({ hub, at, ...(settles ? { settles: 1 } : {}) });
+const hubLine = (hub, at, { settles = false } = {}) => ({ hub, at, ...(settles ? { settles: 1 } : {}), ...(hub === 'up' ? { heard: 1 } : {}) });   // `heard`: this one keeps how far each chat was heard (server/heard-marks.js): one that says nothing of it does not
 /** the month file of an instant (UTC, as the ledger's) and the months from one instant to another */
 const monthOf = (ts) => { const d = new Date(ts); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const fileOf = (month) => `turns-${month}.ndjson`;

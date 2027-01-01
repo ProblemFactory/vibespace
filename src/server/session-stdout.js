@@ -31,6 +31,7 @@ const START_SAYS = Object.freeze({   // row B-fea9 (the page has them in its lan
   unsaid: 'The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.',
 });
 const FENCE_WAIT_MS = 3000, FENCE_HELD_MAX = 4 * 1024 * 1024;   // B-cd4b: the fence's bounds (a wrapper answers within its next stdin read)
+const FENCE_READ_MS = 30000;   // …and what a file may take that is read off the loop once the fence was met
 const FENCE_WAIT_TURNS = 12;   // B-54e3: that wait in turns of this loop (setupSessionPty waitTurn): the hub's own hold is never taken for a wrapper's silence
 const FIRST_SYNC_WINDOW_MS = 5000;   // 主开发 r6682: the hub's own burst window for a conversation's first record (why 5 s: at writeSessionMeta)
 const FIRST_LAND_MS = 30 * 1000;   // 主开发 r15710 (3): how long a start waits for its record's landing (landFirstRecord); past it the start is refused by name
@@ -458,7 +459,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
       if (!fence.readOff) { closeGap(() => fence.read(fence.rb), fl, all, k, end); return; }
       // A HUB THAT RUNS reads no file on its loop: what comes meanwhile waits behind the fence
-      gate.met = true; fence.readOff().then((cu) => { if (!gate.open) closeGap(() => cu, fl, gate.held.join(''), k, end); }, (e) => openGate(`its file could not be read (${(e && e.code) || 'an error'})`));
+      // (…and the wait for the fence is over: the read has a bound of its own, so a slow disk never opens the gate over what it has not read)
+      gate.met = true; clearTimeout(gate.timer); gate.timer = setTimeout(() => openGate(`its file was not read in ${FENCE_READ_MS / 1000} s`), FENCE_READ_MS); gate.timer.unref?.();
+      fence.readOff().then((cu) => { if (!gate.open) closeGap(() => cu, fl, gate.held.join(''), k, end); }, (e) => openGate(`its file could not be read (${(e && e.code) || 'an error'})`));
     });
     // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
     // wrapper speaks — so its fence is asked AT ONCE. The daemon reads the ask after the attach (one link, in its order), so the answer

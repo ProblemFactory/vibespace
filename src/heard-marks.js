@@ -10,6 +10,7 @@
  *   slices(text, most)   its lines, in pieces that one turn of the loop takes
  */
 const crypto = require('crypto');
+const { failedForGood } = require('./turn-state.js');   // PURE: an error that the program tries again is no end
 
 const KEPT = 8, SLICE = 64 * 1024;
 const digest = (line) => `${Buffer.byteLength(line)}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`;
@@ -19,6 +20,7 @@ const CONNECT = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
 const WEIGHTY = /"(?:type|subtype|kind)":"(?:result|control_request|control_cancel_request|session_state_changed|compact_boundary|task_started|task_complete|task_failed|turn_aborted|server_request|server_request_resolved|prompt_start|prompt_end|permission|permission_resolved|form|peer_message_result|peer_result|queue_op_result|queue_dropped|prompt_cut|webui_hold|input_handover)"/;
 const BEGINS = /"(?:type|kind)":"(?:task_started|prompt_start)"|^\{"type":"system","subtype":"init"/, ENDS = /^\{"type":"result"|"(?:type|kind)":"(?:task_complete|task_failed|turn_aborted|prompt_end)"/;
 const HEAD = 400;   // these words stand in front: what comes behind them is somebody's text
+const ends = (line) => { const h = headOf(line); if (!ENDS.test(h)) return false; if (!h.includes('"task_failed"')) return true; try { return failedForGood(JSON.parse(line).payload); } catch { return true; } };
 const headOf = (line) => (line.length > HEAD ? line.slice(0, HEAD) : line), weighty = (line) => WEIGHTY.test(headOf(line));
 
 function createEar(said = () => { }) {
@@ -28,7 +30,7 @@ function createEar(said = () => { }) {
       const s = tail + String(piece); let at = 0;
       for (let nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
         const line = s.slice(at, s[nl - 1] === '\r' ? nl - 1 : nl).replace(CONNECT, ''); if (!line || inNoFile(line)) continue;
-        const d = digest(line); last.push(d); if (last.length > KEPT) last = last.slice(-KEPT); if (ENDS.test(headOf(line))) end = d; said(line);
+        const d = digest(line); last.push(d); if (last.length > KEPT) last = last.slice(-KEPT); if (ends(line)) end = d; said(line);
       }
       tail = s.slice(at); if (tail.length > 16 * 1024 * 1024) tail = '';   // (no line of a wrapper is that long)
     },
@@ -55,7 +57,7 @@ function goesOn(raw, mark) {
 function standing(text) {
   const s = String(text || ''); let begin = 0, from = -1, to = -1;
   for (let at = 0, nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
-    const head = s.slice(at, Math.min(nl, at + HEAD)); if (BEGINS.test(head)) { begin = at; from = to = -1; } else if (ENDS.test(head)) { from = begin; to = nl + 1; begin = nl + 1; }
+    const head = s.slice(at, Math.min(nl, at + HEAD)); if (BEGINS.test(head)) { begin = at; from = to = -1; } else if (ends(s.slice(at, nl))) { from = begin; to = nl + 1; begin = nl + 1; }
   }
   return to < 0 ? [s, '', ''] : [s.slice(0, from), s.slice(from, to), s.slice(to)];
 }

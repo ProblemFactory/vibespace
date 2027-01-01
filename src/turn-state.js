@@ -162,6 +162,9 @@ function restoredStreaming(ring, sidecarStreaming) {
   return { _turnStateSeen: true, _turnState: st, _isStreaming: !!(eff && eff.streaming) };
 }
 
+/** IS THAT TURN OVER (`p`: a Codex `task_failed`)? An error in the middle of a turn, which the program tries again by itself or whose end comes with a record of its own, ends nothing: taken for an end, the rest of that turn was told as idle (主开发 r19887). The reader of the stream
+ *  and the place up to which it was heard (./heard-marks.js) go by this one */
+const failedForGood = (p) => !!p && p.willRetry !== true && p.will_retry !== true && !(p.in_turn && !p.turn_id);
 /** DOES A TURN RUN, BY THE WRAPPER'S OWN FILE (主开发 r19887) → true | false | null: it does not say. The wrappers of Codex, of an ACP agent and of Antigravity name the turn that runs (`activeTurnId`, `activePromptId`, null where none does), and that decides.
  *  Codex's `streaming` beside it went down with each message that was over, in the middle of its turn, and up again only with the next letters: a hub that began then, and a chat that was opened then, took a running turn for over, and a
  *  message that was to stop it waited behind it. Those wrappers run for weeks, so their `streaming` is not asked. Claude's names no turn: there `streaming` is the word */
@@ -370,7 +373,7 @@ function activityParts(code, text) {
 /** which sentence the text is; undefined = none of them (the frame then has no such field) */
 function activityCode(text) { return text ? Object.keys(ACTIVITY).find((code) => activityParts(code, text)) : undefined; }
 
-module.exports = { TURN_STATES, isTurnState, turnStateEffect, reconcileAttachStreaming, SIDECAR_SETTLE_MS, AUTHORITATIVE_SETTLE_MS,
+module.exports = { failedForGood, TURN_STATES, isTurnState, turnStateEffect, reconcileAttachStreaming, SIDECAR_SETTLE_MS, AUTHORITATIVE_SETTLE_MS,
   turnStateInRing, restoredTurnState, restoredStreaming, sideTurn, waitingOnUser, stallVerdict, STALL_SILENCE_MS, STALL_COOLDOWN_MS, STALL_MAX_REATTACH,
   requestInFlight, noteTurnFlight, noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest,
   sendEndsAtLocalReply, noTurnReply, localCommandText, stopsAtLocalReply, recordKind, noteRecordKind, reconciledSay, KINDS_KEPT,

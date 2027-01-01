@@ -5,17 +5,28 @@
  *   markOf(id)          what the hub before this one had heard last of it
  *   place(session)      …and what this one has, for a line that is made again with no start between
  * WRITTEN at once behind a line that something follows from, else every TEN SECONDS, and as the hub stops. So a hub that is killed hears again what came in its last moments, and nothing that a turn, an answer or a message hung on: those were on the disk the step after they were heard.
+ * ANOTHER HUB RAN HERE SINCE, one that keeps no such file (an older release that was gone back to): what it heard nobody knows, so nothing of before counts (`anotherSince`).
  * A file that cannot be read says nothing: then a start draws what was said meanwhile and hears it not, as it did before there was this file.
  */
 const path = require('path');
-const SH = require('../store-hold.js'), H = require('../heard-marks.js');
+const fs = require('fs'), SH = require('../store-hold.js'), H = require('../heard-marks.js'), L = require('../turn-lines.js'), { readExactSync } = require('../read-exact.js');
 
 const SOON_MS = 10000, GONE_MS = 48 * 3600e3;
 const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.marks && typeof v.marks === 'object' && !Array.isArray(v.marks);
+/** Each hub writes a line into the turn log as it begins, and one that keeps this file says so there (`heard`). → did one that does not begin behind `at` and before `began`? A log that is there and cannot be read: nothing is sure, yes. One look at a start, from its end */
+const LOOK_MOST = 8 * 1024 * 1024;
+function anotherSince(dir, at, began) {
+  for (const file of new Set([at, began].map((t) => L.fileOf(L.monthOf(t))))) {
+    let fd = null, text = '';
+    try { fd = fs.openSync(path.join(dir, file), 'r'); const { size } = fs.fstatSync(fd), n = Math.min(size, LOOK_MOST), b = Buffer.alloc(n); readExactSync(fd, b, 0, n, size - n); text = b.toString('utf8'); } catch (e) { if (e && e.code === 'ENOENT') continue; return true; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { } }
+    for (let i = text.lastIndexOf('{"hub":"up"'); i >= 0; i = i ? text.lastIndexOf('{"hub":"up"', i - 1) : -1) { let o = null; try { o = JSON.parse(text.slice(i, (text.indexOf('\n', i) + 1 || text.length + 1) - 1)); } catch { continue; } if (o.at <= at) break; if (o.at < began && !o.heard) return true; }
+  }
+  return false;
+}
 function create({ dataDir, runs = () => false, writer, now = () => Date.now(), setTimer = (f, ms) => { const t = setTimeout(f, ms); t?.unref?.(); return t; }, log = console }) {
   const hold = SH.create({ file: path.join(dataDir, 'heard-marks.json'), valid, log, writer: writer === undefined ? (() => require('../store-writer.js').storeWriter()) : writer, onLift: () => { }, onSaid: () => { } });
-  const ears = new WeakMap(), moved = new Map(); let marks = null, before = {}, timer = null, due = false;
-  const load = () => { if (marks) return; marks = {}; try { hold.readAtStart(); const v = hold.answer(); hold.takeText(); if (v) { marks = v.marks; before = { ...v.marks }; } } catch { /* (held: this life keeps its own, and is not written over what could not be read) */ } };
+  const ears = new WeakMap(), moved = new Map(); let marks = null, before = {}, timer = null, due = false; const began = now();
+  const load = () => { if (marks) return; marks = {}; try { hold.readAtStart(); const v = hold.answer(); hold.takeText(); if (v) { marks = v.marks; const at = Math.max(0, ...Object.values(marks).map((m) => Number(m && m.at) || 0)); if (at && !anotherSince(path.join(dataDir, 'usage-history'), at, began)) before = { ...marks }; } } catch { /* (held: this life keeps its own, and is not written over what could not be read) */ } };
   function write() {
     due = false; if (timer) { clearTimeout(timer); timer = null; } load(); if (!moved.size) return; const t = now();
     const next = {}; for (const [id, m] of Object.entries(marks)) if (runs(id) || t - (Number(m && m.at) || 0) < GONE_MS) next[id] = m;

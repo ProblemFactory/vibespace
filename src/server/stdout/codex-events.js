@@ -18,7 +18,7 @@ const TURNS = require('../../server/turn-log.js');   // the turn log: a turn's s
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
 const { standing: heardLate } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
-const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
+const { activityCode, failedForGood } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (主开发 r18315)
 
 const protocol = 'codex-events';
@@ -270,7 +270,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
                 try { const qc = session.backendSessionId || session.claudeSessionId; if (qc) deliverRef?.noteTurnStarted?.(qc); } catch (e) { console.warn(`[deliver] ${id}: turn-start note failed: ${e.message}`); }
               }
               // (an error IN THE MIDDLE of a turn, which the program tries again by itself or whose end comes with a record of its own, ends nothing: taken for an end, the rest of that turn was told as idle, 主开发 r19887)
-              else if (evType === 'task_complete' || evType === 'turn_aborted' || (evType === 'task_failed' && payload.willRetry !== true && payload.will_retry !== true && !(payload.in_turn && !payload.turn_id))) {
+              else if (evType === 'task_complete' || evType === 'turn_aborted' || (evType === 'task_failed' && failedForGood(payload))) {
                 session._isStreaming = false; newLabel = ''; session._turnTold = true;
                 try { if ((evType !== 'task_failed' || payload.turn_id) && payload.willRetry !== true && payload.will_retry !== true) TURNS.ended(session, TURNS.codexEnd(evType, /limit|quota|overload/i.test(codexErrorEnum(payload.codexErrorInfo ?? payload.codex_error_info).name) || !!refusalBy(codexRefusalOf, payload)), { at: Date.parse(msg.timestamp), turn: payload.turn_id || null }); } catch { }   // (a failure that names no turn ended none: a /compact that was refused, an error in the middle)
                 delete session._turnOpenSaidAt;   // the cut (D): the opening said is the turn running NOW — cleared at its end record
