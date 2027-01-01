@@ -642,8 +642,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   }
   /** …named, for the team's page → [{ key, unknown? }] */
   async function wider(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence(); return over(T).map((m) => ({ key: m.key, ...(m.unknown ? { unknown: true } : {}) })); }
-  /** …and who runs here in a mode that the person picked for it by hand: that stands, whatever its lead may do */
-  function picked(T) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key); return !!hit && !!byHandOf(key, hit); }) : []; }
+  /** …and who runs here in a mode that the person picked for it by hand: that stands, whatever its lead may do. `all`: those that do not run too, whose next start is in it */
+  function picked(T, all = false) { const tk = tasks(), team = tk && !tk.isHeldUnread() ? tk.ledOf(T) : null; return team ? (tk.get(T).sessions || []).filter((key) => { const hit = key === team.lead ? null : liveOf(key); if (key === team.lead || (!hit && !all)) return false; if (!all) return !!byHandOf(key, hit); try { return !!byHandOf(key, hit) || (values.ownOf(T, key, 'mode') || {}).by === TREE.YOU; } catch { return false; } /* (the saved list cannot be read: nobody is said to have picked it) */ }) : []; }
   /** …and who asks before each step for the one reason that its lead's own check is not its program's. Not where the person said that each member asks, or picked its mode by hand */
   async function beside(T) {
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return []; await askFence();
