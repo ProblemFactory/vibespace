@@ -9992,7 +9992,7 @@ await section(async () => {
   /** the function of the store that a place stands in, by the nearest head in front of it */
   const fn116 = (text, at) => { const heads = [...text.slice(0, at).matchAll(/\n {2}(?:(?:async )?function (\w+)\(|(?:const|let) (\w+) = |api\.(\w+) = )/g)], h = heads[heads.length - 1]; return h ? h[1] || h[2] || h[3] : '(top)'; };
   // (2) who asks `land`, and who puts a row beside it: a start's own reading, the way back of a write that failed (its own line), the ids (one line for all, at the hook) and the rows that a start carries over
-  const LAND116 = { set: 1, many: 1, remove: 1, leaveOutNow: 2, afterLook: 1, dropGroup: 1, dropShares: 1 }, PUT116 = { takeBack: 1, land: 1, moveAll: 1 };
+  const LAND116 = { set: 1, many: 1, remove: 1, leaveOutNow: 2, afterLook: 1, dropGroup: 1, dropShares: 1, forgetNames: 1 /* no decision: the word beside an id goes out of the rows, who may use what stays as it was, so land finds nothing to say and writes no line */ }, PUT116 = { takeBack: 1, land: 1, moveAll: 1 };
   /** the `by` words of other records in the files that call a writer of the grants: none is handed to one */
   const OTHERS116 = {
     'src/server/browser-keeper.js': ['stock', 'first-use', 'the tick', 'resume', 'this version'], 'src/server/migrations.js': ['archive'], 'src/server/team-gives.js': ['lead', 'member', 'group', 'everyone'], 'src/server/vault-job-door.js': ['job'],
