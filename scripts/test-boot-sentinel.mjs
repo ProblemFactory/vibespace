@@ -174,12 +174,15 @@ const openOne = async (type, action, spec, plant = '') => {
   await sleep(50);
   return { ...(r && !r.error ? r : { threw: r && r.error, types: [], n: 0 }), events: events.splice(0) };
 };
+// A name that only older layouts hold, and the window it opens now: the talk of a team is a part of the team's window (src/lib/team-talk.js openTeamTalk)
+const OPENS = { 'team-talk': 'team' };
 const tWin = Date.now();
 const winBad = [];
 for (const [type, rec] of openable) {
   const action = rec.actions.find((a) => specs[a]) || rec.actions[0]; // the action the table gives a spec for, else the first
   const r = await openOne(type, action, fillSpec(specs[action]));
-  const v = RM.windowVerdict({ type, ...r });
+  const v = RM.windowVerdict({ type: OPENS[type] || type, ...r });
+  if (v.ok && OPENS[type] && r.types.includes(type)) winBad.push(`${type} (${action}) — it opens a window of its own again: take it out of OPENS`);
   if (!v.ok) winBad.push(`${type} (${action}) — ${v.why}`);
   else console.log(`    · ${type} via ${action}: ${r.n} window(s) [${r.types.join(', ')}]`);
 }
