@@ -58,8 +58,8 @@ function withUnread(news, open, rows, answer) {
   return { all, rows: next };
 }
 
-/** may somebody still be put on hold for it: one on that row other than the lead, that runs and is held by nobody */
-const someoneRuns = (n) => !!n.row && list(n.row.members).some((m) => !m.you && !m.stopped && !m.held);
+/** may somebody still be put on hold for it: one on that row other than the lead, that runs and is held by nobody; of a model whose own week is gone, one that runs that model: nobody else stands for it */
+const someoneRuns = (n) => !!n.row && list(n.row.members).some((m) => !m.you && !m.stopped && !m.held && (!n.model || list(n.model.on).includes(m.name)));
 /** …and is the lead worth a turn for it: it asks for an act, and somebody stands or runs on */
 const stops = (n) => STOPS.includes(n.step) && someoneRuns(n);
 /** can the lead itself take a turn now: some row serves it. What is not known is no «no» */
@@ -82,8 +82,10 @@ function said(x, now) {
   const on = others.length ? ` On it: ${some(others.map((m) => `${q(m.name)}${m.held ? ' (on hold)' : m.stopped ? ' (stopped)' : ''}`))}.` : '';
   if (x.step === 'gone') return `No room: ${name} cannot serve${r.until ? ` until ${r.until.said}` : ' now'}.${on}`;
   if (x.step === 'paid') return `${name} has used up its own week and goes on BILLED BY USE${r.until ? ` until ${r.until.said}` : ''}.${on}`;
-  const by = list(r.by).filter((b) => b.n >= 0.5), unit = r.parts ? ' %' : '', users = by.length ? ` By: ${some(by.map((b) => `${b.you ? 'you' : q(b.name)} ${n(b.n)}${unit}`))}${r.elsewhere >= 1 ? `; elsewhere about ${n(r.elsewhere)}` : ''}.` : on;
-  return `Room is ${x.step === 'low' ? 'nearly gone' : 'tight'}: ${name} has ${n(w.left)} points of its week left${w.new ? ` until ${w.new.said}` : ''}${w.read ? ` (read ${ago(now, w.read)})` : ''}.${w.used !== undefined && w.lasts !== null && w.lasts !== undefined ? ` About ${n(w.used)} a day are used, about ${n(w.lasts)} would last.` : ''}${users}`;
+  const by = list(r.by).filter((b) => b.n >= 0.5), unit = r.parts ? ' %' : '', rest = [r.team >= 0.5 && `the rest of the team ${n(r.team)}${unit}`, r.here >= 0.5 && `other conversations here ${n(r.here)}${unit}`, r.elsewhere >= 1 && `elsewhere about ${n(r.elsewhere)}`].filter(Boolean);
+  const users = by.length || rest.length ? ` By: ${[by.length ? some(by.map((b) => `${b.you ? 'you' : q(b.name)} ${n(b.n)}${unit}`)) : '', ...rest].filter(Boolean).join('; ')}.` : on, how = x.step === 'low' ? 'nearly gone' : 'tight';
+  if (!w || !Number.isFinite(w.left)) return `Room is ${how}, as last known: ${name}. How much of its week is left is not known now.${users}`;   // (said again from what stood there, and its pace is not known by now)
+  return `Room is ${how}: ${name} has ${n(w.left)} points of its week${w.model ? ` for ${w.model}` : ''} left${w.new ? ` until ${w.new.said}` : ''}${w.read ? ` (read ${ago(now, w.read)})` : ''}.${w.used !== undefined && w.lasts !== null && w.lasts !== undefined ? ` About ${n(w.used)} a day are used, about ${n(w.lasts)} would last.` : ''}${users}`;
 }
 /** THE LINE, of all that is new in one look; '' where nothing is */
 function lineOf(news, answer) {
