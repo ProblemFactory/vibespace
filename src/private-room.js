@@ -60,7 +60,7 @@ function turnsOf(cards, { late = false } = {}) {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); fresh = true; continue; }
       const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped' || how === 'held') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
-    } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && c.content[0].row)) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
+    } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && (c.content[0].row || c.content[0].heldCut))) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
   }
   return out;
 }
