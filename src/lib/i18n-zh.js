@@ -22056,7 +22056,7 @@ export default {
   "Kept off this computer": "不再装到这台电脑",
   "Who set this": "谁定的",
   "You · {device}": "你 · {device}",
-  "The agent “{name}”": "「{name}」这个 agent",
+  "The agent “{name}”": "「{name}」这个智能体",
   "An automation key": "一个自动化 key",
   "Not known who": "不知道是谁",
   "Not known: it was so before VibeSpace wrote this down": "不知道：VibeSpace 开始记这件事以前就是这样",

@@ -14,6 +14,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { installPageDom } from './lib/page-dom.mjs';
 import { keyWorld, serve, signIn, require, REPO } from './lib/key-world.mjs';
+// scope-census: installs document
 
 process.env.CODEX_HOME = path.join(scratchDir('pool-apart-codex'), 'shared');   // (a new Codex account's folder is seeded from the shared home: never a person's)
 const { ok, report } = checker(), J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('pool-taken-apart', REPO);

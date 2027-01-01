@@ -27,18 +27,18 @@ export function whoWords(said) {
   if (said.kind === 'key') return t('An automation key');
   return t('VibeSpace: {why}', { why: (RULE_WORDS[said.rule] || (() => t('by itself')))() });
 }
-const signOf = (said) => SIGNS[(said && said.kind) || 'unknown'] || SIGNS.unknown;
+const signIcon = (said) => SIGNS[(said && said.kind) || 'unknown'] || SIGNS.unknown;
 
 /** `said`: what the hub tells of it, null where it does not know · `about`: the value it stands beside, in words (the head of the box) */
 export function whoSetHtml(said, about) {
   const w = [about, whoWords(said), said && said.at ? ago(said.at) : ''].filter(Boolean).join(' · ');
-  return `<button type="button" class="acct-icon who-set" data-who="${escHtml(JSON.stringify(said || null))}" data-about="${escHtml(about)}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-haspopup="dialog">${signOf(said)}</button>`;
+  return `<button type="button" class="acct-icon who-set" data-who="${escHtml(JSON.stringify(said || null))}" data-about="${escHtml(about)}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-haspopup="dialog">${signIcon(said)}</button>`;
 }
 function openWho(btn) {
   let said = null; try { said = JSON.parse(btn.dataset.who || 'null'); } catch { }
   const pop = createPopover(btn, 'prog-pop who-pop'); if (pop._closedByAnchor) return pop;
   pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', btn.dataset.about || t('Who set this'));
-  pop.innerHTML = `<div class="who-pop-about">${escHtml(btn.dataset.about || '')}</div><div class="who-pop-who">${signOf(said)}<span>${escHtml(whoWords(said))}</span></div>${said && said.at ? `<div class="who-pop-when">${escHtml(stampAt(said.at))} · ${escHtml(ago(said.at))}</div>` : ''}`;
+  pop.innerHTML = `<div class="who-pop-about">${escHtml(btn.dataset.about || '')}</div><div class="who-pop-who">${signIcon(said)}<span>${escHtml(whoWords(said))}</span></div>${said && said.at ? `<div class="who-pop-when">${escHtml(stampAt(said.at))} · ${escHtml(ago(said.at))}</div>` : ''}`;
   return pop;
 }
 /** a click on a list: was it meant for such a sign? (the row under it does nothing then) */

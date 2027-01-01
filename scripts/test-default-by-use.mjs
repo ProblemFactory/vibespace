@@ -16,6 +16,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { installPageDom } from './lib/page-dom.mjs';
 import { keyWorld, serve, require, REPO, KEY } from './lib/key-world.mjs';
+// scope-census: installs document
 
 const { ok, report } = checker(), J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('default-by-use', REPO), WC = 'src/ws-create.js', src = read(WC);
 const W = await keyWorld('byuse'), { am, store } = W, sub = W.sub('Work'), at = () => am.list().defaultAccountId, atx = () => am.list().defaultCodexAccountId, modelOf = (x) => { const a = (x.spawned[0] || { args: [] }).args, i = a.indexOf('--model'); return i >= 0 ? a[i + 1] : null; };

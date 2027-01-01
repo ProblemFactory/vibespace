@@ -12,6 +12,7 @@ const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase()), dash = (s) 
 
 class Txt { constructor(v) { this.nodeType = 3; this.nodeName = '#text'; this.data = String(v); this.parentNode = null; } get textContent() { return this.data; } set textContent(v) { this.data = String(v); } get outerHTML() { return esc(this.data); } remove() { this.parentNode?.removeChild(this); } get isConnected() { return !!this.parentNode?.isConnected; } }
 /** one compound («button.on[data-x="1"]:not(.y)») → a test of one element */
+// scope-census: installs document
 function compound(src) {
   const tests = []; let s = src;
   while (s) {

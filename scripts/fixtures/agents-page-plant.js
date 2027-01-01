@@ -9,6 +9,7 @@
 //   window.__plant.asked  the requests this script answered, in their order (what a press asked)
 //
 // THE CLOCK STANDS AT ONE MOMENT AT EACH START (window.__plantClock, an instant) and runs on from there: two pictures say the same times and the same countdowns.
+// scope-census: installs window, localStorage, location
 (() => {
   if (window.__plant) return;
   try { localStorage.setItem('vibespace.agentsMachine', 'all'); } catch { }   // (it begins with all machines)
@@ -66,7 +67,7 @@
   const NOTES = P.NOTES = { 'pool-main': '到期近的先用', 'sub-main': '4821 09 NoReset', 'sub-work': '7350 21 NoReset', 'sub-studio': '2096 14 1xFableReset', 'sub-spare': '1xFableReset', 'sub-weekend': '5518 03 NoReset', 'sub-side': '6742 27 2xFableReset', 'sub-night': '卡是公司的，私事别用。二十号前把额度用完。续费先问财务的小周。', 'sub-small': '3307 11 NoReset', 'sub-lab': '8164 30 1xReset', 'sub-laptop': '0925 05 NoReset', 'key-company': '每月上限 $50', 'key-client': '账单月底寄客户', 'cxs-one': '1190 18 NoReset', 'cxs-two': '4463 02 1xReset', 'cxs-share': '6071 25 NoReset', 'agy-home': '2284 16' };
   for (const a of P.accounts) a.note = NOTES[a.id] || null;
   for (const p of P.accounts) if (p.pooled) { const m = P.accounts.find((a) => a.id === p.current) || {}; Object.assign(p, { currentName: m.name || null, email: m.email || null, subscriptionType: m.subscriptionType || null, memberOptions: p.members.map((id) => { const a = P.accounts.find((x) => x.id === id); return { id, name: a.name, email: a.email, loggedIn: true }; }), loginState: p.id === 'pool-main' ? { ...P.accounts.find((a) => a.id === 'sub-side').loginState, worstName: 'Side projects & long-running research', worstId: 'sub-side' } : { state: 'ok' } }); }
-  P.defaults = { defaultAccountId: 'pool-main', defaultCodexAccountId: 'cxp-main', defaultAntigravityAccountId: 'agy-home' };
+  P.defaults = { defaultAccountId: 'pool-main', defaultsSetBy: { defaultAccountId: { kind: 'person', name: 'Chrome, Android', at: now - 2 * H } }, defaultCodexAccountId: 'cxp-main', defaultAntigravityAccountId: 'agy-home' };
   P.tails = { accounts: { 'key-company': 'Wm3k', 'key-client': 'q9Td' }, cliKey: null, providers: { 'pv-deepseek': '7c2e', 'pv-openrouter': 'b04f' } };
   let gen = 1;   // the word that says a list is another one than the last
   const accountsAnswer = () => ({ providerRows: providerRows(), keptSignIns: [], ...P.defaults, accounts: P.accounts, homeStorage: { antigravity: 'same' }, tailsGen: 'plant:' + gen, subscription: { loggedIn: true, email: 'zhuli@example.com', plan: null }, cliKey: { present: false }, sameAccount: {}, hostNames: { 'h-mini': '书房的 Mac mini', 'h-gpu': 'gpu-box' } });

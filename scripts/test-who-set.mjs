@@ -16,6 +16,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { installPageDom } from './lib/page-dom.mjs';
 import { keyWorld, serve, require, REPO, KEY } from './lib/key-world.mjs';
+// scope-census: installs document
 
 const { ok, report } = checker(), J = JSON.stringify, read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), M = mutantCopies('who-set', REPO);
 const SET = require(path.join(REPO, 'src/set-by.js')), WHO = require(path.join(REPO, 'src/server/who-set.js'));

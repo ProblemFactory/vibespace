@@ -62,6 +62,7 @@ export const CENSUS = [
   ['artifacts-window.js', 'combobox', 'widget', 'the Artifacts window\'s rail (role=listbox; a click / Enter = the group filter — lane artifacts-list-scale)'],
   ['account-note.js', 'textarea', 'text', 'row B-6631: the note of an account, written under its name on Manage agents (text: a person\'s)'],
   ['account-note.js', 'tabindex', 'control', 'row B-6631: the pen of an account that has no note (-1: a pointer\'s and a finger\'s; the keys have «Note…» in the row\'s «…»)'],
+  ['program-cards.js', 'tabindex', 'control', 'row B-6631: the box of a program\'s accounts that a press opens takes the focus itself (-1), so its arrows and Escape are heard; its own rows are buttons'],
   ['account-money-view.js', 'tabindex', 'control', 'row B-6631: each sum of the strip over Manage agents (-1: a finger\'s own target; for the keys its arrow is the one stop)'],
   ['artifacts-window.js', 'tabindex', 'widget', 'the Artifacts window\'s rail items (0) and table rows (-1; Enter opens — lane artifacts-list-scale)'],
   ['artifact-card.js', 'tabindex', 'control', 'a deliverable\'s chat card (0, role button, Enter / Space open it beside the chat — lane artifacts-model)'],

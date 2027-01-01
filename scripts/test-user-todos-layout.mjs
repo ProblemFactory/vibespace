@@ -684,7 +684,7 @@ console.log('⑪ NOTICES BY ORIGIN (B-328d) — the closed producer set, the leg
   // `system` row was dropped: nothing has ever filed with by:'system')
   const NO_PRODUCER = {};
   // the DOM's classList.add(a, b) is the only other two-argument add in the tree
-  const NOT_THE_STORE = /\bclassList\s*$/;
+  const NOT_THE_STORE = /\b(?:classList|providers)\s*$/;   // (providers: the store of the keys that programs share, add(what, { by }))
   /** skip a template literal starting at src[i] === '`' (with ${…} nesting) */
   const skipTpl = (src, i) => {
     i++;
