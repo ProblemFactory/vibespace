@@ -180,18 +180,19 @@ const rowCost = (r) => costWords(r, t, fmtCost, fmtTok, { pricesHeld: PRICES_HEL
 const PALETTE = ['var(--accent)', 'var(--green, #3fb950)', 'var(--yellow, #e5c07b)', 'var(--red, #e55)', 'var(--blue, #61afef)', 'var(--magenta, #c678dd)', 'var(--cyan, #56b6c2)', 'var(--text-dim)'];
 
 // ── A TEAM IS ONE ROW (the person's word of 2026-12-31) ──
-/** the first cell of a team's row in a table: the arrow, that it is a team with its name, in the words of the charts, and of how many its figure is */
+/** the first cell of a team's row in a table: the arrow, that it is a team with its name, in the words of the charts, and of how many its figure is; of a deleted one, while it is unfolded, the button that takes its name away */
 export function teamCell(td, row) {
   const name = teamName(row, t);
-  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false" aria-label="${escHtml(t('Show its members'))}">${UI_ICONS.chevronRight}</button>${escHtml(name)}</span><span class="usage-sess-proj">${escHtml(teamNote(row, t))}</span>`;
+  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false" aria-label="${escHtml(t('Show its members'))}">${UI_ICONS.chevronRight}</button>${escHtml(name)}</span><span class="usage-sess-proj">${escHtml(teamNote(row, t))}${row.team.deleted && row.name ? ` <button type="button" class="usage-unname" title="${escHtml(t('The row is then called «Deleted team». What it used stays.'))}">${escHtml(t('Take the name away'))}</button>` : ''}</span>`;
 }
-/** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted */
-export function teamPress(tr, row, { open, lines }) {
+/** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted · `unname(key)`: a deleted one's name is taken away */
+export function teamPress(tr, row, { open, lines, unname = null }) {
   tr.classList.add('usage-team-row'); tr.dataset.team = row.key; const arrow = tr.querySelector('.usage-fold'); let kin = null;
   const show = (on) => {
     if (on && !kin) { kin = lines(); tr.after(...kin); } for (const el of kin || []) el.hidden = !on;
     tr.classList.toggle('is-open', on); arrow.setAttribute('aria-expanded', String(on)); const words = on ? t('Hide its members') : t('Show its members'); arrow.title = words; arrow.setAttribute('aria-label', `${teamName(row, t)}: ${words}`);
   };
+  const off = tr.querySelector('.usage-unname'); if (off) off.onclick = (e) => { e.stopPropagation(); off.disabled = true; Promise.resolve(unname && unname(row.key)).finally(() => { off.disabled = false; }); };
   tr.onclick = () => { if (String(window.getSelection?.() || '')) return; const on = !open.has(row.key); if (on) open.add(row.key); else open.delete(row.key); show(on); };   // (words being marked with the mouse are no press)
   show(open.has(row.key));
 }
@@ -549,7 +550,7 @@ function chartTable(body, rows, mlist, panel, data, teams = {}) {
     const tr = rowOf(r.raw, r.value, String(r.key)); tbl.appendChild(tr); if (!(r.raw && r.raw.team)) continue;
     teamCell(tr.firstElementChild, r.raw);
     const lines = () => teamLines(r.raw, (x) => valueOf(x, keys[0])).map((l) => { const el = l.member ? rowOf(l.member, 0, memberName(l.member, t)) : rowOf(l.figures, 0, goneName(l, t)); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); const add = (html) => el.firstElementChild.insertAdjacentHTML('beforeend', html); if (l.member && l.member.lead) add(` <span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>`); if (l.by) add(`<span class="usage-sess-proj">${escHtml(memberNote(l, t))}</span>`); return el; });
-    teamPress(tr, r.raw, { open: teams.open || new Set(), lines });
+    teamPress(tr, r.raw, { open: teams.open || new Set(), lines, unname: teams.unname });
   }
   body.appendChild(tbl);
 }

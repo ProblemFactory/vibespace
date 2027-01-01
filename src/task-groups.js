@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftNamesOf, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const PEOPLE = require('./team-people.js'); // PURE: who is of a team, and from when to when
@@ -3837,9 +3837,10 @@ class TaskGroupManager {
       if (!KINDS.includes(patch.kind)) throw new Error('invalid kind');
       t.kind = patch.kind;
     }
-    if (patch.archived !== undefined) { const was = t.archived === true; t.archived = !!patch.archived; if (!t.archived) delete t.archivedAt; else if (!was) t.archivedAt = Date.now(); }   // (when it was put away: a team counts its members' use up to then, src/server/usage-teams.js)
+    if (patch.archived !== undefined) { const was = t.archived === true; if (was && !patch.archived && TR.isTeam(t)) { const away = PEOPLE.awayOf([...PEOPLE.awayOf(t.away), { from: PEOPLE.endOf(t), till: Date.now() }]); if (away.length) t.away = away; } t.archived = !!patch.archived; if (!t.archived) delete t.archivedAt; else if (!was) t.archivedAt = Date.now(); }   // (when it was put away: a team counts its members' use up to then, and again from when it is back, src/server/usage-teams.js)
     if (patch.objective !== undefined) t.objective = String(patch.objective || '');
     const before = members && TR.isTeam(t) ? t.sessions || [] : [], out = before.filter((k) => !members.some((x) => sameConversation(x, k)));   // row B-5418: who leaves the team by this write
+    if (members && TR.isTeam(t)) t.led = this._comeIn(t, t.led, members.filter((k) => !before.some((x) => sameConversation(x, k))));
     if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
     // (folders = exactly these 自动发现会话 folders, contextDir = this 记笔记 folder / null = none)
@@ -4005,6 +4006,11 @@ class TaskGroupManager {
   }
   /** …the ones that are not there again under their id (a backup brought them back) → [{ id, title, at, lead, members: [{ key, as, by, left? }], spans: [{ sid, key, from, till }] }], the one that was deleted last at the end */
   goneTeams() { return (Array.isArray(this._state.goneTeams) ? this._state.goneTeams : []).filter((x) => x && typeof x.id === 'string' && Array.isArray(x.spans) && Array.isArray(x.members) && !this._has(x.id)); }
+  /** …and the name of one goes from there, on the person's press in the Usage window: what it used stays, in a row without a name → is there one */
+  unnameGone(id) {
+    this._refuseUnread('taking away the name of a deleted team'); const row = this.goneTeams().find((x) => x.id === id); if (!row) return false;
+    if (row.title) { this._state.goneTeams = this._state.goneTeams.map((x) => (x === row ? { ...row, title: '' } : x)); this._save(); } return true;
+  }
   /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter. Until it is handed
    *  over nobody knows what it holds: rightsOf says so, and a delete waits */
   setCodes(codes) { this._codes = typeof codes === 'function' ? codes : () => codes; }
@@ -4085,7 +4091,7 @@ class TaskGroupManager {
     // the census cure (finding 3): a conversation bound AGAIN after its archive stays — an unbind still owed for it is not retried
     // (it re-enters the baseline: the person's later act wins)
     this._archRebound([key]);
-    const led = TR.isTeam(t) && (says || back) ? TR.withMember(t.led, key, says || {}, Date.now(), { came: !!back }) : t.led;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
+    const said = TR.isTeam(t) && says ? TR.withMember(t.led, key, says, Date.now(), { came: !!back }) : t.led, led = TR.isTeam(t) && back ? this._comeIn(t, said, [key]) : said;   // (whoever put it there, its row says since when it is in the team: what it did before is not the team's)
     if (back || led !== t.led) {
       if (back) { t.sessions = [...t.sessions.filter((k) => !sameConversation(k, key)), key]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
@@ -4319,6 +4325,12 @@ class TaskGroupManager {
     if (r.left.length) t.left = r.left; else delete t.left;
     const lost = (r.dropped || []).filter((m) => m.by !== 'archive').length;
     if (lost) console.warn(`[tasks] ${t.id}: ${lost} of the conversations taken out of it longest ago are not kept in mind any more (at most ${LEFT_MAX})`);
+  }
+  /** WHO COMES ONTO THE LIST OF A TEAM NOW (`keys`), said in their rows BEFORE the marks of who left are lifted: one that was of it before and left is in it anew from now on, and was until then (team-record cameBack) → the record */
+  _comeIn(t, led, keys) {
+    const marks = leftMarks(t.left), at = Date.now();
+    for (const k of keys) { const m = marks.find((x) => leftNamesOf(x).some((y) => sameConversation(y, k))), next = TR.withMember(led, k, {}, at, { came: true }), row = (next.members || []).find((r) => r && r.key && sameConversation(r.key, k)), till = m ? Number(m.at) || 0 : Number(row && row.outAt) || 0; led = m || till ? TR.cameBack(next, k, { till, at }) : next; }
+    return led;
   }
   /** the members written whole (`next`), judged against who was taken out → what _setLeft takes, or a throw by name */
   _leftOfWrite(t, next, by) {
@@ -5229,7 +5241,7 @@ class TaskGroupManager {
         id: raw.id,
         title: keep('title', named),
         kind: KINDS.includes(raw.kind) ? raw.kind : 'task',
-        archived: !!raw.archived, ...(raw.archived && Number(raw.archivedAt) > 0 ? { archivedAt: Number(raw.archivedAt) } : {}),
+        archived: !!raw.archived, ...(raw.archived && Number(raw.archivedAt) > 0 ? { archivedAt: Number(raw.archivedAt) } : {}), ...(PEOPLE.awayOf(raw.away).length ? { away: PEOPLE.awayOf(raw.away) } : {}),
         attention: raw.attention && typeof raw.attention === 'object'
           ? { reason: keep('reason', raw.attention.reason || ''), since: Number(raw.attention.since) || now } : null,
         objective: typeof raw.objective === 'string' ? keep('objective', raw.objective) : '',

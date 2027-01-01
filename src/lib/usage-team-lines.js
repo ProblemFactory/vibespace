@@ -21,7 +21,7 @@ export function teamLines(row, val) {
 /** the three of a team that used most, for where nothing can be unfolded: [{ name, … }] of `members`, by `val` */
 export const firstThree = (members, val) => [...(members || [])].filter((m) => val(m) > 0).sort((a, b) => val(b) - val(a)).slice(0, 3);
 /** how a team, and a member, is called: the same words in a table, a chart and a tip */
-export const teamName = (row, t) => { const w = t('Team: {team}', { team: row.name || row.key }); return row.team.deleted ? `${w} ${t('(deleted)')}` : row.team.archived ? `${w} ${t('(archived)')}` : w; };
+export const teamName = (row, t) => { if (row.team.deleted && !row.name) return t('Deleted team'); const w = t('Team: {team}', { team: row.name || row.key }); return row.team.deleted ? `${w} ${t('(deleted)')}` : row.team.archived ? `${w} ${t('(archived)')}` : w; };
 /** …and the small line under its name: of a team, that its figure is that of so many together; of one that a member opened, whose it is (a deeper line alone says it to nobody) */
 export const teamNote = (row, t) => t('{n} sessions together', { n: (row.members || []).length });
 export const memberNote = (line, t) => (line.by ? t('Opened by {name}', { name: memberName(line.by, t) }) : '');

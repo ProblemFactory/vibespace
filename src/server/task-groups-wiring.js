@@ -353,6 +353,11 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     }
     catch (e) { refused(e); }
   });
+  /** the name of a deleted team goes from the Usage window, where it stays with what the team used (src/task-groups.js unnameGone): the person's own press there */
+  app.delete('/api/tasks/gone/:id/name', (req, res) => {
+    try { if (!tasks.unnameGone(req.params.id)) return res.status(404).json({ error: 'no deleted team is kept under that id', code: 'no_gone_team' }); onDisk(res, { success: true }); }
+    catch (e) { res.status(e && e.code === 'TASK_GROUPS_UNREAD' ? 503 : 400).json({ error: (e && e.message) || String(e), ...(e && e.code ? { code: e.code } : {}) }); }
+  });
   // Granular tag ops (atomic server-side — concurrent clients can't clobber
   // each other's read-modify-write of the sessions array)
   const convOps = require('./conversation-ops.js'); convOps.provide({ tasks, spendGuard, membersLanded: () => taskFanout.flush() }); // lane automation-verbs: the conversation verbs' seams reach the task store + THE spend guard (an automation open is charged there)

@@ -4,6 +4,7 @@
  * file is read. ONE RULE FOR BOTH, so that the two say one figure for one stretch of time:
  *   · ONLY WHAT WAS DONE IN THE TEAM COUNTS: from when a member came into it, and where that is not known from when the team was made.
  *   · WHOEVER LEFT IT (archived, taken out) COUNTS UP TO THEN, also where it was brought out of the archive since (`outAt`, src/team-record.js). Where nobody can say when it left, nothing of it is counted, and it is named.
+ *   · WHOEVER LEFT IT AND CAME IN AGAIN is of it in each of the two times, and not in between (`stays` of its row); so is a team that was put away and brought back (`away` of the group).
  *   · WHAT ONE DID BEFORE IT WAS CLEARED is its own still, under the id it goes on with; so is what it did before its id changed (a copy at a resume), by the list that the Task Groups keep of that (`namesBefore`).
  */
 const { sameConversation, conversationOf, leftMarks, leftNamesOf } = require('./task-membership.js');
@@ -16,16 +17,19 @@ function peopleOf({ members = [], here: list = [], left: marked = [], createdAt 
   for (const m of marks) if (!m.k.startsWith('webui:')) last(m.k);
   const ids = new Map([...list, ...left.keys()].map((k) => [conversationOf(k), k])), came = new Map(), opener = new Map(), made = Number(createdAt) || 0;
   // (the row that a cleared chat leaves behind says when it was cleared, not when it came in: the one that has its place now keeps that)
-  const said = (k, m) => { if (m.at && !m.goneOn) came.set(k, Math.min(came.get(k) || Infinity, m.at)); const by = m.by || m.hadBy; if (by && !opener.has(k)) opener.set(k, by); };
+  const stays = new Map(), said = (k, m) => { if (m.stays) stays.set(k, [...(stays.get(k) || []), ...m.stays]); if (m.at && !m.goneOn) came.set(k, Math.min(came.get(k) || Infinity, m.at)); const by = m.by || m.hadBy; if (by && !opener.has(k)) opener.set(k, by); };
   for (const m of members) { const k = last(m.key); ids.set(conversationOf(k), k); ids.set(conversationOf(m.key), k); said(k, m); }
   for (const m of members) if (m.goneOn && here(m.key) && sameConversation(last(m.key), m.key)) { const row = members.find((x) => sameConversation(x.key, end(m.key))); if (row) said(last(m.key), row); }   // (…since when it is here, and who opened it, its place's row says)
-  return { ids, left, how: (k) => how.get(k) || null, keyOf: (cid) => ids.get(String(cid)) || null, came: (k) => came.get(k) || made, sure: (k) => came.has(k), openerOf: (k) => { const by = opener.get(k); return by ? last(by) || by : null; }, openedBy: (k, me) => { const by = opener.get(k); return !!by && sameConversation(last(by) || by, me); } };
+  /** the times in which it was of the team, the last one last: { from, till, guess?: nobody wrote down when it came in */
+  const times = (k) => [...(stays.get(k) || []), { from: came.get(k) || 0, till: left.get(k) || Infinity }].map((s) => (s.from ? s : { ...s, from: made, guess: true }));
+  return { ids, left, times, how: (k) => how.get(k) || null, keyOf: (cid) => ids.get(String(cid)) || null, came: (k) => Math.min(...times(k).map((s) => s.from)), sure: (k) => !times(k).some((s) => s.guess), openerOf: (k) => { const by = opener.get(k); return by ? last(by) || by : null; }, openedBy: (k, me) => { const by = opener.get(k); return !!by && sameConversation(last(by) || by, me); } };
 }
 
 /** THE SAME AS STRETCHES OF TIME: which conversation's requests are the team's, from when to when (both ends in it), and whose → [{ sid, key, from, till, guess?: nobody wrote down when it came in }]. `until`: when the team itself ended (it was archived or deleted), `before`: what ids
- *  were called that changed: [{ was, now, at }], the earliest first. Of whoever left at a time that nobody knows there is none */
-function spansOf(P, { until = Infinity, before = [] } = {}) {
-  const out = [], put = (sid, key, from, till) => { if (P.left.get(key) === 0) return; const a = Math.max(from, P.came(key)), b = Math.min(till, until, P.left.get(key) || Infinity); if (a <= b) out.push({ sid, key, from: a, till: b, ...(P.sure(key) ? {} : { guess: true }) }); };
+ *  were called that changed: [{ was, now, at }], the earliest first, `away`: when it was put away and brought back: [{ from, till }]. Of whoever left at a time that nobody knows there is none */
+function spansOf(P, { until = Infinity, before = [], away = [] } = {}) {
+  const out = [], cut = (from, till) => away.reduce((l, x) => l.flatMap(([a, b]) => (x.till <= a || x.from >= b ? [[a, b]] : [[a, x.from], [x.till, b]].filter(([p, q]) => p <= q))), [[from, till]]);
+  const put = (sid, key, from, till) => { if (P.left.get(key) === 0) return; for (const s of P.times(key)) { const a = Math.max(from, s.from), b = Math.min(till, until, s.till); if (a <= b) for (const [p, q] of cut(a, b)) out.push({ sid, key, from: p, till: q, ...(s.guess ? { guess: true } : {}) }); } };
   for (const [sid, key] of P.ids) put(sid, key, -Infinity, Infinity);
   const way = movesOf(before), ends = new Map(); for (const m of way.all) if (!P.ids.has(m.was)) ends.set(m.was, [...(ends.get(m.was) || []), m.at]);
   for (const [was, ats] of ends) ats.forEach((at, i) => { const key = P.keyOf(way.now(was, at)); if (key) put(was, key, i ? ats[i - 1] + 1 : -Infinity, at); });
@@ -41,11 +45,13 @@ function movesOf(list) {
 /** A TEAM AS ITS USE IS COUNTED, in plain data and by the bare ids → { id, title, lead, members: [{ key, as: its name with its program («claude:<id>»), by: who opened it | null, left?: 'archived' | 'out' }], spans: [{ sid, key, from, till }] }. `raw`: the group as the store has it, `led`: its record as it holds (src/team-record.js read) */
 function teamOf(raw, led, { until = Infinity, before = [] } = {}) {
   const P = peopleOf({ members: led.members, here: raw.sessions, left: raw.left, createdAt: raw.createdAt }), idOf = (k) => (k ? conversationOf(k) : null);
-  return { id: raw.id, title: raw.title, lead: idOf(led.lead), members: [...new Set(P.ids.values())].map((k) => ({ key: idOf(k), as: k, by: idOf(P.openerOf(k)), ...(P.left.has(k) ? { left: P.how(k) } : {}) })), spans: spansOf(P, { until, before }).map((s) => ({ ...s, key: idOf(s.key) })) };
+  return { id: raw.id, title: raw.title, lead: idOf(led.lead), members: [...new Set(P.ids.values())].map((k) => ({ key: idOf(k), as: k, by: idOf(P.openerOf(k)), ...(P.left.has(k) ? { left: P.how(k) } : {}) })), spans: spansOf(P, { until, before, away: awayOf(raw.away) }).map((s) => ({ ...s, key: idOf(s.key) })) };
 }
 /** when a team that is put away ended: an older release did not write that down, and then it is when the group was last changed */
 const endOf = (raw) => (raw.archived ? Number(raw.archivedAt) || Number(raw.updatedAt) || 0 : Infinity);
+/** the times that a team was put away in and brought back from, as they hold: { from, till }, the latest twenty */
+const awayOf = (l) => (Array.isArray(l) ? l : []).filter((x) => x && Number(x.from) > 0 && Number(x.till) > Number(x.from)).map((x) => ({ from: Number(x.from), till: Number(x.till) })).slice(-20);
 /** …and what is kept of it as it is deleted at `at`; null: nobody did anything in it. Its stretches all have an end */
 function goneOf(raw, led, { at, before = [] }) { const t = teamOf(raw, led, { until: Math.min(at, endOf(raw)), before }); return t.spans.length ? { ...t, title: String(t.title || ''), at } : null; }
 
-module.exports = { peopleOf, spansOf, movesOf, teamOf, endOf, goneOf };
+module.exports = { peopleOf, spansOf, movesOf, teamOf, endOf, awayOf, goneOf };

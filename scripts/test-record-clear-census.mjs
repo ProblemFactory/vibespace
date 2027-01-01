@@ -356,6 +356,7 @@ const ROUTES = {
   'POST /api/tasks/:id/progress': 'echo',
   'GET /api/tasks/:id/context': 'reads',                // lane task-group-context: the Task Group window's 「新对话会收到」 — renderContext's exact output (the objective, the backlog note, the activity log) + the Context table's plan
   'GET /api/tasks/:id/progress': 'reads',               // 2.369.204: a page of the live list + data/task-groups-archive/ (the walk plants an archived line and reads it back cleared)
+  'DELETE /api/tasks/gone/:id/name': 'writes',          // the name of a deleted team goes (src/task-groups.js unnameGone); it answers no record
   'GET /api/tasks/:id/rights': 'meta',                  // row B-96a4: what a delete takes with it — kinds and counts of the grants rows, no id, no name, no record's words
   'POST /api/tasks/:id/export': 'exception: the repo task file — a ONE-SHOT export to a path the user picks (last 30 notes, no detail); the product does not track the file, so a later clear cannot follow it (the user deletes or re-exports it)',
   'POST /api/tasks/import': 'writes',                   // declared: a file the user holds re-seeds an EMPTY group's log; an older file restores its own notes (a restore, not a leak)

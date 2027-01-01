@@ -4,14 +4,15 @@
 // And how a grant names a group it can no longer be given to: an archived or a deleted one (goneGroupWords, at the end).
 import { t } from './i18n.js';
 import { GROUP_KINDS } from '../may-use-model.js';
+import { isTeam } from './team-model.js';
 
 /** the kinds under the names their own windows carry */
 const KIND_WORD = { channels: () => t('Channels'), storage: () => t('Storage'), browser: () => t('Browser'), vault: () => t('Vault'), keys: () => t('Automation keys'), connections: () => t('Connections'), exits: () => t('Machines'), windows: () => t('Shared windows') };
 
-/** the confirm's sentences, one line each: the one it always was, then only what applies. `rights` = the hub's answer (src/may-use-model.js
+/** the confirm's sentences, one line each: the one it always was, then only what applies. `team`: what stays of a team, and where (the Usage window goes on with its row, src/task-groups.js _keepsGone). `rights` = the hub's answer (src/may-use-model.js
  *  groupRightsCount), or null (not reached) */
-export function deleteLines(title, rights) {
-  const lines = [t('Delete "{title}"? Sessions will not be deleted.', { title })];
+export function deleteLines(title, rights, { team = false } = {}) {
+  const lines = [t('Delete "{title}"? Sessions will not be deleted.', { title }), ...(team ? [t('Its name and what it used stay in the Usage window. The name can be taken away there.')] : [])];
   if (!rights || rights.unknown || !rights.kinds) return [...lines, t('What this group was allowed goes with it. A place that leaves the group out may let its sessions in again.')];
   const list = GROUP_KINDS.filter((k) => rights.kinds[k] > 0).map((k) => `${KIND_WORD[k]()} ${rights.kinds[k]}`).join(' · '), n = Number(rights.leftOut) || 0;
   if (list) lines.push(t('What this group was allowed goes with it: {list}. A new group starts with nothing, also under the same name.', { list }));
@@ -29,7 +30,7 @@ export function deleteAsker({ rightsOf, sure, remove, boundMs = 2000 }) {
   return async (task) => {
     if (!task || open) return;
     open = true; let yes = false; const stop = new AbortController(), bound = setTimeout(() => stop.abort(), boundMs);
-    try { const rights = await rightsOf(task.id, stop.signal); clearTimeout(bound); yes = await sure(deleteLines(task.title, rights)) === true; }
+    try { const rights = await rightsOf(task.id, stop.signal); clearTimeout(bound); yes = await sure(deleteLines(task.title, rights, { team: isTeam(task) })) === true; }
     finally { clearTimeout(bound); open = false; }
     if (yes) await remove(task.id);
   };

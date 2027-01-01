@@ -490,6 +490,9 @@ html, body {
 .usage-team-row.is-open .usage-fold svg { transform: rotate(90deg); }
 .usage-kin > td:first-child { padding-left: calc(18px + var(--deep, 0) * 16px) !important; }
 .usage-kin-gone { color: var(--text-dim); }
+.usage-unname { margin-left: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.usage-unname:hover { color: var(--text); }
+.usage-team-row:not(.is-open) .usage-unname { display: none; }
 .udash-table .usage-team { font-size: inherit; }
 .usage-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 60px; margin-bottom: 14px; }
 /* (over nothing, never over a colour that no theme has: with one of those the whole paint is void, and the hours of a day had not been seen since this view was made) */
