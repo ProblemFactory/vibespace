@@ -74,13 +74,16 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const found = SAID.turnsIn(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
     const one = async (t) => {
       const typed = []; for (const l of t.typed) { const cards = await g.slab(l, l + 1); if (!cards.length) unread = ref.host ? 'machine' : 'unreadable'; const line = (await g.stands(l, cards)).map((c) => [c, ROOM.typedOn(c)]).find(([, x]) => x); if (line) typed.push({ at: Number(line[0].ts) || t.at, card: null, line: l, ...line[1], ...SAID.quoteOf(line[1]) }); }
-      if (t.mine && !typed.length) return null; const said = await lastIn(g, t.mine ? t.typed[t.typed.length - 1] : t.line, t.ends);
-      if (!t.mine && !said) return null; return { id: `l${t.line}`, at: t.at, line: t.line, mine: t.mine, typed, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until === Infinity ? (said ? said.at : t.at) : t.until, steps: null, ...(t.stopped ? { stopped: true } : {}), ...(t.until === Infinity ? { noEnd: true } : {}) };   // (`noEnd`: its end is not in the file; whether it runs still the file does not know, whoever asked does)
+      if (t.mine && !typed.length) return null; const tail = {}, said = await lastIn(g, t.mine ? t.typed[t.typed.length - 1] : t.line, t.ends, tail), failed = t.stopped ? null : SAID.whyIn(tail.cards, said);
+      if (!t.mine && !said && !failed) return null; return { id: `l${t.line}`, at: t.at, line: t.line, mine: t.mine, typed, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until === Infinity ? Math.max(said ? said.at : t.at, failed ? failed.at : 0) : t.until, steps: null, ...(t.stopped ? { stopped: true } : {}), ...(failed ? { failed } : {}), ...(t.until === Infinity ? { noEnd: true } : {}) };   // (`noEnd`: its end is not in the file; whether it runs still the file does not know, whoever asked does)
     };
     const got = await walk(found, q, one); return { ...got, first: oldest(g.rows), ...(unread ? { unread } : {}) };
   }
-  /** the last words behind the line `after`, looked for at each of `ends` */
-  async function lastIn(g, after, ends) { for (const end of ends) { for (const [a, b] of ROOM.looksFor(after, end)) { const said = ROOM.wordsIn(await g.slab(a, b)); if (said) return said; } after = end; } return null; }
+  /** the last words behind the line `after`, looked for at each of `ends`. `tail`, where it is asked for: `cards` = those right before the last of `ends`, where a program says why a turn ended (one more look where the words stood before a reminder) */
+  async function lastIn(g, after, ends, tail = null) {
+    const over = ends[ends.length - 1], look = async (a, b) => { const cards = await g.slab(a, b); if (tail && b === over) tail.cards = cards; return cards; };
+    for (const end of ends) { for (const [a, b] of ROOM.looksFor(after, end)) { const said = ROOM.wordsIn(await look(a, b)); if (said) { const [w] = tail && !tail.cards ? ROOM.looksFor(end, over) : []; if (w) await look(...w); return said; } } after = end; } return null;
+  }
   /** …of a program that keeps no file here: its list, from its end */
   const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from, Infinity), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
   /** the newest `limit` turns of a fold, the newest first */

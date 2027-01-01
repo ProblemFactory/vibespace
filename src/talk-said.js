@@ -68,7 +68,10 @@ function take(s, c) {
 const ENDED = new Set(['error', 'failed', 'refused', 'max-tokens', 'max-requests', 'stopped', 'max-turns', 'budget']), WHY_MAX = 4000;
 function failedOn(c) { const b = Array.isArray(c.content) ? c.content[0] : null, row = b && b.type === 'system_info' ? b.row : null; return row && ENDED.has(row.code) ? { at: Number(c.ts), card: c.id || null, text: String(b.text || '').slice(0, WHY_MAX), row } : null; }
 /** …laid on the turn above it, which is where the chat's own list has it. Claude says a limit as its last words too: once is enough */
-function fails(s, f) { const t = last(s); if (!t || t.stopped || (t.said && t.said.text && f.text.endsWith(t.said.text))) return false; t.failed = f; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
+const saysIt = (f, said) => !!said && !!said.text && f.text.endsWith(said.text);
+function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.said)) return false; t.failed = f; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
+/** …AND OF A TURN THAT IS READ OUT OF A FILE: the last `cards` before its end, and the words it `said` last → the same | null. Such a row behind which nothing was done any more */
+function whyIn(cards, said) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], f = c && c.role === 'system' && !c.rewound ? failedOn(c) : null; if (f) return saysIt(f, said) ? null : { ...f, card: null }; if (c && (c.role === 'assistant' || c.role === 'tool' || c.status === 'interrupted')) return null; } return null; }
 /** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
 const HAND = ['type', 'key', 'host', 'path', 'name', 'title', 'kind', 'dk', 'url', 'pageId', 'designId'], handOf = (b) => Object.fromEntries(HAND.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
 const isDone = (c) => !(c.status === 'pending' || c.toolStatus === 'pending' || c.toolStatus === 'running');
@@ -193,4 +196,4 @@ function nowOf(s, { works, asks = [], waits = 0 } = {}) {
   if (t.tool && !t.tool.done) return { does: /^(Agent|Task|Workflow|spawn_agent|wait)$/i.test(t.tool.name) ? 'helpers' : /^(Bash|BashOutput|Terminal)$/.test(t.tool.name) ? 'runs' : 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
 }
 
-module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, withSends, onItsWay, reportOf, linesOf, firstLine, requestOf, nowOf };
+module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, withSends, onItsWay, reportOf, linesOf, firstLine, requestOf, nowOf };

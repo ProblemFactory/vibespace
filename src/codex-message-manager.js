@@ -496,6 +496,7 @@ class CodexMessageManager extends MessageWindow {
     this._queueVerbs = null;              // the verb list that publication named (null = a pre-verb-table wrapper)
     this.pendingToolCalls = new Map();
     this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
+    this._errorLine = null;               // the program's own `error` line, read a moment ago: { error, n: the cards drawn by then } (_failureOnEnd)
     this.toolCallMessageIds = new Map();
     this.pendingApprovals = new Map();
     this.streamingAgentMessages = new Map();
@@ -2479,7 +2480,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'thread_reverted') return this._processThreadReverted(event, emit);
 
     if (type === 'task_started') {
-      this._cmdOpen.clear();   // r14303: a new turn's commands are its own
+      this._cmdOpen.clear(); this._errorLine = null;   // r14303: a new turn's commands are its own, and so is why it ends
       this._refusedTurn = null;   // r13471 B3 / r13556: a new turn is a new attempt — its refusal is its own card
       if (event.turn_id || event.turnId) {
         // (the wrapper says a turn's settings, `turn_context`, in front of its begin, so its id is the one of now already: the turn's own row says whether this is its first begin)
@@ -2533,21 +2534,25 @@ class CodexMessageManager extends MessageWindow {
       // (…and an end that names a turn begun before the one that runs is that one's, read late: the program's file and the wrapper's stream each tell it)
       const named = String(event.turn_id || ''), before = named && named !== this._turnNow && this._placeOf(named) < this._placeOf(this._turnNow), over = !this._turnRunning || (named ? !before : type !== 'task_failed');
       if (over) this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
-      this._turnNamed(this._itemTurn = String(event.turn_id || '')); if (type === 'task_failed') this._compacting.length = 0;   // B-437e unit 3a: the line of its end is its own
+      this._turnNamed(this._itemTurn = String(event.turn_id || ''));   // B-437e unit 3a: the line of its end is its own
       if (over || event.will_retry === true) this._finalizeStreaming(emit, { includeReasoning: true });   // (what the program tries again it writes anew, under another id: the half it had is not gone on with)
-      if (type === 'task_failed') {
-        const refusal = refusalBy(this._refusalOf, event);
+      const fails = type === 'task_failed' ? event : type === 'task_complete' ? this._failureOnEnd(event) : null, end = fails && named ? this._turnRow(named) : null;
+      const other = !!end && !!end.failed && (end.failed === 'file' || fails !== event);   // one end, told by the program's file and by the wrapper: the first of the two is drawn
+      if (end && !end.failed) end.failed = fails === event ? 'wrapper' : 'file';
+      if (fails) {
+        this._compacting.length = 0;
+        const refusal = refusalBy(this._refusalOf, fails);
         // 主开发 r13471 B3 (narrow): ONE REFUSAL, ONE CARD. The wrapper forwards the app-server's error notification AND the failed turn's
         // end each as a task_failed, nothing linking the two: a second report of a turn this reader has already marked as a refused model
         // — no new attempt between them (a turn start, a compaction start, the person's own message: r13556), the same model named — is
         // not drawn again. Every other failure is drawn as before (not measured)
         const again = !!refusal && !!this._refusedTurn && this._refusedTurn.model === refusal.model;
         const lost = MessageWindow.lostSays(event.webui_says);
-        if (!again && !this._tornTold(event)) {
+        if (!again && !other && !this._tornTold(event)) {
           const msg = this._create({
             role: 'system',
             status: 'error',
-            content: [{ type: 'system_info', text: event.error ? `Error: ${event.error}` : 'Error', row: { code: 'error', ...(lost ? { says: lost } : {}) } }],   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
+            content: [{ type: 'system_info', text: fails.error ? `Error: ${fails.error}` : 'Error', row: { code: 'error', ...(lost ? { says: lost } : {}) } }],   // `row`: which row it is, for the page's words (src/lib/notice-words.js rowWords)
           });
           // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model (its measured codes, a remote compact's
           // failure too) — the message marked for its card; its words stay its content (under «Details»); nothing is started
@@ -2778,8 +2783,19 @@ class CodexMessageManager extends MessageWindow {
       return;
     }
 
+    if (type === 'error') this._errorLine = { error: event, n: this.total };
     if (SKIPPED_EVENT_TYPES.has(type)) return;
     this._noteUnknown('event_msg', type, event, emit);
+  }
+
+  /** DOES THE PROGRAM'S OWN FILE SAY THAT THIS TURN FAILED? It knows no `task_failed`, which is the wrapper's word (read live, and gone from its
+   *  buffer some time after): the reason stands on the turn's end (`error`: core's {message, codex_error_info}, or bare words), or on an `error`
+   *  line of its own behind which nothing was drawn before that end. An end without a last word says nothing by itself: a turn may end so
+   *  → the same as the wrapper's record of it | null */
+  _failureOnEnd(event) {
+    const line = this._errorLine, e = event.error || (line && line.n === this.total ? line.error : null); this._errorLine = null; if (!e) return null;
+    const text = typeof e === 'string' ? e : typeof e.message === 'string' ? e.message : '';
+    return { type: 'task_failed', turn_id: event.turn_id, error: text, codexErrorInfo: (typeof e === 'object' && (e.codex_error_info ?? e.codexErrorInfo)) || null };
   }
 
   _processServerRequest(payload, emit) {
