@@ -23,7 +23,9 @@ const show = (x) => JSON.stringify(x), sleep = (ms) => new Promise((r) => setTim
 // the program: `starts` gets a line a start; the files `turn` and `shell` in its folder: a turn runs in it, a terminal stands in it; DEAF: it asks nobody for a word. It ends by itself once its folder is gone
 const OC = path.join(ROOT, 'opencode');
 fs.writeFileSync(OC, `#!/usr/bin/env node
-if (process.argv[2] === '--version') { console.log('1.19.6'); process.exit(0); }
+const two = () => { try { return require('fs').readFileSync(process.env.OC_DIR + '/two', 'utf8'); } catch { return ''; } };   // (version 2 stands there by now)
+if (process.argv[2] === '--version') { console.log(two() || '1.19.6'); process.exit(0); }
+if (process.argv[2] === 'session') { if (!two() || process.argv[4] !== 'ses_new') { console.error('Session not found: ' + process.argv[4]); process.exit(1); } console.log(JSON.stringify({ info: { id: 'ses_new' }, messages: [{ type: 'user', id: 'm1', text: 'hello' }] })); process.exit(0); }
 const fs = require('fs'), http = require('http'), E = process.env, D = E.OC_DIR, port = Number(process.argv[process.argv.indexOf('--port') + 1]);
 const word = E.DEAF ? '' : E.OPENCODE_SERVER_PASSWORD || '', want = 'Basic ' + Buffer.from((E.OPENCODE_SERVER_USERNAME || 'opencode') + ':' + word).toString('base64'), has = (f) => fs.existsSync(D + '/' + f);
 http.createServer((q, r) => { let b = ''; q.on('data', (x) => { b += x; }); q.on('end', () => {
@@ -35,6 +37,7 @@ http.createServer((q, r) => { let b = ''; q.on('data', (x) => { b += x; }); q.on
   if (p === '/pty' && q.method === 'POST') { fs.appendFileSync(D + '/shells', b + '\\n'); return say({ id: 'pty_1' }); }
   if (p === '/pty') return say(has('shell') ? [{ id: 'pty_1', status: 'running' }] : []);
   if (p === '/session/ses_1/revert') { fs.writeFileSync(D + '/reverting', ''); return void setTimeout(() => say({ id: 'ses_1', revert: { messageID: 'm1' } }), 400); }
+  if (p === '/session/ses_old') return say({ id: 'ses_old' }); if (p === '/session/ses_old/message') return say([]);
   say({}, 404); }); }).listen(port, '127.0.0.1', () => fs.appendFileSync(D + '/starts', JSON.stringify({ port, pid: process.pid, word: E.OPENCODE_SERVER_PASSWORD || '' }) + '\\n'));
 setInterval(() => { if (!fs.existsSync(D)) process.exit(0); }, 100);
 `, { mode: 0o755 });
@@ -119,7 +122,7 @@ const [t1, t2] = await Promise.all([terminal({}), terminal({ OPENCODE_SERVER_PAS
 ok(t1.OPENCODE_SERVER_PASSWORD === '' && !('OPENCODE_SERVER_PASSWORD' in t2), "the shell of a terminal is a person's: the word of the service is not handed on to it, a word of the person's own is", show({ t1, t2 }));
 
 console.log('⑧ the twin over ssh');
-const op = (w) => new Promise((done) => { const c = spawn(process.execPath, [path.join(REPO, 'data/bin/vibespace-opencode-op')], { env: { ...w.env, HOME: w.d, OPENCODE_CMD: OC }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (x) => { out += x; }); c.on('close', () => { try { done(JSON.parse(out)); } catch { done({ out }); } }); c.stdin.end(show({ op: 'state', params: {} })); });
+const OP = 'data/bin/vibespace-opencode-op', op = (w, ask = { op: 'state', params: {} }, file = path.join(REPO, OP)) => new Promise((done) => { const c = spawn(process.execPath, [file], { env: { ...w.env, HOME: w.d, OPENCODE_CMD: OC }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = ''; c.stdout.on('data', (x) => { out += x; }); c.on('close', () => { try { done(JSON.parse(out)); } catch { done({ out }); } }); c.stdin.end(show(ask)); });
 const twin = async (o = {}) => { const w = world(), base = path.join(w.d, '.vibespace'), recOf = () => JSON.parse(fs.readFileSync(path.join(base, 'opencode-serve.json'), 'utf8')); fs.mkdirSync(base);
   if (o.before) { if (o.busy) w.mark('turn'); await w.before(); const r = w.record(); if (!o.agents) delete r.command; fs.writeFileSync(path.join(base, 'opencode-serve.json'), show(r)); }
   const a = await op(w), b = await op(w), rec = recOf(), wp = path.join(base, 'opencode-serve.word'), out = { a: a.result?.port, b: b.result?.port, err: a.error || b.error, old: w.old?.port, gone: !!w.gone, stranger: await stranger(rec.port), asks: rec.asks, mode: fs.existsSync(wp) ? fs.statSync(wp).mode & 0o777 : null, said: show([a, b]).includes(w.starts().at(-1)?.word || '-') };
@@ -128,6 +131,16 @@ const [s1, s2, s3, s4] = await Promise.all([twin(), twin({ before: true }), twin
 ok(s1.a > 0 && s1.a === s1.b && s1.stranger === 401 && s1.asks === 'ours' && s1.mode === 0o600 && !s1.said, 'over ssh the same: a word at the start, its file, and the next ask goes on with it', show(s1));
 ok(s2.gone && s2.a !== s2.old && s2.a === s2.b && s2.stranger === 401, '…one of a release before that nobody uses is ended, and one with a word begins', show(s2));
 ok(!s3.gone && s3.a === s3.old && !s4.gone && s4.a === s4.old, "…one in use stays, and so does one that this machine's agent runs: that agent would start it again", show({ s3, s4 }));
+
+// version 2 is installed there while a service of version 1 that we started, with its word, still runs (the join of 2.369.469)
+const grown = async ({ busy = false, file } = {}) => { const w = world(), open = (id) => op(w, { op: 'read', params: { id } }, file), says = (r) => (r.ok ? (r.result.exported ? 'by the program' : 'by the service') : r.error), rec = () => { try { return JSON.parse(fs.readFileSync(path.join(w.d, '.vibespace', 'opencode-serve.json'), 'utf8')); } catch { return null; } }; fs.mkdirSync(path.join(w.d, '.vibespace'));
+  const before = says(await open('ses_old')), r = rec(), runs = () => { try { process.kill(r.pid, 0); return true; } catch { return false; } }; if (busy) w.mark('turn'); fs.writeFileSync(path.join(w.d, 'two'), 'opencode v2.7.0');
+  const fresh = says(await open('ses_new')), stands = runs(), old = busy ? says(await open('ses_old')) : null, none = says(await open('ses_none')); w.mark('turn', false); const then = says(await open('ses_new')), out = { before, fresh, stands, old, none, then, left: runs(), record: !!rec(), word: fs.existsSync(path.join(w.d, '.vibespace', 'opencode-serve.word')), starts: w.starts().length };
+  if (runs()) PI.signalIdentity(PI.identityFromToken(r.pid, r.start, r.bootId), 'SIGTERM', { what: 'the stand-in service', say: () => { } }); return out; };
+const stays = M.write(OP, anchored(text(OP), 'GROWN = !!rec && opens && !!otherVersion(await versionLineThere());', 'GROWN = false;', 'not-asked'), 'not-asked'), [g1, g2, g3] = await Promise.all([grown(), grown({ busy: true }), grown({ file: stays })]);
+ok(show(g1) === show({ before: 'by the service', fresh: 'by the program', stands: false, old: null, none: 'Session not found: ses_none', then: 'by the program', left: false, record: false, word: false, starts: 1 }), 'over ssh, OpenCode 2 installed under a service of version 1 that nobody uses: the first opening ends it, and the program that stands there answers', show(g1));
+ok(show(g2) === show({ before: 'by the service', fresh: 'by the program', stands: true, old: 'by the service', none: 'Session not found: ses_none', then: 'by the program', left: false, record: false, word: false, starts: 1 }), '…one in which a turn runs stays and answers for what it has, the program for the rest; once the turn is over it goes', show(g2));
+ok(/HTTP 404/.test(g3.fresh) && g3.stands && /HTTP 404/.test(g3.then) && g3.left, 'RED (the program not asked what it is): every opening of a conversation of version 2 is refused by the old service, which runs on', show(g3));
 
 console.log("⑨ a paired machine's older agent");
 const { HostManager } = require(path.join(REPO, 'src/hosts.js')), caps = { now: ['opencode-serve'] };

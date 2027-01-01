@@ -906,9 +906,9 @@ function resolveForm(msg, key, p) {
   if (r.wrong.length || !Object.keys(r.content).length) {
     const what = (r.wrong[0] || '').slice(0, 200), need = r.needs[0];
     notice('error', what ? `Not sent: the answer to «${what}» does not fit what was asked. Wanted: ${FORM.needText(need)}.` : 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: what ? 'acp-ask-wrong' : 'acp-ask-empty', ...(what ? { what, ...need } : {}) } });
-    // …under an id of its own: the hub takes a second answer to one id for a late press; with what was answered, so that nobody types it twice
+    // …under an id of its own: the hub takes a second answer to one id for a late press; with what was answered, WHOLE, so that nobody types it twice and the next Submit sends what they wrote (the record of an accepted answer holds it whole as well)
     const nth = (p.nth || 1) + 1, again = `${p.id}.${nth}`; pendingPermissions.delete(key); pendingPermissions.set(again, { ...p, nth }); meta.pendingRequests[again] = meta.pendingRequests[key]; delete meta.pendingRequests[key];
-    record('permission_request', { ...p.ask, requestId: again, ...(what ? { again: { what, answers: Object.fromEntries(p.form.questions.filter((q) => typeof (msg.answers || {})[q.question] === 'string').map((q) => [q.question, msg.answers[q.question].slice(0, 2000)])) } } : {}) }); scheduleMeta(); return;
+    record('permission_request', { ...p.ask, requestId: again, ...(what ? { again: { what, answers: Object.fromEntries(p.form.questions.filter((q) => typeof (msg.answers || {})[q.question] === 'string').map((q) => [q.question, msg.answers[q.question]])) } } : {}) }); scheduleMeta(); return;
   }
   done({ action: 'accept', content: r.content }, 'answered', r.said);
 }
