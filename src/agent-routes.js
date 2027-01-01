@@ -42,6 +42,7 @@ const { PRIORITIES: BACKLOG_PRIORITIES, sortBacklog, nudgeThreshold, backlogNudg
 const { BACKLOG_CAPS, tooLongOf } = require('./task-groups.js');
 const cliText = require('./agent-cli-text.js'); // lane cli-one-text-arg (PURE): chars = how many characters a free-text route KEPT, echoed by the CLIs as sent: N characters
 const cliCall = require('./cli-call.js'); // lane cli-call-timeouts: the hub's half of the CLI's named wait (stepAhead: a 103 naming the step a route waits on)
+const { acted: actedIn } = require('./server/conv-now.js');   // did the turn that ends take a step
 const { stopNudgeVerdict, turnStartOf } = require('./stop-nudge.js'); // B-a8f0: a turn that bookkept itself stops free (PURE)
 const { artifactsIntroLine } = require('./harnesses/artifacts-of.js'); // PURE: the one Artifacts sentence (lane artifacts-prompt-hint)
 const { renderReminderLine, AGENT_DOC_TOPICS, CHANNELS_REMINDER_SEG } = require('./agent-cli-registry.js'); // PURE: THE agent CLI registry — the reminder's segments, the docs topics (lane cli-registry)
@@ -1628,7 +1629,7 @@ app.get('/api/agent/stop-check', async function stopCheckRoute(req, res) {
     // after its start stops free, however long it ran — FIRST, before the time
     // rule (cooldown → fresh status → exit condition → stale), which is
     // unchanged. A free stop never reaches the spend authorizer.
-    const v = stopNudgeVerdict({ now, turnStartedAt: turnStartOf(s), bookkeptAt: s._bookkeptAt, statusAt: rec && rec.at, lastNudgeAt, nudgesUnanswered: nudgeRec?.n || 0, staleMin, cooldownMin, maxUnanswered });
+    const v = stopNudgeVerdict({ now, acted: actedIn(s), turnStartedAt: turnStartOf(s), bookkeptAt: s._bookkeptAt, statusAt: rec && rec.at, lastNudgeAt, nudgesUnanswered: nudgeRec?.n || 0, staleMin, cooldownMin, maxUnanswered });
     if (v.why === 'never-answered' && !_nudgeExitSaid.has(key)) {
       _nudgeExitSaid.add(key);
       if (_nudgeExitSaid.size > 500) _nudgeExitSaid.clear();

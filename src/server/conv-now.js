@@ -39,5 +39,7 @@ function create({ sessions, keyOf, now = () => Date.now(), later = setTimeout, w
   }
   const it = { watch, heard, read, tell }; up = it; return it;
 }
+/** did the turn that is ending take a step (a command, a file, a helper)? null: nobody can say it here, a terminal or a chat without a list */
+function acted(s) { const l = s && s.mode === 'chat' && s._normalizer && s._normalizer.messages; if (!Array.isArray(l) || !l.length) return null; const t = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l).turns.pop(); return t ? t.steps > 0 : null; }
 let up = null; const current = () => up;
-module.exports = { create, current, TELL_MS, CARDS };
+module.exports = { create, current, acted, TELL_MS, CARDS };

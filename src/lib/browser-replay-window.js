@@ -26,6 +26,7 @@ import { drawOverlay, frameViewer, positionKindText, statusText, showFitsPref, f
 import { frameUrl, timelineLabel, positionText, foldFits, fitCount, isFitEntry } from '../browser-trace.js'; // lane trace-fits: the page-size fold
 import { replayEmpty, frameState, replayKey, playTick, pickSession, pickIndex, PLAY_STEP_MS, isSessionId } from '../browser-sessions.js';
 import { whenText, sessionRowText, emptyText, replayTitle, retentionText, actionsText, durationText, traceHeldText, noPictureText, recordText } from './browser-session-words.js';
+import { rowName } from '../session-name.js';   // what a conversation is called, in every place
 /** lane ui-plain-words browser-profiles-20: a step in a person's words — the verb by the traced action (src/browser-trace.js
  *  TRACED_ACTIONS; scripts/test-plain-words.mjs: every one has a word) and where, «点击 (120, 90)»; the CLI's own line
  *  (timelineLabel: «mouseclick 120,90») is the label's tooltip. */
@@ -67,7 +68,7 @@ function nameOf(app, tg) {
   const rows = (app.sidebar && app.sidebar._allSessions) || [];
   const itself = tg.conversation && rows.find((s) => s.sessionId === tg.conversation || s.backendSessionId === tg.conversation || s.claudeSessionId === tg.conversation);
   const r = itself || (tg.browserKey && rows.find((s) => s.browserKey === tg.browserKey && !(tg.conversation && (s.backendSessionId || s.claudeSessionId))));   // (a row of another conversation that has the browser now is not this one's name)
-  if (r) return (app.sidebar.getCustomName && app.sidebar.getCustomName(r)) || r.webuiName || r.name || '';
+  if (r) return rowName(app.sidebar, r);
   if (tg.browserKey && tg.browserKey.startsWith('hu-')) { const pid = 'bp-' + tg.browserKey.slice(3); const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x.id === pid); return p ? t('{label} · you', { label: String(p.label || '') }) : ''; }
   if (tg.profileId) { const p = ((app._browserProfiles && app._browserProfiles.profiles) || []).find((x) => x.id === tg.profileId); return p ? String(p.label || '') : ''; }
   return '';

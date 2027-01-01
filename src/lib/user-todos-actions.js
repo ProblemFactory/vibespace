@@ -65,6 +65,7 @@ import { windowRowOf, openedAs } from './resume-pacer.js'; // row B-8c35: the wi
 import { answerRelogin } from './relogin-ask.js';   // a held sign-in's two answers: one door for the row, its menu and this item
 import { answerPluginNews } from './plugin-news-ui.js'; // row B-44c1: a plugin's new version — See what changed… / Skip this version
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
+import { rowName } from '../session-name.js';   // what a conversation is called, in every place
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
  *  popup's Inbox tab and the window's Actions tab (B-328d: "same words as the badge"). */
@@ -154,9 +155,7 @@ export function inboxModel(app) {
   const emit = (kind, arg) => { for (const fn of [...listeners[kind]]) { try { fn(arg); } catch (e) { console.warn('[inbox] listener failed:', e); } } };
 
   const sessionFor = (key) => sessionRowOf(app, key);
-  const displayName = (s) => {
-    try { return app.sidebar?.getCustomName?.(s) || s.name; } catch { return s.name; }
-  };
+  const displayName = (s) => rowName(app.sidebar, s);
   // THE WORDS OF AN ITEM (a3 i18n, 2026-09-21): a producer that filed its
   // sentences as STRUCTURE (`i18n.text/detail/source` = `{key, params}`) is
   // worded HERE with the device's t(); an item without it is its own words

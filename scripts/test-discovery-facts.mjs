@@ -141,6 +141,13 @@ ok(verdictOf(bundle.includes('pidLooksClaude')) || verdictOf(bundle.includes('PI
   };
   for (const r of ladderRows(NM)) ok(r.got === r.want, `ladder: ${r.what} → ${JSON.stringify(r.got)}`);
   ok(NM.sessionGivenName({ name: 'first message' }, '') === '' && NM.sessionGivenName({ name: 'm', cliTitle: 'X' }, '') === 'X', 'sessionGivenName: rungs ①–③ only (a window title keeps its own fallbacks)');
+  { // rowName: what a row is called wherever its name stands (For you, a toast, a search, the tasks): in a team as the team calls it. One whose name was given was called by the first words of its chat there, after a compaction by the program's own line
+    const row = { sessionId: 's', cwd: '/w/p', name: 'This session is being continued from…', webuiName: 'Reviewer', nameExplicit: true }, list = { getCustomName: () => '', _nameInTeam: () => '' };
+    const is = [NM.rowName(list, row), NM.rowName({ ...list, _nameInTeam: () => 'Review' }, row), NM.rowName({ ...list, getCustomName: () => 'mine' }, row), NM.rowName(null, row), NM.rowName(list, { name: 'first message' }), NM.rowName(list, null), NM.rowName({ getCustomName() { throw new Error('not up yet'); } }, row)];
+    ok(JSON.stringify(is) === JSON.stringify(['Reviewer', 'Review', 'mine', 'Reviewer', 'first message', '', 'Reviewer']), 'rowName: as its team calls it, else the rename, the given name, the title, the first message; no row and no list are no fault', is);
+    const lib = new URL('../src/lib/', import.meta.url), own = /getCustomName\??\.?\((?:s0?|r|row)\) *\|\| *(?:s0?|r|row)\.(?:name|webuiName)/, others = fs.readdirSync(lib).filter((f) => f.endsWith('.js') && own.test(fs.readFileSync(new URL(f, lib), 'utf8')));
+    ok(others.length === 0 && own.test("app.sidebar?.getCustomName?.(s) || s.name") && own.test('sidebar.getCustomName(s0) || s0.name'), 'no place of the page names a row by a reading of its own, which skips the given name (CONTROL: the two spellings that stood there are seen)', others);
+  }
   const titleRow = (t, extra = {}) => JSON.stringify({ parentUuid: null, sessionId: 's1', type: 'system', subtype: 'session_title_changed', title: t, uuid: 'u-' + t, ...extra });
   ok(D.titleFromText([titleRow('Older'), titleRow('Newer')].join('\n')) === 'Newer', 'a LATER title wins (the newest record in the windows)');
   ok(D.titleFromText(titleRow('  Fix\n  the   login ')) === 'Fix the login' && D.titleFromText(titleRow('   ')) === null && D.titleFromText(titleRow('x', { subtype: 'other' })) === null, 'a title is whitespace-collapsed; a blank title / another subtype names nothing');

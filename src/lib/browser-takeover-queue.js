@@ -19,6 +19,7 @@ import { fetchJson, showToast, showInputDialog, keptHereWords } from './utils.js
 import { agoText } from './user-todos-row.js';
 import { waitingCount } from '../browser-takeover-request.js';
 import { openedAs } from './resume-pacer.js'; // row B-8374: what an open says of its conversation
+import { rowName } from '../session-name.js';   // what a conversation is called, in every place
 
 const EPHEMERAL_REF = '~ephemeral'; // src/browser-stream.js EPHEMERAL_REF — the conversation's own browser (the live view's `profile=`)
 const clock = (ms) => { const d = new Date(Number(ms) || 0); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -32,7 +33,7 @@ export function sessionOfRequest(app, req) {
 /** The conversation's name as this client knows it, else the one the request carried. */
 export function requestConversationName(app, req) {
   const s = sessionOfRequest(app, req);
-  return String((s && (s.webuiName || s.name)) || (req && req.conversationName) || t('a conversation'));
+  return String(rowName(app?.sidebar, s) || (req && req.conversationName) || t('a conversation'));
 }
 
 /** TAKE OVER: the session's live view on THAT browser, the input side taken at once (`take: false` = offered — the view

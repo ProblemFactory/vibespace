@@ -10278,7 +10278,7 @@ This one has **no incident report**, which is the point: §1.4 of the design lis
 peaks: 93 in one day · 184 in a rolling 72h · 21 on ONE conversation in ONE hour
 ```
 
-(this instance runs `stopNudgeStaleMinutes=0` **and** `stopNudgeCooldownMinutes=0` — every-stop mode — which is exactly why the cooldown was never the bound). Alongside it, auto-resume's 130 billed continues in one night (its own essay below).
+(where `stopNudgeStaleMinutes` **and** `stopNudgeCooldownMinutes` are both set to 0, every-stop mode, the cooldown is never the bound). Alongside it, auto-resume's 130 billed continues in one night (its own essay below).
 
 **THE FIX.** ONE authorizer: PURE `src/spend-authorizer.js` (the closed reason set, rolling hour/day windows, two-phase authorize/note, the 80 % notice, and `overageState` — the ONE reader of a record captured since 2.289.0 that had ZERO consumers) + ORCH `src/server/spend-guard.js` (persisted `data/spend-budget.json`, one journal line per (reason, identity, why) per 5 min, one "For you" item per (identity, why) per 6 h, telemetry). It is **constructed inside the pool engine**, because every input it needs is resolved there and its identity must be the engine's OWN `fireIdentityFor` — not a fifth derivation of session→account (§2 of the design: four rival derivations produced five incidents in three days). Wired at every producer: auto-resume (before the pre-fire gate AND again after it, on the identity the continue actually lands on — the gate can re-point the link), the delivery ladder for Background Work notifications and agent messages, the Stop nudge, and the codex reset credit.
 

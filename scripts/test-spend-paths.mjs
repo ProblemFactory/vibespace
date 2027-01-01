@@ -19,8 +19,8 @@
 //   603 Stop-nudge mini-turns across 72 conversations, 2026-07-10 → 2026-09-09
 //   999 forced assistant records reading 536,353,861 cached tokens
 //   peaks: 93 in a day, 184 in a rolling 72h, 21 on ONE conversation in ONE hour
-// (this instance runs with stopNudgeStaleMinutes=0 AND stopNudgeCooldownMinutes=0,
-// i.e. every-stop mode — which is exactly why the cooldown was never the bound.)
+// (where somebody sets stopNudgeStaleMinutes and stopNudgeCooldownMinutes both to 0,
+// every-stop mode, the cooldown is never the bound.)
 // REPLAYED through the real guard with the shipped D6 numbers, that history is
 // refused 20 times (7 slots) to 55 times (one slot) out of 603: this ceiling is
 // a BACKSTOP against bursts and loops, not a routine throttle, and saying
@@ -5284,7 +5284,7 @@ console.log('\n§6 the Stop nudge: a persisted cooldown, an exit condition, and 
   // THE EXIT CONDITION, on its OWN session so the count starts at zero (the
   // nudges above already left three unanswered ones on s1 — that IS the
   // mechanism, and reusing it would measure the fixture instead).
-  settings['agents.stopNudgeCooldownMinutes'] = 0;   // the owner's own setting on this instance
+  settings['agents.stopNudgeCooldownMinutes'] = 0;   // where somebody sets it so
   settings['agents.stopNudgeMaxUnanswered'] = 3;
   sessions.clear();
   const s2 = { agentToken: 'vsst_t', backend: 'claude', cwd: dataDir, name: 'conv2' };

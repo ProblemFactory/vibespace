@@ -1097,7 +1097,7 @@ const SETTINGS_SCHEMA = {
   'agents.stopNudgeStaleMinutes': {
     type: 'number', default: 30, min: 0, max: 240, step: 1,
     label: t('Stop nudge: shortest turn (minutes)'),
-    description: t('The nudge only fires after a turn at least this long, and never after one that wrote something down. 0 = after any turn (with cooldown 0: on every stop of a turn that wrote nothing down).'),
+    description: t('The nudge only fires after a turn at least this long, and never after one that wrote something down or only answered. 0 = however short it was (with cooldown 0: after every turn that did something and wrote nothing down).'),
     when: [{ setting: 'agents.vibespaceIntegration', is: true }, { setting: 'agents.stopBookkeepingNudge', is: true }],
     tier: 'advanced',
     category: t('Integration'), liveApply: true,

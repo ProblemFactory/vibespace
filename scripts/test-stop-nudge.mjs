@@ -36,6 +36,9 @@ const ROWS = [
   ['FIRST RULE: bookkept (progress, no status ever), stale, no cooldown, nudges unanswered ⇒ still free', { turnStartedAt: NOW - 40 * MIN, bookkeptAt: NOW - 39 * MIN, statusAt: null, nudgesUnanswered: 0 }, false, 'bookkept-this-turn'],
   ['FIRST RULE: a bookkept turn under 0/0 every-stop mode ⇒ free', { staleMin: 0, cooldownMin: 0, turnStartedAt: NOW - 2 * MIN, bookkeptAt: NOW - MIN, statusAt: NOW - MIN }, false, 'bookkept-this-turn'],
   ['a turn of 4 min that wrote nothing down, status 30 min old ⇒ short-turn', { turnStartedAt: NOW - 4 * MIN, bookkeptAt: null, statusAt: NOW - 30 * MIN }, false, 'short-turn'],
+  ['a long turn that took no step: it answered, and that is all ⇒ only-words', { acted: false, turnStartedAt: NOW - 35 * MIN, bookkeptAt: null, statusAt: NOW - 50 * MIN }, false, 'only-words'],
+  ['…one that took a step, or of which nobody knows ⇒ stale (blocks)', { acted: true, turnStartedAt: NOW - 35 * MIN, bookkeptAt: null, statusAt: NOW - 50 * MIN }, true, 'stale'], ['(nobody knows)', { acted: null, turnStartedAt: NOW - 35 * MIN, bookkeptAt: null, statusAt: NOW - 50 * MIN }, true, 'stale'],
+  ['…also where somebody set both numbers to 0: it has nothing to write down ⇒ only-words', { acted: false, staleMin: 0, cooldownMin: 0, turnStartedAt: NOW - 2 * MIN, bookkeptAt: null, statusAt: NOW - 50 * MIN }, false, 'only-words'],
   ['a long turn that wrote nothing, in a conversation that did 50 min ago, under a cooldown of an hour ⇒ kept-lately', { cooldownMin: 60, turnStartedAt: NOW - 35 * MIN, bookkeptAt: NOW - 50 * MIN, statusAt: NOW - 50 * MIN }, false, 'kept-lately'],
   ['bookkept BEFORE the turn started, inside the cooldown ⇒ the old rule: cooldown', { turnStartedAt: NOW - 35 * MIN, bookkeptAt: NOW - 50 * MIN, statusAt: NOW - 50 * MIN, lastNudgeAt: NOW - 2 * MIN }, false, 'cooldown'],
   ['a long turn whose status somebody else set 4 min ago ⇒ the old rule: fresh-status', { turnStartedAt: NOW - 30 * MIN, bookkeptAt: null, statusAt: NOW - 4 * MIN }, false, 'fresh-status'],
@@ -75,7 +78,7 @@ const { UserTodoManager } = require('../src/user-todos.js');
 const { TaskGroupManager } = require('../src/task-groups.js');
 const dataDir = path.join(tmp, 'data'); fs.mkdirSync(dataDir);
 const work = path.join(tmp, 'work'); fs.mkdirSync(work);
-const settings = { 'agents.stopNudgeStaleMinutes': 5, 'agents.stopNudgeCooldownMinutes': 5 };   // this instance's owner values
+const settings = { 'agents.stopNudgeStaleMinutes': 5, 'agents.stopNudgeCooldownMinutes': 5 };   // where somebody sets them so
 const realStatus = new SessionStatusManager({ dataDir, onChange: () => { } });
 const statusAge = new Map();   // key → a backdated `at` (a long turn is simulated, never slept)
 const status = {};
@@ -255,7 +258,7 @@ for (const [k, why] of Object.entries(READS)) {
   const i = ar.indexOf("app.get('/api/agent/stop-check'"), j = ar.indexOf('\n});\n', i), body = ar.slice(i, j);
   const v = body.indexOf('stopNudgeVerdict({'), free = body.indexOf('if (!v.block) return res.json({ block: false, why: v.why });'), auth = body.indexOf("spendGuard.authorize({ reason: 'stop-nudge'");
   ok('stop-check: the verdict → a free answer → THEN the spend authorizer (the order a free stop charges nothing by)', v > 0 && free > v && auth > free, { v, free, auth });
-  ok('stop-check: the turn start and the witness are the verdict\'s inputs', verdictOf(/turnStartedAt: turnStartOf\(s\), bookkeptAt: s\._bookkeptAt/.test(body)));
+  ok('stop-check: the turn start and the witness are the verdict\'s inputs', verdictOf(/acted: actedIn\(s\), turnStartedAt: turnStartOf\(s\), bookkeptAt: s\._bookkeptAt/.test(body)));
 }
 
 { // THE SAME TURNS BY THE RULE OF BEFORE AND BY THIS ONE, each with its own first numbers: that nobody reports «working» any more must not buy a turn. Six hundred made-up turns of twelve conversations, half of them under five minutes, one in twelve

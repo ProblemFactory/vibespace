@@ -16,10 +16,11 @@ import { cardPressPlan } from '../card-address.js'; // PURE (CJS): r12613 B — 
 import { currentRows as outboxRows } from './outbox-feed.js'; // r12613 B: the Outbox drafts the page holds
 import { isTeam } from './team-model.js';
 import { startNow } from './late-focus.js'; // B-c87d: the other-desktop go-to lands after the switch: it asks the late-focus door from the press's start
+import { rowName } from '../session-name.js';   // what a conversation is called, in every place
 
 const backendOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(0, i) : ''; };
 const idOf = (key) => { const i = String(key || '').indexOf(':'); return i > 0 ? String(key).slice(i + 1) : ''; };
-const nameOfRow = (app, s) => { try { return app.sidebar?.getCustomName?.(s) || s.name || ''; } catch { return s.name || ''; } };
+const nameOfRow = (app, s) => rowName(app.sidebar, s);
 
 /** The window of conversation `key` built on this page (live or history) → its window id, or null. */
 export function builtWindowOf(app, key, row = null) {

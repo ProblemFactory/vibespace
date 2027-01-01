@@ -79,6 +79,9 @@ export function installSidebarTeam(Sidebar) {
     const talk = (this._teamTalks() || {}).groups, said = (Array.isArray(talk) ? talk : []).find((g) => g.team === team.id), id = key.slice(key.indexOf(':') + 1);
     return calledOf({ s, custom: this.getCustomName?.(s) || '', said: name || said?.members?.find((m) => m.member === id)?.name || '', key, for: (team.led.members || []).find((m) => sameConversation(m.key, key))?.for || '' }) || (team.led.lead && sameConversation(team.led.lead, key) ? '' : tr('Member {id}', { id: id.slice(0, 6) }));
   };
+  /** …of a row of the list, '' where it is in no team (src/session-name.js rowName, the one reading of every place) */
+  proto._nameInTeam = function (s) { const key = this._memberKey(s), team = this._teamOf(key); return team ? this._teamCalls(team, s, key) : ''; };
+
   /** STRAIGHT TO WHAT IT WAITS FOR: its question in For you, else its own chat (or terminal), where a step waits to be allowed */
   proto._toItsQuestion = function (team, s) { this._toWhatWaits(s); };
 

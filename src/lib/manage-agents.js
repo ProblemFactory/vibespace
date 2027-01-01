@@ -4154,7 +4154,7 @@ export function installManageAgents(App, ctx = {}) {
           // t() WITHOUT params keeps the literal {n} — it marks where the
           // number input embeds into the translated sentence.
           // ui-words: {n} marks where the number input is embedded
-          ['agents.stopNudgeStaleMinutes', t('after a turn of {n} min or more'), t('The nudge only fires after a turn at least this long, and never after one that wrote something down. 0 = after any turn (with cooldown 0: on every stop of a turn that wrote nothing down).')],
+          ['agents.stopNudgeStaleMinutes', t('after a turn of {n} min or more'), t('The nudge only fires after a turn at least this long, and never after one that wrote something down or only answered. 0 = however short it was (with cooldown 0: after every turn that did something and wrote nothing down).')],
           // ui-words: {n} marks where the number input is embedded
           ['agents.stopNudgeCooldownMinutes', t('at most once per {n} min per session'), t('After nudging a session once, wait at least this long before nudging it again. 0 = no cooldown.')],
         ]) {

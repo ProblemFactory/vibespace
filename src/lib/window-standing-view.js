@@ -13,6 +13,7 @@ import { i18nParams } from './stopped-why.js';
 import { pressInternalLink } from './internal-link-door.js';   // the press that opens the conversation before, as the line «Cleared» of a chat does (row B-8656)
 import { closeX, putAway } from './put-away.js';
 import { capsOf } from '../backend-caps.js';   // which programs can go on with another conversation inside a terminal: their caps row, never an id
+import { rowName } from '../session-name.js';   // what a conversation is called, in every place
 
 /** how long a press waits for the hub's word that the program ended */
 const END_MS = 30000;
@@ -133,18 +134,18 @@ export function installWindowStanding(App) {
       const all = this.sidebar?._allSessions || [], row = all.find((s) => goesOn(s) && onOf(s) === on && idOf(s) === id && !s.early?.fork) || null;
       const live = (this.sidebar?._webuiSessions || []).find((w) => w.runs === id && goesOn(w) && onOf(w) === on && !w.early?.fork);   // the hub names it beside the terminal's own standing, some seconds before the list has a row for it
       const win = row && row.webuiId ? row : this._rowOfWindow((row && row.runsIn) || (live && live.id)) || row;
-      const name = row ? this.sidebar?.getCustomName?.(row) || row.name || row.cliTitle || short(id) : '';
+      const name = row ? rowName(this.sidebar, row) || short(id) : '';
       return { row, win, name, cwd: row ? row.cwd : '', at: win && win.webuiId && win.webuiId !== terminal ? { id: win.webuiId, name: win.webuiName || name } : null };
     },
     /** a card's line, by the rows that have something to say (sidebar-render) */
     _standLineOf(s) {
       const rows = this.sidebar?._standRows || []; if (!s || (!s.standing && !rows.length)) return null;
       const x = s.standing && s.standing.named ? this._knownOf(s.standing.named, s.webuiId) : null;
-      return rowWords(s, rows, { name: this.sidebar?.getCustomName?.(s) || s.name || '', named: x ? x.name : null, at: x ? x.at : null });
+      return rowWords(s, rows, { name: rowName(this.sidebar, s), named: x ? x.name : null, at: x ? x.at : null });
     },
     _standPress(s, line) {
       if (s.standing) return this._standingPress(s.webuiId, line.press);
-      return line.inside ? this.openInsteadOf({ ...line.inside, id: idOf(s), name: this.sidebar?.getCustomName?.(s) || s.name || '', cwd: s.cwd, hostId: onOf(s) }) : undefined;
+      return line.inside ? this.openInsteadOf({ ...line.inside, id: idOf(s), name: rowName(this.sidebar, s), cwd: s.cwd, hostId: onOf(s) }) : undefined;
     },
 
     /** THE BAR IN THE TERMINAL ITSELF, above its screen, and in a chat above its status line: drawn, changed and taken down by the list's facts alone (sidebar _mergeAndRender) */

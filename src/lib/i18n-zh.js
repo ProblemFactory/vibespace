@@ -4417,7 +4417,7 @@ export default {
   "The daemon is installed but <b>not currently dialed in</b> — ops fall back to ssh until it reconnects (it retries from the machine side).": "守护进程已安装，但<b>当前未拨入</b>——操作会回退到 ssh，直到它重新连接（由机器一侧自动重试）。",
   "The daemon on this machine is <b>dialing in</b> — data-plane ops (files, discovery, transcripts) ride that ws link instead of ssh. ssh stays as the rescue channel.": "这台机器上的守护进程正在<b>拨入</b>——数据面操作（文件、发现、转录）会走这条 ws 链路而非 ssh。ssh 仍作为救援通道保留。",
   "The login held on this machine for this account belongs to someone else — in Manage agents, use “Log in on {host} as “{name}”…”.": "那台机器上为该账号持有的登录实际上属于另一个人 — 请在「管理 agent」里使用「以“{name}”在 {host} 上登录…」。",
-  "The nudge only fires after a turn at least this long, and never after one that wrote something down. 0 = after any turn (with cooldown 0: on every stop of a turn that wrote nothing down).": "只在一个回合至少这么长、又什么都没有记下时才提醒。0 = 任何回合之后（冷却也为 0 时：每个什么都没记下的回合结束都提醒）。",
+  "The nudge only fires after a turn at least this long, and never after one that wrote something down or only answered. 0 = however short it was (with cooldown 0: after every turn that did something and wrote nothing down).": "只在一个回合至少这么长、又什么都没有记下时才提醒；只是答了话的回合不提醒。0 = 再短也算（冷却也为 0 时：每个动过手又什么都没记下的回合之后都提醒）。",
   "The reasons below are guesses from cached data until the machine answers. Retrying shortly.": "在机器响应之前，下方的原因均为根据缓存数据的猜测。稍后会重试。",
   "The {backend} accounts list failed to render — {reason}": "{backend} 账号列表渲染失败 — {reason}",
   "This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.": "该账号在别处已登录——请在本机登录它，或把会话跑在它已登录的那台机器上。",
