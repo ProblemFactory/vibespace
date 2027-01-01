@@ -2669,6 +2669,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-said-ans { margin-block: 12px; }
 .chat-said-ans.is-mid { opacity: .72; }
 .chat-said-none { color: var(--text-dim); font-size: 12px; }
+.chat-said-failed { color: var(--red); font-size: 12px; overflow-wrap: anywhere; } div.chat-said-failed { margin-top: 4px; white-space: pre-wrap; }   /* why a turn ended that failed, under what it had said on the way */
 .chat-said-state { font-size: 11px; color: var(--text-dim); } button.chat-said-state { padding: 0; border: 0; background: transparent; font: inherit; font-size: 11px; cursor: pointer; } .chat-said-state.is-lost { color: var(--yellow); }
 .chat-said-all { display: block; margin-top: 2px; padding: 2px 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
 .chat-said-helper { font-size: 12px; color: var(--text-secondary); } .chat-said-needs .chat-helper-ask-cmd { max-height: 40vh; overflow: auto; white-space: pre-wrap; } .chat-said-needs .chat-permission-inline { margin: 6px 0 0; }

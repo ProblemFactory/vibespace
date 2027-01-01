@@ -29,7 +29,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   const srcOf = (session) => { foldOf(session); return folds.get(session).src; };   // under which names its turns go: another list has other cards, and a page that holds the former ones asks for them again
   /** THE NEWEST TURNS, for whoever looks: the last ones that run or ran, and each word that waits. Of a list that holds only what came since the hub began, a turn that was running then has no beginning: it is left out (`head`) */
   const headOf = (s, fold) => (loaded(s) ? [] : SAID.headOf(fold));
-  function tailOf(s, fold) { const l = fold.turns, [cut] = headOf(s, fold), i = l.map((t, n) => (t.apart ? -1 : n)).filter((n) => n >= 0).slice(-TAIL)[0] || 0; return l.filter((t, n) => (n >= i || t.apart) && (t.mine || t.said || t.asked) && (t !== cut || t.mine)); }
+  function tailOf(s, fold) { const l = fold.turns, [cut] = headOf(s, fold), i = l.map((t, n) => (t.apart ? -1 : n)).filter((n) => n >= 0).slice(-TAIL)[0] || 0; return l.filter((t, n) => (n >= i || t.apart) && (t.mine || t.said || t.asked || t.failed) && (t !== cut || t.mine)); }
   /** …AND THE FILE BELOW THEM, for a chat whose history nobody read here (the usual state of a member that is talked with from here alone). A turn without an end in its file runs still, where the chat works and has begun no other since. What the fold has as well stands in place of the file's own (talk-said.js `joined`: with the lines that only the file has) */
   function overFile(s, fold, works, turns) {
     const head = headOf(s, fold), runs = works && fold.turns.every((t) => t.apart || head.includes(t)), out = new Set(), more = tailOf(s, fold).map((t) => { const its = SAID.twinOf(turns, t); if (its) out.add(its); return SAID.joined(its, t); });
@@ -62,6 +62,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
     for (const r of mine) {
       if (parts.length) await new Promise(setImmediate);   // (the first fold of a long chat takes some ms: of a team, one a turn of the loop)
       const s = privateRooms.liveOf(r.backend, r.cid); if (!key && !loaded(s) && !r.archived) { rest.push(r.key); continue; } if (!key && r.archived) continue;
+      if (listed(s)) nowOf(s, foldOf(s));   // (one that rests has its last turn over BEFORE it is read out: at the first look nothing has said so yet, and the page would wait for the end of it)
       const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && blind ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
       parts.push({ key: r.key, room: r.id, turns, more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }

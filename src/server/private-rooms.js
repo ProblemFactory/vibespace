@@ -84,7 +84,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   /** …of a program that keeps no file here: its list, from its end */
   const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from, Infinity), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
   /** the newest `limit` turns of a fold, the newest first */
-  function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked)).reverse(), turns = all.slice(0, limit); return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity }; }
+  function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked || t.failed)).reverse(), turns = all.slice(0, limit); return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity }; }
   /** …OF A CHAT THAT IS LOADED HERE. The hub's running fold keeps its newest part alone (so many turns, out of so many cards: from `from` on), and what stands above that is in the same list: it is folded now, a piece at a time, from where the page is asked for and no further up than it needs. It is not asked of the file:
    *  a program may keep none here, a machine may be away, and two sources would have to be laid together. A piece begins where a turn begins and goes on to where one does, so none of its turns is cut */
   async function turnsLoaded(n, fold, q) {

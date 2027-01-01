@@ -5,6 +5,7 @@
 // WHAT COUNTS. What the person typed, by the tree's one verdict (./private-room.js typedOn). Several messages of theirs into one running turn are answered once, by that turn's last words, which stand below them all. A turn that somebody else began becomes the person's from the first word they write into it.
 // A WORD THAT WAITS (typed while a turn runs, and held behind it) is no part of that turn: it stands by itself with what became of it (`apart`, its line's `state`, by the one table of src/queue-chips.js) until it is read. One that was read with the turn rode into it;
 // one that the turn ended before is run as a turn of its own, and there the list has no card for its beginning: the first card of the program's says so (`turnStart`), and the words that nothing answered yet begin it.
+// WHY A TURN ENDED, where it failed or ran into a limit (`failed`), stands under its last words in the program's own: what it had said on the way is no answer by itself.
 // Everything else that a turn says last, where nobody asked for it, is told, not answered (`mine` false): the page folds it. A command, a tool, a thought, a message between agents, a notice is no part of it in any form: of what was done only the number of steps stays, and the card at which the whole of it begins.
 const { typedOn, endOf, endsBy, saysOn, textOf, HOOK_RE } = require('./private-room.js');
 const { QUEUE_CHIPS } = require('./queue-chips.js');
@@ -56,13 +57,18 @@ function take(s, c) {
     if (how === 'stopped') { const was = s.open; ends(s, at, true); return was; }
     if (s.open && rides) return false; ends(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
   }
-  if (c.role === 'system') { const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t || !t.mine) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
+  if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t || !t.mine) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
   if (c.role !== 'assistant' && c.role !== 'tool') return false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else ends(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
-  const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held;
+  const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
   if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
   return words(s, t, c);
 }
+/** WHY A TURN ENDED, by the row that a program's reader writes for it (`row`, which src/lib/notice-words.js rowWords puts in the page's language) → { at, card, text, row } | null. A hook that failed, a note, a goal that was refused end no turn, and «interrupted» is the person's own stop */
+const ENDED = new Set(['error', 'failed', 'refused', 'max-tokens', 'max-requests', 'stopped', 'max-turns', 'budget']), WHY_MAX = 4000;
+function failedOn(c) { const b = Array.isArray(c.content) ? c.content[0] : null, row = b && b.type === 'system_info' ? b.row : null; return row && ENDED.has(row.code) ? { at: Number(c.ts), card: c.id || null, text: String(b.text || '').slice(0, WHY_MAX), row } : null; }
+/** …laid on the turn above it, which is where the chat's own list has it. Claude says a limit as its last words too: once is enough */
+function fails(s, f) { const t = last(s); if (!t || t.stopped || (t.said && t.said.text && f.text.endsWith(t.said.text))) return false; t.failed = f; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
 /** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
 const HAND = ['type', 'key', 'host', 'path', 'name', 'title', 'kind', 'dk', 'url', 'pageId', 'designId'], handOf = (b) => Object.fromEntries(HAND.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
 const isDone = (c) => !(c.status === 'pending' || c.toolStatus === 'pending' || c.toolStatus === 'running');
@@ -145,11 +151,11 @@ const reportOf = (r) => ({ id: `r:${r.id}`, at: Number(r.at), mine: false, repor
 function linesOf(turns, asks = [], { one = false, posts = [], sent = [] } = {}) {
   const all = [], several = new Map(), reports = (turns || []).filter((t) => t.report), its = new Map();   // the message to several → its line of answers · a report to the person → the turn it was made in
   for (const r of reports) { const t = turns.find((x) => !x.report && !x.apart && x.who === r.who && x.at <= r.at && (x.until === null || r.at <= x.until + 1e3)); if (t) { const l = its.get(t); if (l) l.push(r); else its.set(t, [r]); } }
-  const twice = new Set([...its].flatMap(([t, l]) => (t.mine ? (t.said ? l : []) : [t])));   // (in a turn of the person's the answer says it, in any other the report does: the same thing is not said twice)
+  const twice = new Set([...its].flatMap(([t, l]) => (t.mine ? (t.said ? l : []) : t.failed ? [] : [t])));   // (in a turn of the person's the answer says it, in any other the report does: the same thing is not said twice)
   for (const t of turns || []) {
     if (twice.has(t)) continue; for (const x of t.asked || []) all.push({ k: 'typed', id: `d:${x.card}:${x.n}`, at: x.at, turn: t, line: x });   // (their answer, under the question)
     if (!t.mine && t.asked && t.said && t.said.at >= t.asked[t.asked.length - 1].at) { all.push({ k: 'answer', id: `a:${t.id}`, at: t.said.at, turn: t }); continue; }   // (…and what is said behind it is said to them, whoever began the turn)
-    if (!t.mine) { if (t.said) all.push({ k: 'told', at: t.said.at, item: { id: t.said.card || t.id, at: t.said.at, text: t.said.text, turn: t } }); continue; }
+    if (!t.mine) { const w = t.said || (t.until !== null && t.failed); if (w) all.push({ k: 'told', at: w.at, item: { id: w.card || t.id, at: w.at, text: t.said ? t.said.text : '', turn: t } }); continue; }   // (one that failed before a word is told as well: whoever reads here would take it for one that rests)
     let many = null;
     for (const [i, x] of t.typed.entries()) {
       const k = !one && x.talk && x.talk.to.length > 1 ? x.talk.id : null; many = k; if (k && several.has(k)) continue;

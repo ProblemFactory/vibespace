@@ -7,6 +7,7 @@ import { inboxModel } from './user-todos-actions.js';
 import { t } from './i18n.js';
 import { linesOf, firstLine, nowOf, onItsWay, requestOf, withSends } from '../talk-said.js';
 import { helperAskHead } from '../helper-ask.js';
+import { rowWords } from './notice-words.js';
 import { requestPre } from './chat-renderers.js';
 import { needsOf, recordsOf } from '../foryou-actions.js';
 
@@ -64,6 +65,8 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   const stateOf = (x) => { const s = STATE[x.line.state]; if (!s) return null; if (['queued', 'handed', 'kept'].includes(x.line.state)) return el('span', 'chat-said-state', s()); const b = btn(s(), () => whole(x.turn), 'chat-said-state is-lost'); return b; };
   /** words that a page of older ones brings cut: that they are, and the press that leads to all of them */
   const cutAt = (words, turn) => (words && words.cut ? btn(t('Show all'), () => whole(turn), 'chat-said-all') : null);
+  /** WHY IT ENDED, in the program's own words, where the turn failed or ran into a limit: what stands above it is as far as it came. A turn that runs still may yet go on */
+  const whyWords = (turn) => (turn.failed && turn.until !== null ? rowWords(turn.failed, t) || turn.failed.text : ''), why = (turn) => { const w = whyWords(turn); return w ? el('div', 'chat-said-failed', w) : null; };
   const add = (e, ...l) => { for (const x of l) if (x) e.appendChild(x); };
 
   const LINE = {
@@ -72,13 +75,13 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
       const h = head(null, x.at); if (to) h.prepend(el('span', 'chat-said-to', to)); if (x.of && x.of.off && x.of.off.length) h.prepend(el('span', 'chat-said-to', t('not to {names}', { names: x.of.off.map(nameOf).join(t(', ')) }))); add(h, stateOf(x)); e.append(h, b); return e;
     },
     answer(x) {
-      const u = x.turn, e = el('div', 'chat-said-ans'); if (x.said) { e.append(head(u.who, x.at), body(x.said.text)); e.classList.add('is-mid'); return e; } e.append(head(u.who, x.at)); if (u.said) { const b = body(u.said.text); if (u.said.writes) b.classList.add('is-writing'); e.appendChild(b); add(e, cutAt(u.said, u)); } else e.appendChild(el('div', 'chat-said-none', u.stopped ? t('Stopped before it answered') : t('It ended without a word')));
+      const u = x.turn, e = el('div', 'chat-said-ans'); if (x.said) { e.append(head(u.who, x.at), body(x.said.text)); e.classList.add('is-mid'); return e; } e.append(head(u.who, x.at)); if (u.said) { const b = body(u.said.text); if (u.said.writes) b.classList.add('is-writing'); e.appendChild(b); add(e, cutAt(u.said, u), why(u)); } else e.appendChild(why(u) || el('div', 'chat-said-none', u.stopped ? t('Stopped before it answered') : t('It ended without a word')));
       if (u.stopped && u.said) e.appendChild(el('div', 'chat-said-none', t('Stopped here'))); if (u.hands && u.hands.length) e.appendChild(hands(u)); if (u.steps || u.until) e.appendChild(done(u)); return e;
     },
     answers(x) {
       const e = el('div', 'chat-said-ans chat-said-many'), has = x.items.filter((u) => u.said && !u.said.writes), n = has.length, waits = x.of.to.length - n; e.appendChild(el('div', 'chat-said-count', [t('{n} answers', { n }), waits ? t('{n} not yet', { n: waits }) : ''].filter(Boolean).join(' · ')));
-      for (const key of x.of.to) { const u = x.items.find((y) => y.who === key), r = el('div', 'chat-said-one'); if (!u || !u.said) { r.append(el('b', '', nameOf(key)), el('span', 'chat-said-none', !u || u.apart ? t('Has not seen it yet') : u.until !== null ? t('Had nothing to say') : doesWords(store.now(key)?.now))); r.classList.add('is-out'); e.appendChild(r); continue; }
-        const long = u.said.text.length > MANY_CUT || u.said.text.includes('\n'), id = `${x.id}:${key}`; r.appendChild(el('b', '', nameOf(key))); if (!long) r.append(body(u.said.text)); else { const [b, box] = fold(id, 'chat-said-long', [el('span', 'chat-said-cut', firstLine(u.said.text, MANY_CUT))], () => [body(u.said.text), cutAt(u.said, u), done(u)].filter(Boolean)), one = el('div', 'chat-said-col'); one.append(b, box); r.appendChild(one); } r.appendChild(el('span', 'chat-said-at', clockOf(u.said.at))); e.appendChild(r); }
+      for (const key of x.of.to) { const u = x.items.find((y) => y.who === key), r = el('div', 'chat-said-one'); if (!u || !u.said) { r.append(el('b', '', nameOf(key)), el('span', 'chat-said-none', !u || u.apart ? t('Has not seen it yet') : whyWords(u) ? whyWords(u) : u.until !== null ? t('Had nothing to say') : doesWords(store.now(key)?.now))); r.classList.add('is-out'); e.appendChild(r); continue; }
+        const long = u.said.text.length > MANY_CUT || u.said.text.includes('\n'), id = `${x.id}:${key}`; r.appendChild(el('b', '', nameOf(key))); if (!long) r.append(body(u.said.text)); else { const [b, box] = fold(id, 'chat-said-long', [el('span', 'chat-said-cut', firstLine(u.said.text, MANY_CUT))], () => [body(u.said.text), cutAt(u.said, u), done(u)].filter(Boolean)), one = el('div', 'chat-said-col'); one.append(b, box); r.appendChild(one); } add(r, why(u)); r.appendChild(el('span', 'chat-said-at', clockOf(u.said.at))); e.appendChild(r); }
       return e;
     },
     ask(x) {
@@ -86,10 +89,10 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
     },
     told(x) {
       const e = el('div', 'chat-said-told'), newest = x.items[x.items.length - 1], n = el('b', '', t('Progress')), c = el('span', 'chat-said-n', t('{n} of them', { n: x.items.length }));
-      e.append(...fold(x.id, '', [icon('chevronRight', 12), n, c, el('span', 'chat-said-cut', firstLine(newest.text)), el('span', 'chat-said-at', clockOf(newest.at))], () => x.items.map((i) => { const one = el('div', 'chat-said-item'); const w = body(i.text); if (!who && i.turn.who !== lead) w.prepend(el('b', 'chat-said-by', nameOf(i.turn.who))); if (i.turn.hands && i.turn.hands.length) w.appendChild(hands(i.turn)); one.append(el('span', 'chat-said-at', clockOf(i.at)), w); return one; }))); return e;
+      e.append(...fold(x.id, '', [icon('chevronRight', 12), n, c, whyWords(newest.turn) ? el('span', 'chat-said-cut chat-said-failed', firstLine(whyWords(newest.turn))) : el('span', 'chat-said-cut', firstLine(newest.text)), el('span', 'chat-said-at', clockOf(newest.at))], () => x.items.map((i) => { const one = el('div', 'chat-said-item'); const w = body(i.text); if (!who && i.turn.who !== lead) w.prepend(el('b', 'chat-said-by', nameOf(i.turn.who))); if (i.turn.hands && i.turn.hands.length) w.appendChild(hands(i.turn)); add(w, why(i.turn)); one.append(el('span', 'chat-said-at', clockOf(i.at)), w); return one; }))); return e;
     },
   };
-  const sigOf = (x) => (x.k === 'typed' ? `${x.at} ${x.line.text.length} ${x.line.pictures || 0} ${(x.to || []).length} ${x.line.state || ''} ${x.line.cut ? 1 : ''}` : x.k === 'answer' ? JSON.stringify([x.said || x.turn.said, x.turn.until, x.turn.until ? x.turn.steps : 0, (x.turn.hands || []).length, x.turn.stopped]) : x.k === 'answers' ? JSON.stringify([x.items.map((u) => [u.who, u.said, u.until]), x.of.to.map((k) => (store.now(k) || {}).now?.does)]) : x.k === 'told' ? `${x.items.length} ${x.at} ${x.items[x.items.length - 1].text.length}` : x.ask.c ? x.ask.c.kind : JSON.stringify([x.ask.open, x.ask.e.item.status, x.ask.e.item.resolvedAt]));   // (…the card of a program that waits stays as it is, with what is typed in it, until the program goes on)
+  const sigOf = (x) => (x.k === 'typed' ? `${x.at} ${x.line.text.length} ${x.line.pictures || 0} ${(x.to || []).length} ${x.line.state || ''} ${x.line.cut ? 1 : ''}` : x.k === 'answer' ? JSON.stringify([x.said || x.turn.said, x.turn.until, x.turn.until ? x.turn.steps : 0, (x.turn.hands || []).length, x.turn.stopped, x.turn.failed]) : x.k === 'answers' ? JSON.stringify([x.items.map((u) => [u.who, u.said, u.until, u.failed]), x.of.to.map((k) => (store.now(k) || {}).now?.does)]) : x.k === 'told' ? `${x.items.length} ${x.at} ${x.items[x.items.length - 1].text.length} ${x.items.map((i) => whyWords(i.turn).length).join()}` : x.ask.c ? x.ask.c.kind : JSON.stringify([x.ask.open, x.ask.e.item.status, x.ask.e.item.resolvedAt]));   // (…the card of a program that waits stays as it is, with what is typed in it, until the program goes on)
 
   function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked))); const all = who ? turns : withSends(turns, store.sends()); return linesOf(all, asks(), { one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person is for them)
   function draw() {
