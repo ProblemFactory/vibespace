@@ -1912,6 +1912,7 @@ console.log('§6 the shared-store census (words another principal wrote into a s
     'data/bin/job-wrapper.js': "tees the JOB's own stdout to current.log — read back through agentJobView for a viewer, raw for the owner lineage",
     'data/bin/pty-wrapper.js': "tees the terminal's own PTY output to the buffer file — the agent's OWN tool output, the harness's boundary; never a place another principal writes",
     'data/bin/vibespace-claude-subscription-login.mjs': "a login helper: the vendor's own flow printed to the USER's terminal, never an agent's",
+    'data/bin/vibespace-agy-ask.mjs': "the hook in front of Antigravity's question tool (r19884): it prints that program one line of JSON - the question's own words with the PERSON's answer, or a fixed sentence - which its conversation's wrapper made; nobody else's text",
     'data/bin/vibespace-hook-register.mjs': 'the remote register / CLI-config helper: CFG| receipts to the hub, never an agent',
     'data/bin/vibespace-opencode-op': "the remote OpenCode op runner: JSON to the hub's ssh rung, never an agent",
     'data/bin/vibespace-remote-keeper': "the remote chat keeper: its stdout is the hub's, its stdin the ladder's composed text",

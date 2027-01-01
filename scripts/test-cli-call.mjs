@@ -280,6 +280,7 @@ console.log('⑥ a tool that writes and exits at once loses nothing into a pipe;
     'interactive-wrapper.js': 'a long-lived wrapper: an interactive conversation\'s terminal, screen and calls; its loop must keep serving while a reader is slow',
     'pty-wrapper.js': 'a long-lived wrapper: the terminal relay; its loop must keep serving while a reader is slow',
     'vibespace-hook.mjs': 'the hook: the harness reads it at its own events; not made blocking by the coordinator\'s word (r8862)',
+    'vibespace-agy-ask.mjs': 'Antigravity\'s hook in front of its question tool: it reads one line and waits at the socket of its conversation\'s wrapper, never at the hub',
     'vibespace-hook-register.mjs': 'the hook\'s generated register: the same row as the hook',
     'vibespace-usage': 'the harness\'s statusLine command: a hook of the harness, the same row as the hook',
     'vibespace': 'the PERSON\'s own CLI at a terminal (interactive, readline): a terminal is already blocking by the runtime',

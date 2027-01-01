@@ -55,6 +55,7 @@ const ok = (c, m, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 // row is RED (exactly one); a reason no census input names any more is RED (a dead reason hides the next one).
 const EXCLUDED = Object.freeze({
   'vibespace-hook.mjs': 'the harness hook (SessionStart / prompt / stop) — Claude Code and codex run it, never an agent',
+  'vibespace-agy-ask.mjs': 'the hook in front of Antigravity\'s question tool — that program runs it, never an agent',
   'vibespace-hook-register.mjs': 'registers that hook on a remote host — shipped beside it, run by the server over ssh',
   'vibespace-claude-subscription-login.mjs': 'the account pool\'s subscription login helper — the server runs it',
   'vibespace-remote-keeper': 'a remote chat session\'s persistence — the server\'s own process on a host',

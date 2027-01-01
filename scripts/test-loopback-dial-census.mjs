@@ -50,6 +50,7 @@ const ROWS = {
   'data/bin/vibespace-opencode-op': { not: 'one operation of an agent program\'s server on another machine, and it ends' },
   'src/server/opencode-two-child.js': { not: 'one question to an agent program by its own commands, over pipes, and it ends: it dials nothing' },
   'data/bin/vibespace-hook.mjs': { not: 'a hook of an agent program: one ask of the hub, and it ends' },
+  'data/bin/vibespace-agy-ask.mjs': { not: 'a hook of an agent program: one connection, to the socket file of its conversation\'s wrapper, and no address at all' },
   'data/bin/interactive-wrapper.js': { not: 'it listens at a number of its own for its program\'s calls: it dials nothing' },
   'data/bin/interactive-call.mjs': { not: 'a hook of an agent program: one ask of its own wrapper, and it ends' },
   'data/bin/vibespace': { not: 'a person\'s command: it looks once whether the hub answers, and it ends' },

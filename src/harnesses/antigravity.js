@@ -134,7 +134,7 @@ function* linkFarm(dir, real, own) {
 }
 function* mkdir700(d) { try { yield ['mkdir', d, { recursive: true, mode: 0o700 }]; yield ['chmod', d, 0o700]; } catch { } }
 /** Build (or refresh) an account's HOME root `dir` from the machine's HOME `real`. */
-function* seedWalk(dir, real) {
+function* seedWalk(dir, real, { hooks = false } = {}) {
   yield* mkdir700(dir);
   { const mark = path.join(dir, ACCOUNT_MARK), m = yield* presenceOf(mark);   // B-f276 (s1126): written only when truly missing
     if (m.state === 'missing') { try { yield ['writeFile', mark, 'An Antigravity account home kept by VibeSpace.\n', { mode: 0o600, flag: 'wx' }]; } catch { } }
@@ -156,7 +156,7 @@ function* seedWalk(dir, real) {
     if (tp.state === 'missing') { if (st) { try { yield ['unlink', p]; } catch { } } continue; }
     if (!st) { try { yield ['symlink', t, p]; } catch { } }
   }
-  yield* askHookHere(dir);
+  if (hooks) yield* askHookHere(dir);   // (by a START, which makes the home off the hub's loop: a sign-in window's press asks nobody a question)
   const sp = path.join(cli, 'settings.json');
   const spHere = yield* presenceOf(sp);   // B-f276 (s1126): the account's OWN settings (its allow rules) — seeded ONLY when missing (a first run)
   if (spHere.state === 'unreadable') saidUnread(sp, spHere.code, "the account's own Antigravity settings");
@@ -176,18 +176,23 @@ let askWanted = () => null;
 function* askHookHere(dir) {
   const said = askWanted(); if (!said) return; const want = said.on === true, cfg = path.join(dir, '.gemini', 'config'), file = path.join(cfg, 'hooks.json');
   let st = null; try { st = yield ['lstat', cfg]; } catch { st = null; } if (st && !st.isDirectory()) return; if (!st) { if (!want) return; yield* mkdir700(cfg); }
+  try { if ((yield ['lstat', file]).isSymbolicLink()) return; } catch { /* none there */ }   // (a link leads to a file that another one writes)
   let raw = null; try { raw = yield ['readFile', file, 'utf8']; } catch (error) { const a = SR.storeAnswer({ error }); if (a.state !== 'missing') { saidUnread(file, a.code, 'the account\'s own Antigravity hooks'); return; } }
   let root = {}; if (raw !== null) { try { root = JSON.parse(raw); } catch { root = null; } } if (!root || typeof root !== 'object' || Array.isArray(root)) { saidUnread(file, 'not JSON', 'the account\'s own Antigravity hooks'); return; }
   if (!(want ? CFG.registerNamedHook(root, ASK.HOOK, said.cmd) : CFG.stripNamedHook(root, ASK.HOOK))) return;
-  const tmp = `${file}.vs-${process.pid}.tmp`; try { yield ['writeFile', tmp, JSON.stringify(root, null, 2) + '\n', { mode: 0o600 }]; yield ['rename', tmp, file]; } catch { try { yield ['unlink', tmp]; } catch { } }
+  try { yield ['replace', file, JSON.stringify(root, null, 2) + '\n']; } catch (e) { console.warn(`[accounts] an Antigravity account's own hooks could not be written (${(e && e.code) || 'an error'}): its question tool does not wait there till its next start`); }
 }
 // ONE WALK, RUN TWO WAYS (row B-04b2, lane hub-loop-stalls): a home is made or refreshed at every start of its account, in thirty calls and more. The walk hands each call out and is handed its
 // answer, or its failure where it stands: `NOW` makes it on the spot (a sign-in window's press, a rig), `BESIDE` off the hub's loop (a start that waits: src/accounts.js resolveForStart).
 // (`wx`: the mark and the settings are written where there is none, also when the program itself made one between the look and the write.)
 const NOW = { stat: (p) => fs.statSync(p), lstat: (p) => fs.lstatSync(p), readdir: (p) => fs.readdirSync(p), readlink: (p) => fs.readlinkSync(p), readFile: (p, o) => fs.readFileSync(p, o), mkdir: (p, o) => fs.mkdirSync(p, o),
-  chmod: (p, m) => fs.chmodSync(p, m), symlink: (to, p) => fs.symlinkSync(to, p), unlink: (p) => fs.unlinkSync(p), rename: (p, to) => fs.renameSync(p, to), writeFile: (p, body, o) => fs.writeFileSync(p, body, o) };
+  chmod: (p, m) => fs.chmodSync(p, m), symlink: (to, p) => fs.symlinkSync(to, p), unlink: (p) => fs.unlinkSync(p), writeFile: (p, body, o) => fs.writeFileSync(p, body, o) };
 const BESIDE = { stat: (p) => fs.promises.stat(p), lstat: (p) => fs.promises.lstat(p), readdir: (p) => fs.promises.readdir(p), readlink: (p) => fs.promises.readlink(p), readFile: (p, o) => fs.promises.readFile(p, o), mkdir: (p, o) => fs.promises.mkdir(p, o),
-  chmod: (p, m) => fs.promises.chmod(p, m), symlink: (to, p) => fs.promises.symlink(to, p), unlink: (p) => fs.promises.unlink(p), rename: (p, to) => fs.promises.rename(p, to), writeFile: (p, body, o) => fs.promises.writeFile(p, body, o) };
+  chmod: (p, m) => fs.promises.chmod(p, m), symlink: (to, p) => fs.promises.symlink(to, p), unlink: (p) => fs.promises.unlink(p), writeFile: (p, body, o) => fs.promises.writeFile(p, body, o), replace: replaceSynced };
+/** a file's new bytes, on the disk before its name points at them: what stood there may be the person's own too */
+async function replaceSynced(p, body) {
+  const tmp = `${p}.vs-${process.pid}.tmp`; try { const fh = await fs.promises.open(tmp, 'w', 0o600); try { await fh.writeFile(body); await fh.sync(); } finally { await fh.close(); } await fs.promises.rename(tmp, p); } catch (e) { await fs.promises.unlink(tmp).catch(() => { }); throw e; }
+}
 function seedHomeRoot(dir, real = machineHome()) {
   const walk = seedWalk(dir, real);
   for (let r = walk.next(); !r.done;) { const [op, ...a] = r.value; let v, err = null; try { v = NOW[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }
@@ -196,7 +201,7 @@ const seeding = new Map();   // an account's root → its walk while it is out: 
 function seedHomeBeside(dir, real = machineHome()) {
   const out = seeding.get(dir); if (out) return out;
   const p = (async () => {
-    const walk = seedWalk(dir, real);
+    const walk = seedWalk(dir, real, { hooks: true });
     for (let r = walk.next(); !r.done;) { const [op, ...a] = r.value; let v, err = null; try { v = await BESIDE[op](...a); } catch (e) { err = e; } r = err ? walk.throw(err) : walk.next(v); }
   })().finally(() => { seeding.delete(dir); });
   seeding.set(dir, p); return p;
