@@ -266,7 +266,8 @@ is asked, and it costs nothing beside your own turn. Look before you open severa
 
 **You need no timer for it.** If you lead the team, VibeSpace tells you once when an account turns tight, when under 15 points of it are
 left, when nothing in it can serve any more or it goes on billed by use, and when it serves again. The line comes with your next turn. A turn
-is begun for it only where somebody has to be put on hold now or stands already, you can go on yourself, and at most once in six hours.
+is begun for it only where somebody has to be put on hold now, you can go on yourself, and at most once in six hours. Where nothing serves
+any more a hold frees nothing, so that line waits for your next turn.
 
 ```
 TIGHT since 2030-01-07 14:20 PT · you decide

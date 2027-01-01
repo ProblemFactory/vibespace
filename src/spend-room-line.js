@@ -6,12 +6,12 @@
  *   A LINE IS SAID WHERE SOMETHING CHANGED, and once. A row stands on one step: none · tight · low (tight, and under 15 points left) · gone (nothing serves, for longer than some hours) · paid (its week is used up and it goes on
  *     billed by use). Up a step is news; down is none, but for one that went on billed by use and now serves nobody. A new week begins at the bottom. That an account serves again is news where it was said that it does not.
  *   WHAT IS NOT KNOWN IS NO CHANGE: a row whose pace nobody can tell now, or that is at a limit of some hours, stays on the step it was on.
- *   `stops`: the news asks for an act now (low, gone, paid): somebody has to be put on hold, or stands already. For such a one alone may the lead be woken.
+ *   `stops`: the news asks for an act now (low, paid): somebody has to be put on hold. For such a one alone may the lead be woken. Where nothing serves (gone) nobody uses anything, so a hold frees nothing: that is said, and waits for the lead's next turn.
  *   A MODEL WHOSE OWN WEEK IS GONE while the account serves others is a row of its own here: whoever runs it stands.
  */
 const ROOM = require('./spend-room.js');
 
-const STEPS = Object.freeze({ none: 0, tight: 1, low: 2, gone: 3, paid: 4 }), STOPS = Object.freeze(['low', 'gone', 'paid']);
+const STEPS = Object.freeze({ none: 0, tight: 1, low: 2, gone: 3, paid: 4 }), STOPS = Object.freeze(['low', 'paid']);
 /** as src/server/spend-room-read.js: the five hours of the shortest limit, with the minutes behind a reset */
 const SOME_HOURS = 5 * ROOM.HOUR + ROOM.STEP;
 /** what was said of a row that nobody runs on any more, or that names no new week, is forgotten after this long */
@@ -58,9 +58,9 @@ function withUnread(news, open, rows, answer) {
   return { all, rows: next };
 }
 
-/** may somebody still be put on hold for it: one on that row other than the lead, that runs and is held by nobody; of a model whose own week is gone, one that runs that model: nobody else stands for it */
-const someoneRuns = (n) => !!n.row && list(n.row.members).some((m) => !m.you && !m.stopped && !m.held && (!n.model || list(n.model.on).includes(m.name)));
-/** …and is the lead worth a turn for it: it asks for an act, and somebody stands or runs on */
+/** may somebody still be put on hold for it: one on that row other than the lead, that runs and is held by nobody */
+const someoneRuns = (n) => !!n.row && list(n.row.members).some((m) => !m.you && !m.stopped && !m.held);
+/** …and is the lead worth a turn for it: it asks for an act, and somebody runs on */
 const stops = (n) => STOPS.includes(n.step) && someoneRuns(n);
 /** can the lead itself take a turn now: some row serves it. What is not known is no «no» */
 function leadServes(answer) {
@@ -79,8 +79,8 @@ function said(x, now) {
   const r = x.row, w = r ? list(r.weeks)[0] : null, name = r ? wordOf(r) : 'an account', others = r ? list(r.members).filter((m) => !m.you) : [];
   if (x.step === 'none') return x.model ? `Room again: ${name} serves ${x.model.model}.` : `Room again: ${name} ${x.had === 'paid' ? 'goes on by its own week' : 'serves'}.`;
   if (x.model) return `No room for ${x.model.model}: ${name} cannot serve it${x.model.until ? ` until ${x.model.until.said}` : ' now'}.${list(x.model.on).length ? ` On it: ${some(x.model.on.map((m) => (m === 'you' ? m : q(m))))}.` : ''}`;
-  const on = others.length ? ` On it: ${some(others.map((m) => `${q(m.name)}${m.held ? ' (on hold)' : m.stopped ? ' (stopped)' : ''}`))}.` : '';
-  if (x.step === 'gone') return `No room: ${name} cannot serve${r.until ? ` until ${r.until.said}` : ' now'}.${on}`;
+  const on = others.length ? ` On it: ${some(others.map((m) => `${q(m.name)}${m.held ? ' (on hold)' : m.stopped ? ' (stopped)' : x.step === 'gone' && m.goesOn ? ' (goes on by itself then)' : ''}`))}.` : '';
+  if (x.step === 'gone') return `No room: ${name} cannot serve${r.until ? ` until ${r.until.said}` : ' now'}.${on} A hold frees nothing there.`;
   if (x.step === 'paid') return `${name} has used up its own week and goes on BILLED BY USE${r.until ? ` until ${r.until.said}` : ''}.${on}`;
   const by = list(r.by).filter((b) => b.n >= 0.5), unit = r.parts ? ' %' : '', rest = [r.team >= 0.5 && `the rest of the team ${n(r.team)}${unit}`, r.here >= 0.5 && `other conversations here ${n(r.here)}${unit}`, r.elsewhere >= 1 && `elsewhere about ${n(r.elsewhere)}`].filter(Boolean);
   const users = by.length || rest.length ? ` By: ${[by.length ? some(by.map((b) => `${b.you ? 'you' : q(b.name)} ${n(b.n)}${unit}`)) : '', ...rest].filter(Boolean).join('; ')}.` : on, how = x.step === 'low' ? 'nearly gone' : 'tight';
@@ -90,7 +90,7 @@ function said(x, now) {
 /** THE LINE, of all that is new in one look; '' where nothing is */
 function lineOf(news, answer) {
   if (!news.length) return ''; const now = Date.parse(answer.at) || 0, act = news.some(stops);
-  return [...news.map((x) => said(x, now)), act ? 'Putting somebody on hold frees room at once and loses nothing: vibespace-team hold <member> --why "…". Who uses what: vibespace-team room.' : 'Who uses what: vibespace-team room.'].join('\n');
+  return [...news.map((x) => said(x, now)), act ? 'Putting somebody on hold frees room at once and loses nothing: vibespace-team hold <member> --why "…" --until reset. Who uses what: vibespace-team room.' : 'Who uses what: vibespace-team room.'].join('\n');
 }
 
 module.exports = { STEPS, KEPT_MS, standsAt, changes, withUnread, stops, leadServes, lineOf };
