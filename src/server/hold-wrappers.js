@@ -34,7 +34,7 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
   /** put, or its hour changed → is its program told? */
   function put(h) { const hit = liveOf(h); return !!hit && tell(hit.id, hit.s, h); }
   /** the word a wrapper starts with, for the conversation it takes up → text | null */
-  function startWord(key) { const H = holds(), h = H && key ? H.heldNow(null, key) : null; return h && !H.isEnding(h.id) ? JSON.stringify({ ...frameOn(h), ...(h.goal && h.goal.words ? { goal: { state: 'aside', words: h.goal.words, at: h.goal.at || null } } : {}) }) : null; }
+  function startWord(key) { const H = holds(), h = H && key ? H.heldNow(null, key) : null; return h && h.how !== 'unread' && !H.isEnding(h.id) ? JSON.stringify({ ...frameOn(h), ...(h.goal && h.goal.words ? { goal: { state: 'aside', words: h.goal.words, at: h.goal.at || null } } : {}) }) : null; }
 
   /** the wrapper of `s` hears that `hold` is over → its last word about it, ANSWER_MS at the most | null. One that it said before it was asked is the answer, and is waited for by nobody */
   function ask(id, s, hold) {
@@ -73,14 +73,15 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
    *  hold that a wrapper was not told of is told; one that was told and holds no more hears so; what the side file of one says that nobody here told is read once for each id of the conversation. ONE THAT IS ENDING IS NOT TOLD: `heldNow` names
    *  it until its program has answered, and a wrapper that heard of it anew in that moment would stop the very turn that brings what waited */
   async function settle() {
-    const H = holds(); if (!H) return;
+    const H = holds(); if (!H) return; const dark = () => !!(H.unread && H.unread());   // who is on hold cannot be read now: no program hears that its hold is over, nor of a new one. Asked again as the store reads
     for (const [id, s] of [...sessions()]) {
+      if (dark()) return;
       const key = chat(s) ? keyOf(s, id) : null; if (!key) continue;
       const h = H.heldNow(s); if (h) { if (!H.isEnding(h.id) && (s._holdTold === h.id || tell(id, s, h))) s._holdSettled = key; continue; }
       // (WHETHER IT CAN IS NOT ASKED HERE: that may read a file on this thread, and a start of the hub asks for every conversation at once. One that was told can; of the others the side file says it, read off the loop, once: a
       // wrapper that holds wrote so there. A file that is not there yet is asked for again)
       const was = s._holdTold || null; if (!was && (s._holdSettled === key || (s._holdLook || 0) > now())) continue; s._holdSettled = key;
-      let side = null; if (!was) { try { side = await sideOf(id, s); } catch { s._holdSettled = null; } if (!(side && typeof side.id === 'string') || H.heldNow(s)) continue; }
+      let side = null; if (!was) { try { side = await sideOf(id, s); } catch { s._holdSettled = null; } if (!(side && typeof side.id === 'string') || H.heldNow(s)) continue; if (dark()) { s._holdSettled = null; return; } }
       log(`${key}: its program held what is over: it hears so`); const line = await ask(id, s, was || side.id); if (line) goesIn(id, key, line);
     }
   }

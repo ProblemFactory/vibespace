@@ -65,6 +65,7 @@ export const STORES = [
   ['src/server/local-index.js', 'attachedAt', 'window', 'when a page last showed it', 'by hand'],
   ['src/server/main-asks.js', 'perSession persistedKey forgotten', 'chat', "a chat's questions"],
   ['src/server/press-road.js', 'onTheWay lastHeard', 'turn', "the running turn's Stop"],
+  ['src/server/press-road.js', 'askedSaid askedDue runsIn', 'run', "the modes picked for the program that runs, as its record has them (`modeAsked`), till it answers"],
   ['src/server/rewind-files-door.js', 'WAITS', 'chat', "a chat's rewind"],
   ['src/server/rewind-requests.js', 'FILES_OUT', 'chat', "a chat's rewind"],
   ['src/server/sent-record.js', 'early held reported', 'begun-again', "its own letGo(session) is called at every let-go: what was sent before an id is the next one's first, what was reported stands by the id"],
@@ -179,6 +180,7 @@ export const NAMED_BY_THE_WINDOW = [
 /** FILES ON THE DISK under the window's or the socket's name: [file that writes it, a word that stands there, word, what]. */
 export const ON_DISK = [
   ['src/pool-pin-record.js', 'pool-pins', 'begun-again', "a person's pool pin, by the socket's name: a new conversation of the window keeps it, saved with its own settings; an older one brought back takes it off first (step two)"],
+  ['src/server/holds-kept.js', 'member-holds.json', 'other', 'who was on hold, by the members\' own keys: a copy of the rows in the Task Groups, written anew as they change, a changed id too'],
   ['src/server/pool-marks.js', 'pool-marks.json', 'other', "the pool mark, by the conversation's own id: the live field and the record are its mirror"],
   ['src/turn-carry.js', 'turn-carry-outstanding.json', 'other', "deliveries handed out and not confirmed, by the conversation's key"],
   ['src/server/auto-resume.js', "'auto-resume.json'", 'released', "the armed continues, by the window's name: each goes with its arm"],

@@ -35,16 +35,17 @@ function create({ holds, tasks, userTodos, nameOf = (k) => k, now = () => Date.n
     const u = userTodos(), H = holds(), tk = tasks(); if (!u || !H || !tk || later(u)) return;
     // (A MEMBER IS CALLED AS IT WAS where nobody can say its name now: as a hub starts this is drawn before the conversations stand, and a name that only its chat has is theirs)
     const its = of(u, T), open = its.find((it) => it.status === 'open'), called = new Map(eachOf('m', open && open.action).map((m) => [m.id, m.name])), name = (h) => { const n = nameOf(h.key); return (n && n !== h.key ? n : called.get(h.id)) || h.key; };
-    const list = H.all().filter((h) => h.T === T && !(h.until !== null && now() >= h.until)).map((h) => ({ key: h.key, id: h.id, name: String(name(h)).slice(0, 80), until: h.until, why: h.why || '' }));
+    const dark = tk.isHeldUnread(), list = (H.shown || H.all)().filter((h) => h.T === T && !(h.until !== null && now() >= h.until)).map((h) => ({ key: h.key, id: h.id, name: String(name(h)).slice(0, 80), until: h.until, why: h.why || '' }));
     try {
-      if (!list.length) { if (open) u.resolveAnswered([open.id], 'over'); return; }
+      if (!list.length) { if (open && !dark) u.resolveAnswered([open.id], 'over'); return; }
       const last = open || its.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null, knew = new Set(eachOf('m', last && last.action).map((m) => m.id)); if (!open && last && list.slice(0, NAMED).every((m) => knew.has(m.id))) return;
       const w = wordsOf(list), led = tk.ledOf(T), to = (led && led.lead) || list[0].key, group = tk.get(T);
       u.add(open ? open.sessionKey : to, { origin: 'server', by: 'agent', kind: 'action', sessionName: nameOf(to) || (group && group.title) || null, itemKey: open && open.itemKey ? open.itemKey : `${TYPE}:${T}|${now().toString(36)}`, text: english(w.text), detail: w.detail.map(english).join('\n'), i18n: w, action: { type: TYPE, team: T, ...Object.fromEntries(list.slice(0, NAMED).map((m, i) => [`m${i + 1}`, eachField(m)])) } });
     } catch (e) { log(`${T}: who is on hold could not be shown in For you (${(e && (e.code || e.name)) || 'an error'})`); }
   }
   /** every team once: a start of the hub, and what another hand changed */
-  function look() { const tk = tasks(), u = userTodos(); if (!tk || tk.isHeldUnread() || !u || later(u)) return; for (const T of new Set([...tk.teams(), ...u.idsWhere((it) => it.status === 'open' && !!it.action && it.action.type === TYPE).map((id) => u.get(id).action.team)])) draw(T); }
+  function look() { const tk = tasks(), u = userTodos(); if (!tk || !u || later(u)) return; if (tk.isHeldUnread()) { const H = holds(); for (const T of new Set(((H && H.shown && H.shown()) || []).map((h) => h.T))) draw(T); return; }   // (that store cannot be read: whoever is known to be on hold is shown all the same, and no item is closed by it)
+    for (const T of new Set([...tk.teams(), ...u.idsWhere((it) => it.status === 'open' && !!it.action && it.action.type === TYPE).map((id) => u.get(id).action.team)])) draw(T); }
   return { draw, look };
 }
 

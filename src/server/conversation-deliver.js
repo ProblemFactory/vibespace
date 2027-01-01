@@ -30,7 +30,7 @@ const { addressableId } = require('../claude-lock-capture.js');
 const { endFacts } = require('./turn-facts.js');   // PURE (row B-5418): what is known of a turn as its end is heard
 const { jumpHead, jumpLostText } = require('../jump-kill.js');   // B-60a0 U3: the agent's line a chat wrapper writes before a jump's words — the sent record names both spellings
 const queuedWakes = require('./queued-wakes.js');
-const { linkDownWord, isStarting } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
+const { linkDownWord, isStarting, modeOnItsWay, modeSettles } = require('./input-road.js');   // r18753: a jump to a machine whose link is down is refused by name
 const { overOf, namesJob } = require('./stash-handover.js');   // B-6b6b: a clear on what is kept of a frame that waits
 const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a stashed message a recipient / the disk sees never carries a credential in the clear
 const stashSummary = require('../stash-summary.js'); const { kindOf: stashKindOf } = stashSummary; // PURE: an entry's kind (a peer's by its sender's name, VibeSpace's own by its path)
@@ -131,7 +131,7 @@ const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-sende
 // cannot name. It is charged to a NAMED bucket (`host:<id>` / `unattributed`)
 // rather than guessed at or waved through — the instance/day ceiling still
 // applies to it, and the name says what we do not know.
-function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, spendStands = null, linesUp = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000 }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
+function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activeSessions, emitPeerCard, authorizeSpend = null, noteSpend = null, releaseSpend = null, spendStands = null, linesUp = null, keepSpendHolds = null, reservationState = null, waitingReservations = null, waitingOverCap = null, onStashChange = () => { }, log = () => { }, retryClock = null, renderBatch = null, writer = null, getAccounts = null, clearLandMs = 20000, stampLandMs = 3000, modeWaitMs = undefined }) {   // renderBatch (verify r1 N1d): the hand-over's renderer (agent-routes renderMsgStash), injected — a batch of parked entries goes out as ONE frame in its shape
   const stashFile = path.join(dataDir, 'msg-stash.json');
   // ROW B-0848: every lookup of a program's inbox in this file passes over a terminal whose program has gone on (src/server/window-standing.js inboxes): the registry names what a program runs NOW, and nothing
   // is posted into a window that is nobody. `inTerminal`: an open terminal may be running it and no window holds it as its own (a terminal of a paired machine too, whose machine has an inbox for it); its words wait and its wake stays owed, asked again each minute, until that
@@ -2947,14 +2947,15 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     }
     const back = await stampedFor(cid, shown, now, 'the post\'s claim stamp');   // the claim door: a process that dies inside the post leaves the stamp, the next boot says so (R4); r9100 (a): a stamp that did not land ⇒ the post does not go (its fresh charge given back)
     // the inbox it has NOW: its CLI may have started again while the stamp was waited for — or it ENDED: no post, and the attempt that follows at once says so by today's own road (no live inbox: its words are kept)
-    const to = back ? null : peerMsg.findPeer(cid);
+    const picked = !back && modeOnItsWay(localSessionFor(cid)) && !await modeSettles(localSessionFor(cid), modeWaitMs);   // …and a mode that was picked goes before it, as on the ladder's own road (`modeFirst`)
+    const to = back || picked ? null : peerMsg.findPeer(cid);
     // …and WHO PAYS NOW (B-54e3 c3a, M2): the pool may have moved it in that wait — not the account that was judged: not posted, and asked anew at once
     const moved = !!to && !!(charged && charged.hold) && typeof spendStands === 'function' && !spendStands({ hold: charged.hold, session: localSessionFor(cid), fresh: true });
     if (!to || moved) {
       if (charged && charged.holdAt === now && shown[0].charged === charged) { releaseHoldOf(shown[0]); shown[0].charged = null; }   // only THIS attempt's fresh verdict
       giveBack({ attempted: false });
       for (const e of shown) delete e.inflight;
-      putBack(cid, shown, back || { at: clock.now(), why: moved ? 'account' : 'no-inbox' }, 'the post');
+      putBack(cid, shown, back || (picked ? { at: clock.now() + 5000, why: 'mode' } : { at: clock.now(), why: moved ? 'account' : 'no-inbox' }), 'the post');
       return;
     }
     const busy = busyOf(cid);
@@ -4048,6 +4049,14 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
         catch (e) { return over({ code: (e && e.code) || 'hub_act_denied', reason: (e && e.message) || 'refused' }); }
         return away() || (jumpServed && !jumpVerdict(cid, jumpServed).ok ? doorRefusal : null);
       };
+      // A MODE THAT WAS PICKED GOES FIRST: this message opens a turn, and that turn runs in what was picked before it. So it waits for the pick's own end, some seconds at the most; where that is longer it is a miss that is tried again, and nothing was written
+      const modeFirst = async () => {
+        const s = localSessionFor(cid); if (!modeOnItsWay(s) || await modeSettles(s, modeWaitMs)) return null;
+        const reason = 'a permission mode that was picked for it has not reached its program yet: nothing was sent before it';
+        if (opts.retry && typeof opts.retry === 'object') { const e = parkRetry(cid, text, opts, { kind, spendReason, charged, attempt: { at: clock.now(), reason, phase: 'mode', busy: busyOf(cid), late: 0, why: 'first' } }); money.settled = true; return { ok: false, lane: 'message', reason, parked: true, id: e.id, retryAt: e.nextAt, phase: 'mode' }; }
+        return missed({ ok: false, lane: 'message', reason, phase: 'mode' });
+      };
+      { const no = await modeFirst(); if (no) return no; }
       // rung 1: this machine's CLI inbox registry
       let undo1 = null, notPosted = () => { };
       try {
@@ -4098,7 +4107,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // card on top would double-render live; ② a stdin write succeeding is not
       // a delivery — the wrapper may still report ok:false, which re-stashes
       // and re-renders at drain, so a card emitted now would be a phantom.
-      { const at = findRpcPeer(cid), no = at && at.s.host ? await goesThere(at.s, 'rpc-queue') : null; if (no) return no; }
+      { const at = findRpcPeer(cid), no = at && at.s.host ? await goesThere(at.s, 'rpc-queue') || await modeFirst() : null; if (no) return no; }
       const rpc = findRpcPeer(cid);   // (looked for anew: the owner may have been asked for a minute)
       if (rpc) {
         // The PREDICTION (see `spent`): this frame joins the turn already running
@@ -4172,7 +4181,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       // feeds it, as acp-events does): carried when the frame's turn starts (ONE billed turn), returned when it is handed back. Claude's
       // CLI echoes no stdin prompt, so the live card is this rung's (cardOk); the transcript's own record of the frame is told by the
       // sent record (kind 'peer', both spellings: the wrapper writes the agent's line before the words when its jump stopped a turn).
-      { const at = jumpServed ? findChatJumper(cid) : null, no = at && at.s.host ? await goesThere(at.s, 'chat-jump') : null; if (no) return no; }
+      { const at = jumpServed ? findChatJumper(cid) : null, no = at && at.s.host ? await goesThere(at.s, 'chat-jump') || await modeFirst() : null; if (no) return no; }
       const cj = jumpServed ? findChatJumper(cid) : null;
       if (cj && cj.wc.jumpLevels.includes(jumpServed)) {
         const queuedFull = queued.full(cid);

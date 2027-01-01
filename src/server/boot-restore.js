@@ -2200,6 +2200,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     try {
       attachToDtach(id, socketPath, session, { restore: true, catchUp: cu && cu.text ? cu : null, fence });
       release(entry);
+      require('./press-road.js').askedAgain(session, id);   // …and it comes to its end, behind what was caught up
       session._restoreBuf = null; session._attachFailed = null;
       if (cu && cu.text) caught++;
       if (use) used++;
@@ -2352,6 +2353,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
       broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op });
     });
   }
+  require('./press-road.js').askedBack(session, id, meta.modeAsked, wrapperObs && (wrapperObs.permissionMode || wrapperObs.agentMode));   // a mode that was picked and not answered stands as it stood, before one line is read (src/mode-asked.js)
   session._restoreBuf = restoreBuf;   // B-cd4b: the read's end, for its attach's catch-up (cleared once attached)
 }
 /** B-cd4b's fence for a restore's attach, the same on both roads: it reads on from where ITS catch-up's read ended (or the
@@ -3062,7 +3064,8 @@ function reopenPipeSession(sockFile, meta) {
       activeSessions.set(id, session); oweRestoredPin(session);
       require('./sent-record.js').restoredFor(session); require('./turn-log.js').back(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change) · row B-5418: what became of the turn that ran as the hub went
       session._webuiId = id;
-      setupSessionPty(session, id, shim, fenced ? { catchUp: caught && caught.text ? caught : null, fence } : undefined);
+      if (!fenced) require('./press-road.js').askedBack(session, id, meta.modeAsked);
+      setupSessionPty(session, id, shim, fenced ? { catchUp: caught && caught.text ? caught : null, fence } : undefined); require('./press-road.js').askedAgain(session, id);
       if (fenced) session._restoreBuf = null;   // B-cd4b: attached
       broadcastActiveSessions();   // lane human-cli (test-architecture §104): a re-opened pipe session reaches the list's ONE notify point — the web and the person's index learn it now, not at the next unrelated broadcast
       console.log(`[restore] re-opened daemon pipe session ${id}`);
@@ -3244,7 +3247,7 @@ async function readoptOrphanKeeperSessions() {
     session._taskRecords = (meta.taskRecords && typeof meta.taskRecords === 'object') ? meta.taskRecords : null; // 2.369.140: the live-only task records survive the restart
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
-    setupSessionPty(session, id, ptyProc, { newWrapper: true });   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
+    require('./press-road.js').askedBack(session, id, meta.modeAsked); setupSessionPty(session, id, ptyProc, { newWrapper: true }); require('./press-road.js').askedAgain(session, id);   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
     writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, endedThere: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     leave(); adopted++;
