@@ -31,12 +31,12 @@ const path = require('path');
 const L = require('../turn-lines.js');
 const { turnOf, turnKnown } = require('./turn-facts.js');
 const { readWhole } = require('../read-exact.js');
+const { eachLine } = require('../ndjson-lines.js');
 
 const CAUSES_MAX = 30, HELPERS_MAX = 300, PLACES_MAX = 60, CAUSE_KEEP_MS = 24 * 3600e3, HEAD = 160, LONG = 40, JOIN_MS = 10e3;   // JOIN_MS: a post that did not go is known by then
 const GOAL_DOOR = 'set-goal', REVIEW_DOOR = 'review-start';   // the ids of the two doors that ask for a turn and send no message (src/ws-handler.js)
 const LEFT_BACK_MS = 7 * L.DAY_MS, TAIL = 256 * 1024, LEFT_MAX = 50, GONE_MS = 5000;   // how far back a start reads what was left open, in pieces of so many bytes, and how many such turns of one conversation are kept · a program that was found gone is judged so much later: another one may have the conversation
 const LOOK_BACK_MS = 35 * L.DAY_MS;   // how far before an ask's beginning a turn may have started, or a helper's file have begun
-const SLICE = 4000;                   // lines, or requests, a turn of the loop
 
 /** THE ONE PLACE THAT SAYS WHERE A TURN STANDS, asked as it starts and frozen in its line: `label` { id, name } of the team it works under,
  *  `under` the keys of the book of decisions its conversation was opened by, `pay` the key of the right a paid account is used by. They are
@@ -323,7 +323,6 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   function terminal(session, phase) { if (phase === 'end') return ended(session, 'done'); opened(session); const m = mem.get(session); if (m && m.open) { m.open.term = true; m.open.held = false; told(session, { by: 'terminal' }); } }
 
   // ── reading ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const breathe = () => new Promise((r) => setImmediate(r));
   /** the lines this process has not written, or not yet: what is queued, and the open turns as they stand */
   function owed() {
     const out = [...queues.values()].flatMap((q) => q.pending()).map((t) => { try { return JSON.parse(t); } catch { return null; } }).filter(Boolean);
@@ -336,12 +335,8 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     let files = []; try { files = await fs.promises.readdir(dir); } catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
     const months = files.map((f) => (L.FILE_RE.exec(f) || [])[1]).filter(Boolean).sort();
     for (const m of months.filter((x) => x >= from)) {
-      const text = await fs.promises.readFile(path.join(dir, L.fileOf(m)), 'utf8');
-      for (let a = 0, k = 0; a < text.length;) {
-        let b = text.indexOf('\n', a); if (b < 0) b = text.length;
-        if (b > a) { let l = null; try { l = JSON.parse(text.slice(a, b)); } catch { l = null; } B.take(l); }   // (a torn last line is no line)
-        a = b + 1; if (++k % SLICE === 0) await breathe();
-      }
+      const fh = await fs.promises.open(path.join(dir, L.fileOf(m)), 'r');   // (in reads of a bounded size: a busy hub's month is some hundred MiB, and the one question held all of it at once)
+      try { await eachLine(fh, (buf, at, nl) => { let l = null; try { l = JSON.parse(buf.toString('utf8', at, nl)); } catch { l = null; } B.take(l); }); } finally { await fh.close().catch(() => { }); }   // (a torn last line is no line)
     }
     for (const l of owed()) B.take(l);
     if (months.length && months[0] < from) B.born = -Infinity;   // the log is older than what was read of it
