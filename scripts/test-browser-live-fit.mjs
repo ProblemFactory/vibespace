@@ -337,16 +337,18 @@ await (async () => {
   // so the guard's false branch IS the pre-fix code — keeps voting from the other desktop: visible stays true, no restore
   const reopenView = (noMO) => Dk.evaluate(`(() => { const sid = ${JSON.stringify(s1.sessionId)}; const L0 = [...window.app.wm.windows.values()].find((x) => x.type === 'browser-live' && x._browserLive && x._browserLive.state().sessionId === sid); const cw = [...window.app.wm.windows.values()].find((x) => x.type === 'chat' && window.app.sessions.get(x.id) && window.app.sessions.get(x.id).sessionId === sid); const syncId = L0 ? L0.id : 'win-blive-' + sid; if (L0) window.app.wm.closeWindow(L0.id); const hostId = cw._tabChain ? cw._tabChain.tabs[0] : cw.id; const MO = window.MutationObserver; if (${noMO}) window.MutationObserver = undefined; try { window.app.openBrowserLive({ sessionId: sid, syncId, intoChain: { hostId, split: true, side: 'right' } }); } finally { window.MutationObserver = MO; } return true; })()`);
   await reopenView(true);
-  // the rebuilt view's TAB ROW stands before it is left: a row that comes behind the switch moves the pane's size, the pre-fix client looks
-  // again for THAT and says hidden too, and the control has lost its scene (2.369.468: its last fit was 695 px high, 654 with the row)
+  // the rebuilt view has SAID the size that it stands at before it is left. Its tab row comes a moment behind it and takes 41 px of the pane, and
+  // its word of that waits FIT_REPORT_MS; the page still has the size of the view before, so `fitted` alone is content at once. Left in between, the
+  // pre-fix client sends that waiting word from the other desktop, hidden, and the control has lost its scene (2.369.468: 695 said, 654 stood)
   const rowC = await until(async () => (await L1(TAB_ROW_H)) > 0, 10000, 100);
   const fc = await fitted(L1, 'd1');
+  const saidC = await until(() => L1(`const f = L.state().fitSent, c = L.el().querySelector('.browser-live-canvas').getBoundingClientRect(); return !!f && f.visible === true && Math.abs(f.width - c.width) <= 1 && Math.abs(f.height - c.height) <= 1;`), 10000, 50);
   await Dk.evaluate(`window.app.desktopManager.switchTo(${JSON.stringify(deskB)})`);
   await sleep(3000);
   const visC = await L1('return { fitSent: L.state().fitSent, onScreen: L.el().querySelector(".browser-live-canvas").checkVisibility({ visibilityProperty: true }) };');
   await sleep(FIT.RESTORE_AFTER_MS + 2500);
   const pageC = vps.get('d1') && [vps.get('d1').w, vps.get('d1').h];
-  ok(gateOf(rowC) && gateOf(fc.good) && gateOf(visC) && gateOf(visC.fitSent) && visC.fitSent.visible === true && visC.onScreen === false && gateOf(pageC) && pageC[0] !== 1280, `CONTROL: the view built without the hider observer (the pre-fix client) keeps reporting visible:true from the other desktop (${JSON.stringify(visC)}) and the page is never restored (still ${JSON.stringify(pageC)} after ${FIT.RESTORE_AFTER_MS + 2500} ms)`, JSON.stringify({ rowC, fc: fc.good, last: fc.last && [fc.last.cw, fc.last.ch], visC, pageC }));
+  ok(gateOf(rowC) && gateOf(fc.good) && gateOf(saidC) && gateOf(visC) && gateOf(visC.fitSent) && visC.fitSent.visible === true && visC.onScreen === false && gateOf(pageC) && pageC[0] !== 1280, `CONTROL: the view built without the hider observer (the pre-fix client) keeps reporting visible:true from the other desktop (${JSON.stringify(visC)}) and the page is never restored (still ${JSON.stringify(pageC)} after ${FIT.RESTORE_AFTER_MS + 2500} ms)`, JSON.stringify({ rowC, saidC, fc: fc.good, last: fc.last && [fc.last.cw, fc.last.ch], visC, pageC }));
   await Dk.evaluate(`window.app.desktopManager.switchTo(${JSON.stringify(deskA)})`);
   await reopenView(false);
   const f1e = await fitted(L1, 'd1');
