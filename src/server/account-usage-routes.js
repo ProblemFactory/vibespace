@@ -552,6 +552,12 @@ app.post('/api/accounts/kept/:id/wipe', (req, res) => {
     res.json({ success: true, ...r });
   } catch (e) { failAcct(res, e); }
 });
+/** WHAT GOES WITH AN ACCOUNT (row B-333c): how many conversations its program keeps in the account's own folder, by the list's own rule (the store's `countOf`) → { n }; null: not known; 0 for every program that keeps them elsewhere. Asked by the question before a removal alone */
+app.get('/api/accounts/:id/conversations', async (req, res) => {
+  const a = accounts.get(req.params.id); if (!a) return res.status(404).json({ error: 'No such account' });
+  let n = null; try { const store = (require('../harnesses').get(a.backend || 'claude') || {}).store; n = store && typeof store.countOf === 'function' ? await store.countOf(a.id, { dataDir: path.join(rootDir, 'data') }) : 0; } catch { }
+  res.json({ n: Number.isInteger(n) ? n : null });
+});
 app.delete('/api/accounts/:id', (req, res) => asAct(res, function* () {
     // B-4373 slice 1a (memo unit 8, r11128 R8): THE REMOVAL FENCE — an account a running move or an unfinished move names is not removed (its
     // files may stand under it); a record that cannot be read holds only the accounts of a harness whose conversations are bound to one

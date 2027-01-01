@@ -33,7 +33,7 @@ import { installOf, installPurpose } from '../day-one.js';
 import { placeKeeper } from './redraw-place.js'; // row B-6631: drawn anew, the page keeps its place
 import { track } from './telemetry-client.js';
 import { openPermissionRulesDialog, runLocalOracle } from './permission-rules-view.js';
-import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty, backendFeatureCaps, BACKEND_META } from './agent-meta.js';
+import { accountBound, accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsReadOnDemand, billingRow, getBackendMeta, memberBound, poolCapable, poolIsEmpty, backendFeatureCaps, BACKEND_META } from './agent-meta.js';
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
@@ -601,7 +601,7 @@ export function boundPoolRowHtml(a, { isDef = false, login = '', hue = '', star 
 }
 /** what a pool's line says while nobody can take a conversation of it: one that nobody is in yet says that, with the way in (`_placeRows` wires it); `else_`: its program's own words where it has members */
 /** what runs on an account loses its sign-in with it: said before the press, by name ('' where nothing does) */
-const losesSignInWords = (on) => { const names = on.names.join(', ') + (on.more ? ' ' + t('and {n} more', { n: on.more }) : ''); return !on.n ? '' : ' ' + (on.n === 1 ? t('One conversation runs on it now ({names}): it loses this sign-in and stops at its next message, until you start it again on another account.', { names }) : t('{n} conversations run on it now ({names}): they lose this sign-in and stop at their next message, until you start them again on another account.', { n: on.n, names })); };
+const losesSignInWords = (on, bound = false) => { const names = on.names.join(', ') + (on.more ? ' ' + t('and {n} more', { n: on.more }) : ''); return !on.n ? '' : bound ? (on.n === 1 ? t('One conversation runs on it now ({names}) and stops.', { names }) : t('{n} conversations run on it now ({names}) and stop.', { n: on.n, names })) : (on.n === 1 ? t('One conversation runs on it now ({names}): it loses this sign-in and stops at its next message, until you start it again on another account.', { names }) : t('{n} conversations run on it now ({names}): they lose this sign-in and stop at their next message, until you start them again on another account.', { n: on.n, names })); };
 const poolWarnHtml = (a, else_) => (poolIsEmpty(a) ? `<span class="acct-warn">${escHtml(t('nobody is in it yet, so nothing can run on it'))} <button type="button" class="agent-btn pool-fill" data-pool="${escHtml(a.id)}">${escHtml(t('Choose its accounts…'))}</button></span>` : else_ ? `<span class="acct-warn">${escHtml(else_)}</span>` : '');
 /** A POOL IN ONE LINE (row B-6631): its icon in its colour, its name, how many can serve, a mark a member, what was spent through it. Its members stand in the list below it, whole */
 function poolRowHtml(a, { isDef = false, hue = '', kind = '', words = '', star = '', where = '' } = {}) {
@@ -2045,13 +2045,19 @@ export function installManageAgents(App, ctx = {}) {
     return items;
   },
   /** ONE «REMOVE» FOR EVERY ROW, each said as what it is: a pool is taken apart and its accounts stay (three readers of three turned back at a question that spoke of a key), a subscription goes on being paid, of a key the only copy goes */
+  /** …AND THE CONVERSATIONS THAT GO WITH IT (row B-333c): a program that keeps them in the account's own folder (Antigravity) has them no more then. The hub sets them aside first, so they stay in the list and can be read, and no other account goes on with them: one that runs is moved before, or ends with them. How many, by the list's own rule; where that is not known in a moment it is said without a number */
+  async _goesWith(a) {
+    if (a?.type !== 'subscription' || a.pooled || !accountBound(a.backend)) return '';
+    const r = await Promise.race([fetchJson(`/api/accounts/${encodeURIComponent(a.id)}/conversations`), new Promise((ok) => setTimeout(ok, 1500))]).catch(() => null), n = r && Number.isInteger(r.n) ? r.n : null, program = getBackendMeta(a.backend).label;
+    return n === 0 ? '' : n === 1 ? t('Afterwards its one conversation can only be read here, not continued, and it is gone from {program}. To keep it going, move it to another account first: “Switch billing…” in the conversation\'s menu.', { program }) : n ? t('Afterwards its {n} conversations can only be read here, not continued, and they are gone from {program}. To keep one going, move it to another account first: “Switch billing…” in the conversation\'s menu.', { n, program }) : t('Afterwards its conversations can only be read here, not continued, and they are gone from {program}. To keep one going, move it to another account first: “Switch billing…” in the conversation\'s menu.', { program });
+  },
   async _removeRow(a, refresh) {   // (row B-6631) of a subscription the hub holds the sign-in, and it goes: what runs on it directly loses it, and the question says whom. A pool's conversations keep theirs until they end (src/accounts.js _takePoolLinks)
     const name = a?.name || '', id = a?.id, n = a?.pooled ? memberIdsOf(a, this._accounts?.accounts || []).length : 0;
     const q = a?.pooled ? { title: t('Take the pool “{name}” apart?', { name }), confirmText: t('Take it apart'), message: (n === 0 ? t('Nobody is in it.') : n === 1 ? t('Its one account stays, as it is.') : t('Its {n} accounts stay, as they are.', { n })) + ' ' + t('Conversations that run on the pool keep working.') }
-      : a?.type === 'subscription' ? { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}" from VibeSpace? The subscription itself goes on: it is not cancelled here.', { name }) + (a.oat && !a.loggedIn ? '' : losesSignInWords(conversationsOn(namedLiveRows(this), id))) }
+      : a?.type === 'subscription' ? { title: t('Remove account'), confirmText: t('Remove'), message: [t('Remove "{name}" from VibeSpace? This does not cancel the subscription.', { name }), await this._goesWith(a), a.oat && !a.loggedIn ? '' : losesSignInWords(conversationsOn(namedLiveRows(this), id), accountBound(a.backend))] }
         : { title: t('Remove account'), confirmText: t('Remove'), message: t('Remove "{name}"? The roster is one shared list — this deletes the MASTER key copy held by VibeSpace (it disappears from every machine’s view) and sweeps the per-session working copies it placed on hosts. The Anthropic Console cannot re-show an existing key’s value, so make sure it’s saved elsewhere first. Running sessions keep working.', { name }) };
-    if (!(await showConfirmDialog({ title: q.title, message: q.message + this._afterWords(id), confirmText: q.confirmText }))) return;
-    try { const r = await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }); showToast(a?.pooled ? t('The pool “{name}” is taken apart; its accounts are still in the list', { name }) : r && r.keptFolder ? t('Removed “{name}” — its sign-in folder is kept: a pool could not be moved off it', { name }) : t('Removed “{name}”', { name })); }   // B-e381: a kept folder is said
+    if (!(await showConfirmDialog({ title: q.title, message: [].concat(q.message, this._afterWords(id).trim()), confirmText: q.confirmText }))) return;
+    try { const r = await api(`/api/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }); showToast(a?.pooled ? t('The pool “{name}” is taken apart; its accounts are still in the list', { name }) : r && r.keptFolder ? (r.keptFolder.pools > 0 ? t('Removed “{name}” — its sign-in folder is kept: a pool could not be moved off it', { name }) : t('Removed “{name}” — its folder is kept: its conversations could not be moved out of it ({code})', { name, code: (r.keptFolder.codes || []).join(', ') || '?' })) : t('Removed “{name}”', { name })); }   // B-e381: a kept folder is said
     catch (err) { showToast(t('Could not remove the account — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); }
     refresh?.();
   },
@@ -2086,7 +2092,7 @@ export function installManageAgents(App, ctx = {}) {
   _afterWords(id) {
     // …a pool that has nobody by it (row B-6631): it is of no use then, and is no default any more (src/accounts.js removing)
     const all = this._accounts?.accounts || [], left = all.filter((p) => p.pooled && Array.isArray(p.members) && p.members.length === 1 && p.members[0] === id);
-    const its = this._startsOn(id); return left.map((p) => ' ' + t('The pool “{pool}” has nobody in it then.', { pool: p.name || '' }) + this._afterWords(p.id)).join('') + (!its.length ? '' : ' ' + t('New conversations of {programs} start on it now: from then on they start on what each machine is signed in as, until you choose again.', { programs: its.map((b) => b.label).join(' / ') }));
+    const its = this._startsOn(id); return left.map((p) => ' ' + t('The pool “{pool}” has nobody in it then.', { pool: p.name || '' }) + this._afterWords(p.id)).join('') + (!its.length ? '' : ' ' + t('New conversations of {programs} start on it now. Without it, they start on the account each machine is signed in to.', { programs: its.map((b) => b.label).join(' / ') }));
   },
   /** …and on which machines they start on it, for the page `ctx`, whichever machine is chosen there: a pool and a third party's key on the computer VibeSpace runs on alone */
   _startsWhere(ctx, be, a) {
