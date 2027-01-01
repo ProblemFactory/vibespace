@@ -3,7 +3,7 @@
  * PURE — HOW FAR THE HUB HAS HEARD A CONVERSATION, so that it hears what was said while nobody listened, and nothing twice. A wrapper writes each line it says into its file first (src/said-journal.js); what it says while no hub is connected, or while the line to it is down, is there and was
  * told to nobody. The hub keeps the digests of the last lines it heard (never a word of them): the newest of them that the file still holds is the place to go on from.
  *   createEar(said)   fed with each piece of a stream, as its reader is → `mark()`: { lines: the digests, the oldest first, end: that of the last turn's end } · `said(line)` at each whole line that can be looked for
- *   placeIn(raw, lines)   where in the file's bytes the first line begins that was not heard | null: none of them is there any more
+ *   placeIn(raw, lines)   where in the file's bytes the first line begins that was not heard | null: none of them is there any more. Found by a line that carries a number of its own, or a time: one that carries none may be said twice letter by letter
  *   goesOn(raw, mark)   the same, where more was said than the file keeps: none of those lines is there, so all that is there came behind them. null where that is not sure: its last ended turn is one that was heard
  *   weighty(line)   a line that something follows from: a turn's begin and end, a question and its end, what became of a message. Behind one of those the place is written at once, behind any other in a while
  *   standing(text)  [before, its last turn, behind]: the last turn of it that has ended and that no other came behind. How that one ended is how the conversation stands NOW, however long ago it was; of every older one a late end says nothing any more
@@ -16,6 +16,8 @@ const { boundSaid } = require('./stopped-by.js'), { failedForGood } = require('.
 
 const KEPT = 8, SLICE = 64 * 1024;
 const digest = (line) => `${Buffer.byteLength(line)}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`;
+// A LINE THAT CARRIES NO NUMBER AND NO TIME (a wrapper's own: an empty queue, a rest that it says itself) may be said again letter by letter, so it is no place by itself: its digest says so, and it counts only behind one that is (placeIn)
+const BARE = '-', NUMBERS = ['"uuid":"', '"timestamp":"', '"ts":"', '"request_id":"'], numbered = (line) => NUMBERS.some((w) => line.includes(w));
 // lines that stand in no file: a transport's own records, and the letters of a text that is being written. Their type stands first, or none
 const inNoFile = (line) => line[0] !== '{' || /^\{"type":"_/.test(line);
 const CONNECT = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
@@ -32,7 +34,7 @@ function createEar(said = () => { }) {
       const s = tail + String(piece); let at = 0;
       for (let nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
         const line = s.slice(at, s[nl - 1] === '\r' ? nl - 1 : nl).replace(CONNECT, ''); if (!line || inNoFile(line)) continue;
-        const d = digest(line); last.push(d); if (last.length > KEPT) last = last.slice(-KEPT); if (ends(line)) end = d; said(line);
+        const d = digest(line); last.push(numbered(line) ? d : d + BARE); if (last.length > KEPT) last = last.slice(-KEPT); if (ends(line)) end = d; said(line);
       }
       tail = s.slice(at); if (tail.length > 16 * 1024 * 1024) tail = '';   // (no line of a wrapper is that long)
     },
@@ -42,13 +44,16 @@ function createEar(said = () => { }) {
 }
 
 function placeIn(raw, lines) {
-  const want = new Set(lines || []); if (!want.size || !raw || !raw.length) return null;
+  const kept = lines || [], sure = kept.filter((d) => !d.endsWith(BARE)), want = new Set(sure.length ? sure : kept.map((d) => d.slice(0, -BARE.length))); if (!want.size || !raw || !raw.length) return null;
+  const of = (at, end) => { const line = raw.subarray(at, end); return `${line.length}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`; };
   for (let end = raw.lastIndexOf(10); end >= 0;) {
-    const at = end > 0 ? raw.lastIndexOf(10, end - 1) + 1 : 0, line = raw.subarray(at, end);
-    if (line.length && want.has(`${line.length}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`)) return end + 1;
+    const at = end > 0 ? raw.lastIndexOf(10, end - 1) + 1 : 0, d = end > at ? of(at, end) : '';
+    if (want.has(d)) return sure.length ? behind(end + 1, kept.slice(kept.lastIndexOf(d) + 1)) : end + 1;
     if (at === 0) break; end = at - 1;
   }
   return null;
+  // …and those that were heard behind it and carry no number, as far as the file has them there, in that order
+  function behind(place, rest) { for (const d of rest) { let at = place, nl = raw.indexOf(10, at); while (nl >= 0 && inNoFile(raw.toString('latin1', at, Math.min(nl, at + 12)))) { at = nl + 1; nl = raw.indexOf(10, at); } if (nl < 0 || of(at, nl) + BARE !== d) break; place = nl + 1; } return place; }
 }
 
 function goesOn(raw, mark) {
