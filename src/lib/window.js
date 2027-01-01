@@ -2404,7 +2404,7 @@ class WindowManager {
   _fitChipsSoon(win) {
     if (!win || typeof requestAnimationFrame !== 'function') return;
     const host = win._tabChain ? this.windows.get(win._tabChain.tabs[0]) : win;
-    if (!host || !host.titleBar?.querySelector('.win-auth-badge')) return; // a bar with no billing chip has nothing to decide (and is never observed)
+    if (!host || !(host.titleBar?.querySelector('.win-auth-badge') || host.titleBar?.querySelector('.win-overlap-btn:not([hidden])'))) return; // a bar with no billing chip that covers no window has nothing to decide (and is never observed)
     this._observeChipBar(host);
     (this._chipFitIds ||= new Set()).add(host.id);
     if (this._chipFitRaf) return;
@@ -2441,8 +2441,19 @@ class WindowManager {
       }
     } else {
       const chip = host.titleBar.querySelector(':scope > .win-auth-badge');
+      this._fitCovers(host, chip);
       if (chip) this._fitChip(host.titleBar, host.titleSpan, chip, host);
     }
+  }
+
+  /** «COVERS 2 WINDOWS» YIELDS FIRST (主开发 r20029: it took the room of the chip, and of a tab's door): its words stand where the whole title, the whole chip and a terminal's word stand beside them, else its sign alone, no wider than the
+   *  buttons. Asked of the bar as it is WITH the words, whatever stood before, so it never goes to and fro. A bar of tabs has the sign alone, by the style sheet; one under NARROW_TITLE_PX has none. */
+  _fitCovers(host, chip) {
+    const bar = host.titleBar, btn = bar.querySelector('.win-overlap-btn'), says = bar.querySelector(':scope > .win-says'), word = says && says.querySelector('.win-says-word');
+    if (!btn || btn.hidden || !bar.isConnected || !btn.offsetWidth) return;
+    const w = chip ? this._chipWidths(chip, host) : null; btn.classList.remove('is-mark');
+    const room = host.titleSpan.offsetWidth + (chip ? chip.offsetWidth : 0) + (says ? says.offsetWidth : 0) - Math.max(0, bar.scrollWidth - bar.clientWidth), need = this._titleWidths(host.titleSpan).full + (w ? w.full : 0) + (word ? says.firstElementChild.offsetWidth + 4 + word.scrollWidth : 0);
+    btn.classList.toggle('is-mark', room + 0.5 < need);
   }
 
   /** One chip beside one label inside `box` (a .tab-item or a standalone .window-titlebar). */
@@ -2451,7 +2462,8 @@ class WindowManager {
     const w = this._chipWidths(chip, owner);
     if (!w) return;
     const deficit = Math.max(0, box.scrollWidth - box.clientWidth); // an overflowing box: the chip cannot have what is clipped
-    const availablePx = label.offsetWidth + chip.offsetWidth - deficit;
+    const says = box.querySelector(':scope > .win-says'), gives = says && says.firstElementChild ? Math.max(0, says.offsetWidth - says.firstElementChild.offsetWidth) : 0;   // (a terminal's word yields before the chip does, down to its dot: what it has is the chip's room too)
+    const availablePx = label.offsetWidth + chip.offsetWidth + gives - deficit;
     const tw = this._titleWidths(label);
     const mode = chipMode({ availablePx, titlePx: tw.full, titleMinPx: tw.min, chipFullPx: w.full, chipCompactPx: w.compact });
     if (chip.dataset.mode !== mode) setChipMode(chip, mode);
@@ -2668,7 +2680,7 @@ class WindowManager {
       const n = allWins.filter((other) => other.id !== w.id && zOf(other) < zOf(w) && this._rectsOverlap(myRect, rects.get(other.id))).length;
       if ((btn._n || 0) === n) continue; btn._n = n;
       // said in words, and only where there is something to say: how many windows lie under this one, which is what nobody sees. (A pale square that always stood there was read as a broken button; «overlaps», said on the lower ones too, as windows kept inside)
-      btn.textContent = n === 1 ? t('Covers 1 window ▾') : n ? t('Covers {n} windows ▾', { n }) : ''; btn.hidden = !n; this._fitChipsSoon(w);
+      const said = n === 1 ? t('Covers 1 window ▾') : n ? t('Covers {n} windows ▾', { n }) : ''; btn.textContent = said; btn.hidden = !n; btn.title = [said.replace(/\s*▾$/, ''), t('Show overlapping windows')].filter(Boolean).join(' · '); this._fitChipsSoon(w);   // (the sign alone says the words at the pointer)
     }
   }
 
