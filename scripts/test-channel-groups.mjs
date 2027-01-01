@@ -1904,7 +1904,7 @@ console.log('§B-ff04 an @ is structured end to end — an id behind it from the
   const calls = [];
   const walk = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(?:js|mjs|cjs)$/.test(e.name)) { const s = read(p); if (/\b(?:mentionsIn|scanAts)\(/.test(s)) calls.push(p); } } };
   walk('src');
-  const SEND_PATHS = { 'src/channel-groups.js': ['scanAts', 'mentionsIn'], 'src/server/groups-engine.js': ['post'], 'src/lib/channel-groups-view.js': ['calledBy', 'atProblem'] };
+  const SEND_PATHS = { 'src/channel-groups.js': ['scanAts', 'mentionsIn'], 'src/server/groups-engine.js': ['post'], 'src/lib/channel-groups-view.js': ['calledBy', 'atProblem'], 'src/lib/team-at.js': ['meantBy'] };   // (the last: the one box of a team, as it is typed and as it is sent)
   const strays = [];
   for (const p of calls) {
     const allowed = SEND_PATHS[p];
@@ -1914,7 +1914,7 @@ console.log('§B-ff04 an @ is structured end to end — an id behind it from the
     rest = rest.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').replace(/module\.exports[\s\S]*$/, '');
     if (/\b(?:mentionsIn|scanAts)\(/.test(rest)) strays.push(p);
   }
-  ok(calls.length === 3 && !strays.length, `CENSUS: the @ resolver is called ONLY at send — the engine's post + the window's send-time preview (${calls.join(', ')})`, JSON.stringify({ calls, strays }));
+  ok(calls.length === 4 && !strays.length, `CENSUS: the @ resolver is called ONLY at send — the engine's post + the window's send-time preview + the one box of a team (${calls.join(', ')})`, JSON.stringify({ calls, strays }));
   f.close();
 }
 
