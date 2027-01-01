@@ -56,9 +56,9 @@ function nameOn(name) {
   const cs = [...s], half = cs.length / 2, cuts = cs.flatMap((c, i) => (i > 0 && (c === ' ' || c.codePointAt(0) >= 0x2e80) ? [i] : [])), at = cuts.length ? cuts.reduce((b, i) => (Math.abs(i - half) < Math.abs(b - half) ? i : b)) : 0;
   return at ? { lines: [cs.slice(0, at).join('').trim(), cs.slice(at).join('').trim()], under: false } : { lines: [s], under: false };
 }
-/** → { w, h } of the card of `name`; `all`: it has the word of whoever manages the whole team, on a line of its own */
-function cardOf(name, all = false) {
-  const { lines, under } = nameOn(name), w = Math.max(...lines.map((l, i) => long(l) * (i && under ? UNDER : FONT)), all ? 7 * UNDER : 0) + SIDES;
+/** → { w, h } of the card of `name`; `all`: under it stands that it manages the whole team; `lead`: that it leads, as well. Such a card is no wider than its words ask for: a wider one was read as one that has more to say */
+function cardOf(name, all = false, lead = false) {
+  const { lines, under } = nameOn(name), w = Math.max(...lines.map((l, i) => long(l) * (i && under ? UNDER : FONT)), all ? (lead ? 96 : 56) : 0) + SIDES;
   return { w: Math.round(Math.max(NARROW, Math.min(WIDEST, w))), h: 40 + 16 * (lines.length - 1 + (all ? 1 : 0)) };
 }
 
