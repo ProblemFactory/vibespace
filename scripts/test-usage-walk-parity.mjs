@@ -1314,11 +1314,14 @@ ok(afterRids.size === 5, 'local walk picks up the same append');
     fs.writeFileSync(main1, was);
   }
   // 主开发 r15941 (5): the rollouts' listing over a link that ends nowhere and a link to its own ancestor (the system's own bound on links ends it)
+  // HOW DEEP is the system's word and not one number: a look-up that has to begin anew (somebody moved a folder meanwhile) goes on counting the links of its first try, so on a busy machine the deepest copy is refused early (red first once: 44
+  // rows for 45). Both forms are held to each other as far as thirty links, and each one's requests are the same ones
   {
     const cl = path.join(h, 'linked'); write(path.join(cl, '2026', '12', '01', `rollout-2026-12-01T00-00-05-${tidO(5)}.jsonl`), rollO(5));
     fs.symlinkSync(path.join(cl, 'nowhere'), path.join(cl, '2026', 'dead')); fs.symlinkSync(cl, path.join(cl, '2026', 'up'));
     const o = await watched(walkO, { codexSessionsDir: cl }), s = walkO({ home: h, codexSessionsDir: cl, cursors: {} });
-    ok(gateOf(o.w) && said(o.w) === said(s) && s.events.filter((l) => l.includes('"codex"')).length > 5, `H1 a dead link and a link to an ancestor among the rollouts: both forms list the same ${s.events.length} rows and end`, o.err);
+    const ups = (p) => p.split(`${path.sep}up${path.sep}`).length - 1, near = (w) => { const k = Object.keys(w.cursors).filter((p) => ups(p) <= 30).sort(); return J({ k, c: k.map((p) => w.cursors[p]), e: [...new Set(w.events)].sort() }); }, deep = (w) => Object.keys(w.cursors).filter((p) => p.startsWith(cl)).length;
+    ok(gateOf(o.w) && near(o.w) === near(s) && [o.w, s].every((w) => deep(w) > 30 && deep(w) < 60), `H1 a dead link and a link to an ancestor among the rollouts: both forms list the same copies as far as thirty links, and end (${deep(s)} of them)`, o.err || { off: o.w && deep(o.w), here: deep(s) });
     fs.rmSync(cl, { recursive: true, force: true });
   }
   // 主开发 r15941 (5): a whole read (a cursor file; a compressed rollout, where the runtime can) is asked off the loop too — the older budget leg
