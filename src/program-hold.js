@@ -79,7 +79,7 @@ function createHold({ say, keep, over = () => { }, now = Date.now, later = setTi
       if (!h) return;
       h.cut[KINDS.includes(what) ? what : 'other']++;
       for (const t of timers) {
-        const same = t.how === 'schedule' ? h.kept.find((k) => k.how === 'schedule' && k.text === t.text) : null;   // one that fires again by itself is written down once
+        const same = t.how === 'schedule' ? h.kept.find((k) => k.how === 'schedule' && k.text === t.text) : t.among ? h.kept.find((k) => k.among && JSON.stringify(k.among) === JSON.stringify(t.among)) : null;   // one that fires again by itself is written down once, also where nobody can say which of several it was
         if (same) same.times++;
         else if (h.kept.length < KEPT_MAX) h.kept.push({ kind: 'timer', ...t, at: now(), times: 1 });
         else h.more = (h.more || 0) + 1;   // (counted, so nobody takes the list for whole)

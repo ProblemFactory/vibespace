@@ -3753,6 +3753,7 @@ try {
           // itself would pass as ours) — the wrapper's meta, its one purpose, is written above
           const hubGoal = typeof parsed.webui_origin === 'string' && !!parsed.webui_origin;
           if (stopHold && hubGoal) { log(`a goal ${meta.goal ? 'set' : 'clear'} of the hub's own (${parsed.webui_origin.slice(0, 40)}) while a Stop holds: the meta written, the CLI not asked, the hold stands`); continue; }
+          if (onHold() && hubGoal) { log('a goal clear of the hub\'s own while on hold: the meta written, the CLI not asked'); continue; }   // …nor while the conversation is on hold, for the same reason
           if (stopHold) endStopHold('the person set a goal');   // B-fcd6: the page's goal door is the person's act
           // r13973 J3: a kill's restart in flight — the goal waits for the new CLI, after the jump's message (never the ended CLI's input)
           if (jumpRestart) { promptQueue.push({ id: `q${++queueSeq}-${process.pid}`, ts: Date.now(), line: JSON.stringify(goalFrame), msgId: '', origin: 'goal', text: '', preview: cmdText, attachments: [], buffered: false }); publishQueue(); log('a goal set while a jump restarts the CLI — held for the new one'); continue; }

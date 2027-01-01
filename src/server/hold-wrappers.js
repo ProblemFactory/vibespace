@@ -12,7 +12,7 @@
  *   · THE USER WROTE where the hub does not hear it (the command in a terminal speaks with the wrapper itself): the wrapper says so, and the hold is over.
  *   · THEY AGREE AGAIN BY THEMSELVES (`settle`): after a start of the hub, and where a conversation goes on under another id, the wrapper that is held hears so and the one that is held no more hears that.
  */
-const ANSWER_MS = 1500, WORDS_SAID = 3500, ROWS_SAID = 12;
+const ANSWER_MS = 1500, AGAIN_MS = 15e3, WORDS_SAID = 3500, ROWS_SAID = 12;
 
 /**
  * @param {object} o
@@ -23,7 +23,7 @@ const ANSWER_MS = 1500, WORDS_SAID = 3500, ROWS_SAID = 12;
  * @param {(hold: object) => void} o.runsOn     its program has a goal that it could not set aside: it goes on under this hold, turn after turn (said once a hold)
  * @param {(key: string, text: string, waits: boolean, id?: string) => void} o.bring   words that go to that conversation with what else waits there · `waits`: they want that turn, whatever else waits, at the end of the hold `id`
  */
-function create({ holds, sessions, keyOf, can, write, sideOf = async () => null, bring = () => { }, runsOn = () => { }, log = () => { }, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) }) {
+function create({ holds, sessions, keyOf, can, write, sideOf = async () => null, bring = () => { }, runsOn = () => { }, now = () => Date.now(), log = () => { }, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) }) {
   const ranOn = new Set();   // the holds of which that was said
   const waiting = new Map();   // session and hold → who waits for the wrapper's last word about it
   const heard = new Map(), told = new Set(), of = (id, hold) => `${id} ${hold}`;   // …the last word that came before anybody asked (the user wrote, and the wrapper ends it by itself) · whose sum has gone in: a wrapper that is asked says it once more
@@ -41,8 +41,9 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
     const k = of(id, hold), had = heard.get(k) || null; heard.delete(k); s._holdTold = null;
     if (had) { write(s, { type: 'hold', on: false, id: hold }); return Promise.resolve(had); }
     const answer = new Promise((done) => { const t = setTimer(() => { waiting.delete(k); done(null); }, ANSWER_MS); waiting.set(k, (line) => { clearTimer(t); waiting.delete(k); done(line); }); });
-    if (!write(s, { type: 'hold', on: false, id: hold })) { const f = waiting.get(k); if (f) f(null); }
-    return answer;
+    if (!write(s, { type: 'hold', on: false, id: hold })) { const f = waiting.get(k); if (f) f(false); }   // (false: the word did not go)
+    // ONE THAT GIVES NO ANSWER (its bridge is down in that moment, or it is slow) MAY HOLD STILL, and nobody would tell it again: `settle` reads its side file anew, in a while
+    return answer.then((line) => { if (!line) { s._holdSettled = null; s._holdLook = now() + AGAIN_MS; } return line; });
   }
   /** what its last word holds goes to the conversation, once, however often it says it → how many turns of the program's own were stopped */
   function goesIn(id, key, line) {
@@ -53,7 +54,7 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
   /** IT IS OVER: its wrapper hears so, and what it says of the time is waited for → { cut, paid } | null */
   async function over(h) {
     const hit = liveOf(h); if (!hit || !can(hit.id, hit.s)) { if (h.goal && h.goal.words) bring(h.key, goalWords(h.goal.words), false); return null; }
-    const line = await ask(hit.id, hit.s, h.id); if (!line) return null;
+    const line = await ask(hit.id, hit.s, h.id); if (line === false && h.goal && h.goal.words) bring(h.key, goalWords(h.goal.words), false); if (!line) return null;   // (the word did not even go: what nobody else may know of its goal goes to the conversation)
     return { cut: goesIn(hit.id, keyOf(hit.s, hit.id) || h.key, line), paid: Number(line.paid) || 0 };
   }
 
@@ -78,7 +79,7 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
       const h = H.heldNow(s); if (h) { if (!H.isEnding(h.id) && (s._holdTold === h.id || tell(id, s, h))) s._holdSettled = key; continue; }
       // (WHETHER IT CAN IS NOT ASKED HERE: that may read a file on this thread, and a start of the hub asks for every conversation at once. One that was told can; of the others the side file says it, read off the loop, once: a
       // wrapper that holds wrote so there. A file that is not there yet is asked for again)
-      const was = s._holdTold || null; if (!was && s._holdSettled === key) continue; s._holdSettled = key;
+      const was = s._holdTold || null; if (!was && (s._holdSettled === key || (s._holdLook || 0) > now())) continue; s._holdSettled = key;
       let side = null; if (!was) { try { side = await sideOf(id, s); } catch { s._holdSettled = null; } if (!(side && typeof side.id === 'string') || H.heldNow(s)) continue; }
       log(`${key}: its program held what is over: it hears so`); const line = await ask(id, s, was || side.id); if (line) goesIn(id, key, line);
     }

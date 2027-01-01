@@ -2259,7 +2259,8 @@ async function goalWaits(row) {
 }
 function goalGoesOn() {
   if (apartRows().length) return;
-  if (onHold() && stillOurs(goalPaused)) { holdPause = goalPaused; goalPaused = null; goalTold = 0; HOLD.aside(meta.goal || ''); return; }   // …it is paused all the same, and comes back when the hold is over
+  if (holdGoalDue) holdGoalBack();   // (the hold is over, and its goal waited for what waited here)
+  if (onHold() && stillOurs(goalPaused) && HOLD.aside(meta.goal || '')) { holdPause = goalPaused; goalPaused = null; goalTold = 0; return; }   // …it is paused all the same, and comes back when the hold is over
   goalRefused = 0;   // nothing waits any more: what waits next is counted anew
   if (!stillOurs(goalPaused)) { if (goalPaused) goalTried = -1; goalPaused = null; if (!goalReturns) goalEnds(); return; }   // …and so does what waits after one that was let go
   const entry = goalReturns = { paused: goalPaused, ...gate() }; goalPaused = null; goalTried = -1;   // …and what waits after it pauses it again, in the same turn too
@@ -2280,7 +2281,7 @@ function goalKept() {
 // the goal has the same words and stands paused. Else somebody set another word since: that one stands, and ours is dropped, said. THE QUEUE: what is not the person's is taken out of it as the hold begins. Another agent's words go back
 // to the hub, which keeps them behind its gate; a row of VibeSpace's own goes with the sum (`kept`). The person's rows go on, and end the hold. A turn that begins all the same, and that nobody's row began, is interrupted at its first word.
 const HOLD_CUTS = 3;   // a goal that cannot be paused would begin a turn at each cut, and each may be paid: after so many of them it is let run, and that is said
-let holdPause = null, holdGoalDue = false, holdBusy = null, holdCut = null, holdCutsInVain = 0, rowsSeen = '';   // `rowsSeen`: whose rows the program's queue has held since a turn last began: 'person', 'ours' or none · `holdCut`: the turn that was cut, until it is over
+let holdPause = null, holdGoalDue = false, holdBusy = null, holdCut = null, holdCutsInVain = 0, rowsSeen = '', goalAfterRow = false;   // `rowsSeen`: whose rows the program's queue has held since a turn last began: 'person', 'ours' or none · `holdCut`: the turn that was cut, until it is over
 const HOLD = PH ? PH.createHold({
   say: (f) => record('event_msg', { type: 'webui_hold', ...f }),
   keep: (f) => { if (f) meta.hold = f; else delete meta.hold; writeMetaNow(); },
@@ -2307,7 +2308,8 @@ function holdTakes() {
 const readySettledThread = () => !!meta.threadId;
 async function holdTakesGoal() {
   if (goalReturns) await goalReturns.promise;
-  if (stillOurs(goalPaused)) { holdPause = goalPaused; goalPaused = null; HOLD.aside(meta.goal || ''); return; }
+  if (stillOurs(goalPaused)) { if (HOLD.aside(meta.goal || '')) { holdPause = goalPaused; goalPaused = null; } return; }   // (one too long to be kept stays the wait's, which gives it back: it runs on, and that is said)
+  if (!meta.goal) await request('thread/goal/get', { threadId: meta.threadId }, 10000, goalHeard).catch((e) => log(`on hold: which goal it has was not read (${codeOf(e)})`));   // none is known: it was not read yet, or the reading failed as it started
   if (!meta.goal || meta.goalStatus !== 'active') return;
   if (meta.goal.length > PH.GOAL_MAX) { HOLD.aside(meta.goal); return; }   // it runs on, and that is said
   const p = await jumpGoalPause('on hold'); if (!stillOurs(p)) return;
@@ -2321,10 +2323,12 @@ async function holdTakesRows() {
   for (const r of programRows.filter((x) => x.kind !== 'user' || autoRow(x))) {
     if (!onHold()) return;
     const known = autoRow(r);
-    await handleQueueOp({ type: 'queue-op', op: 'remove', id: r.id });   // the road of a row that is taken out by hand: another agent's words go back to the hub
-    if (known) HOLD.keepRow(known.text, known.auto);
+    const out = await handleQueueOp({ type: 'queue-op', op: 'remove', id: r.id });   // the road of a row that is taken out by hand: another agent's words go back to the hub
+    if (known && out) HOLD.keepRow(known.text, known.auto);   // (one that ran already, or could not be taken out and runs yet, is no word that is owed)
   }
 }
+/** …whose rows these are, for holdMeets: 'person' where one of them is the person's, 'ours', or '' for none */
+const whoseRows = (items) => (items.some((r) => r.kind === 'user' && !autoRow(r)) ? 'person' : items.length ? 'ours' : '');
 /** a row that VibeSpace typed by itself (a continue), in the program's queue under a message's name → what is known of it */
 const autoRow = (r) => [...queueMeta.values()].find((k) => k.auto && k.msgId && k.msgId === r.msgId) || null;
 /** one that waits with us and is not the person's */
@@ -3249,6 +3253,7 @@ async function refreshQueue({ timeoutMs = 15000 } = {}) {
       if (items.length) rowsSeen = items.some((r) => r.kind === 'user' && !autoRow(r)) ? 'person' : rowsSeen || 'ours';   // on hold: who may have begun the next turn (holdMeets)
       if (listed.complete !== true && meta.queueReadAt !== undefined) { delete meta.queueReadAt; scheduleMeta(); }   // THE ONE END RECORD: a PARTIAL read is no read — «read» always means a complete read
       publishQueue(items, { fresh: listed.complete === true });   // a complete real read = fresh evidence (round 4)
+      if (goalAfterRow && listed.complete && !items.length) { goalAfterRow = false; if (!turnStartsAsked && !startsOut.size) holdGoalBack(); }   // a goal that waited for the turn of a row that was taken out waits for nobody now (one whose turn is being begun brings it at its end)
     } while (queueRefreshAgain);
   } catch (e) {
     // A degrade path that logs the message VERBATIM (the 2.284.2 lesson):
@@ -4241,12 +4246,13 @@ async function handleQueueOp(msg) {
     const item = data.find((q) => asString(q?.id) === id);
     // Gone = it already ran; say so instead of reporting a fake success.
     if (!item) { emitTaskEvent('queue_op_result', { op, id, ok: false, reason: 'gone' }); await refreshQueue(); return; }
-    const known = knownRow(item);
+    const known = knownRow(item); let out = false;
     try {
       // The SAME verdict the Stop sweep reads: {deleted:false} = the item was
       // drained between the list above and this call ⇒ it RAN. Reporting a
       // removal would chip a running message and re-stash a delivered one.
       const ours = await deleteQueuedItem(id);
+      if (ours) { out = true; rowsSeen = whoseRows(queueItemsFrom(data.filter((q) => q !== item))); }   // on hold: who may begin the next turn is whoever is left
       queueMeta.delete(asString(item.clientUserMessageId));
       if (!ours) {
         log(`thread/queue/delete refused for ${id} (deleted:false) — it had already left the queue, i.e. it ran`);
@@ -4268,8 +4274,8 @@ async function handleQueueOp(msg) {
       log(`thread/queue/delete failed for ${id}: ${e.message}`);
       emitTaskEvent('queue_op_result', { op, id, ok: false, reason: 'error', detail: e.message, msg_id: known?.msgId || '' });
     }
-    await refreshQueue();
-    return;
+    if (out) goalAfterRow = true; await refreshQueue();
+    return out;   // did it leave the queue without having run
   }
   if (op === 'steer') {
     const item = data.find((q) => asString(q?.id) === id);
@@ -5796,7 +5802,7 @@ async function boot() {
   // client's strip starts from a fact rather than from nothing.
   refreshQueue().then(() => publishQueue(programRows, { force: true }));
   markReady?.();
-  holdTakes();
+  holdTakes(); holdGoalBack();   // (a hold that was lifted while the thread was being taken up: its goal is given back now)
 }
 
 boot().catch((err) => {
