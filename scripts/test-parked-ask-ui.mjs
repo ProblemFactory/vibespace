@@ -235,11 +235,12 @@ try {
   let turn = turnOfList(sid); for (let i = 0; i < 20 && turn !== 'waiting'; i++) { await sleep(250); turn = turnOfList(sid); }
   check('the session list\'s turn fact (the sidebar / For-you dot) is \'waiting\'', turn === 'waiting', turn);
   const stallBefore = stallLines.length;
+  // (the control blanks them by the view's own two writers: the watchdog goes by every ask there is, one that its lead has too, and not by the shown ones alone, row B-5418)
   const tick = await evalJs(`(() => { const v = ${VIEW(sid)}; let n = 0; const real = v._reattach; v._reattach = () => { n++; }; const save = { since: v._typingSince, inb: v._lastInboundAt, at: v._stallReattachAt };
     v._typingSince = Date.now() - 600000; v._lastInboundAt = Date.now() - 600000; v._stallReattachAt = 0; v._stallTick(v.sessionId);
     const parked = n;
-    const keep = { ts: v._turnState, asks: v._pendingAsks }; v._turnState = null; v._pendingAsks = []; v._stallTick(v.sessionId); const control = n - parked;
-    v._turnState = keep.ts; v._pendingAsks = keep.asks; v._reattach = real; v._typingSince = save.since; v._lastInboundAt = save.inb; v._stallReattachAt = save.at; v._stallForced = 0;
+    const keep = { ts: v._turnState, asks: v._asksAll }; v._noteTurnState(null); v._setPendingAsks([]); v._stallTick(v.sessionId); const control = n - parked;
+    v._noteTurnState(keep.ts); v._setPendingAsks(keep.asks); v._reattach = real; v._typingSince = save.since; v._lastInboundAt = save.inb; v._stallReattachAt = save.at; v._stallForced = 0;
     return { parked, control }; })()`);
   check('the REAL watchdog tick, 10 min of silence later, does not re-attach the parked turn', tick.parked === 0, tick);
   check('CONTROL: the same tick with the turn state and the asks blanked re-attaches (the leg can go red)', tick.control === 1, tick);
