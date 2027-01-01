@@ -1,0 +1,57 @@
+#!/usr/bin/env node
+// vibespace-why — WHERE ONE OF YOUR RIGHTS COMES FROM: who gave it, when, and by which right, back to the person. Or why you (or a member of your team) run in a permission mode, or are in a Task Group. It only reads: nothing is changed by it.
+//   vibespace-why <thing>             a thing by its name, or as `vibespace-team show --use` names it
+//   vibespace-why mode                the permission mode
+//   vibespace-why group:<id>          how you come to be in that Task Group
+//   vibespace-why manage:<right>      a right inside your team, over its members
+//   vibespace-why team:lead           who leads your team; also team:limits, team:hold, team:material
+//   … --of <member>                   of a member of your team whose rights you may see (its lead: everybody's)
+// The hub answers (src/routes/why.js, src/server/why.js): it asks the door whether the right holds now, and reads its book of decisions for who and when.
+const CC = (() => {
+  try { return require('node:fs').existsSync(require('node:path').join(__dirname, '..', '..', 'server.js')) ? require('../../src/cli-call.js') : require('./cli-call.js'); } catch { }
+  try { return require('./cli-call.js'); } catch { return null; }
+})();
+const TOOL = 'vibespace-why';
+
+const USAGE = `usage: where a right comes from: who gave it, when, and by which right, back to the user (vibespace-docs why = the manual)
+  vibespace-why <thing> [--of <member>] [--json]      a thing you may use, by its name or by the word that vibespace-team show --use prints: "Work mail", exit:host-2:run, …
+  vibespace-why mode [--of <member>] [--json]         the permission mode you run in, and what was answered for good on your cards
+  vibespace-why group:<id> [--of <member>] [--json]   how you come to be in that Task Group
+  vibespace-why manage:<right> [--of <member>]        a right inside your team, over its members: manage:open, manage:stop, …
+  vibespace-why team:lead | team:limits | team:hold | team:material   who leads your team, its limits, whether you are on hold, what you are told of its material: and who decided it
+  --of <member>: a member of your team whose rights you may see, by its name or its id; the lead may ask of everybody. It only reads, and changes nothing.`;
+
+/** a command line → { body, json } | { error } | { help } */
+function parse(argv) {
+  const words = []; let of = null, json = false; if (!argv.length || ['help', '-h', '--help'].includes(argv[0])) return { help: true };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]; if (!a.startsWith('--')) { words.push(a); continue; }
+    const eq = a.indexOf('='), k = a.slice(2, eq < 0 ? undefined : eq); if (k === 'json' && eq < 0) { json = true; continue; } if (k !== 'of') return { error: `there is no --${k}` }; if (of !== null) return { error: '--of is said twice' };
+    of = eq >= 0 ? a.slice(eq + 1) : argv[++i]; if (of === undefined || !of.trim() || (eq < 0 && of.startsWith('--'))) return { error: '--of needs a member: its name or its id' };
+  }
+  if (!words.length) return { error: 'say what: a thing, mode, group:<id>, manage:<right>, or team:lead' }; if (words.length > 1) return { error: `one word too many: "${words[1]}" (a name of several words stands in quotes)` };
+  return { body: { thing: words[0], ...(of !== null ? { of } : {}) }, json };
+}
+
+/** `call(route, body)` → { ok, data } | { ok: false, unanswered } → the exit code */
+async function run(argv, { call, out, err }) {
+  const c = parse(argv); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}\n${USAGE}`); return 2; }
+  const r = await call('/api/agent/why', c.body); if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}): ask again`); return r.expired ? 124 : 3; }
+  const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}`); return 1; }
+  const { text, ...rest } = d; out(c.json ? JSON.stringify(rest, null, 2) : text); return 0;
+}
+
+if (require.main === module) {
+  if (!CC) { console.error(`${TOOL}: refused: this command's call helper (cli-call.js) is missing beside it, so it could not bound its wait; nothing was sent. Ask the user to reinstall the agent tools (Manage agents → the machine → Install)`); process.exit(2); }
+  CC.cliStart({ tool: 'vibespace-why', flags: ['--call-timeout'] });
+  const api = process.env.VIBESPACE_API, token = process.env.VIBESPACE_SESSION_TOKEN, needsHub = !!process.argv[2] && !['help', '-h', '--help'].includes(process.argv[2]);
+  if (needsHub && (!api || !token)) { console.error(process.env.VIBESPACE_JOB_TOKEN ? `${TOOL}: only a conversation asks where its rights come from, and a background job has none of its own` : `${TOOL}: not running inside a VibeSpace conversation (missing env)`); process.exit(2); }
+  const call = async (route, body) => {
+    try {
+      const res = await CC.call(api + route, { cls: 'read', ms: 30000, method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body), onExpiry: 'throw' }), data = await res.json().catch(() => null);
+      return data && typeof data === 'object' ? { ok: res.ok, data } : { ok: false, unanswered: `HTTP ${res.status}, and no answer of VibeSpace's` };
+    } catch (e) { const expired = !!(e && e.code === 'CLI_CALL_EXPIRED'); return { ok: false, expired, unanswered: (expired && e.line) || (e && e.code) || 'no answer' }; }
+  };
+  run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
+}
+module.exports = { parse, run, USAGE };

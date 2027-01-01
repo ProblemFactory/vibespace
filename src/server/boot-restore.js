@@ -494,6 +494,7 @@ function sessionFromMeta(meta, transportFacts) {
     // session» was undone by every deploy before: the flag lived only in memory and in the client's resume config)
     _hintsSeen: meta.hintsSeen && typeof meta.hintsSeen === 'object' ? meta.hintsSeen : null, // row B-5e94: the hints beside its box that a person has put away (every reader looks at it anew: src/server/hints-seen.js)
     _stoppedBy: meta.stoppedBy && typeof meta.stoppedBy === 'object' ? meta.stoppedBy : null, // every reader re-validates it (src/stopped-by.js normalizeStoppedBy); this function is also evaluated stand-alone by suites, so it names nothing outside it
+    _modeOwed: Array.isArray(meta.modeOwed) && meta.modeOwed.length ? meta.modeOwed.filter((x) => x && typeof x === 'object').map((x) => ({ ...x, then: true })) : null, // what somebody said of its mode before this start, and its program had not answered: whose its next word is (src/server/mode-notes.js owes)
     _beforePlan: meta.permissionMode === 'plan' && meta.beforePlan && typeof meta.beforePlan === 'object' ? meta.beforePlan : null, // row B-4e07: what it was in before the plan it is in
     ...(typeof meta.autoResume === 'boolean' ? { _autoResume: meta.autoResume } : {}),
     ...(typeof meta.waitedBack === 'string' ? { _waitedBefore: meta.waitedBack } : {}), // B-b79a: what waited with its wrapper at an end this hub saw and took back: given back then (src/server/queue-putback.js atEnd)

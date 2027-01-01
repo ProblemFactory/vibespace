@@ -27,6 +27,7 @@ const { wrapperCaps } = require('./wrapper-files.js');
 const { inTurn } = require('./turn-facts.js');   // PURE: a turn that nobody can tell of may run
 const { byName, narrowerBy } = require('../waits-as-typed.js');
 const MA = require('../mode-asked.js');   // PURE: the picks that no program has answered, on the record
+const WHO = require('./who-acts.js'), TRAIL = require('./trail.js'), MODES = require('./mode-notes.js'), { owes } = MODES;   // the book of decisions: whose press it is, also over a start of the hub
 
 const STOP_UNDELIVERED = 'Stop did not reach the agent: nothing was stopped. Press Stop again.';
 const MODE_UNDELIVERED = 'The new permission mode did not reach the agent: it was not changed. Pick it again.';
@@ -155,27 +156,29 @@ const windowName = (by) => (typeof by === 'string' && /^[a-z0-9]{1,32}$/.test(by
  * `nth` = its place among the person's acts, where it has one: it is taken ONCE, as the pick comes in. One that waited behind a message (src/server/user-input.js `behind`) would else be the later act
  * of the two as it is sent, and go behind a switch that was accepted on a card meanwhile.
  */
-function pressMode(session, sessionId, adapter, mode, by, { person = false, nth = nthAct() } = {}) {
+function pressMode(session, sessionId, adapter, mode, by, { person = false, nth = nthAct(), its: had = null } = {}) {
   if (!session || session.mode !== 'chat' || !mode || !adapter) return;
   const first = narrows(session, mode);   // asked before its own note stands below
   const tracked = adapter.buildTrackedSetPermissionMode?.(mode) || null, id = tracked ? tracked.requestId : null;
-  const pend = tracked ? askedOf(session, sessionId) : null;
+  const pend = tracked ? askedOf(session, sessionId) : null, its = had || { who: WHO.kept(), via: WHO.door(), under: TRAIL.leans() };   // (`its`: whose press it is, for the book of decisions, which hears of it once the program says yes; of one that is asked for once more behind a start of the hub, whoever pressed it then)
   if (pend) {
-    pend.set(id, { mode, ts: Date.now(), by: windowName(by), person });
+    pend.set(id, { mode, ts: Date.now(), by: windowName(by), person, ...its });
     for (const [rid, p] of pend) if (Date.now() - p.ts > 120000) pend.delete(rid);
   }
+  owes(session, sessionId);
   const line = tracked ? tracked.line : adapter.formatSetPermissionMode(mode, { person });
-  const note = tracked ? null : { mode, ts: 0, untracked: true, by: windowName(by), person };   // a press with no id: its own note, kept under itself
+  const note = tracked ? null : { mode, ts: 0, untracked: true, by: windowName(by), person, ...its };   // a press with no id: its own note, kept under itself
   const went = () => {
     if (!note) return;
     const all = askedOf(session, sessionId); note.ts = Date.now(); all.set(note, note);
     for (const [k, p] of all) if (note.ts - p.ts > 120000) all.delete(k);
+    owes(session, sessionId);
   };
   if (!deps) { if (session.pty) { session.pty.write(line + '\n'); went(); } return; }
   const undelivered = (why) => {
     if (note) session._pendingModeReqs?.delete(note);   // its own alone: an older press that was read may still be confirmed (主开发 r15748)
     if (pend?.has(id)) for (const rid of [...pend.keys()]) { pend.delete(rid); if (rid === id) break; }   // …and every older one, as the reader does at an answer: the badge turns back to the mode the program has, and the hub's own allowing with it
-    keepAsked(session, sessionId); notReached(session, sessionId, mode, by, why);
+    keepAsked(session, sessionId); notReached(session, sessionId, mode, by, why); owes(session, sessionId);
   };
   if (unreachable(session, deps.road)) { undelivered(ending(session) ? 'process-ended' : 'no connection'); return; }
   sendPress(session, line, deps.road, { sessionId, slot: 'mode', hand: person === true, what: mode, first, each: true, id, byId: id != null && namesLines(session, sessionId), went, lost: undelivered, waits: (why) => sayWaits(session, sessionId, WISHES.mode, why),
@@ -202,7 +205,7 @@ function askedBack(session, sessionId, kept, runs = null) {
   const rows = MA.readRows(kept); if (!rows.length || session.mode !== 'chat') return;
   askedSaid.set(session, JSON.stringify(rows)); runsIn.set(session, typeof runs === 'string' && runs ? runs : null);
   const all = new MA.Asked(() => keepAsked(session, sessionId)); session._pendingModeReqs = all;
-  for (const r of rows) { const p = { mode: r.mode, ts: r.at, person: r.person, by: undefined, ...(r.id ? {} : { untracked: true }) }; all.set(r.id || p, p); }
+  for (const r of rows) { const had = MODES.waited(session, r.mode), p = { mode: r.mode, ts: r.at, person: r.person, by: undefined, ...(had ? { who: had.who, via: had.via, under: had.under || [] } : {}), ...(r.id ? {} : { untracked: true }) }; all.set(r.id || p, p); }   // (whoever pressed it, for the book of decisions: its own record has that, src/server/mode-notes.js owes)
 }
 /**
  * …AND AS IT IS CONNECTED AGAIN each of them comes to its end. Answered meanwhile: as the reader has it, the mode is the run's and the person's pick, or it was refused. Not answered: whether the line ever arrived is not known. One that is narrower than what runs is
@@ -215,7 +218,7 @@ function askedAgain(session, sessionId) {
     for (const [k] of entries.slice(0, a.n)) all.delete(k);
     if (a.ok) {
       const p = entries[a.n - 1][1]; try { require('./conversation-ops.js').modePressed(session, p); } catch { }
-      session._permissionMode = p.mode; let w = Promise.resolve(true);
+      MODES.byProgram(session, sessionId, p.mode); session._permissionMode = p.mode; let w = Promise.resolve(true);
       if (deps.patch && session.sockName) w = Promise.resolve(deps.patch(session.sockName, { permissionMode: p.mode, beforePlan: session._beforePlan || undefined }, { owner: sessionId, durable: true }));
       w.then((ok) => deps.broadcast(session, sessionId, { type: 'permission-mode-ack', sessionId, ok: true, mode: p.mode, ...notSaved(ok) }), () => { });
     }
@@ -225,7 +228,7 @@ function askedAgain(session, sessionId) {
   if (last.mode === session._permissionMode) { off(); return; }
   if (adapter && MA.waitsStill(rows[rows.length - 1], now) && narrowerIn(session)(last.mode, session._permissionMode)) {
     console.log(`[${sessionId}] a permission mode that was picked before this hub began had no answer: asked for once more`);
-    pressMode(session, sessionId, adapter, last.mode, undefined, { person: last.person === true }); return;   // (the older notes end with its answer, or with its loss)
+    const had = MODES.waited(session, last.mode); pressMode(session, sessionId, adapter, last.mode, undefined, { person: last.person === true, ...(had ? { its: { who: had.who, via: had.via, under: had.under || [] } } : {}) }); return;   // (the older notes end with its answer, or with its loss)
   }
   const late = () => { if (!left.some(([k]) => all.has(k)) || session._pendingModeReqs !== all) return; off(); notReached(session, sessionId, last.mode, undefined, 'no answer before this hub began'); };
   const ms = MA.waitsStill(rows[rows.length - 1], now) ? Math.max(ANSWER_LEAST_MS, last.ts + MA.ANSWER_MS - now) : 0; if (!ms) { late(); return; } const t = setTimeout(late, ms); t?.unref?.();

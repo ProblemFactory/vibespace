@@ -112,6 +112,7 @@ const AGENT_TOOL_RULES = Object.freeze([
   Object.freeze({ tool: 'vibespace-vault', verbs: null, why: 'reads the vault\'s state or LOCKS it — unlocking is the user\'s door only (an agent token is refused human_only); a LOCKED vault has already told the user what waits on it, so the agent never asks them to unlock (a person unlocks it on this instance\'s page)' }), // lane vault-e2e-password; lane vault-locked-refusal-notice: the told clause
   Object.freeze({ tool: 'vibespace-api', verbs: null, why: 'calls VibeSpace\'s own automation verbs through keys the user GRANTED this conversation — the hub judges each use — grant × verb × the vault — and audits it; no key value ever reaches the agent' }), // design q-046
   Object.freeze({ tool: 'vibespace-team', verbs: null, why: 'acts in the one team the person put this conversation into, or lets it lead: the hub judges each act by who may do it there, by the person\'s limits, and by what the lead may do without asking; what it opens is under the spend ceiling' }), // row B-5418
+  Object.freeze({ tool: 'vibespace-why', verbs: null, why: 'reads who gave this conversation one of its rights, and when (or a member of its team whose rights it may see): read-only, and the hub judges whom it is told' }), // the owner, 2026-12-31
   Object.freeze({ tool: 'vibespace-msg', verbs: null, why: 'messages other agents — a wake is a billed turn under the spend ceiling' }),
   Object.freeze({ tool: 'vibespace-window', verbs: null, why: 'drives a desktop-app window under a lease the user can take over' }),
   Object.freeze({ tool: 'vibespace-channels', verbs: null, why: 'reads channels; a reply is a PROPOSAL the outbox policy decides; withdraw only takes back the agent\'s own undecided proposal (never a send); `api` calls an account or a storage the user GRANTED this conversation, each change judged by that grant; a file it brings is saved on this machine, and a storage\'s download outside its own folder, the temp folder and ~/Downloads counts as a change' }), // the last clause: B-b9e9
@@ -694,6 +695,7 @@ function toolStep(tool, args) {
       case 'archive': return S(i18nKey('Archive a member of its team'));
       default: return S(i18nKey('Look at its team'));
     }
+    case 'vibespace-why': return S(i18nKey('Look up where one of its rights comes from'));
     case 'vibespace-msg': return verb === 'send' ? S(i18nKey('Message another agent')) : S(i18nKey('Read or manage agent messages'));
     case 'vibespace-window': return S(i18nKey('Use a desktop app window'));
     case 'vibespace-channels': return verb === 'withdraw' ? S(i18nKey('Take back one of its proposed replies')) : S(i18nKey('Read a channel or propose a reply'));

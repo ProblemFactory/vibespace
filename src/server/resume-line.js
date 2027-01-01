@@ -33,6 +33,7 @@
 const path = require('path');
 const L = require('../resume-line.js');
 const { programRowsOf } = require('../queue-chips.js'); // PURE
+const { carry } = require('./trail.js');   // who asked, for a start whose turn comes later
 
 function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAskerMax = L.PER_ASKER_MAX, startBoundMs = L.START_BOUND_MS, againMs = L.AGAIN_MS, log = console.log,
   setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) } = {}) {
@@ -63,8 +64,9 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
           end({ ok: false, code: 'start_bound', why });   // a CODE beside the words: an asker tells the bound apart by it (piece 7's late rest)
         }, startBoundMs);
       }
+      const as = (e.payload && e.payload.as) || ((fn) => fn());   // (whoever asked for it, not whoever's start made room for it: the book of decisions)
       Promise.resolve()
-        .then(() => start(e))
+        .then(() => as(() => start(e)))
         .then((r) => r, (err) => ({ ok: false, why: (err && err.message) || String(err) }))
         .then((r) => {
           const owed = overs.get(e.id) || [], tell = (end) => { for (const f of owed) { try { f(end); } catch (err) { log(`[resume-line] ${e.target}: what its asker is owed at the end failed: ${(err && err.code) || 'an error'}`); } } };
@@ -79,6 +81,7 @@ function createResumeLine({ start, ready = null, maxStarts = L.MAX_STARTS, perAs
   }
 
   function submit({ target, by = null, payload = null } = {}) {
+    if (payload && !payload.as) payload.as = carry();
     const id = 'resume-' + (++seq);
     const q = L.enqueue(line, { id, target: String(target || ''), by, payload }, { perAskerMax });
     if (!q.ok) return { ok: false, code: q.code, count: q.count };
@@ -178,7 +181,7 @@ function startThrough(road) {
     // (`ok: true`: what they wait for is so already, the conversation runs: that is the end of it, and no refusal)
     if (!p) return { ok: false, code: no.code, why: no.why, ...(L.restsNow(no) ? { rests: true } : {}) };   // (one of them cannot be answered now: it is asked again, no refusal yet)
     if (!road || typeof road.reopen !== 'function') return Promise.resolve({ ok: false, why: 'this server cannot resume conversations yet (still booting) — try again in a moment' });
-    return road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null, leave: p.leave || null });   // (`still`: its asker's last word, asked by the reopen itself, and `leave`, what its key says of the start by then)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
+    return (p === first || !p.as ? (fn) => fn() : p.as)(() => road.reopen({ sessionKey: e.target, cwd: p.cwd || '', hostId: p.hostId || undefined }, { by: p.actBy || null, judged: p.judged || null, byKey: p.byKey === true, still: p.still || null, leave: p.leave || null }));   // (`still`: its asker's last word, asked by the reopen itself, and `leave`, what its key says of the start by then)   // `judged` {permission}: a KEY's resume starts in the mode its limits judged
   };
 }
 

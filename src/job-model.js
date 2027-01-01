@@ -11,6 +11,7 @@ const clip = (s, n) => ([...String(s)].length <= n ? String(s) : [...String(s)].
 // injection) — every such piece takes THE belt (src/peer-text.js): bound, hidden characters folded, the frame rule
 // per inline piece (`<system-reminder>` in a job's output line reached the agent LIVE before this).
 const { toAgentText } = require('./peer-text.js');
+const { ownerIds } = require('./task-membership.js');   // PURE: every id a job's owner was called by
 const agentPiece = (s, n) => toAgentText(clip(s, n), { kind: 'line', max: n });
 
 // verify r5 F1 (lane peer-census): A JOB VISIBLE TO ANOTHER LINEAGE IS ANOTHER SESSION'S WORDS. `vibespace-job list /
@@ -658,6 +659,13 @@ function leftWords(l) {
 }
 /** what a run's end says beyond its cause (the journal, `show` / `poll`): what its job left (round 6: and when the engine
  *  stopped what it kept), else a kill we made */
+/** WHOSE FORCED STOP IT WAS, in the one set of words every reader gets: the job's owner, whoever else may view it, its log. `whose` = the author that the press was minted with (src/server/who-acts.js), kept in the kill's record; `owner` = the
+ *  job's own. Its owner is named only where it is the owner; none (a record of before 2.369.468, or nobody that is known): nobody is */
+function forcedBy(whose, owner) {
+  const w = (whose && typeof whose === 'object' && whose) || {};
+  if (w.kind === 'agent') return ownerIds(owner).includes(w.id) ? 'its owner forced its stop' : `${w.name ? `"${agentPiece(w.name, 80)}"` : 'another conversation'} forced its stop`;
+  return w.kind === 'person' ? 'the user forced its stop' : w.kind === 'key' ? 'an automation key forced its stop' : w.kind === 'hub' ? 'VibeSpace forced its stop' : 'its stop was forced';
+}
 function runEndWords(run) { return run && run.left ? leftWords(run.left) : (run && typeof run.forced === 'string' && run.forced) || ''; }
 /** B-2c5c (4c), 主开发 r4564 M1: THE BOUND IN FORCE for a job — its LAST RUN's own bound record (the wrapper's, adopted: {mb, by, why}),
  *  else the figure that run recorded at its spawn (r4673), else what the tree's one bound function gives that job (memoryMbOf over
@@ -1526,7 +1534,7 @@ module.exports = { ranFromOf /* r10129 (R6) */, startedInJobLine /* B-2c5c (4c) 
   SUPERVISE, onServiceExit, resolveName,
   NODE_HEAP, nodeHeapOf, withNodeHeap,   // B-d73c
   BUDGET, budgetMbOf, budgetAskOf, budgetVerdict, budgetRefusalWords, budgetLaterWords,   // B-b14a
-  MEMORY, MEMORY_CAUSES, RUN_CAUSES, awayFactsOf, MEMORY_RUNGS, MEMORY_PARK_TEXT, memoryValueVerdict, memoryMbOf, instanceCapOf, limitHolder, capWords, boundRecord, boundWords, leftRecord, leftRecordFault, leftWords, reachRecord, reachWords, runEndWords, memoryWords, memoryEndWhat, onMemoryEnd, bootEndCause,
+  MEMORY, MEMORY_CAUSES, RUN_CAUSES, awayFactsOf, MEMORY_RUNGS, MEMORY_PARK_TEXT, memoryValueVerdict, memoryMbOf, instanceCapOf, limitHolder, capWords, boundRecord, boundWords, leftRecord, leftRecordFault, leftWords, reachRecord, reachWords, forcedBy, runEndWords, memoryWords, memoryEndWhat, onMemoryEnd, bootEndCause,
   renderJobsDigest, renderJobsUpdate, fitDigest, jobLine,
   validatePanel, validateAnswers, nextInteractionSeq, answerVersionVerdict, CONTEXT_PAYLOAD_CAP, clip,
   notifyEffective, notifyUserOf, spawnTaskOf, storedAction, renderOwnerNotify, renderNotifStash, FOR_YOU_WORDS, REFUSED_STORAGE_WORDS, forYouCopy, mintedFor, jobIdOf, NO_ID, legacyCopyFact, labelVia,

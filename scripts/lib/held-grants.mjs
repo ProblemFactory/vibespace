@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
+import { auditOf } from './trail-lines.mjs';
 
 const require = createRequire(import.meta.url), GS = require('../../src/server/grants-store.js'), SW = require('../../src/store-writer.js'), LONGEST = require('../../src/store-pace.js').retryMs(99), IDS = require('../../src/server/id-changes-store.js'), STAND = require('../fixtures/store-stand-writer.cjs');
 const quiet = { log() { }, warn() { }, error() { } }, STILL = new Int32Array(new SharedArrayBuffer(4));
@@ -28,7 +29,7 @@ export function heldGrants(ROOT, { pauses = true } = {}) {
       dir, data, S, W, F, g, said, list,
       disk: () => { try { return JSON.parse(fs.readFileSync(F, 'utf8')); } catch { return null; } },
       row: (door, res) => ((w.disk() || {}).rows || []).find((r) => r.door === door && r.resource === res) || null,
-      lines: () => { try { return fs.readFileSync(g.auditFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } },
+      lines: () => auditOf(g, { settle: false }),
       /** the thread has the next write of the file in its hands, and keeps it till `lift` (`name`: another store's file on the same writer: scripts/test-vault-run-landing.mjs) */
       hang: (name = 'grants.json') => { S.clearApplied(name); S.holdUntil(name); }, hangs: (name = 'grants.json') => until(() => S.applied(name).includes('hold'), 'the write to reach the thread'), lift: (name = 'grants.json') => S.unhold(name),
       /** the write in the thread's hands lands now and the one after it is held: this thread stands still till the file is there, so the store hears of the first one with the second one's hold in place */

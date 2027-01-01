@@ -46,6 +46,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';   // B-0d3e: THE ONE DOOR for a red control's edit (㉖, ㉗)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { auditOf } from './lib/trail-lines.mjs';
 import { heldGrants, asked } from './lib/held-grants.mjs';
 const REPO = path.resolve(process.env.REPO || new URL('..', import.meta.url).pathname);
 const require = createRequire(path.join(REPO, 'package.json'));
@@ -874,7 +875,7 @@ async function engWorld({ ids = ['hxe'], convs = ['ops'] } = {}) {
   for (const id of ids) await e.pass(id, { force: true });
   const rows = () => { GS.forDir(dataDir).landNow(); const f = filesUnder(dataDir, 'grants.json')[0]; return f ? JSON.parse(fs.readFileSync(f, 'utf8')).rows : []; };
   const rowOf = (door, res) => rows().find((r) => r.door === door && r.resource === res) || null;
-  const audit = () => { GS.forDir(dataDir).landNow(); const f = filesUnder(dataDir, 'grants-audit.jsonl')[0]; return f ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []; };
+  const audit = () => auditOf(GS.forDir(dataDir));
   const at = (A, OPS = convs[0]) => ({ e, A, OPS, todos, view: () => JSON.parse(J(e.adapterView(e.adapterRecords().adapters.find((r) => r.id === A)))), rowOf, audit, ACCT: { kind: 'account' }, OPSC: { kind: 'conversation', convId: OPS }, RA: `account:${A}`, RC: `conversation:${A}/${OPS}` });
   return { e, at };
 }

@@ -1261,6 +1261,7 @@ function registerWsHandler(wss, ctx) {
     hubPress: (data, o) => hubPress(data, o),   // row B-5418: a model, an effort, a mode and a stop that no page sends
     rename: (data) => ConversationOps.renameSession({ activeSessions, setCustomName, writeSessionMeta, readSessionMeta, broadcastActiveSessions, getSessionKey }, data),
   };
+  require('./server/mode-notes.js').wire({ keep: convOpsOwn.keepStart });   // (what of a mode is not answered yet, into that session's record)
   ConversationOps.provide(convOpsOwn); // the routes' and the automation engine's seams reach THIS server's create / rename / end
   const convOps = ConversationOps.forDeps(convOpsOwn);
 
@@ -1690,6 +1691,7 @@ function registerWsHandler(wss, ctx) {
     // device (a session's setup, its teardown) names it (src/device-audit.js byOfReq)
     try { ws._actBy = req ? require('./device-audit.js').byOfReq(req) : null; } catch { ws._actBy = null; }
     try { ws._personPage = require('./server/rewind-requests.js').personOfUpgrade(req); } catch { ws._personPage = false; } // B-437e: a person on this page, proven at the handshake
+    ws._pageUa = String((req && req.headers && req.headers['user-agent']) || '').slice(0, 200);   // which device it is, where no sign-in says it (src/server/who-acts.js ofWs)
     ws._isAlive = true;
     ws.on('pong', () => { ws._isAlive = true; });
     try { require('./server/claude-signin.js'); require('./server/interactive-door.js'); } catch { }   // row B-e5ba: what its end asks (below) is read now: a page is reloaded while the drive with VibeSpace is away, and a part of the program read for the first time then holds the hub
@@ -1713,6 +1715,7 @@ function registerWsHandler(wss, ctx) {
       LC.inc('wsIn');   // loop-day-report M5: the hour's page-socket messages in (R2: the module bound once, at load)
       let data;
       try { data = JSON.parse(raw); } catch { return; }
+      await require('./server/who-acts.js').onMessage(ws, data && data.type, async () => {   // who acts, for whatever this message changes (the book of decisions), till its handler has settled
       try {
         if (refusedUnread(data)) return;   // r3749: a listed conversation whose record could not be read takes only Stop (and its attach's own refusal)
         if (refusedMoving(data)) return;   // r11718 U2 (L1): a conversation being moved takes nothing that reaches its CLI
@@ -1741,6 +1744,7 @@ function registerWsHandler(wss, ctx) {
         console.error('[ws] message handler error:', err.message, '| type:', data?.type);
         try { ws.send(JSON.stringify({ type: 'error', message: 'Internal error handling ' + (data?.type || 'message'), sessionId: data?.sessionId, reqId: data?.reqId })); } catch {} // the request it answers is named (r5: a create that throws ends its own wait, never every pending one)
       }
+      });
     });
 
     // r3749: a LISTED conversation whose record could not be read — the person's acts other than Stop are refused BY NAME (each would change memory only)
@@ -2188,6 +2192,8 @@ function registerWsHandler(wss, ctx) {
             const act = data.approved
               ? access().call(data.host || null, 'answer', { requestId: data.requestId, answers })
               : access().call(data.host || null, 'reject', { requestId: data.requestId });
+            const W = require('./server/who-acts.js'), who = W.kept(), via = W.door();   // (the book of decisions: whose answer, once that server has taken it, which names the conversation)
+            act.then((r) => { try { require('./server/mode-notes.js').noteAnswer(activeSessions.get(data.sessionId) || null, data.sessionId, { approved: !!data.approved, tool: 'AskUserQuestion' }, { who, via, ask: data.requestId, conv: (r && r.sessionID) || null }); } catch { } }, () => { });
             act.catch((e) => {
               // a refused answer MUST reach the user: the card already flipped
               // itself to "answered" optimistically, so silence would be a lie.

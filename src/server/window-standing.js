@@ -1047,7 +1047,7 @@ function alongIn(grants, nameOf = () => null) {
 function copyKnownIn({ grants, moves, callOp }) {
   return (id, cid, { bare = false } = {}) => {
     const page = `webui:${id}`; let n = 0;
-    const access = () => { const r = grants().moveConversation(page, cid, 'copy-known'); n = r.ok ? r.moved.length : 0; return r.ok === true; };
+    const access = () => { grants().trail?.renamed(page, cid, { rule: 'copy-known' }); const r = grants().moveConversation(page, cid, 'copy-known'); n = r.ok ? r.moved.length : 0; return r.ok === true; };
     if (callOp('apiAskerKnown', page, cid, access) !== true) return false;
     if (n) console.log(`[grants] ${id}: ${n} grant${n === 1 ? '' : 's'} of its window's name go${n === 1 ? 'es' : ''} on with its own conversation, which is known now`);
     const told = callOp('waitingFollow', { from: page, to: cid, at: Date.now() });   // (null, or a hub that is still starting: not now)
@@ -1076,7 +1076,7 @@ function wire({ app = null, activeSessions, sessionStatus, userTodos, grants, ro
     const one = (what, fn) => { const k = `${id} ${what}`; try { if (fn() === false) whole = false; else said.delete(k); } catch (e) { whole = false; if (said.has(k)) return; said.add(k); console.warn(`[standing] ${id}: ${what} under the window's name did not follow conversation ${was} yet (${(e && e.code) || 'an error'})`); } };
     one('the status', () => sessionStatus.rekey(from, to) !== null);
     one('the cards', () => { userTodos.rekey(from, to); });
-    if (rights) one('the grants', () => grants().moveConversation(from, was, 'window-went-on').ok);   // (`rights`: none to one that was not given them, rightsOf)
+    if (rights) one('the grants', () => { grants().trail?.renamed(from, was, { rule: 'id-known' }); return grants().moveConversation(from, was, 'window-went-on').ok; });   // (`rights`: none to one that was not given them, rightsOf)
     return whole;
   };
 

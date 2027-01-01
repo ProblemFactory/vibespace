@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// test-trail-modes-truth — IN WHICH MODE A CONVERSATION RUNS AND WHO GAVE IT THAT, AGAINST A TRUTH KEPT BESIDE IT (the book of decisions, src/server/mode-notes.js, src/trail.js newest, src/server/why.js aboutMode). One hub with a team, every road of a start the product's own (scripts/lib/mode-world.mjs). What is not of the modes: test-trail-truth
+//   ① plays: a person presses, accepts a switch on a card, allows a plan, saves one by hand; the program plans by itself; the lead sets one that runs and one that does not, and may do less itself from then on; ends; and ten roads of a start: a window, one picked there, the lead's own, wakes, messages, rooms, a reply, a key, the pool. After EACH act the page asks of every
+//      conversation: the mode, that it runs or from when on it will, and its giver by this suite's own list of words; «not recorded» only where a later word named another mode, or where no line has that word
+//   ② the table of every start: a member's lead stops it, sets another mode, and then it is started by each road there is; a conversation of no team, by a key and by a message
+// The plays and the scenes are a process each, three at a time. Run: node scripts/test-trail-modes-truth.mjs  (one alone: `--modes <seed> [steps] [--red]`, `--scene <name>`)
+import { anchored } from './scratch.mjs';   // FIRST (B-ba47)
+import fs from 'node:fs';
+import path from 'node:path';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { dice, parts } from './lib/plays.mjs';
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), J = JSON.stringify, [HOW, WHAT, MORE] = process.argv.slice(2), M = mutantCopies('trail-modes-truth', ROOT), cutOf = (file, from, to, tag) => M.load(file, anchored(fs.readFileSync(path.join(ROOT, file), 'utf8'), from, to, tag), tag);
+
+// ── ① ──
+/** the start of a member that nobody pressed, as it was: not told that its team laid the mode in */
+const WAKES_UNSAID = ['laid: data._teamMode === true || (!!ws && (ws._lineHere === true || ws._laid === true)),', 'laid: data._teamMode === true,'];
+/** one that runs in the mode it was given, over every road by which it starts: whoever gave it, by the suite's own list of words → what the page's answer must say */
+async function modes(seed, steps, red = false) {
+  const H = await import('./lib/mode-world.mjs'), { go, ask, saves, byHand, modeOf, liveOf, rowOf, agent, PERSON, LEADS, TEAM, tick } = H, r = dice(seed), log = [], wrong = [], all = new Map(), sum = { asked: 0, starts: 0, roads: {}, unsaid: 0 }, LEAD = agent(LEADS, 'The lead'), TWO = agent('claude:c0ffee00-0000-4000-8000-00000000bbbb', 'Two'), ORDER = ['plan', 'default', 'acceptEdits', 'bypassPermissions'], PICKS = ORDER.slice(1), who = (b) => (b.kind === 'hub' ? `hub:${b.id}` : b.kind === 'agent' ? `agent:${b.id}` : b.kind);
+  const miss = (x) => { if (wrong.length < 12) wrong.push(x); else wrong.more = (wrong.more || 0) + 1; }, KEPT = ['press', 'set', 'next', 'open', 'key', 'ceiling'];
+  /** a word about the mode of one: whose, when, and of which kind (`card`, `plan`, `itself`: of that run alone · `saved`: no line has it, for it is kept with the conversation alone: a mode that was saved by hand, or named once more while it ran in it) */
+  const word = (key, mode, actor, kind, t0) => { const c = all.get(key) || all.set(key, { key, words: [], had: null, next: null }).get(key); c.words.push({ mode, actor, kind, t0, t1: Date.now() }); c.skipped = false; return c; };
+  /** …and whoever gave the mode `m` by them: the last one that names it. `may`: nobody need be named, for a later word named another one, or no line has that word */
+  const giver = (c, m) => { const i = c.words.map((w) => w.mode).lastIndexOf(m), w = c.words[i]; if (!w) return null; const later = c.words.slice(i + 1).some((x) => KEPT.includes(x.kind) && x.mode !== m), before = w.kind === 'saved' ? c.words.slice(0, i).reverse().find((x) => x.mode === m && x.kind !== 'saved') : null; return { w: before || w, may: later || c.skipped || w.kind === 'saved', only: w.kind === 'saved' && (!before || c.words.slice(c.words.indexOf(before) + 1).some((x) => KEPT.includes(x.kind) && x.mode !== m)) }; };
+  /** who is called what, by the first words of its own answer; and whom a step may name: whoever did it, who must be named where it is an agent, and the conversation whose mode it was. A mode stands in quotes as well */
+  const called = new Map([[LEADS, 'The lead'], [TWO.id, 'Two']]), nameOf = (id) => called.get(id) || called.get(`claude:${id}`), names = (a, no) => { for (const x of a.roads.flat()) if (x.k && x.by && /^mode\|/.test(x.k)) { const its = nameOf(x.k.slice(5)), by = x.by.kind === 'agent' ? nameOf(x.by.id) : null, said = [...x.say.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((n) => !ORDER.includes(n)); if ((by && !said.includes(by)) || said.some((n) => n !== its && n !== by)) no({ step: x.say, names: said, its, by }); } };
+  // …and, in the play that has its red, over a copy of the answers that calls everybody by the name of the one asked about
+  const bad = red ? H.askOver(cutOf('src/server/why.js', 'began, call: (id, name) => V.call(on(id), name) }); road.push(', 'began, call: () => subject }); road.push(', 'one-name-for-all')) : null; let misnamed = 0;
+  const look = async (i, what) => {
+    for (const [key, c] of all) {
+      const a = await ask(key), live = modeOf(key), is = live !== null ? live : c.next ? c.next.mode : c.had; sum.asked++; if (!a.ok) { miss({ i, what, key, code: a.code, why: a.why }); continue; } const s = a.roads[0][0] || {}, g = giver(c, is); { const n = /^"([^"]+)" (?:runs in|ran)|^"([^"]+)"/.exec(a.title); if (n) called.set(key, n[1] || n[2]); } names(a, (x) => miss({ i, what, key, ...x })); if (bad) names(await bad(key), () => { misnamed++; }); const text = [a.title, a.roads.flat().map((x) => x.say)];
+      if (live !== null ? a.mode !== live || !a.title.endsWith(`runs in "${live}"`) : !a.title.includes(`it ran last in "${c.had}"`) || a.title.includes('from its next start on') !== !!(c.next && c.next.mode !== c.had)) { miss({ i, what, key, live, had: c.had, next: c.next && c.next.mode, text }); continue; }
+      if (/for its next start/.test(s.say) !== (live === null && !!c.next && g && g.w === c.next)) { miss({ i, what, key, still: 'for its next start', live, next: c.next, text }); continue; }
+      const unsaid = /^who picked it is not recorded/.test(s.say), fits = (w) => !!w && s.by && who(s.by) === w.actor && s.at >= w.t0 - 1 && s.at <= w.t1 + 4, right = g && (fits(g.w) || (g.w.or && fits(g.w.or.w))); if (unsaid) sum.unsaid++; if (!g || (g.w.settings && !unsaid && fits(g.w) && !/in the mode that the settings give$|: it was brought back to go on$/.test(s.say)) || (unsaid ? !g.may && !(g.w.or && g.w.or.may) : g.only || !right)) miss({ i, what, key, is, truth: g && [g.w.actor, g.w.kind, g.w.t0], told: [s.by && who(s.by), s.at], words: c.words.slice(-5).map((w) => [w.mode, w.actor, w.kind]), text });
+      for (const x of a.roads.flat()) if (x.k && x.by && /^mode\|/.test(x.k)) { const o = all.get(`claude:${x.k.slice(5)}`); if (o && !/^who picked it/.test(x.say) && !o.words.some((w) => w.actor === who(x.by) && x.at >= w.t0 - 1 && x.at <= w.t1 + 4)) miss({ i, what, key, step: x.say, by: who(x.by), at: x.at, words: o.words.slice(-6) }); }
+    }
+  };
+  /** what an act did to the mode of everybody else: a member is put under its lead */
+  const seen = new Map(), settle = (key, t0) => { for (const [k] of all) { const m = modeOf(k); if (m !== null && k !== key && seen.has(k) && seen.get(k) !== null && seen.get(k) !== m) word(k, m, 'hub:team-ceiling', 'ceiling', t0); seen.set(k, m); } };
+  if (red) H.createsBy(cutOf('src/ws-create.js', ...WAKES_UNSAID, 'a-wake-says-nothing')); word(LEADS, 'acceptEdits', 'person', 'press', Date.now() - 60000);
+  for (const [n, how] of [['Alpha', 'acceptEdits'], ['Beta', null], [null, 'default']]) { const t0 = Date.now(), x = n ? await go.open(n, how) : await go.solo(how); if (!x.key) throw new Error(`NOT FORMED: ${n}: ${J(x)}`); word(x.key, x.mode, n ? `agent:${LEADS.slice(7)}` : 'person', 'open', t0); } settle(null, 0);
+  const keys = () => [...all.keys()].filter((k) => k !== LEADS), member = (k) => !!rowOf(k), low = (a, b) => ORDER.indexOf(a) < ORDER.indexOf(b);
+  const ROADS = { window: (k, m) => go.window(k, m), picked: (k, m) => go.window(k, m, true), lead: (k) => go.lead(k), wake: (k) => go.wake(k), message: (k) => go.wake(k, TWO), 'its lead writes': (k) => go.wake(k, LEAD), room: (k) => go.room(k, PERSON), 'a room, an agent writes': (k) => go.room(k, TWO), reply: (k) => go.reply(k), key: (k, m) => go.key(k, m), pool: (k) => go.pool(k) };
+  /** who starts it, where the mode is the settings' own */
+  const STARTS = { lead: 'agent:', wake: 'hub:brought-back', message: 'two', 'its lead writes': 'agent:', room: 'person', 'a room, an agent writes': 'two', reply: 'person', pool: 'hub:brought-back' }, starter = (n) => (STARTS[n] === 'agent:' ? `agent:${LEADS.slice(7)}` : STARTS[n] === 'two' ? `agent:${TWO.id}` : STARTS[n]);
+  const begin = async (i, k) => {
+    const c = all.get(k), name = r.of(Object.keys(ROADS)), m = r.of(PICKS), limit = name === 'key' && low(m, c.had) ? m : name === 'key' ? undefined : m, hand = !!byHand(k), t0 = Date.now(), x = await ROADS[name](k, limit); log.push(`${i} ${name} ${k.slice(-2)}${['picked', 'key'].includes(name) ? ` ${limit}` : ''}: ${x.mode || x.code}`); if (!x.mode) return;
+    sum.starts++; sum.roads[name] = (sum.roads[name] || 0) + 1;
+    // (a word for its next start that named another mode, or that a later one took the place of, never came to be)
+    { const went = c.words.filter((w) => w.kind === 'next' && !w.past && !(w === c.next && w.mode === x.mode)); if (went.length) { c.words = c.words.filter((w) => !went.includes(w)); c.skipped = true; } }
+    const due = c.next ? c.next.mode : c.had, its = x.mode, by = c.words.filter((w) => ['person', 'nobody'].includes(w.actor) && !w.settings), hands = [by.filter((w) => ['press', 'saved'].includes(w.kind)).at(-1), ...by.filter((w) => w.kind === 'open')], known = !!giver(c, its) && (its === due || its === c.had || hands.some((w) => w && w.mode === its));
+    // (a member's mode is its team's to say, whatever the page of its window names: only what a person picked by hand stands over it. Less than it was to run in, and no hand's: its lead may no more. A key and the pool do not ask its team)
+    const less = member(k) && !['key', 'picked', 'pool'].includes(name) && !hand && low(its, due), named = its === m && (name === 'picked' || (name === 'window' && (!member(k) || hand)));
+    const before = giver(c, its); if (less || !known || (name === 'key' && limit && its === limit && its !== c.had) || named) { if (named) word(k, its, 'person', 'open', t0).words.at(-1).or = before; else if (name === 'key' && its === limit) word(k, its, 'key', 'key', t0).words.at(-1).or = before; else if (member(k) && name !== 'key') word(k, its, 'hub:team-ceiling', 'ceiling', t0); else if (its === 'default' && starter(name)) Object.assign(word(k, its, starter(name), 'open', t0).words.at(-1), { settings: true, or: before }); else miss({ i, start: name, its, due, had: c.had, words: c.words.slice(-4) }); }
+    c.next = null; c.had = its; seen.set(k, its); for (const w of c.words) if (w.kind === 'next') w.past = true;
+  };
+  const ACTS = {
+    press: [4, async (i, k) => { if (modeOf(k) === null) return; const m = r.of(PICKS), t0 = Date.now(), was = modeOf(k), is = await go.press(k, m); word(k, is, 'person', is !== was ? 'press' : 'saved', t0); return m; }],
+    set: [6, async (i, k) => { const live = modeOf(k) !== null, m = r.of(PICKS.slice(0, 2)), t0 = Date.now(), was = modeOf(k), x = await go.set(k, m); if (!x.ok) return x.code; if (live) word(k, modeOf(k), `agent:${LEADS.slice(7)}`, modeOf(k) !== was ? 'set' : 'saved', t0); else all.get(k).next = word(k, x.mode, `agent:${LEADS.slice(7)}`, 'next', t0).words.at(-1); return m; }],
+    card: [2, async (i, k) => { const was = modeOf(k); if (was !== 'default') return; const t0 = Date.now(), is = await go.card(k, 'acceptEdits'); if (is !== was) word(k, is, 'person', 'card', t0); return is; }],
+    plan: [2, async (i, k) => { const was = modeOf(k); if (was === null || was === 'plan') return; const t0 = Date.now(); if (await go.itself(k, 'plan') === 'plan') word(k, 'plan', `program`, 'itself', t0); const t1 = Date.now(), is = await go.card(k, was === 'bypassPermissions' ? 'default' : was, true); if (is !== 'plan') word(k, is, 'person', 'plan', t1); return is; }],
+    end: [5, async (i, k) => { const was = modeOf(k); if (was === null || was === 'plan') return; all.get(k).had = was; await go.end(k, r(2) ? PERSON : LEAD); return 'ended'; }], begin: [9, async (i, k) => { if (modeOf(k) === null) { await begin(i, k); return 'begun'; } }],
+    saves: [1, async (i, k) => { if (modeOf(k) !== null || !saves) return; const m = r.of(PICKS), t0 = Date.now(); saves(k, m); word(k, m, 'nobody', 'saved', t0); return m; }],
+    lead: [1, async () => { const t0 = Date.now(), was = modeOf(LEADS), m = r.of(PICKS), is = await go.press(LEADS, m); if (is !== was) word(LEADS, is, 'person', 'press', t0); seen.set(LEADS, is); await go.tighten(); return is; }],
+  }, list = Object.entries(ACTS).flatMap(([k, [n]]) => Array(n).fill(k));
+  for (let i = 0; i < steps; i++) { const n = r.of(list), k = r.of(keys()), t0 = Date.now(), done = await ACTS[n][1](i, k); if (done === undefined) continue; if (n !== 'begin') log.push(`${i} ${n} ${k.slice(-2)}: ${done}`); settle(n === 'lead' ? null : k, t0); await tick(2); await look(i, n); }
+  void liveOf; void TEAM; if (process.env.VS_SAY_LINES) for (const k of keys()) log.push(`lines ${k.slice(-2)}: ${H.lines().filter((l) => l.act === 'mode' && l.sets[0].k === `mode|${k.slice(7)}`).map((l) => `${l.at % 1e6} ${who(l.by)} ${l.how || ''} ${J(l.sets[0].to)}`).join(' ; ')}`, `words ${k.slice(-2)}: ${all.get(k).words.map((w) => `${w.t0 % 1e6}-${w.t1 % 1e6} ${w.actor} ${w.kind} ${w.mode}`).join(' ; ')}`); return { seed, steps, misnamed, ...sum, wrong, more: wrong.more || 0, log };
+}
+
+// ── ② ──
+const SCENES = {
+  // THE TABLE OF EVERY START: its lead stops a member, sets another mode for its next start, and then it is started by each road there is. In that mode, it is the lead's word. Three go on in what its last run had (a key, the pool twice): a narrower word
+  // of the lead's holds there too, and a wider one waits, so that whoever gave the last run its mode is named
+  async roads(H, check, narrower = false) {
+    const { go, ask, agent, PERSON, LEADS, createsBy, tick } = H, LEAD = agent(LEADS, 'The lead'), TWO = agent('claude:c0ffee00-0000-4000-8000-00000000bbbb', 'Two'), ROADS = { 'its lead brings it back': (k) => go.lead(k), 'a person at its window': (k) => go.window(k, 'default'), "a person's reply": (k) => go.reply(k), 'a wake that nobody is behind: a job, a clock, what waited over a start of the hub': (k) => go.wake(k), '…whose account it has left': (k) => go.wake(k, null, { ranGone: 'x' }), "another member's message": (k) => go.wake(k, TWO), "its lead's message": (k) => go.wake(k, LEAD), 'a person in a room': (k) => go.room(k, PERSON), 'an agent in a room': (k) => go.room(k, TWO), 'an automation key': (k) => go.key(k), 'the pool starts it again': (k) => go.pool(k), 'the pool goes on on another account': (k) => go.pool(k, { goOn: 'claude:x' }) }, OWN = ['an automation key', 'the pool starts it again', 'the pool goes on on another account'];
+    const walk = async (road, [ran, next] = ['default', 'acceptEdits']) => { const a = await go.open('One', ran); await go.end(a.key, LEAD); await tick(3); const t = Date.now(), set = await go.set(a.key, next), t1 = Date.now(), before = await ask(a.key); await tick(3); const x = await ROADS[road](a.key), y = await ask(a.key), s = y.roads[0][0]; await go.end(a.key, LEAD); await tick(2); const z = await ask(a.key); return { set: set.ok, before: before.roads[0][0].say, mode: x.mode || x.code, title: y.title, say: s.say, by: s.by && s.by.id === LEADS.slice(7), at: s.at >= t && s.at <= t1, ended: z.title }; };
+    const its = (w, mode) => w.set && /^"The lead" set it for its next start$/.test(w.before) && w.by && w.mode === mode && w.at && w.say === '"The lead" set it' && !/next start/.test(w.ended);
+    if (narrower) { for (const road of Object.keys(ROADS)) { const w = await walk(road, ['acceptEdits', 'default']); check(its(w, 'default'), `a narrower mode, ${road}: in the mode that its lead set, by the lead`, w); } return; }
+    for (const road of Object.keys(ROADS)) { const w = await walk(road), own = OWN.includes(road); check(own ? w.set && w.by && w.mode === 'default' && w.say === '"The lead" opened "One" in that mode' : its(w, 'acceptEdits'), `a wider mode, ${road}: ${own ? 'it goes on in the one it ran in, and whoever gave that is named' : 'in the mode that its lead set, at that time, by the lead; and «for its next start» is said no longer'}`, w); }
+    createsBy(cutOf('src/ws-create.js', ...WAKES_UNSAID, 'a-wake-says-nothing')); const red = [await walk("another member's message"), await walk('a wake that nobody is behind: a job, a clock, what waited over a start of the hub')]; createsBy(null); check(red.every((w) => w.mode === 'acceptEdits' && !w.by), 'RED (that start not told that its team laid the mode in): the writer, or VibeSpace, is named for it', red.map((w) => w.say));
+  },
+  narrower: (H, check) => SCENES.roads(H, check, true),
+  // …of a conversation of no team: whoever writes to it gave it no mode, and what a key's limits left of it is the key's
+  async alone(H, check) {
+    const { go, ask, agent, PERSON, tick } = H, TWO = agent('claude:c0ffee00-0000-4000-8000-00000000bbbb', 'Two'), first = async (k) => (await ask(k)).roads[0], a = await go.solo('bypassPermissions'); await go.end(a.key, PERSON); await tick(2);
+    const x = await go.key(a.key, 'acceptEdits'), s = await first(a.key); await go.end(a.key, PERSON); await tick(2); check(x.mode === 'acceptEdits' && s[0].by.kind === 'key' && /^an automation key opened ".+" in that mode$/.test(s[0].say), 'a key whose limits leave less than it ran in: the key\'s, and not «kept with it»', { x, s });
+    const y = await go.key(a.key), s2 = await first(a.key); await go.end(a.key, PERSON); await tick(2); check(y.mode === 'acceptEdits' && s2[0].by.kind === 'key', 'once more, in the same: still that key\'s', { y, s2 }); const z = await go.wake(a.key, TWO), s3 = await first(a.key); check(!s3.some((q) => /Two" opened .+ in that mode/.test(q.say)), 'a message of another agent brings it back: whoever wrote gave it nothing', { z, s3 });
+  },
+};
+
+if (HOW === '--modes' || HOW === '--scene') {
+  const out = HOW === '--modes' ? await modes(Number(WHAT), Number(MORE) || 70, process.argv.includes('--red')) : []; if (HOW === '--scene') await SCENES[WHAT](await import('./lib/mode-world.mjs'), (v, name, d) => { out.push([!!v, name, v ? undefined : d]); });
+  process.stdout.write(`\n@@${J(out)}\n`); process.exit(0);
+}
+const { ok, report } = checker(), SEEDS = [1, 4, 5, 9, 16, 21, 210, 237], got = await parts(import.meta.url, [...SEEDS.map((s) => ['--modes', s]), ['--modes', 3, 70, '--red'], ...Object.keys(SCENES).map((n) => ['--scene', n])]);
+console.log('① plays');
+for (const [i, s] of SEEDS.entries()) { const p = got[i]; ok(!p.broke && p.wrong.length === 0 && p.starts > 3, `play ${s}: ${p.broke ? 'it broke' : `${p.log.length} acts, ${p.starts} starts, ${p.asked} questions, each answered with whoever gave that mode and when (${p.unsaid} times that it is not recorded, where it is not)`}`, p.broke ? p : { wrong: p.wrong, more: p.more, log: p.log.slice(-25) }); }
+{ const roads = {}; for (const p of got.slice(0, SEEDS.length)) for (const [k, n] of Object.entries(p.roads || {})) roads[k] = (roads[k] || 0) + n; ok(Object.keys(roads).length >= 10, `by every road of a start: ${Object.entries(roads).map(([k, n]) => `${k} ${n}`).join(', ')}`, roads); }
+{ const p = got[SEEDS.length]; ok(!p.broke && p.wrong.length > 0, 'RED (a start that nobody pressed, not told that its team laid the mode in): a play sees it by itself', p.broke ? p : p.log); ok(p.misnamed > 0, 'RED (everybody is called by the name of the one asked about): a wrong name in a sentence is seen', p.misnamed); }
+console.log('② every start');
+for (const [i, n] of Object.keys(SCENES).entries()) { const g = got[SEEDS.length + 1 + i]; if (!Array.isArray(g) || !g.length) { ok(false, `the scene «${n}» broke`, g); continue; } for (const [v, name, d] of g) ok(v, name, d); }
+report();

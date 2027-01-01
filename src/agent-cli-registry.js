@@ -195,6 +195,11 @@ const ROWS = Object.freeze([
     summary: 'the team this conversation leads or works in: who is here, open a member with its first task, stop, bring back, set, archive',
   },
   {
+    // the owner, 2026-12-31: every right can be traced — INDEX-ONLY: asked for when somebody wants to know, so no injected surface pays for it
+    name: 'vibespace-why', topic: 'why', manual: 'why-manual.md', gate: 'always', teach: null,
+    summary: 'where one of your rights comes from (or a member\'s of your team): who gave it, when, by which right; why you run in this mode',
+  },
+  {
     name: 'vibespace-docs', topic: 'index', manual: 'index-manual.md', gate: 'always',
     summary: 'this list; `vibespace-docs <topic>` prints one tool\'s full manual, always matching the running server',
     teach: {

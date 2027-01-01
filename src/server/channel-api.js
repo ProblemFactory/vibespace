@@ -1689,7 +1689,7 @@ function create({ dataDir, engine, conversations = null, streamIdleMs = null, st
     for (const p of drawn) { const no = askerUnsaid(p); if (no) return no; askers.add(askerNow(p).id); }
     if (askers.size > 1) return { ok: false, code: 'window_refused', error: 'the calls on this card are two conversations\' by now, and an hour belongs to one — the hour was not opened and nothing ran; approve them without it' };
     const to = [...askers][0] || conv;
-    const w = await e.setApiWindow(cred, { kind: 'agent', id: to }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by });
+    const w = await require('./trail.js').saying({ how: 'card' }, () => e.setApiWindow(cred, { kind: 'agent', id: to }, (entry) => WIN.open(entry, cls, { now: t0, by, shown: press.until }), { by }));
     if (!w || !w.ok) return { ok: false, code: (w && w.code) || 'window_refused', error: (w && w.error) || 'the hour was not opened — nothing ran', ...(w && w.half ? { grantHalf: w.half } : {}) };
     const hourLid = crypto.randomBytes(6).toString('hex');   // r11881: the hour's line by its OWN id (as an approved run's), its verdict read from its journal
     const hourRing = audit(cred, F.auditLine({ at: t0, principal: { kind: 'agent', id: to }, conv: to, cred, req: { method: '', host: null, path: '', query: [] }, verdict: 'window', code: cls }), { keep: by === 'user', id: hourLid });   // the hour opened: its class on the line (the window's end is in the grants audit)

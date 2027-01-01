@@ -10,6 +10,7 @@ import { techFoldHtml } from './plain-words.js'; // lane ui-plain-words: the rep
 import { sessionDisplayName } from '../session-name.js'; // THE name ladder — a drift-ledger row names its conversation (lane record-oracle-2-1-296)
 import * as chanCaps from '../channel-caps.js'; // lane channel-row-notices: a parked push lane's whole sentence (the row says one line)
 import { countsSection } from './interactive-box.js';   // row B-1c52: how often one was sent to the terminal, counts only
+import { recordLine } from './record-words.js'; // the record of decisions, in one line
 import { attendedSection } from './attended-tally-words.js'; // B-64c1: the turns a person pressed (not counted) — counts only
 import { diagnosticsSection } from './cli-registration-words.js'; // lane cli-2-1-308-records: a claude build this release has no record table for
 import { SIGN_IN, tourSteps, folderChips, firstFilesFolder } from '../day-one.js'; // lane door-day-one-landing: the tour's steps, its folder chips; a sign-in terminal is not a session row
@@ -661,7 +662,7 @@ export function installSetupFlows(App) {
     _openConnections() { return openConnectionsDialog(this); },
 
     async _openDiagnostics() {
-    const [d, c, ci, bt, csp, rt, reg, ch, lh] = await Promise.all([
+    const [d, c, ci, bt, csp, rt, reg, ch, lh, wr] = await Promise.all([
       fetchJson('/api/telemetry/summary?days=14&drift=1'),
       fetchJson('/api/telemetry/central-summary?days=14'),
       fetchJson('/api/ci-heavy'),
@@ -671,6 +672,7 @@ export function installSetupFlows(App) {
       fetchJson('/api/cli-registration'), // lane cli-2-1-308-records: the claude builds seen with no record table in this release
       fetchJson('/api/channels?scope=accounts'), // lane channel-row-notices: the accounts whose push lane is parked or demoted
       fetchJson('/api/loop-holds'), // lane hub-loop-stalls: what held the main loop since start (src/server/loop-holds.js)
+      fetchJson('/api/why/record'), // the record of who decided what: its size, and how many lines name nobody (src/routes/why.js)
     ]);
     // B-360d r887 (THE MUST): an answer that is no report — nothing came back, or the route's refusal (its files did not answer in
     // time) — is SAID with what to do, never drawn as a clean report (src/lib/diagnostics-answer.js)
@@ -699,6 +701,7 @@ export function installSetupFlows(App) {
     <p class="dim">${esc(t('This data stays on this machine. Total events: {n}.', { n: d.total }))}</p>
     ${techFoldHtml([`${t('instance')} ${d.instance || '?'}`, 'data/telemetry/'], { mono: true })}
     ${csp && csp.app ? `<p><span class="chip" title="${esc(t('Lines in data/csp-reports.jsonl. A report from the app page also files a For-you notice; one from a frame the page made (a mail, a design) never does.'))}">${esc(t('Page security policy (reports only): {app} on the app page · {frames} from frames the page made', { app: csp.app.lines, frames: csp.frames.lines }))}</span>${csp.sanitizer && csp.sanitizer.lines ? ` <span class="chip" title="${esc(t('Lines of the sanitizer\'s parse in data/csp-reports.jsonl: somebody else\'s HTML (an agent\'s markdown, a .md file) carried an inline event handler, which the sanitizer dropped before anything ran. Chrome 156 reports that parse to the page security policy — it is not a gap in the policy and files no For-you notice.'))}">${esc(t('Sanitizer dropped an inline handler: {n}', { n: csp.sanitizer.lines }))}</span>` : ''}</p>` : ''}
+    ${recordLine(wr && wr.record, { t, esc, fold: techFoldHtml })}
     ${(() => {
       // lane runtime-floor: which Node runs and whether it is below the release that fixes the latest advisory; the
       // instance's own runtime (data/runtime/current) and the boot check's outcome. Absent on a server older than the route.

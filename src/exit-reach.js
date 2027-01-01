@@ -226,6 +226,11 @@ function exitAccessOf(h, rows = {}) {
   run.ask = e.ask === true;
   return { use, run, hub, updatedAt: Number(e.updatedAt) || 0, updatedBy: typeof e.updatedBy === 'string' ? e.updatedBy.slice(0, 20) : null, lastRun };
 }
+/** …and the two switches that are the machine's own and no list: may VibeSpace act there by itself (`hub`: its mode, null: it follows the instance), and does each command ask first; with when they were saved and by which word, for the book of decisions */
+function switchesOf(h) {
+  const e = h && typeof h === 'object' && h.exit && typeof h.exit === 'object' && !Array.isArray(h.exit) ? h.exit : {};
+  return { hub: e.hub && HUB_MODES.includes(e.hub.mode) ? e.hub.mode : null, ask: e.ask === true, at: Number(e.updatedAt) || 0, by: typeof e.updatedBy === 'string' ? e.updatedBy.slice(0, 64) : '' };
+}
 /** A served / dialog view (`{use:{mode, who, except}, run:{…, ask}, hub, lastRun}` — what GET /api/hosts and the
  *  exit-access route answer) read back tolerantly → the same access shape (the client's summary reads it). */
 function accessOfView(v) {
@@ -966,7 +971,7 @@ module.exports = { renamedFrom, formerHoldersOf,
   sessionKeyOf, callerKeys, principalsNow, lineageOfVerdict, GROUPS_UNREAD_WORDS, cmdBytes, hiddenOrderOf, askDetailOf,
   encodedCommandOf, commandHeadOf,   // lane machine-card-fold
   JOB_REFUSALS, jobCallerVerdict,   // B-36d1
-  exitAccessOf, accessOfView, exitVerdict, agentView, exitStamp, exitBaseVerdict, patchVerdict, storedExit, exitRows, exitView, whoPrincipal, rekeyForkExcept,
+  exitAccessOf, switchesOf, accessOfView, exitVerdict, agentView, exitStamp, exitBaseVerdict, patchVerdict, storedExit, exitRows, exitView, whoPrincipal, rekeyForkExcept,
   askState, answerVerdict, runRecord, resolveMachine, refusalText, cardText, cliLine, summaryOf, grantedOf, migrateExitAccess,
   spawnErrorOf, spawnMsOf, outputHeads, outputPreview, cardOutput, cmdFold, cleanLines, runRow, platformLabel, interpreterOf, knownInterpreter, spawnFailureText,
   TRANSFER_VERBS, TRANSFER_WINDOW_BYTES, TRANSFER_SETTING, TRANSFER_MAX_DEFAULT_MB, TRANSFER_MAX_MB, PATH_MAX_BYTES, PUSH_SINCE, PUSH_CAP,

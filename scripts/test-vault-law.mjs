@@ -832,7 +832,7 @@ console.log('⑨ THE USE LAW (lane vault-use-law — design q-043 D1 「用途�
     const plantedVerbs = anchored(verbsSrc9, "  row('hello',", "  row('vault.peek', 'a planted peek', {}, { none: true }),\n  row('hello',", '(f)(d) a planted verb row');   // the table's row form (U3 follow, 主开发 r9143 (i))
     ok(verdictOf(unclassified(loadAs('src/frontend-verbs.js', plantedVerbs).NAMES).includes('vault.peek')), '(f)(d) MUTANT RED (a): a planted verb row is unclassified');
     const doorSrc9 = fs.readFileSync(path.join(REPO, 'src/routes/frontend-door.js'), 'utf8');
-    const plantedDoor = anchored(doorSrc9, '    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version });', "    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version }); if (a.ok && line.verb === 'hello') a.body.peek = globalThis.__vaultLawPeek ? globalThis.__vaultLawPeek() : null;", '(f)(d) a planted answer');
+    const plantedDoor = anchored(doorSrc9, '    const a = WHO.as(WHO.ofFrontend(row), () => FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version }));', "    const a = WHO.as(WHO.ofFrontend(row), () => FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version })); if (a.ok && line.verb === 'hello') a.body.peek = globalThis.__vaultLawPeek ? globalThis.__vaultLawPeek() : null;", '(f)(d) a planted answer');
     globalThis.__vaultLawPeek = () => { const g = eng8.secretGet('frp:token'); return g.ok && g.value ? g.value.toString('utf8') : null; };
     try {
       const v1 = await verbSweep(loadAs('src/routes/frontend-door.js', plantedDoor));

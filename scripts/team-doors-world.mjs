@@ -13,12 +13,13 @@ const GM = src('grant-model.js'), TR = src('team-record.js'), GS = src('server/g
 // ── the scene: one team, its lead and two members, and somebody of no team ──────────────────────────────────
 const cid = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`, key = (c) => `claude:${c}`, WHO = { lead: cid(1), one: cid(2), two: cid(3), out: cid(4) }, IDS = Object.keys(WHO);
 const live = new Map(IDS.map((w, i) => [`w-${w}`, { backend: 'claude', claudeSessionId: WHO[w], backendSessionId: WHO[w], name: `Conversation ${w}`, cwd: `/w/${w}`, mode: 'chat', _browserKey: `bk-0000b00${i}` }]));
-const real = GS.create({ memory: true });
+const real = process.env.VIBESPACE_TEST_DOORS_ON_DISK === '1' ? GS.create({ dataDir: sub('grants'), log() { } }) : GS.create({ memory: true });   // (on the disk for a suite that reads what the book of decisions says of each door)
 /** `blind`: the one store answers the row as it is stored to whoever asks for today's; `unread`: the Task Groups are not read; `deaf`: the lists of a caller without the word of its lead */
-const flags = { blind: false, unread: false, deaf: false };
+const flags = { blind: false, unread: false, deaf: false, atUse: null };   // (atUse: what the one verb of the automation keys does on top of its answer, for a scene in which a key changes something)
 /** the one store, as every door has it */
 const grants = new Proxy(real, { get: (o, k) => (flags.blind && k === 'heldRows' ? o.rowsFor : flags.blind && k === 'heldFrom' ? (rs) => rs : o[k]) });
-const tasks = new TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants }), T = tasks.createTeam({ title: 'Harbour works' }).id;
+const ONE_BOOK = process.env.VIBESPACE_TEST_DOORS_ONE_BOOK === '1';   // (the Task Groups write into the grants' own book of decisions, as in a hub: test-trail-why)
+const tasks = new TaskGroupManager({ dataDir: sub('groups'), homeDir: sub('home'), grants, ...(ONE_BOOK ? { trail: real.trail } : {}) }), T = tasks.createTeam({ title: 'Harbour works' }).id;
 for (const w of ['lead', 'one', 'two']) tasks.bind(T, key(WHO[w])); tasks.setTeamLead(T, key(WHO.lead));
 const statusKey = (s, id) => (s.claudeSessionId ? key(s.claudeSessionId) : `webui:${id}`), READ = new Error('not read');
 const store = new Proxy(tasks, { get: (o, k) => (k === 'isHeldUnread' ? () => flags.unread : k === 'unreadRefusal' ? () => 'not read' : typeof o[k] === 'function' ? o[k].bind(o) : o[k]) });
@@ -55,7 +56,7 @@ ends.push(() => channels.stop()); await channels.pass(FEED, { force: true }); aw
 const asker = (w) => { const p = person(w); return { kind: 'agent', id: p.cid, name: p.name, groups: p.groups, inheritedGroups: p.inherited, ...(p.groupsUnread ? { groupsUnreadable: true } : {}), msgLevelFor: () => 'none' }; }, reads = async (w, room = OPS) => { const r = await channels.readForAsync(asker(w), FEED, room, {}); return r.ok ? IN : r.code === 'not-found' ? NO : `? ${r.code}`; };
 // the automation keys: the real engine over the real rows. A key's grant is a record of its own with one row, so whom it is shared with stands in that row, and a grant to somebody else is another one
 const STATUS = 'conversations.status', keyVault = { ...vault, macOf: (label, body) => createHash('sha256').update(`${label}\0${body}`).digest('hex') }, NOW_GONE = AbortSignal.abort();
-const automation = src('server/automation-engine.js').create({ dataDir: sub('keys'), vault: keyVault, grants, groupNameOf: () => 'Harbour works', verbs: src('server/conversation-ops.js').automationVerbs({ activeSessions: live, ops: { conversationStatus: () => ({ ok: true, state: 'idle' }) }, groupsOf, lineageOf }) });
+const automation = src('server/automation-engine.js').create({ dataDir: sub('keys'), vault: keyVault, grants, groupNameOf: () => 'Harbour works', verbs: src('server/conversation-ops.js').automationVerbs({ activeSessions: live, ops: { conversationStatus: () => { if (flags.atUse) flags.atUse(); return { ok: true, state: 'idle' }; } }, groupsOf, lineageOf }) });
 const minted = (name) => { const k = automation.mint({ name, scopes: [STATUS], limits: { cwdRoots: ['/tmp'], accounts: 'any', permissionModes: ['default'], models: 'any', modes: ['chat'] }, by: 'user' }); if (!k.ok) throw new Error(`the key is made: ${k.code} ${k.why || ''}`); return k.key.id; };
 const given = (key, w, more = {}) => { const a = automation.grant(key, [w === 'post' ? `post:${T}` : `session:${WHO[w]}`], { by: 'user', reach: 'instance', ...more }); if (!a.ok) throw new Error(`the key is given: ${a.code} ${a.why || ''}`); return a.added.length ? a.added[0].id : null; };
 const caller = (w) => { const p = person(w); return { conversationId: p.cid, sessionKey: key(p.cid), name: p.name, live: true, groups: p.groups, inherited: p.inherited, ...(p.groupsUnread ? { groupsUnreadable: true } : {}) }; };

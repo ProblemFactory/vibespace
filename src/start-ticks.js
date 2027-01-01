@@ -42,8 +42,15 @@ const same = (a, b) => a.kind === b.kind && a.id === b.id;
 /** the tools' own row: the pick as the start judged it (src/backend-caps.js toolAllowlistArgs), a small object */
 const pickOk = (p) => { try { return !!p && typeof p === 'object' && !Array.isArray(p) && JSON.stringify(p).length <= PICK_CHARS; } catch { return false; } };
 const rowOk = (r) => !!r && KINDS.includes(r.kind) && isId(r.id) && (r.kind !== 'tools' || pickOk(r.pick));
+/** WHO TICKED IT goes along with what is owed (the book of decisions: src/server/who-acts.js `kept` makes the words, and `again` reads them back): plain words of closed names, or none. Of a session's record alone: an offer, and what a page is shown, say
+ *  nothing of it */
+const WHO_FIELDS = Object.freeze(['kind', 'id', 'name', 'job', 'key', 'said']);
+function whoBack(raw) { if (!raw || typeof raw !== 'object' || typeof raw.kind !== 'string') return null; const out = {}; for (const f of WHO_FIELDS) if (typeof raw[f] === 'string' && raw[f]) out[f] = raw[f].slice(0, ID_MAX); return out; }
+const by = (r) => { const who = whoBack(r && r.who); return who ? { who } : {}; };
 const bareRow = (r) => ({ kind: r.kind, id: r.id, name: str(r.name).slice(0, NAME_MAX), ...(r.kind === 'tools' ? { pick: r.pick } : {}) });
 const toolsRow = (pick) => (pickOk(pick) ? { kind: 'tools', id: 'tools', name: '', pick, state: 'owed', tries: 0 } : null);
+/** …the rows of a create, each with who asked for it */
+const askedBy = (ticked, who) => (ticked && whoBack(who) ? { ...ticked, rows: ticked.rows.map((r) => ({ ...r, ...by({ who }) })) } : ticked);
 
 /** THE CREATE'S OWN WORD: `raw` = its `ticked` ({ channels: [id], keys: [id] }) → { ok, said, rows } (`said`: the create speaks of its ticks at all, a form of this release; rows null: none), or a refusal by name.
  *  `nameOf(kind, id)` = the hub's own name of it */
@@ -63,7 +70,7 @@ function tickedBack(raw) {
   const rows = [];
   for (const r of raw && typeof raw === 'object' && Array.isArray(raw.rows) ? raw.rows : []) {
     if (!rowOk(r) || rows.some((x) => same(x, r)) || rows.length > TICKS_MAX) continue;
-    rows.push({ ...bareRow(r), state: r.state === 'giving' ? 'giving' : 'owed', tries: Number(r.tries) > 0 ? Math.min(Math.floor(Number(r.tries)), STEPS_MS.length) : 0 });
+    rows.push({ ...bareRow(r), ...by(r), state: r.state === 'giving' ? 'giving' : 'owed', tries: Number(r.tries) > 0 ? Math.min(Math.floor(Number(r.tries)), STEPS_MS.length) : 0 });
   }
   return rows.length ? { rows, ...(raw.start && typeof raw.start === 'object' ? { start: { ...raw.start } } : {}) } : null;
 }
@@ -76,7 +83,7 @@ const withRow = (ticked, r, change = {}) => { const rows = (ticked && ticked.row
 const hereOf = (ticked) => hereBack(ticked);
 function hereBack(raw) {
   const rows = [];
-  for (const r of raw && typeof raw === 'object' && Array.isArray(raw.rows) ? raw.rows : []) if (rowOk(r) && rows.length < TICKS_MAX + 1 && !rows.some((x) => same(x, r))) rows.push({ ...bareRow(r), had: [...new Set((Array.isArray(r.had) ? r.had : []).filter(isId))].slice(-HAD_MAX) });
+  for (const r of raw && typeof raw === 'object' && Array.isArray(raw.rows) ? raw.rows : []) if (rowOk(r) && rows.length < TICKS_MAX + 1 && !rows.some((x) => same(x, r))) rows.push({ ...bareRow(r), ...by(r), had: [...new Set((Array.isArray(r.had) ? r.had : []).filter(isId))].slice(-HAD_MAX) });
   return rows.length ? { rows } : null;
 }
 const hereRow = (here, r) => ((here && here.rows) || []).find((x) => same(x, r)) || null;
@@ -84,7 +91,7 @@ const hereRow = (here, r) => ((here && here.rows) || []).find((x) => same(x, r))
 function hereWith(here, r, cid) {
   if (!rowOk(r) || !isId(cid)) return here || null;
   const is = hereRow(here, r), rows = (here && here.rows) || []; if (is) return is.had.includes(cid) ? here : hereHad(here, r, cid);
-  return rows.length > TICKS_MAX ? here : { rows: [...rows, { ...bareRow(r), had: [cid] }] };
+  return rows.length > TICKS_MAX ? here : { rows: [...rows, { ...bareRow(r), ...by(r), had: [cid] }] };
 }
 /** …taken back, or spent */
 const hereWithout = (here, r) => { const rows = ((here && here.rows) || []).filter((x) => !same(x, r)); return rows.length ? { rows } : null; };
@@ -101,7 +108,7 @@ function endsHere(s, cid) {
   const here = hereBack(s && s._ticksHere); return here && owes(s) && s._nextWaits !== true && s._ticked.waits !== true ? s._ticked.rows.reduce((h, r) => hereHad(h, r, cid, 'offered'), here) : here;
 }
 /** …what the next conversation that begins there is owed → a debt, or null */
-const nextOf = (here) => (here && here.rows.length ? { rows: here.rows.map((r) => ({ ...bareRow(r), state: 'owed', tries: 0 })) } : null);
+const nextOf = (here) => (here && here.rows.length ? { rows: here.rows.map((r) => ({ ...bareRow(r), ...by(r), state: 'owed', tries: 0 })) } : null);
 /** WHAT A RUN THAT ENDS HANDS ON TO ITS RESTART (`s` = that run, or what its record holds): its debt, or null. Of a conversation nobody had spoken to yet (`waits`) all that its window owes each next one: nothing of it could be given yet, and
  *  nothing is offered with a conversation that may never be spoken to */
 function carriedOf(s) {
@@ -164,4 +171,4 @@ function shownOf(ticked, offered, { held = () => false, toolsOn = false } = {}) 
 const WORDS = Object.freeze({ channel: 'channel account(s)', key: 'automation key(s)', tools: 'choice of tools', browser: 'browser profile(s)' });
 const countsOf = (rows) => KINDS.map((k) => [k, rows.filter((r) => r.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${WORDS[k]}`).join(', ');
 
-module.exports = { KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWith, hereWithout, hereHad, hereMoved, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };
+module.exports = { whoBack, askedBy, KINDS, TICKS_MAX, OFFERED_MAX, HAD_MAX, STEPS_MS, HELD_MS, WHYS, same, toolsRow, askedOf, tickedBack, owes, without, withRow, hereOf, hereBack, hereRow, hereWith, hereWithout, hereHad, hereMoved, endsHere, nextOf, carriedOf, goesOn, beforeTick, SHOWN_IN_TERMINAL, verdictOf, afterTry, offerOf, offeredBack, offeredAfter, shownOf, countsOf };

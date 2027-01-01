@@ -25,6 +25,7 @@ server. `vibespace-docs <topic>` prints it.
 | `vault` | `vibespace-vault` | state, lock, mint/put, run with a secret you never see, request one, your uses (locked ⇒ the user is told; never ask them to unlock) | `vibespace-docs vault` |
 | `api` | `vibespace-api` | VibeSpace's own automation verbs (rename a conversation, …) through keys the user GRANTED this conversation — never a key's value | `vibespace-docs api` |
 | `team` | `vibespace-team` | the team this conversation leads or works in: who is here, open a member with its first task, stop, bring back, set, archive | `vibespace-docs team` |
+| `why` | `vibespace-why` | where one of your rights comes from (or a member's of your team): who gave it, when, by which right; why you run in this mode | `vibespace-docs why` |
 | `index` | `vibespace-docs` | this list; `vibespace-docs <topic>` prints one tool's full manual, always matching the running server | `vibespace-docs` |
 
 `vibespace-docs <topic>` prints one manual (`app` = `apps`); `vibespace-docs` alone prints this index. Every tool prints its own usage when run with no arguments.

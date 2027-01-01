@@ -196,7 +196,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           if (press) {
             picked = payload.permissionMode;
             try { require('../conversation-ops.js').modePressed(session, press); } catch { }   // …and it is the conversation's own from here on (src/stated-picks.js)
-            if (session._permissionMode !== payload.permissionMode) { session._permissionMode = payload.permissionMode; changed = true; }
+            if (session._permissionMode !== payload.permissionMode) { require('../mode-notes.js').byPress(session, id, press); session._permissionMode = payload.permissionMode; changed = true; }
           }
           if (sourceMeta) {
             const nextFields = {

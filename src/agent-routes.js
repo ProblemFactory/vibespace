@@ -3683,7 +3683,7 @@ app.post('/api/agent/jobs/:ref/:act', function jobsAct(req, res, _next, waited =
   try {
     let r;
     const pressedAt = Date.now();   // B-91aa's remainder (r4591 (2)): a start or restart press is answered by ITS start's answer
-    if (act === 'stop') r = a.jm.stop(job, { force: !!req.body?.force });
+    if (act === 'stop') r = a.jm.stop(job, { force: !!req.body?.force, by: require('./server/who-acts.js').kept() });
     else if (act === 'start') r = a.jm.start(job, { caller: a.caller });   // B-b14a round wh9e7xe8i: a refusal names only the holders THIS caller may view
     else if (act === 'restart') r = a.jm.restart(job, { caller: a.caller });   // B-cac2: stop, wait, start — one answer
     else if (act === 'rm') r = a.jm.rm(job, { stop: !!req.body?.stop, orphan: !!req.body?.orphan });

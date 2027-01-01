@@ -23,6 +23,7 @@
 // doors answer device_road_later, src/vault-run.js), so a paired conversation's deny words are its OWN: held, your user is asked,
 // do not read the key, wait for the reply — no vault verb. Allow once and Always pass the step as on this machine.
 const crypto = require('crypto');
+const TRAIL = require('./trail.js');   // the book of decisions: which card it answered
 const { landing } = require('./grants-store.js');   // B-574d: a card closed behind its grant's landing
 
 const ACTION_TYPE = 'sign-in-ask';
@@ -300,7 +301,7 @@ function create({ userTodos = null, grants = null, now = Date.now, log = () => {
           const was = typeof g.whoMayUse === 'function' ? g.whoMayUse(DOOR, rec.kind) : { to: [], except: [] };
           const me = { kind: 'conversation', key: lasting }, mine = GM.principalKey(me);
           const to = [...(was.to || []).filter((p) => GM.principalKey(p) !== mine), me];
-          return g.set(DOOR, rec.kind, { to, except: was.except || [] }, by);
+          return TRAIL.saying({ ask: rec.todoId, how: 'card' }, () => g.set(DOOR, rec.kind, { to, except: was.except || [] }, by));
         } catch (e) { return { ok: false, code: (e && e.code) || 'grant_not_written', error: (e && e.message) || String(e) }; }
       };
       const then = () => { if (!going.off && (byAsk.get(rec.askId) !== rec || !stillOpen(rec))) going.undo(); return going.off ? { ok: false, code: 'ask_unknown' } : closed(rec, choice); };

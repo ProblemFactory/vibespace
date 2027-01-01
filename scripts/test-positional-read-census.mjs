@@ -33,6 +33,7 @@ const KEPT = {
   'src/node-runtime.js hashFileSync': [1, 'a stream: the node runtime file hashed piece by piece (sequential), each piece used as it comes — seen since r8661 (4)'],
   'src/server/hub-port.js readStartSync': [1, 'a stream: the start pipe read as it comes (sequential), a read fault said with its code — seen since r8661 (4)'],
   'src/server/published-pages.js landNow': [1, 'a stream: a published file copied piece by piece (sequential), its size bounded as it comes — seen since r8661 (4)'],
+  'src/server/trail-worker.js grow': [1, 'a stream: the book of decisions gone through by slices, each used as it comes; a line whose end is not there yet is read again with what follows it'],
   'src/usage-origin-backfill.js _eachLine': [1, 'a stream: the lines of a usage ledger (sequential), each piece used as it comes — seen since r8661 (4)'],
   'src/transcript-folds.js scan': [1, 'a stream: each chunk used as it comes, no length asked — a session transcript\'s line index, the cursor moved by the count (a nought read below the size: «not read»; on the train since the base)'],
   'src/cli-level-scan.js scanLevel': [1, 'a stream: each chunk used as it comes, no length asked — a Claude Code CLI binary'],

@@ -160,6 +160,7 @@ const DOOR = require('../mount-door.js');   // B-afc4: a blocked storage path is
 const PI = require('../proc-identity.js');   // a run folder's hub: its identity, never a bare pid (the boot sweep)
 const MC = require('../mark-carriers.js');   // row B-6bb9: what a run left behind is looked for in its own process, never on this loop
 MC.useStarter(require('./child-starter.js').childStarter());   // … which the starter starts, never a fork of the hub
+const TRAIL = require('./trail.js'), WHO = require('./who-acts.js');   // the book of decisions: which card a right was given by, and what is put back by nobody's act
 const GS = require('./grants-store.js');
 const { landing, unasked } = GS;   // B-574d: a step behind the grants' landing; a write that is no act of the request it runs in
 const VUG = require('../vault-use-grant.js');   // lane vault-use-grants: PURE — a standing approval's verdict and the card's words
@@ -1836,7 +1837,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
   function rowsBack(ids, snaps, revs, pk, by) {
     if (vaultState() !== 'unlocked') { owed.push(() => rowsBack(ids, snaps, revs, pk, by)); return; }
     const failed = [];
-    for (const id of ids) { let r = null; try { r = revs.get(id) != null && revOf(id) === revs.get(id) ? useGrants.restoreRow(id, snaps.get(id), { by: String(by).slice(0, 40) }) : (onWay.forEach((o) => { if (o.pk === pk && o.ids.includes(id)) o.taken.add(id); }), takeBack({ id, principal: pk, by: String(by).slice(0, 40) })); } catch { r = null; } if (!r || !r.ok) failed.push({ entry: id, code: (r && r.code) || 'not_written' }); }
+    for (const id of ids) { let r = null; try { r = WHO.as(WHO.hub('rolled-back'), () => (revs.get(id) != null && revOf(id) === revs.get(id) ? useGrants.restoreRow(id, snaps.get(id), { by: String(by).slice(0, 40) }) : (onWay.forEach((o) => { if (o.pk === pk && o.ids.includes(id)) o.taken.add(id); }), takeBack({ id, principal: pk, by: String(by).slice(0, 40) })))); } catch { r = null; } if (!r || !r.ok) failed.push({ entry: id, code: (r && r.code) || 'not_written' }); }
     if (failed.length) backFailed('card_closed', failed, by);
   }
   function backFailed(cause, failed, by) { log(`[vault-run] ${failed.length} of what a press wrote could not be put back (${cause}): ${failed.map((f) => `${f.entry}: ${f.code}`).join(', ')}`); audit('vault-restore-failed', { by: String(by).slice(0, 40), cause, failed }); }
@@ -1961,7 +1962,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       // unnamed): THE CARD SAYS WHAT THE ROW WILL BE, AT THE PRESS — this very write's change NOW (every entry) against the words
       // the card was drawn with; another ⇒ nothing is written, the card is drawn again and the owner answers again
       if (q.plan && q.plan.sig != null) { const nowChanges = changesOf(q.conv, q.entries, write, whom); if (changeSigOf(nowChanges) !== q.plan.sig) return redrawRun(q, { always: nowChanges, ms: byCommand ? null : ms == null ? null : ms }); }
-      so = standOpen(q.entries, holderOf(whom), write, by);   // r4: each scope it names is added, or replaced when held with another end / ended (the card said so) — no other scope moves
+      so = TRAIL.saying({ ask: q.todoId, how: 'card' }, () => standOpen(q.entries, holderOf(whom), write, by));   // r4: each scope it names is added, or replaced when held with another end / ended (the card said so) — no other scope moves
       if (!so.ok && so.judged) { settle(q, 'denied', so.why); return so.judged; }
       { const h = heldIn(so); if (h) return h; }   // 主开发 r3147 (2): the hold, by code or cause ⇒ the card stays open to press again (never «denied»)
       if (!so.ok) { settle(q, 'denied', so.code); return { ok: false, code: so.code, ...(so.failed ? { failed: so.failed } : {}) }; }
@@ -2026,7 +2027,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
     const until = now() + VUG.WINDOW_MS;
     const write = { window: until, source: 'card' };
     if (q.plan && q.plan.wsig != null) { const nowChanges = changesOf(q.conv, q.entries, write); if (changeSigOf(nowChanges) !== q.plan.wsig) return redrawRun(q, { window: nowChanges }); }
-    const so = standOpen(q.entries, { kind: 'conversation', key: q.conv, name: q.who }, write, by);
+    const so = TRAIL.saying({ ask: q.todoId, how: 'card' }, () => standOpen(q.entries, { kind: 'conversation', key: q.conv, name: q.who }, write, by));
     if (!so.ok && so.judged) { settle(q, 'denied', so.why); return so.judged; }
     { const h = heldIn(so); if (h) return h; }   // 主开发 r3147 (2): the hold, by code or cause ⇒ the card stays open to press again (never «denied»)
     if (!so.ok) { settle(q, 'denied', so.code); return { ok: false, code: so.code, ...(so.failed ? { failed: so.failed } : {}) }; }
@@ -2714,7 +2715,7 @@ function create({ dataDir, vault, sources = {}, userTodos = null, agentEnv = () 
       const whom = whomOf(q.conv, q.who, to); if (!whom.ok) return whom;
       const nowChanges = changesOf(q.conv, [q.id], grant, whom);
       if (changeSigOf(nowChanges) !== q.changeSig) return redrawRequest(q, nowChanges);
-      const so = standOpen([q.id], holderOf(whom), grant, said.by, () => requests.get(q.askId) === q);
+      const so = TRAIL.saying({ ask: q.todoId, how: 'card' }, () => standOpen([q.id], holderOf(whom), grant, said.by, () => requests.get(q.askId) === q));
       if (!so.ok && so.judged) { settleRequest(q, 'denied', so.why); return so.judged; }
       { const h = heldIn(so); if (h) return h; }   // 主开发 r3147 (2): held, by code or cause ⇒ the request stays open to press again after the lift (the agent is never told «denied»)
       if (!so.ok) { settleRequest(q, 'denied', so.code); return { ok: false, code: so.code, ...(so.failed ? { failed: so.failed } : {}) }; }

@@ -169,8 +169,8 @@ const wsSrc = rd('src/ws-create.js');
 const FIRST_OWED = /^\s*_birthBind: (.*),$/m, OTHERS_OWED = /^\s*(if \(data\.fork && Array\.isArray\(data\.joinIds\)\) \{.*\})$/m;
 function owedBy(ws, msg) {
   const data = { fork: msg.fork, taskId: msg.taskId, joinIds: msg.joinIds }, spawnGroups = spawnGroupIds(data), others = OTHERS_OWED.exec(ws);
-  const session = { _initialGroupId: spawnGroups[0] || null, _initialGroupIds: spawnGroups, _birthBind: new Function('spawnGroups', 'over', `return ${FIRST_OWED.exec(ws)[1]};`)(spawnGroups, null) };   // `over`: what a start hands on from the window before it (row B-0848), which a fork has none of
-  if (others) new Function('data', 'spawnGroups', 'spawnGroupIds', 'session', others[1])(data, spawnGroups, spawnGroupIds, session);
+  const session = { _initialGroupId: spawnGroups[0] || null, _initialGroupIds: spawnGroups, _birthBind: new Function('spawnGroups', 'over', 'asker', `return ${FIRST_OWED.exec(ws)[1]};`)(spawnGroups, null, null) };   // `over`: what a start hands on from the window before it (row B-0848), which a fork has none of; `asker`: whose start it is, which test-trail-groups asks
+  if (others) new Function('data', 'spawnGroups', 'spawnGroupIds', 'session', 'asker', others[1])(data, spawnGroups, spawnGroupIds, session, null);
   return session;
 }
 // … and the one writer that adds it (conversation-ops settleBirthGroups), over the live sessions

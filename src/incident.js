@@ -131,24 +131,27 @@ function copyCapped(src, dest, cap) {
  *  keeps its newest records (halving until the file fits), then the next; a
  *  non-array field too big to fit is dropped. `_frozenTrimmed` names every
  *  field touched and the original size. An unparseable file over the ceiling
- *  becomes `{_frozenTrimmed: {unparseable}, rawTail}` — the tail as a string. */
-function copyJsonWhole(src, dest, ceiling = META_COPY_MAX) {
+ *  becomes `{_frozenTrimmed: {unparseable}, rawTail}` — the tail as a string.
+ *  `asker` false: who asked for a start (the book of decisions' author, beside what that start still owes) stays here: its place says null. */
+const ASKER_RE = /"who"\s*:\s*\{\s*"kind"(?:[^"{}]|"(?:[^"\\]|\\.)*")*\}/g;
+function copyJsonWhole(src, dest, ceiling = META_COPY_MAX, { asker = true } = {}) {
   try {
-    const st = fs.statSync(src);
-    if (st.size <= ceiling) { fs.copyFileSync(src, dest); return { bytes: st.size, trimmed: false }; }
+    const st = fs.statSync(src), whole = st.size <= ceiling, bare = (t) => (asker ? t : t.replace(ASKER_RE, '"who":null')), text = (asker && whole) || st.size > META_PARSE_MAX ? null : fs.readFileSync(src, 'utf8');
+    if (whole && (text === null || bare(text) === text)) { fs.copyFileSync(src, dest); return { bytes: st.size, trimmed: false }; }
     const marker = { originalBytes: st.size, ceiling, dropped: [] };
     let obj = null;
-    if (st.size <= META_PARSE_MAX) { try { obj = JSON.parse(fs.readFileSync(src, 'utf8')); } catch { obj = null; } }
+    if (text !== null) { try { obj = JSON.parse(bare(text)); } catch { obj = null; } }
     const size = (o) => Buffer.byteLength(JSON.stringify(o));
     let out;
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+    if (whole && obj && typeof obj === 'object') out = obj;   // (its size is no reason to trim it: who asked is gone, and that is all)
+    else if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
       marker.unparseable = true;
       const tailBytes = Math.max(0, Math.floor(ceiling / 4) - 1024);   // escaping may grow a string up to ~×2 (×6 for control bytes); stay well inside
       const fd = fs.openSync(src, 'r');
       let raw = '';
       // r7308: the raw tail read to the length asked at its start; short ⇒ «not read» — no tail of zeros: '' and the marker says it
       try { const n = Math.min(st.size, tailBytes); const buf = Buffer.alloc(n); let got = 0; while (got < n) { const k = fs.readSync(fd, buf, got, n - got, st.size - n + got); if (!(k > 0)) break; got += k; } if (got < n) marker.rawTailUnread = { asked: n, read: got }; else raw = buf.toString('utf8'); } finally { fs.closeSync(fd); }
-      out = { _frozenTrimmed: marker, rawTail: raw };
+      out = { _frozenTrimmed: marker, rawTail: bare(raw) };
       while (size(out) > ceiling && out.rawTail.length) out.rawTail = out.rawTail.slice(Math.ceil(out.rawTail.length / 2));
     } else {
       out = { ...obj, _frozenTrimmed: marker };
@@ -174,7 +177,7 @@ function copyJsonWhole(src, dest, ceiling = META_COPY_MAX) {
         }
       }
     }
-    fs.writeFileSync(dest, JSON.stringify(out));
+    fs.writeFileSync(dest, JSON.stringify(out)); if (whole && out === obj) return { bytes: st.size, trimmed: false };
     return { bytes: size(out), trimmed: true, truncatedFrom: st.size, dropped: marker.dropped.map((d) => d.field) };
   } catch (e) { return { error: e.code || e.message }; }
 }
@@ -206,7 +209,7 @@ async function captureLocal(dir, { dataDir, cids, terminalIds = [] }) {
     for (const f of fs.readdirSync(metaDir).slice(0, 200)) {
       const src = path.join(metaDir, f);
       out.sessionMetas[f] = statOf(src);
-      const c = copyJsonWhole(src, path.join(frozen, 'session-meta', f), META_COPY_MAX);
+      const c = copyJsonWhole(src, path.join(frozen, 'session-meta', f), META_COPY_MAX, { asker: false });
       if (c.trimmed || c.error) out.sessionMetas[f].frozen = c;
     }
   } catch (e) { out.sessionMetas = { error: e.message }; }

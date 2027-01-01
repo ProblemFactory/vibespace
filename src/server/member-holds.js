@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const TR = require('../team-record.js');
 const { sameConversation } = require('../task-membership.js');
+const { saying, carry } = require('./trail.js'), WHO = require('./who-acts.js');   // the book of decisions: whose hold it was, for what, and who ended it
 
 const LONGEST_TIMER_MS = 20 * 24 * 3600e3;   // (a clock of Node's counts 24.8 days at the most: a later hour is looked at again then)
 const HEARS_MS = 5000;                       // …and nobody who hears of an end holds up what waited longer than this
@@ -66,9 +67,9 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
     const at = now(), had = TR.holds((tk.get(T) || {}).led).find((h) => sameConversation(h.key, key)) || null, stood = had && !(had.until !== null && at >= had.until) ? had : null;
     const held = TR.heldRow({ id: stood ? stood.id : newId(), until, how, by, why, at, ...(stood && stood.goal ? { goal: stood.goal } : {}) }); if (!held || (until !== null && until <= at)) return { ok: false, code: 'hour_passed' };
     if (had && !stood) await ends({ T, ...had }, { by: 'clock' });   // (one whose hour passed a moment ago: it ends first, and what waited for it goes)
-    tk.writeLed(T, 'who is on hold', (led) => TR.withHeld(led, key, held, at));
+    saying({ why: held.why }, () => tk.writeLed(T, 'who is on hold', (led) => TR.withHeld(led, key, held, at)));
     arm({ T, key, ...held }); const kept = await tk.persisted();
-    if (!kept) { if (!stood) known.delete(held.id); tk.writeLed(T, 'who is on hold', (led) => TR.withHeld(led, key, stood ? TR.heldRow(stood) : null, at)); disarm(held.id); if (stood) arm({ T, ...stood }); else gateFree(held.id, now()); changed(T); return { ok: false, code: 'not_written' }; }   // (whoever shows it had seen it stand for a moment)
+    if (!kept) { if (!stood) known.delete(held.id); WHO.as(WHO.hub('not-saved'), () => tk.writeLed(T, 'who is on hold', (led) => TR.withHeld(led, key, stood ? TR.heldRow(stood) : null, at))); disarm(held.id); if (stood) arm({ T, ...stood }); else gateFree(held.id, now()); changed(T); return { ok: false, code: 'not_written' }; }   // (whoever shows it had seen it stand for a moment)
     changed(T); return { ok: true, hold: { T, key, ...held }, was: stood };
   }
   /** THE GOAL OF ITS PROGRAM, set aside by the wrapper: its words stand with the hold (`goal` null: it is back) → was it written */
@@ -77,11 +78,12 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
   /** THE END OF A HOLD, the one place. `by`: 'clock' | 'lead' | 'person' | 'gone' (it is no member any more) → { ok, hold } | { ok: false, code }. Twice: the second one finds nothing and says so */
   async function ends(h, { by, who = null } = {}) {
     const is = all().find((x) => x.id === h.id); if (!is || ending.has(h.id)) return { ok: false, code: 'not_held' };
+    const its = carry(), does = (fn) => (by === 'clock' ? WHO.as(WHO.hub('time-over'), () => saying({ under: [], why: null }, fn)) : fn());   // (whoever ends it, for the book of decisions: its hour is nobody's act, whoever asked just then; and a later try is still theirs)
     ending.set(h.id, is); disarm(h.id);
     let done = false; try {
-      const tk = store(); if (tk) { tk.writeLed(is.T, 'who is on hold', (led) => TR.withHeld(led, is.key, null, now())); done = await tk.persisted(); if (!done) tk.writeLed(is.T, 'who is on hold', (led) => TR.withHeld(led, is.key, TR.heldRow(is), now())); }
+      const tk = store(); if (tk) { does(() => tk.writeLed(is.T, 'who is on hold', (led) => TR.withHeld(led, is.key, null, now()))); done = await tk.persisted(); if (!done) WHO.as(WHO.hub('not-saved'), () => tk.writeLed(is.T, 'who is on hold', (led) => TR.withHeld(led, is.key, TR.heldRow(is), now()))); }
     } catch (e) { done = false; log(`[hold] ${is.key}: ${(e && (e.code || e.name)) || 'an error'} as its end was written`); }
-    if (!done) { ending.delete(h.id); disarm(h.id); if (!closed) timers.set(h.id, setTimer(() => { timers.delete(h.id); ends(is, { by, who }).catch(() => { }); }, RETRY_MS)); log(`[hold] ${is.key}: its end could not be written, so it stands; tried again in a minute`); return { ok: false, code: 'not_written' }; }
+    if (!done) { ending.delete(h.id); disarm(h.id); if (!closed) timers.set(h.id, setTimer(() => { timers.delete(h.id); its(() => ends(is, { by, who })).catch(() => { }); }, RETRY_MS)); log(`[hold] ${is.key}: its end could not be written, so it stands; tried again in a minute`); return { ok: false, code: 'not_written' }; }
     await over(is, by, who); return { ok: true, hold: is };
   }
   /** …what follows an end that is on the disk: its program hears first, then what waits for it is asked again */

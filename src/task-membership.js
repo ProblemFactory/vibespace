@@ -53,7 +53,7 @@
  *                              source's, and the groups it was started in (no list can hold it by its name) — so the page can ask the same.
  */
 
-const { tickedBack, hereBack, carriedOf } = require('./start-ticks.js');   // row B-604a: what was ticked for the conversation of a start, and for each its window begins, as a record holds it
+const { tickedBack, hereBack, carriedOf, whoBack } = require('./start-ticks.js');   // row B-604a: what was ticked for the conversation of a start, and for each its window begins, as a record holds it
 
 const GLOB_TAIL = /(?:\/\*{1,2})+\/*$/;
 
@@ -131,10 +131,10 @@ function birthBindOwed(s) {
 /** …the start a restart goes on with (startCarried), as a record holds it: its own times, whether its window was a chat (what a chat shows is its start's own; what a terminal shows may be an older one a person
  *  brought back there, and stays that when a message opens the conversation again as a chat), and when the thread its debt follows was let go */
 const startKept = (raw) => ({ asked: Number(raw.asked) || null, began: Number(raw.began) || null, chat: raw.chat === true, ...(Number(raw.letGo) > 0 ? { letGo: Number(raw.letGo) } : {}) });
-/** …as a record holds it → `_birthBind`'s own shape, or null */
+/** …as a record holds it → `_birthBind`'s own shape, or null. `who`: who asked for that start (src/start-ticks.js whoBack), `under`: by which right (an automation key's): the add that is paid later is theirs in the book of decisions */
 function birthBindKept(raw) {
   const ids = [...new Set((raw && typeof raw === 'object' && Array.isArray(raw.groupIds) ? raw.groupIds : []).filter((g) => typeof g === 'string' && g))];
-  return ids.length ? { groupId: ids[0], groupIds: ids, by: raw.by && typeof raw.by === 'object' ? raw.by : null, ...(typeof raw.follows === 'string' && raw.follows ? { follows: raw.follows } : {}), ...(raw.start && typeof raw.start === 'object' ? { start: startKept(raw.start) } : {}) } : null;
+  return ids.length ? { groupId: ids[0], groupIds: ids, by: raw.by && typeof raw.by === 'object' ? raw.by : null, ...(whoBack(raw.who) ? { who: whoBack(raw.who), ...(Array.isArray(raw.under) && raw.under.length ? { under: raw.under.filter((k) => typeof k === 'string').slice(0, 40) } : {}) } : {}), ...(typeof raw.follows === 'string' && raw.follows ? { follows: raw.follows } : {}), ...(raw.start && typeof raw.start === 'object' ? { start: startKept(raw.start) } : {}) } : null;
 }
 /** …without the groups `gone` (a person put it in one, or took it out: that add is owed no more) → the mark that is left, or null: nothing is owed */
 const birthBindWithout = (mark, gone) => (mark ? birthBindKept({ ...mark, groupIds: (mark.groupIds || [mark.groupId]).filter((g) => !gone.includes(g)) }) : null);

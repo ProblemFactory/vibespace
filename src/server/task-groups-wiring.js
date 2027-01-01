@@ -69,9 +69,11 @@ function startIn(tasks, sessionStatusKey) {
   };
 }
 
+/** the book of decisions (src/server/trail.js), by the store of the grants this hub has: a changed name is one line of it, whoever hears of it first */
+const bookOf = (g = require('./grants-store.js').store()) => (g && g.trail) || require('./trail.js').NONE;
 /** row B-34bd: a session of another machine is back under a new live name (boot-restore onReadopted): what was done to it before it had an id of its own follows
  *  it, once the groups are read: at the lift of a hold among the id changes, first, so that no listener judges it by its new name before its membership has it */
-const readoptedIn = (tasks) => (was, id) => { tasks.whenWhole((untold) => { const r = tasks.rekeyConversation(`webui:${was}`, `webui:${id}`); if (!untold) r.tell(); }, { first: true }); };
+const readoptedIn = (tasks) => (was, id) => { bookOf().renamed(`webui:${was}`, `webui:${id}`, { rule: 'window-went-on' }); tasks.whenWhole((untold) => { const r = tasks.rekeyConversation(`webui:${was}`, `webui:${id}`); if (!untold) r.tell(); }, { first: true }); };
 
 /** row B-34bd: A JOB'S OWNER as the doors ask it (groups-hold ownerNow) → the bare id its conversation has now, or null. While the store is held unread what an old id
  *  became is not known from it (it reads EMPTY then, and the old id would be lent as it is): the list of the changed ids is asked, which had each change first (row B-aaf5: task-groups ownersListed). Nor is it
@@ -215,6 +217,7 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   const followed = (name, keeper, alone) => { if (!c) return alone(); keeper.followIds(); return went(name); };
   const endedForks = () => { for (const f of c.forks) if (!activeSessions.has(f.name.slice('webui:'.length))) tasks.dropEarly(f.name, { tell: false }); };   // a fork that waited for its id at the change and ended before the lift is nobody's name (the lift itself tells, behind every move). Asked last among the id changes of that lift: one of another machine that is back under a new window id has its new name by then (readoptedIn)
   if (v.go) {
+    try { bookOf(grants || undefined).renamed(e.oldId, e.newId, { how: e.copy ? 'copy' : null, at }); } catch (err) { notMoved.push(`the book of decisions (${codeOf(err)})`); }   // one line a change, in front of what follows it: none of the stores says it again
     let g = null;
     if (tasks && from && to) {
       try { g = followed('the Task Groups', tasks, () => tasks.rekeyConversation(from, to, { at, waiting: forks() })); n.memberships = g.memberships; n.backlog = g.backlog; n.log = g.log; n.left = g.left || 0; }

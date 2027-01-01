@@ -12,6 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { auditOf } from './lib/trail-lines.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname), require = createRequire(import.meta.url), ROOT = scratch('gone-entries');
@@ -64,7 +65,7 @@ console.log('— ② TWO LOOKS, A WEEK APART');
   const NW = [NEWS.door, NEWS.resource], anew = (S, tag) => {
     const dir = path.join(ROOT, tag), Z2 = 'conv-next-0002b'; fs.mkdirSync(dir, { recursive: true }); let t = T0; const open = () => S.create({ dataDir: dir, now: () => t }), dead = (id) => ([Z, Z2].includes(id) ? true : null), lands = (g) => { if (!g.landNow()) throw new Error('NOT FORMED: the list is on the disk'); }; let g = open();
     g.set(...WIDE, { to: [ALL], except: [conv(A), ...Array.from({ length: 253 }, (_, i) => conv(`conv-many-${i}`))] }, 'user'); g.set(...NW, { to: [], except: [], blocks: NEWS.blocks }, 'user'); for (const id of [Z, Z2, Y]) g.leaveOutAlong(A, id, 'window-went-on', { here: 'claude' }); const one = g.afterLook(dead).looked, was = (g.leftOutWaits(Y) || {}).code; lands(g);
-    g = open(); const kept = g.laidOnes().map((x) => [x.key, x.looked]); t += WEEK; const two = g.afterLook(dead).gone; lands(g); g.payLeftOut(); lands(g); const row = g.rowsFor(...WIDE)[0], notices = g.rowsFor(...NW)[0].blocks.map((b) => [b.key.slice(6), b.along || null]), lines = fs.readFileSync(path.join(dir, 'grants-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.op === 'gone-ended');
+    g = open(); const kept = g.laidOnes().map((x) => [x.key, x.looked]); t += WEEK; const two = g.afterLook(dead).gone; lands(g); g.payLeftOut(); lands(g); const row = g.rowsFor(...WIDE)[0], notices = g.rowsFor(...NW)[0].blocks.map((b) => [b.key.slice(6), b.along || null]), lines = auditOf(dir).filter((l) => l.op === 'gone-ended');
     return { is: [one, was, kept, two, row.except.length, row.except.find((e) => e.key === Y) || null, g.leftOutWaits(Y)], notices, says: lines.map((l) => [l.door, l.by, ...(l.blocks || l.except).removed.map((k) => k.replace(/^(agent|conversation):/, ''))]) };
   };
   const over = anew(GS, 'anew'), overRed = anew(cutOf(STOREF, ', ...(local ? { here: local } : {}), ...(there', ', ...(there', 'waits-as-anybody'), 'anew-red'), Z2 = 'conv-next-0002b';

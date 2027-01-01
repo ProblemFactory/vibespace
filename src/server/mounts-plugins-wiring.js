@@ -2497,6 +2497,12 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       log: (m) => console.log(m),
     });
     mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName; mayUseNow = mayUse;
+    // WHERE A RIGHT COMES FROM (the owner, 2026-12-31): who gave it, when, by which right, up to the person: the doors' own answers put together with the book of decisions (src/server/why.js). The person's page asks it, and an agent of itself or of its team (data/bin/vibespace-why)
+    const FACTS = require('./owner-facts.js'), idOf = require('../claude-lock-capture.js').addressableId, CEILING = require('../team-ceiling.js'), namesKept = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {};
+    const why = require('./why.js').create({ book: () => require('./trail.js').here(), factsOf: (key, o) => mayUse.factsOf(key, o), lets: (word, f) => teamActs.lets(word, f), mayAsk: (ask, caller) => teamActs.mayAsk(ask, caller), tasks: () => getTasks && getTasks(), sessions: () => activeSessions,
+      keyOf: (s) => { const c = idOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; }, lastMode: async (key) => { const f = await resumeFactsOf(key); return f && f.mode === 'terminal' ? false : f && typeof f.permission === 'string' ? f.permission : null; }, nameOf: (key) => { try { const l = namesKept(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
+      steps: (s) => (CEILING.stepsOfSession(s) || []).some((x) => x.free.includes('all')), belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), when: (ms) => FACTS.when(ms), day: (ms) => FACTS.day(ms) || 'a day that is not known' });
+    require('../routes/why.js').registerWhyRoutes(app, { why: () => why, callerOf: (token) => sessionCallerOf(token), personVerdict: require('../routes/vault.js').personVerdict }); require('../routes/why.js').registerRecordRoute(app, { book: () => require('./trail.js').here() });
     // B-ab6c: may THIS conversation use that login? — the logins' own lister (the fill's grant rows) over its facts; unknown ⇒ no
     loginMayUseFn = async (caller, name) => {
       if (!caller || !caller.sessionKey || !browserLogins || typeof browserLogins.mayUseFor !== 'function') return false;

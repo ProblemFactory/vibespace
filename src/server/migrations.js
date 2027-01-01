@@ -899,7 +899,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
         const n = Object.values(gone).reduce((a, l) => a + l.length, 0);
         if (n) {
           membersAside(path.join(archiveDir, 'task-group-archived-members.json'), gone);
-          if (tm && typeof tm.unbindKeys === 'function') tm.unbindKeys(archived, { by: 'archive' });
+          if (tm && typeof tm.unbindKeys === 'function') { const WHO = require('./who-acts.js'); WHO.as(WHO.hub('migration'), () => tm.unbindKeys(archived, { by: 'archive' })); }   // (an update's own step, not the archive's of today)
           else {
             const M = require('../task-membership.js');
             for (const [id, keys] of Object.entries(gone)) { const t = doc.tasks[id], l = M.leftWith(t.left, keys.map(String), { by: 'archive', at: Date.now() }); t.sessions = M.membersWithout(t.sessions, keys, { exact: true }).keep; if (l.left.length) t.left = l.left; }   // row B-34bd: the store's own unbind marks whom it takes out; so does this road

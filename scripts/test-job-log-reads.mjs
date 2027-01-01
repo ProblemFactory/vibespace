@@ -693,7 +693,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   const ON_LOG_LINE = copy([["this._recAsk(() => (this.d.recFs || fs.promises).readFile(f, 'utf-8')", "this._logAsk(job, () => (this.d.recFs || fs.promises).readFile(f, 'utf-8')"]]);   // MUTANT: the records on the log line
   const WIDE = copy([['const REC_READS_OUT_MAX = 1,', 'const REC_READS_OUT_MAX = 8,']]);   // MUTANT: no cap of one
   const ANY_WHOLE = copy([["const recWhole = (name, v) => name === 'bound.json' || (name === 'pid.json' && ", "const recWhole = (name, v) => name === 'bound.json' || name === 'pid.json' || ("]]);   // MUTANT: a stamp with no start kept
-  const NO_WAIT = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa);", "if (false) return this._stopWaitsForRecord(job, r0, force, pa);"]]);   // MUTANT: the Stop does not wait
+  const NO_WAIT = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa, by);", "if (false) return this._stopWaitsForRecord(job, r0, force, pa, by);"]]);   // MUTANT: the Stop does not wait
   const OLD_NOPID = copy([["  _noPidFile(job, run) { const a = this._recKept(job, run, 'pid.json'); return a.state === 'missing' && a.askedAt >= spawnOf(run) + (this.d.startLookMs || START_LOOK_MS); }", "  _noPidFile(job, run) { try { fs.statSync(path.join(this._ctlDir(job, run.startedAt), 'pid.json')); return false; } catch (e) { return !!(e && e.code === 'ENOENT'); } }"]]);   // MUTANT: the tip's stat
   const OLD_BESIDE = copy([["      if (a && a.state === 'unreadable') { const what = recWaits(a) ?", "      if (false) { const what = recWaits(a) ?"]]);   // MUTANT: not read taken for «nothing beside»
   const OLD_DOOR = copy([["    if (!st && act && !this._waitsForDisk(run) && recWaits(this._recKept(job, run, 'pid.json'))) return 'unread';", ""]]);   // MUTANT: not read taken for «not the hub»
@@ -753,7 +753,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   // job of the same run's process), its removal with a stop (a third), and another job's Stop
   const PI = require(path.join(ROOT, 'src/proc-identity.js'));
   const { spawn } = require('node:child_process');
-  const AS_BUILT = copy([["    { const was = run._stopWaits; run._stopWaits = { verb: 'stop', force: !!force, caller: null, at: now(), ...(was && was.owed ? { owed: was.owed } : {}) }; }", "    delete job._startAfterStop; delete job._press;\n    if (job.kind === 'service' || job.kind === 'cron') job.desiredUp = false;\n    job._stopRequested = true; if (force) job._stopForce = true; delete run._recStopSaid;"]]);   // MUTANT: the wait road as built (the job marked)
+  const AS_BUILT = copy([["    { const was = run._stopWaits; run._stopWaits = { verb: 'stop', force: !!force, by, caller: null, at: now(), ...(was && was.owed ? { owed: was.owed } : {}) }; }", "    delete job._startAfterStop; delete job._press;\n    if (job.kind === 'service' || job.kind === 'cron') job.desiredUp = false;\n    job._stopRequested = true; if (force) job._stopForce = true; delete run._recStopSaid;"]]);   // MUTANT: the wait road as built (the job marked)
   const sceneE = async (Mod, tag) => {
     const kids = [0, 1].map(() => spawn(process.execPath, ['-e', 'setTimeout(() => { }, 60000)'], { detached: true, stdio: 'ignore' }));
     const sig0 = PI.signalIdentity, sigs = [];
@@ -861,7 +861,7 @@ console.log('⑭ row B-1ec1 slice A (主开发 r14077 / r14113) — a run\'s pro
   };
   // (i) 主开发 r14210 M2: THE WAY OUT — a record that ANSWERED a failure (torn bytes; EACCES) is not «not read yet»: one Stop ends that run on
   // purpose by the base's road (nothing signalled from the record); a record NOT ANSWERED YET: the Stop waits
-  const ANY_WAITS = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa);", "if (pa.state === 'unreadable') return this._stopWaitsForRecord(job, r0, force, pa);"]]);   // MUTANT: the tip's wait on any record unreadable
+  const ANY_WAITS = copy([["if (recWaits(pa)) return this._stopWaitsForRecord(job, r0, force, pa, by);", "if (pa.state === 'unreadable') return this._stopWaitsForRecord(job, r0, force, pa, by);"]]);   // MUTANT: the tip's wait on any record unreadable
   const sceneI = async (Mod, tag) => {
     const R = { readFile: async (f) => { if (f.includes('jb-1ec1i001')) return '{"pid": 12'; if (f.includes('jb-1ec1i002')) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); return new Promise(() => { }); } };
     const dir = mkDir('slicea-m2-' + tag), J = started(engineOf(Mod, dir, undefined, { recFs: R, recReadBoundMs: 300 }));   // C's read never answers: its line's one slot is cut at its bound (A's and B's way out reads their bound records after it)

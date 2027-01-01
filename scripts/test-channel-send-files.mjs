@@ -75,6 +75,8 @@ const owedUnder = (dir) => require('../src/store-writer.js').storeWriter().stats
 function stopScene(dir) {
   ended.scenes++; ended.before += owedUnder(dir);
   for (const e of MADE.get(dir) || []) { try { e.stop(); } catch (err) { console.log(`  [scene] an engine's stop threw (${(err && err.code) || (err && err.name) || 'error'})`); } }
+  // (the book of decisions gets its lines behind the grants' landing, src/server/trail.js: no engine's stop writes it, in the hub the exit's flush does)
+  const W = require('../src/store-writer.js').storeWriter(), book = W.stats().map((s) => s.file).filter((f) => f.startsWith(dir + path.sep) && path.basename(f) === 'trail.jsonl'); if (book.length) W.flushSync(book);
   MADE.delete(dir); ended.behind += owedUnder(dir);
 }
 

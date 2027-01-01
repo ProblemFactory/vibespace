@@ -47,7 +47,7 @@ const FIELDS = {
   run: words(`
     _interactive _accountId _authAtSpawn _billingHow _oatRoad _oatGen _oatFileGen _heldPoolMember _heldPoolOrigin _heldRestartAskedAt _heldLinkSaid _poolPick _poolFallback _poolFallbackDwell _apiKeySource _markProofStart
     _permissionMode _effort _effortOrigin _spawnModel _modelLeft _modelOrigin _spawnContext _pickedModel _pickedModelAt _modelLocked _lockedModel _lockedContext _settingsFileGoverns _outputStyle
-    _fileCheckpoints _fileCheckpointsFacts _cpuNice _autoAllowed _worktree _worktreePath _modeSaid _cmdYes _argsLeftOut _planAllowed _modeAccepted _beforePlan _typedModel _picksSent _pendingModeReqs _secondStepSaid
+    _fileCheckpoints _fileCheckpointsFacts _cpuNice _autoAllowed _worktree _worktreePath _modeSaid _cmdYes _argsLeftOut _planAllowed _planWho _modeAccepted _modeOwed _beforePlan _typedModel _picksSent _pendingModeReqs _secondStepSaid
     _modelSeq _askSeq _servedSeq _servedFactModel _servedRecIds _askRefused _askReport _reportSeq _echoModel _echoSeq _cliModel _servedQuiet _quietParse _fallbackStopFired _servedModel
     _servedModelAt _servedViaFallback _codexResetTriedAt _resetCreditEvent _resetCreditOrigin _resetCreditUnwrittenFor _resetCreditKey _resetCreditStale _resetCreditAsked _resetCreditsSeen
     _turnWallSigs _turnReadingSlot _turnLaneDefer _turnBannerLane _turnWallRefuted _turnLedgerHeld _fiveHourSeen _turnWallRefile _lastReadingFp _readingShadowEndedAt _turnWorkAfterSig
@@ -156,7 +156,7 @@ const RECORD = {
   hostName: 'hostName', keeperSid: 'keeperSid', dialDeviceId: '_dialDeviceId', bridgePort: '_bridgePort', dialReversePort: '_dialReversePort', agentdSession: '_agentdSession',
   cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
-  agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeAsked: '_pendingModeReqs', modeSaid: '_modeSaid', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
+  agentNickname: 'agentNickname', parentThreadId: 'parentThreadId', permissionMode: '_permissionMode', modeAsked: '_pendingModeReqs', modeSaid: '_modeSaid', modeOwed: '_modeOwed', argsLeftOut: '_argsLeftOut', openedMode: '_openedMode', effort: '_effort', modelOrigin: '_modelOrigin',
   effortOrigin: '_effortOrigin', valuesNotKnown: '_valuesNotKnown', startedByKey: '_startedByKey', savedAtStart: '_savedAtStart', beforePlan: '_beforePlan', picks: '_picks', outputStyle: '_outputStyle', fileCheckpoints: '_fileCheckpointsFacts',
   browserWent: '_browserWent', browserKey: '_browserKey', browserKeyOwed: '_browserKeyOwed', browserVariant: '_browserVariant', browserProfileId: '_browserProfileId', browserPinOrigin: '_browserPinOrigin', browserEnv: '_browserEnv', browserCap: '_browserCap',
   browserProfileActive: '_browserProfileActive', worktree: '_worktree', worktreePath: '_worktreePath', modelLocked: '_modelLocked', lockedModel: '_lockedModel', lockedContext: '_lockedContext',

@@ -36,6 +36,7 @@ import { execFileSync } from 'node:child_process';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { auditOf } from './lib/trail-lines.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const E = require(path.join(REPO, 'src/exit-reach.js'));
@@ -369,7 +370,7 @@ const settle = async (p) => { try { return { v: await p }; } catch (e) { return 
   eq(w.grants.rowsFor('exit', 'host-dial-Macbook:run').map((r) => r.to), [[{ kind: 'conversation', key: 'A' }, { kind: 'group', id: 'G' }]], 'the lists are rows of the ONE grants store (the model\'s spelling)');
   ok(w.recs[0].exit.ask === true && w.recs[0].exit.use.mode === 'nobody', 'the host record keeps the ask; its pre-unify lists are untouched (unread)');
   w.grants.landNow();   // (a line is written as the bytes that hold its row are on disk)
-  ok(verdictOf(/"op":"set","door":"exit","resource":"host-dial-Macbook:run"/.test(fs.readFileSync(w.grants.auditFile, 'utf8'))), 'one audit line per row written (grants-audit.jsonl)');
+  ok(verdictOf(auditOf(w.grants).some((l) => l.op === 'set' && l.door === 'exit' && l.resource === 'host-dial-Macbook:run')), 'the row that was written is said in the book of decisions');
   eq(w.mgr.listFor(A, 'wa').map((m) => [m.name, m.grants]), [['Macbook', { use: true, run: true, runAsk: true }]], 'A lists the machine with network yes · commands ask');
   eq(w.mgr.listFor(B, 'wb').map((m) => m.grants), [{ use: false, run: true, runAsk: true }], 'B (in G) lists commands only');
   ok(!POISON.test(JSON.stringify(w.mgr.listFor(B, 'wb'))), 'B\'s list carries nothing of A');

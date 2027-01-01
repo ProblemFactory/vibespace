@@ -22,6 +22,7 @@
 // then on such asks stand on the program's own screen (`I.off`). A row that does not come is no word of anything. So with the mode it was to go on in, by the row the program keeps above its box.
 const crypto = require('crypto');
 const { hiddenCharsOf } = require('../hidden-chars.js');
+const WHO = require('./who-acts.js'), { noteAnswer } = require('./mode-notes.js');   // the book of decisions: who answered, and what
 const A = require('../interactive-acts.js'), F = require('../interactive-facts.js'), TOLD = require('../interactive-told.js'), ROAD = require('./interactive-road.js'), { shutOf } = require('./interactive-door.js'), { ClaudeCodeAdapter } = require('../adapters/claude-code.js');
 
 const START_MS = 20000, STOP_MS = 5000, REPLY_MS = 5000, LATE_MS = 30000, DIALOG_MS = 2000, WAITING_MOST = 5, KEPT = 32, BACK_MS = 60000, SENTS = 8, LOOK_MS = 300, WHOLE_MOST = 1024 * 1024, ROW_MS = [300, 700, 1500, 2500, 5000], MODE_MS = 10000;   // a first message waits so long for the program to stand · a Stop the program does not hear is said after this, and its late end is waited for so long (LATE_MS) · a dialog we let go of may take so long to stand there · the wrapper has said what became of a reply · so many acts may wait behind the one that runs · so many outcomes are kept for a page that asks · a new hub waits so long for the wrapper to say what became of words that were on their way · so many of the last messages are remembered, for a Stop gives one of them back · that long it may take to come up · more letters than that are no card · so long, and at these times, is the row of an answer looked for in the file · so long may the program take to name the mode it goes on in
@@ -130,7 +131,7 @@ const ACTS = {
     let whole = ask; if (ask.cut) { const l = await session.interactive.callOf(ask.id), b = l && l.body; if (!b) return no('not-whole'); whole = { tool: b.tool_name, input: b.tool_input, offers: b.permission_suggestions }; }
     const r = A.answer(whole, press); if (r.refuse) return no(r.refuse);
     if (!f.open.includes(ask) || !ask.held) return no('gone');   // answered elsewhere while its call was read
-    const at = Date.now(), out = await replied(session, I, ask, r.reply); if (out.ok) { void lookBehind(session, I, { ...whole, agentId: ask.agentId }, r.reply, at, rowsOf); void modeBehind(session, I, { updates: r.reply.updates, agentId: ask.agentId }); } return out;
+    const at = Date.now(), who = WHO.kept(), via = WHO.door(), out = await replied(session, I, ask, r.reply); if (out.ok && !r.reply.interrupt) noteAnswer(session, I.id, { approved: r.reply.allow === true, tool: whole.tool, input: whole.input, updates: r.reply.updates, folder: (press || {}).say === 'folder' }, { who, via, ask: call }); if (out.ok) { void lookBehind(session, I, { ...whole, agentId: ask.agentId }, r.reply, at, rowsOf); void modeBehind(session, I, { updates: r.reply.updates, agentId: ask.agentId }); } return out;
   },
   async whole(session, I, { call }) {
     const ask = I.facts.open.find((o) => o.id === call); if (!ask) return no('gone'); const l = await session.interactive.callOf(ask.id), b = l && l.body; if (!b) return no('not-whole');

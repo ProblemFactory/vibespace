@@ -301,7 +301,7 @@ console.log('② a person is never asked by it');
   J.dress(as); J.spawned.length = 0; await hushed(() => J.jm._fireCron(J.jm.jobs.get('jb-sched'), 'cron'));
   ok(J.spawned.length === 1 && J.spawned[0].startsWith('sched'), 'a schedule that is due fires', J.spawned);
   ok([WIRING, 'src/jobs.js'].every((f) => !/mode-reach|job-shown/.test(text(f))), 'neither the panel\'s routes nor the engine (a fire, a restart after a crash, the hub\'s own adoption) reads the mode');
-  const STOP = "if (act === 'stop') r = jm.stop(job, { force: !!req.body?.force });", asks = copy(WIRING, STOP, "const no = require('../mode-reach.js').modeRefusal([...activeSessions.values()][0], { command: 'vibespace-job stop' }); if (no) return res.status(403).json(no);\n      " + STOP, 'a-person-asked');
+  const STOP = "if (act === 'stop') r = jm.stop(job, { force: !!req.body?.force, by: require('./who-acts.js').kept() });", asks = copy(WIRING, STOP, "const no = require('../mode-reach.js').modeRefusal([...activeSessions.values()][0], { command: 'vibespace-job stop' }); if (no) return res.status(403).json(no);\n      " + STOP, 'a-person-asked');
   const w = await jobsWorld({ JW: asks }), red = await w.press(as, ...post('stop', 'jb-mine'));
   ok(no(red), 'RED (the panel\'s Stop asking the mode, in a copy): a person\'s press is refused', red.code);
 }

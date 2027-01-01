@@ -26,6 +26,7 @@
 const crypto = require('crypto');
 const FK = require('../frontend-key.js');
 const FV = require('../frontend-verbs.js');
+const WHO = require('../server/who-acts.js');   // who acts, by its own row: the person, this frontend as the device
 const FR = require('../server/frontend-reads.js');   // what a read verb answers: a closed list of fields (U3)
 const WA = require('../webhook-auth.js');      // the stranger gate and the client address: PURE, handed strings only
 const { normOrigin } = require('../write-origin.js');   // the origin's ONE normal form (the dial facts use it too)
@@ -219,7 +220,7 @@ function register(app, { store, serverSetting = () => undefined, now = Date.now,
     if (rb.body.length) { try { raw = JSON.parse(rb.body.toString('utf8')); } catch { return refuse(res, 'bad_body', 'parse'); } }
     const av = vr.args(raw);
     if (!av.ok) return refuse(res, 'bad_args', 'args', { why: av.why });
-    const a = FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version });
+    const a = WHO.as(WHO.ofFrontend(row), () => FR.answer(line.verb, av.args, { row, todos: getUserTodos(), publicUrl, version }));
     // A REVOKE MID-REQUEST: the generation read again right before the answer is sent — revoked or changed ⇒ no body
     const again = store.forDoor(row.id);
     if (!again || again.state !== 'pinned' || again.gen !== row.gen) return refuse(res, 'frontend_revoked', 'revoked-late');

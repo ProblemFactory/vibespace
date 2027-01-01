@@ -58,6 +58,7 @@ const { PLAN_TOOLS } = require('../main-ask.js');
 const OVER = require('./main-asks.js');   // when a question of before a start is over (`settledOf`)
 const WHO = require('./who-asks.js');
 const pressed = new Set();   // who hears of a person's press that went: (session, { requestId, approved, record })
+const ACTS = require('./who-acts.js'), { noteAnswer, owes } = require('./mode-notes.js');   // the book of decisions: who answered, and what
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt, road, broadcast }
@@ -436,10 +437,14 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
   const turnsTo = serverDeny ? null : switchOn(shaped.data), at = Date.now();   // 主开发 r15793: the mode this card's own update switches the run to, where the answer accepts it. `at` = when the person answered: a mode pressed before that and confirmed after it is the older act (r15807)
   const nth = nthAct();   // …and its place among the person's acts, by no clock (row B-b79a)
+  const who = serverDeny ? ACTS.hub('browser-paused') : ACTS.kept(), via = ACTS.door(), rec = recordOf(target.session, data.requestId);   // whose answer it is, and what was asked: for the book of decisions, which hears of it when it WENT, and the card may be gone by then
   const went = () => {   // B-54e3 unit 6: a second reply says settled from here on, its card there or not
     keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);
+    noteAnswer(target.session, target.id, { approved: shaped.data.approved === true, tool: rec && rec.toolName, input: rec && rec.input, updates: shaped.data.permissionUpdates, folder: data.folder === true }, { who, via, ask: data.requestId });
+    if (ownPlan) target.session._planWho = who;
     if (ownPlan) target.session._planAllowed = shaped.data.approved === true ? at : false;   // 主开发 r15159: the person's word on the plan, noted when it WENT (r15727): one that waits may be taken off by a Stop or never arrive, and a «plan» left after that was left by the CLI alone
-    if (turnsTo) target.session._modeAccepted = { mode: turnsTo, at };   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
+    if (turnsTo) target.session._modeAccepted = { mode: turnsTo, at, who };   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
+    if (ownPlan || turnsTo) owes(target.session, target.id);
     if (turnsTo) modeSwitched(target.session, nth, turnsTo);   // …and another mode picked before it that still waits is not sent after it, but for a narrower one (row B-b79a)
     if (held) wentLater?.();
     if (!serverDeny) for (const fn of pressed) { try { fn(target.session, { requestId: String(data.requestId), approved: shaped.data.approved === true, record }); } catch (e) { deps?.log?.warn?.(`[helper-ask] whoever hears of a press failed — ${e && e.message}`); } }

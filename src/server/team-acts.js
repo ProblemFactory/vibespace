@@ -26,6 +26,8 @@ const { handOwed } = require('../stated-picks.js');
 const { OWNER } = require('../channel-groups.js');
 const { onItsWay, handOnItsWay } = require('./input-road.js');
 const GIVES = require('./team-gives.js');
+const TRAIL = require('./trail.js'), WHO = require('./who-acts.js'), TT = require('../trail-team.js'), { K } = require('../trail.js');   // the book of decisions: a member runs in a mode of at most its lead's; and by which right it was opened, changed, put on hold, ended
+const MODES = require('./mode-notes.js');
 const MANAGE = require('./team-manage.js');
 const TELLS = require('./team-tells.js');
 const HOLD = require('./team-hold.js');
@@ -122,7 +124,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   // ── WHAT ONE LETS ANOTHER USE ──
   /** what one had by others of its team goes along with a chat that was cleared (src/server/team-gives.js followOver) */
   const sharesFollow = GIVES.followOver({ tasks, grants: shares.grants, doors: shares.doors, log });
-  const { uses, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt }), manage = MANAGE.create({ where, memberOf, called, log }), tells = TELLS.create({ where, memberOf, called, belt, log });
+  const { uses, mayAsk, lets, ...things } = GIVES.create({ ...shares, where, memberOf, called, belt }), manage = MANAGE.create({ where, memberOf, called, log }), tells = TELLS.create({ where, memberOf, called, belt, log });
   /** …and what it lets another one DO (src/server/team-manage.js): the same two words, with `manage:<right>`. Over whom, and may it pass that on, is said of a right alone */
   const hands = (verb) => async (ask = {}, caller) => {
     if (!MANAGE.isManage(ask.what)) return ask.over !== undefined || ask.pass ? no('bad_args', '--over and --pass are said of a right to manage: manage:<right>') : onDisk(await things[verb](ask, caller));   // (a «not for this one» and a «shares nothing» are words of the same record)
@@ -131,6 +133,13 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** …and the answer says so where the record did not reach the disk */
   const onDisk = async (r) => (!r.ok || r.notOnDisk || (await tasks().persisted()) ? r : { ...r, notOnDisk: true });   // (one that was given already may wait for the disk still)
   const give = hands('give'), take = hands('take');
+
+  /** the rights by which one of the team gives another one its mode, for the book of decisions: never more than the mode of its own, and the lead's */
+  const modesOver = (w) => [...new Set([w.me, w.team.lead].filter(Boolean).map((k) => K.mode(conversationOf(k))))];
+  /** …and by which right it acts there at all: as whoever leads, or by the rows that give it `act` (over that member) */
+  const mayBy = (w, act, on = null) => TT.usedFor(w.team, w.here, w.T, w.me, act, { on });
+  /** a verb done to a member by the right `act`, with that right beside all that it changes */
+  const byRight = (act, fn) => (ask = {}, caller, ...rest) => { const w = where(caller), m = w.ok && ask.member ? memberOf(w, ask.member) : null; return m && m.ok ? TRAIL.saying({ under: mayBy(w, act, m.key) }, () => fn(ask, caller, ...rest)) : fn(ask, caller, ...rest); };
 
   // ── HOW MANY ──
   /** the conversations that were opened in this team and are not on its list yet: they have no id so far, and the hub owes them that place */
@@ -220,8 +229,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (asked.length) return { ...asked[0], ...(asked[1] ? { why: `${asked[0].why}. Beside that: ${asked[1].why}`, also: asked[1].code } : {}) };
     const mine = { T: w.T, webuiId: null }, on = account || G.accountId || ''; coming.add(mine); let stays = false;   // (`on`: the account that was judged. The create reads the settings once more, behind waits of its own, and starts nobody on another one)
     try {
-      const r = await verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } }));
+      const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'open')] }, () => verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
+        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
       log(`${w.T}: ${w.me} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
       const left = folderOf(r.sessionId);   // row B-d4c0: nobody has said yes to what its folder brings
@@ -300,10 +309,13 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const holds = async () => { const n = still(); if (!n.ok) return n; const b = await boundsFor(n), m = still(); if (!m.ok) return m; const x = CEILING.ceiling({ agent, want: mode, bounds: b, alone: m.team.limits.alone, fence: fenced }); return byPerson() || (!x.ok ? x : x.mode !== c.mode ? no('mode_moved', 'it would run in another permission mode than when this was asked for: ask again') : null); };
     if (material) did.context = tells.choose(w, key, material);
     if (mode) {
-      if (hit) { const r = await press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode }, { holds }), how = r.ok ? await took(hit.s, c.mode) : null; if (!r.ok) return part(r); if (how === 'waits') did.waits = true;
+      if (hit) { const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'set', key)] }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode }, { holds })), how = r.ok ? await took(hit.s, c.mode) : null; if (!r.ok) return part(r); if (how === 'waits') did.waits = true;
         if (how === 'refused') return part(no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before. Stop it, set the mode, bring it back`));
         const n = still(); if (!n.ok) { did.mode = c.word; return { ...n, did, why: `the mode was changed, and the team's record does not say so. Then: ${n.why}` }; } w = n; }   // (its program took a while: the right may be gone by now, or the member)
-      if (!did.waits) w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); did.mode = c.word; if (!hit) did.next = true;
+      let ran = null; if (!hit) { const f = await kept(key).catch(() => null), n = still(); if (!n.ok) return part(n); w = n; ran = f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null; }
+      if (!did.waits) w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now()));
+      if (!hit) MODES.noteNext(conversationOf(key), c.mode, { ran, under: [...modesOver(w), ...mayBy(w, 'set', key)] });   // (it does not run, so no program says yes to it: whoever gives it that mode is said here, once the record has it)
+      did.mode = c.word; if (!hit) did.next = true;
     }
     if (F) { const n = again(); if (n) return part(n); }
     if (model) { const r = await press({ type: 'set-model', sessionId: hit.id, model }, { holds: () => again() }); if (!r.ok) return part(r); did.model = model; const n = again(); if (n) return part(n); }
@@ -522,7 +534,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
       const now = over(id); for (const key of tk.get(id).sessions || []) { const hit = liveOf(key); if (hit && !now.some((m) => m.key === key)) putIn.delete(hit.s); }
       for (const m of now) {
         if (!m.to || putIn.get(m.s) === m.to.word || (m.to.pick && JSON.stringify(m.to.pick) !== JSON.stringify(m.s._toolPick || null))) continue;   // (a sandbox and an approval go with a start alone)
-        putIn.set(m.s, m.to.word); const r = await press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode }); if (!r.ok) { putIn.delete(m.s); continue; }
+        putIn.set(m.s, m.to.word); const led = (tk.ledOf(id) || {}).lead, r = await WHO.as(WHO.hub('team-ceiling'), () => TRAIL.saying({ under: led ? [K.mode(conversationOf(led))] : [] }, () => press({ type: 'set-permission-mode', sessionId: m.id, mode: m.to.mode })), 'team'); if (!r.ok) { putIn.delete(m.s); continue; }
         done.push({ key: m.key, mode: m.to.word }); log(`${id}: ${m.key} runs in "${m.to.word}" from here on: it did more without asking than its lead may`);
       }
     }
@@ -549,7 +561,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
   }
 
-  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, holdRunsOn: held.runsOn, resume, archive, task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening

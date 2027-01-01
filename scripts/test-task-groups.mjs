@@ -138,8 +138,8 @@ const birthLine = (wsCreate.match(/^\s*_birthBind: (.+),\s*$/m) || [])[1] || nul
 // ws-create's `spawnGroups`, handed to its OWN expression beside the frame
 const SPEC = (() => { try { return require(path.join(ROOT, 'src/new-session-spec.js')); } catch { return null; } })();
 const spawnOf = (data) => (SPEC ? SPEC.spawnGroupIds(data) : []);
-const birthFn = birthLine ? new Function('data', 'spawnGroups', 'over', `return ${birthLine};`) : null;   // ws-create's OWN expression, evaluated over the frame (`over`: a restart of a terminal that is nobody; none here)
-const birthOf = (data) => (birthFn ? birthFn(data, spawnOf(data), null) : undefined);
+const birthFn = birthLine ? new Function('data', 'spawnGroups', 'over', 'asker', 'askedUnder', `const { who, ...mark } = (${birthLine}) || { who: null }; return mark.groupId ? (who === asker ? mark : { ...mark, who }) : null;`) : null;   // ws-create's OWN expression, evaluated over the frame (`over`: a restart of a terminal that is nobody; none here · `asker`, `askedUnder`: who asked and by which right, which go along in the mark: test-trail-groups)
+const birthOf = (data) => (birthFn ? birthFn(data, spawnOf(data), null, { kind: 'person', id: 'local' }, []) : undefined);
 ok(!!birthLine && gateOf(same(birthOf({ taskId: 'T-261002-vibespace' }), { groupId: 'T-261002-vibespace', groupIds: ['T-261002-vibespace'], by: null })) && birthOf({ taskId: 'T-1; rm' }) === null && birthOf({}) === null,
   'ws-create marks `_birthBind` from the create\'s taskId under the SAME id shape as _initialGroupId (a junk id marks nothing)', birthLine);
 ok(!!birthLine && verdictOf(same(birthOf({ taskId: 'T-a', taskIds: ['T-a', 'T-b', 'T-a', 'T-1; rm'] }), { groupId: 'T-a', groupIds: ['T-a', 'T-b'], by: null })),
@@ -451,7 +451,7 @@ console.log('⑤ the wiring pins + THE CENSUS (one folder rule, one bind writer)
   const server = read('server.js'), ops = read('src/server/conversation-ops.js');
   const bcast = (server.match(/function broadcastActiveSessions\(\) \{[\s\S]*?\n\}/) || [''])[0];
   ok(verdictOf(/try \{ convOps\.settleBirthGroups\(\); \} catch \{ \}/.test(bcast)), 'server.js broadcastActiveSessions (the session list\'s ONE notify point) asks settleBirthGroups');
-  ok(gateOf(/const \{ birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt \} = require\('\.\.\/task-membership\.js'\);/.test(ops)) && gateOf(/for \(const groupId of v\.groupIds\) \{[^\n]*\n\s*try \{\n\s*bindConversation\(\{ webuiId: id \}, groupId,/.test(ops)) && gateOf(/\{ birthBy, modeNamed\b/.test(ops)) && verdictOf(/if \(s && s\._birthBind && birthBy\) \{ s\._birthBind\.by = birthBy; keepStart\(s, m\.sessionId\); \}/.test(ops)),
+  ok(gateOf(/const \{ birthBindVerdict, birthBindOwed, birthBindWithout, conversationOf, sameConversation, startAskedAt \} = require\('\.\.\/task-membership\.js'\);/.test(ops)) && gateOf(/for \(const groupId of v\.groupIds\) \{[^\n]*\n\s*try \{\n\s*WHO\.as\(asker, [^\n]*\(\) => bindConversation\(\{ webuiId: id \}, groupId,/.test(ops)) && gateOf(/\{ birthBy, modeNamed\b/.test(ops)) && verdictOf(/if \(s && s\._birthBind && birthBy\) \{ s\._birthBind\.by = birthBy; keepStart\(s, m\.sessionId\); \}/.test(ops)),
     'conversation-ops: the verdict is the PURE one, the bind is bindConversation (the owner\'s route\'s writer), the verb hands who bound it to the headless create');
   ok((ops.match(/\[automation\] session \$\{/g) || []).length === 1 && (ops.match(/boundNote\(/g) || []).length === 2, 'ONE spelling of the automation bind line (boundNote — conversations.bind and the --task open)');
   ok(gateOf(/import \{ folderOf, insideFolder, membershipCwds, memberFolders, folderOnHost, onOtherMachine, isRootRow, leftOutOf, askedAs, liveIdOf, isMemberOf, startAnswer \} from '\.\.\/task-membership\.js';/.test(read('src/lib/sidebar-tasks.js'))) && gateOf(/import \{ insideFolder, membershipCwds \} from '\.\.\/task-membership\.js';/.test(read('src/lib/app.js')))

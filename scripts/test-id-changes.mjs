@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
+import { linesIn } from './lib/trail-lines.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 
@@ -421,11 +422,11 @@ part('⑤ one door, a refused write, a fork that waits, the wiring');
   ok(st === 'X' && stRed === 'Y', 'once that step is due they have followed: a grant given to whoever opened the earlier id since stays there (RED, not asked then: it goes along at the next change)', { st, stRed });
   // the grants: a write that the disk refuses
   const refused = async (tag) => { const dir = await made(tag), h = hub(dir); h.run(X, 'alpha'); h.run(C, 'gamma'); refuses(dir, 'the grants'); h.change(X, Y); const inMemory = whose['the grants'](h); h.land(); const was = onDisk(dir, 'the grants').rows.some((r) => J(r).includes(X)), said = h.lines.filter((l) => /grants/.test(l));
-    const give = () => h.grants.set(EV[0], 'bp-0000f2a1', { to: [{ kind: 'conversation', key: C }] }, 'user').ok, given = give(), had = h.grants.rowsFor(EV[0], 'bp-0000f2a1').length; h.land(); const still = whose['the grants'](h), gone = h.grants.rowsFor(EV[0], 'bp-0000f2a1').length; takes(dir, 'the grants'); const good = give(); h.land(); const disk = onDisk(dir, 'the grants'); const audit = fs.readFileSync(path.join(dir, 'grants-audit.jsonl'), 'utf8').split('\n').filter((l) => l.includes('"op":"move"')).length; await h.end();
+    const give = () => h.grants.set(EV[0], 'bp-0000f2a1', { to: [{ kind: 'conversation', key: C }] }, 'user').ok, given = give(), had = h.grants.rowsFor(EV[0], 'bp-0000f2a1').length; h.land(); const still = whose['the grants'](h), gone = h.grants.rowsFor(EV[0], 'bp-0000f2a1').length; takes(dir, 'the grants'); const good = give(); h.land(); const disk = onDisk(dir, 'the grants'); const audit = linesIn(h.grants).filter((l) => l.act === 'renamed').length; await h.end();
     return { inMemory, was, still, given, had, gone, good, left: J(disk.rows).includes(X), followed: Number.isSafeInteger(disk.followed), audit, said }; };
   const g = await refused('grants-refused');
   ok(g.inMemory === ALL('Y')['the grants'] && g.was && g.said.some((l) => l.includes(OWED)), 'the disk refuses the write of the move: the grants are right in memory at once, and the journal says that they are not on disk', g);
-  ok(g.given && g.had === 1 && g.gone === 0 && g.still === ALL('Y')['the grants'] && g.good && !g.left && g.followed && g.audit === 2, 'a grant given meanwhile that is refused too is taken back, itself alone, and the next write that lands takes the move along, its number and its lines in the audit', g);
+  ok(g.given && g.had === 1 && g.gone === 0 && g.still === ALL('Y')['the grants'] && g.good && !g.left && g.followed && g.audit === 1, 'a grant given meanwhile that is refused too is taken back, itself alone, and the next write that lands takes the move along with its number; the book of decisions has one line of the change, whatever the grants\' disk says', g);
   // …and the change of a conversation that has no grant says nothing of grants: it is said once that they wait, not at each write that fails
   const W2 = '88888888-8888-4000-8000-000000000008', others = async (tag, mods = {}) => {
     const dir = await made(tag), h = hub(dir, { mods }), told = (l) => /grants \(|\[grants\]/.test(l);

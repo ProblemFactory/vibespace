@@ -41,6 +41,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { auditOf } from './lib/trail-lines.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -196,7 +197,7 @@ console.log('⑥ the delete takes what the group was allowed, and nobody else\'s
 {
   const w = await hub(), before = ofB(w.grants, w.b), at0 = Math.max(...rowOf(w.grants, 'channel-watch', 'account:mail-2').to.map((e) => Number(e.at) || 0)), was = namesIt(w.grants, w.a);
   if (!DOORS.every(([door, resource]) => was.includes(`${door} ${resource} to`))) throw new Error('NOT FORMED: the group is named at every door that takes one');
-  const landed = await gone(w); w.grants.landNow(); const left = namesIt(w.grants, w.a), onDisk = fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8').split(w.a).length - 1;
+  const landed = await gone(w); w.grants.landNow(); const left = namesIt(w.grants, w.a), onDisk = JSON.stringify(JSON.parse(fs.readFileSync(path.join(w.dir, 'grants.json'), 'utf8')).rows).split(w.a).length - 1;   // (its rows: the lines of the book of decisions that ride in the file name the group)
   ok(landed === true && !w.tg.list().some((t) => t.id === w.a) && JSON.stringify(left) === JSON.stringify([KEPT_X]) && onDisk === 1, `after the delete no row names the group at any of the ${DOORS.length} doors, in memory or on disk; the one row left is the «except» under the vault's own mark`, { left, onDisk });
   ok(ofB(w.grants, w.b) === before && before.includes(HEX('b')) && before.includes(HEX('c')), 'the other group\'s entries stand byte for byte at every door, the vault\'s marks among them', { was: before.length, now: ofB(w.grants, w.b).length });
   ok(JSON.stringify(codeRows(w.dir)) === JSON.stringify([`group:${w.b}`]) && w.audit.map((x) => `${x.op} ${x.entry} ${x.why}`).join() === 'vault-totp-ungrant totp:mail group-deleted,vault-totp-ungrant totp:bank group-deleted', 'its two-step codes left the list with the vault LOCKED, one line of the vault\'s record each', { rows: codeRows(w.dir), audit: w.audit });
@@ -204,7 +205,7 @@ console.log('⑥ the delete takes what the group was allowed, and nobody else\'s
   ok(!!watch && watch.to.length === 0 && watch.cleared > at0, 'a watch row with nobody left is kept, marked with an instant after its entries\': the channel engine reads there what to take off', watch);
   ok(!rowOf(w.grants, 'automation-key-use', 'gr-only') && !rowOf(w.grants, 'automation-key-reach', 'gr-only') && !rowOf(w.grants, 'exit', 'host-2:use') && !rowOf(w.grants, 'group-visibility', w.a) && rowOf(w.grants, 'automation-key-reach', 'gr-reach').to.length === 1,
     'an automation key\'s grant with nobody left goes whole, its reach with it; an empty row goes; the group\'s own visibility goes; a reach whose grant stands keeps the others');
-  const lines = fs.readFileSync(path.join(w.dir, 'grants-audit.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((l) => l.why === 'group-deleted'), kept = lines.filter((l) => l.op === 'kept');
+  const lines = auditOf(w.grants).filter((l) => l.why === 'group-deleted'), kept = lines.filter((l) => l.op === 'kept');
   const changed = new Set(was.map((x) => x.split(' ').slice(0, 2).join(' '))); changed.delete(KEPT_X.slice(0, -7)); changed.add('automation-key-reach gr-only');
   ok(kept.length === 1 && kept[0].resource === 'secrets:secret:def1234567#secret' && new Set(lines.filter((l) => l.op !== 'kept').map((l) => `${l.door} ${l.resource}`)).size === changed.size, 'the grants record says every row that changed and the one that was kept, each with why', { kept, lines: lines.length, changed: changed.size });
   const r = await hub({ T: M.load('src/task-groups.js', anchored(read('src/task-groups.js'), 'this._takeRights(id, mine, by); return { ok: true };', 'return { ok: true };', 'the rows stay'), 'rows-stay-6') }); await gone(r);
@@ -215,7 +216,7 @@ console.log('⑥ the delete takes what the group was allowed, and nobody else\'s
   // the row that shows a group to the others is under the group itself: `rightsOf` counts it nowhere, the delete drops it all the same
   const shown = async (T) => { const w = await hub({ T }), v = w.tg.create({ title: 'Only shown' }).id, put = w.grants.set('group-visibility', v, { to: [{ kind: 'group', id: v, level: 'visible' }] }), held = w.tg.rightsOf(v); if (!put.ok || !rowOf(w.grants, 'group-visibility', v) || held.to.length || held.except.length || held.codes.length) throw new Error(`NOT FORMED: a group with its visibility row alone: ${JSON.stringify({ put: put.ok, held })}`); await gone(w, v); return !rowOf(w.grants, 'group-visibility', v); };
   ok(await shown(TG), 'a group that was given nothing and is only shown to the others: its visibility row goes with it');
-  ok(!await shown(M.load('src/task-groups.js', anchored(read('src/task-groups.js'), "const w = g ? g.dropGroup(String(id), 'to', 'user')", "const w = g && mine.to.length ? g.dropGroup(String(id), 'to', 'user')", 'only what is counted'), 'only-what-is-counted')), 'RED (a delete that drops only what it counts): the row that shows the deleted group stays');
+  ok(!await shown(M.load('src/task-groups.js', anchored(read('src/task-groups.js'), "const w = g ? g.dropGroup(String(id), 'to', ", "const w = g && mine.to.length ? g.dropGroup(String(id), 'to', ", 'only what is counted'), 'only-what-is-counted')), 'RED (a delete that drops only what it counts): the row that shows the deleted group stays');
 }
 
 console.log('⑦ cut short before and after every write, and opened again');
@@ -274,7 +275,7 @@ async function back(T, from = 'a backup') {
   if (l.first !== false || !l.landed) throw new Error(`NOT FORMED: the removal is refused by the disk, then lands: ${JSON.stringify(l)}`);
   ok(l.waits === 3 && l.after === 0, 'a removal the disk refuses: the places that leave the group out keep it until the removal lands, and let go of it then', l);
   ok([b, own].every((x) => x.stands && x.leaves === 3 && x.given === 0), 'a group that is back under its id when the write lands (the import of a backup, or of its own file) keeps every place that leaves it out, and nothing it was given', { b, own });
-  const RIDE = "require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });";
+  const RIDE = "require('./store-writer.js').ride(this._writer(), this._file, () => (by.as || ((fn) => fn()))(() => this._dropLeftOut(id, by)), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });";
   const r = await late(M.load('src/task-groups.js', anchored(SRC, RIDE, 'this.persisted((ok) => { if (ok) this._dropLeftOut(id); });', 'one write asked'), 'one-write'));
   ok(r.landed && r.after === 3, 'RED (asked of the first write alone): the removal lands later and the places still name the group', r);
   const g = await back(M.load('src/task-groups.js', anchored(SRC, "if (this._state.tasks[id]) { console.warn(", "if (false) { console.warn(", 'not looked at'), 'not-looked-at'));
@@ -410,7 +411,7 @@ async function signals(G) {
   ok(JSON.stringify(known) === JSON.stringify([...GM.DOORS].sort()), 'every door of the model has its follower: a signal here, or another named with it, or it takes no group', known);
   const w = read('src/server/mounts-plugins-wiring.js');
   ok(w.includes('tk.setCodes(vaultTotp)') && w.includes("require('./task-groups-wiring.js').followGroupDeletes({ store: require('./grants-store.js').store(), vault,") && w.includes("browserEnded: (list) => require('./task-groups-wiring.js').tellBrowserEnded(list,") && read('src/server/browser-keeper.js').includes('offGrants = g0.onChange(({ door, resource, why }) => {'), 'the hub hands the group store its codes and starts the follower on its one grants store; the profiles\' keeper hears the same store');
-  const MUTE = M.load('src/server/grants-store.js', anchored(read('src/server/grants-store.js'), ', ...(c.line.why ? { why: c.line.why, ...(c.line.group ? { group: c.line.group } : {}) } : {}) }', ' }', 'a change with no why'), 'no-why'), r = await signals(MUTE);
+  const MUTE = M.load('src/server/grants-store.js', anchored(read('src/server/grants-store.js'), ', ...(c.why ? { why: c.why, ...(c.group ? { group: c.group } : {}) } : {}) }', ' }', 'a change with no why'), 'no-why'), r = await signals(MUTE);
   ok(r.untold.length === 0 && r.sent.length === 0 && r.channels.length === 0 && r.windows.length === 0 && r.ended === 0, 'RED (the store does not say why a row changed): the mirror still speaks, and no other window hears of the delete', r);
 }
 
@@ -537,7 +538,7 @@ async function notTaken(T) {
   ok(tr.stands && tr.answers.join() === '503 TASK_RIGHTS_KEPT,503 TASK_RIGHTS_KEPT', 'the delete both wait for is refused: each press is answered with the refusal, the group stands', tr);
   ok(one.answers.length === 1, 'RED (a refusal said to the first press alone): the second page waits for ever', one);
   ok(m.told === 'deleted' && m.left.length === 0 && m.codes.length === 0 && m.into.length === 0 && m.may.length === 0, 'what the group was given, and where it was left out, while its delete waited goes with it; the conversation put into it and the one that moved to a new id are in no group and get nothing', m);
-  const HELD = [['() => this._removeNow(id, by), (err, v)', '((mine) => () => this._removeNow(id, { ...by, mine }))(this.rightsOf(id)), (err, v)'], ['const held = () => this.rightsOf(id), mine = held();', 'const held = () => by.mine || this.rightsOf(id), mine = held();']];
+  const HELD = [['() => as(() => this._removeNow(id, by)), (err, v)', '((mine) => () => as(() => this._removeNow(id, { ...by, mine })))(this.rightsOf(id)), (err, v)'], ['const held = () => this.rightsOf(id), mine = held();', 'const held = () => by.mine || this.rightsOf(id), mine = held();']];
   const rm = await meanwhile(M.load('src/task-groups.js', HELD.reduce((x, [was, is]) => anchored(x, was, is, 'what it held at the press'), SRC), 'held-at-the-press'));
   ok(rm.codes.length === 1 && rm.left.join() === 'browser-profile pr-5 except', 'RED (a delete that goes by what the group held at the press): the code it was given meanwhile stands, and so does the place that left it out', rm);
   ok(b.bound === 'task not found' && b.moved === 0 && b.left.sort().join() === `exit host-5:run to,${KEPT_X}` && b.may.length === 0, 'a row that names the group after its removal admits nobody: not its old members, not one that was started in it, not a new group under its name; the place that left it out meanwhile lets go with the others; nobody can be put into it', b);

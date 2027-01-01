@@ -47,7 +47,7 @@ const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4
 const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
 const SPEC = require('../conversation-spec.js');
-const { birthBindVerdict, birthBindOwed, birthBindWithout, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
+const { birthBindVerdict, birthBindOwed, birthBindWithout, conversationOf, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
 const { claudeRun, liveForkPending, addressableId, begunSince, begunIdOf, begunNotOf, begunWord, startWord, transcriptBegan } = require('../claude-lock-capture.js');   // a fork that still carries its source's id has none of its own
 const { runValuesOf, unsaidOf, keptRunValues, leftPicksOf, paidBy, savedByHub, savedMoved, savedWaits, savedPicksOf } = require('../resume-continuity.js'); // PURE (主开发 r15027): what a run had, for the restart that carries it
@@ -55,6 +55,7 @@ const { wentOnIn } = require('../window-conversation.js'); // row B-8c35: the co
 const PICKS = require('../stated-picks.js'); // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('../start-ticks.js'); // PURE (row B-604a): what a person ticked for the conversation of a start; its payer is `D().ticks` (src/server/start-ticks.js, provided where the two stores stand)
 const { PLAN, MODE_FIELDS, planOf, markOf, savedMode, modeAct } = require('../saved-mode.js'); // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
+const WHO = require('./who-acts.js'), TRAIL = require('./trail.js'), MODES = require('./mode-notes.js'), { K } = require('../trail.js');   // the book of decisions: whose start it was, when what it owes is paid
 const { inOrder } = require('./hand-mode.js'); // which of two modes of a program is the stricter
 /** An error in a journal line: its CODE, else its class NAME, else «error» — never its message (a store's error names its file). Bound to a name before the line is written: a caught error handed on inside a journal call counts as printed (test-journal-names, r14812). */
 const errWord = (e) => (e && (e.code || e.name)) || 'error';
@@ -934,7 +935,7 @@ function opsOver(getDeps) {
     // card's sweep (lane login-request-card, provide({ onSessionList }) from mounts-plugins-wiring — no line of its own in server.js)
     try { if (typeof D().onSessionList === 'function') D().onSessionList(); } catch (err) { if (!listSaid) { listSaid = true; console.warn(`[conversations] what follows the session list failed (${(err && err.code) || 'an error'}): said once, tried at its next change`); } }
     try { settlePicks(); } catch (e) { const cause = errWord(e); console.warn(`[picks] the stated picks were not settled — ${cause}`); }   // 主开发 r15027: before the Task Group store is asked (a store held unread holds no pick back)
-    const active = D().activeSessions;
+    const active = D().activeSessions; if (active && typeof active.entries === 'function') modesFollow(active);
     if (!active || typeof active.entries !== 'function' || !D().tasks) return 0;
     if (D().tasks.unreadState?.()) return 0;   // THE STORE HELD UNREAD (lane bl-windows): the birth binds WAIT (kept on the sessions) for the lift — never consumed and lost
     if (D().tasks.isRepairing?.()) { if (!settleOwed) { settleOwed = true; D().tasks.whenWhole(() => { settleOwed = false; settleBirthGroups(); }); } return 0; }   // row B-34bd: the lists' one-shot repair reads its records: asked again at its end
@@ -951,7 +952,7 @@ function opsOver(getDeps) {
       // window is not added: out of that start, by name, so that every reader hears it from the store's one verdict. Where nothing can tell, the release's rule stands: it is added
       const word = startWord(s), cid = s.backendSessionId || s.claudeSessionId, key = `${s.backend || 'claude'}:${cid}`;
       if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
-      const { by, follows, start: first } = s._birthBind, asked = v.groupIds;   // `first`: a restart goes on with what the start it names owed (task-membership startCarried): that start's own times
+      const { by, follows, start: first, who, under } = s._birthBind, asked = v.groupIds;   // `first`: a restart goes on with what the start it names owed (task-membership startCarried): that start's own times
       s._birthBind = null;
       if (word !== 'own') s._begunNot = { ...(begunNotOf(s) || { is: word, why: 'before' }), id: cid, groups: word === 'older' ? asked.filter((g) => !D().tasks.lists?.(g, key)) : asked };   // (one that lists it already is no news: a resume names those)
       else if (first && s._begunId !== cid) { s._begunId = cid; keepBegan(s, id); }   // (its own window opened after it: said with the record, so nothing asks that window's time)
@@ -964,10 +965,12 @@ function opsOver(getDeps) {
       // (nor does a group deleted since). Taken out BY THEN: that thread set aside (archived), or taken out later, is its own (row B-34bd)
       if (follows) v.groupIds = v.groupIds.filter((g) => { try { return D().tasks.startStands(g, follows, first ? first.letGo : s._letGoAt); } catch { return false; } });
       for (const g of asked) if (!v.groupIds.includes(g)) { try { D().tasks.leaveStart?.(g, key); } catch { } }   // row B-34bd
+      // THE BOOK OF DECISIONS (src/trail.js): it is whoever asked for that start, whose message was over long ago; and where the program of a window goes on with its next thread, nobody asked anew: that one is of the group because the one before it was
+      const asker = WHO.again(who) || (follows ? WHO.hub('window-went-on') : WHO.nobody('start'));
       for (const groupId of v.groupIds) {   // int346: every group the create named (new-session-form's taskIds), the same writer each
         try {
-          bindConversation({ webuiId: id }, groupId, by ? { kind: by.key ? 'automation' : 'team', key: by.key } : { kind: 'human', actBy: null },
-            { start: first ? first.asked : startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}), ...(by && by.says ? { says: { ...by.says, by: by.session || null } } : {}) });
+          WHO.as(asker, () => TRAIL.saying({ how: 'start', under: !who && follows ? [K.in(groupId, conversationOf(follows))] : under || [] }, () => bindConversation({ webuiId: id }, groupId, by ? { kind: by.key ? 'automation' : 'team', key: by.key } : { kind: 'human', actBy: null },
+            { start: first ? first.asked : startAskedAt(s), ...(by ? { note: boundNote(s.backendSessionId || s.claudeSessionId, by), noteSession: by.session || null } : {}), ...(by && by.says ? { says: { ...by.says, by: by.session || null } } : {}) })), '');
           n++;
         } catch (e) {
           if (e.code !== 'taken_out') console.warn(`[tasks] ${id}: its group ${groupId} was not bound — ${e.message}`);
@@ -979,6 +982,13 @@ function opsOver(getDeps) {
     // row B-34bd: a page drew it in the group by its start, and the session list this pass rides names it by its id: the list that holds that id goes first
     if (n || left) { try { D().membersLanded?.(); } catch { } }
     return n;
+  }
+  /** the book of decisions has a mode, and an answer on a card, under the name that its conversation had then: a new name is told there (src/server/mode-notes.js goesOn) */
+  function modesFollow(active) {
+    for (const [id, s] of active.entries()) {
+      if (!s || s._nobody || s._nextWaits || inDoubt(s)) continue;
+      try { if (MODES.goesOn(s, id, () => begunWord(s)) === 'asking') settleBegun(id, s).catch(() => { }); } catch (err) { console.warn(`[conversations] ${id}: what the book of decisions has under its earlier name does not go along (${(err && err.code) || 'an error'})`); }
+    }
   }
   /** row B-f7b2: A COPY IN A TERMINAL ON A PAIRED MACHINE MAY LEARN ITS OWN CONVERSATION LATE, and was served under its window's name until then (src/claude-lock-capture.js neverTold). What stands under that name goes on
    *  with the conversation (src/server/window-standing.js copyKnownIn), once, and ONLY WHERE THAT ONE IS KNOWN TO HAVE BEGUN IN THIS WINDOW, by its program's start (`_copyOwn`: claude-there.js): an older one that somebody brought back in it, one begun elsewhere since, or one that nobody
@@ -1027,9 +1037,10 @@ function opsOver(getDeps) {
       if (!own) continue;
       // (known older from the create, by a flag: whoever put it there meant that one, and no other could be meant)
       const word = begunWord(s), moves = word === 'own' || word === 'cannot' || s._begunNot?.id === null, held = word === 'cannot' ? tasks.earlyGroups(early) : [];   // `held`: said on its row there too, that nothing can tell
+      if (moves) require('./grants-store.js').store().trail.renamed(early, own, { rule: 'id-known' });   // the book of decisions: what stands under the window's name is this conversation's
       tasks.rekeyConversation(early, `${s.backend || 'claude'}:${own}`, { members: moves }).tell();
       if (word === 'asking') { settleBegun(id, s).catch(() => { }); continue; }
-      const put = moves ? held : tasks.dropEarly(early);
+      const put = moves ? held : tasks.dropEarly(early, { rule: 'not-begun-here' });
       if (put.length) { const not = begunNotOf(s) || { is: 'older', why: 'before', groups: [] }; s._begunNot = { ...not, id: own, put: [...new Set([...(not.put || []), ...put])] }; keepStart(s, id); }
     }
     for (const [id, s] of active.entries()) {
@@ -1383,7 +1394,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, keepsRan, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedNoteOf, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, keepsRan, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1826,7 +1837,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       let mine = null; const asked = async () => { mine = await yet(); return mine; };   // (of several who asked for the same one, each hears its own reason)
       const slot = `${asker.id} ${d.sessionKey}`, before = tells.get(slot) || null;
       const ended = (r) => { if (tells.get(slot) !== asked) return; tells.delete(slot); if (!owed || r.ok !== false) return; const no = mine || r; try { tellAsker(asker, { key: d.sessionKey, code: no.code || null, why: (no.away || RENAMED[no.code] ? renamedWords(no) : no.why) || null }); } catch { /* the journal has the end, with its reason */ } };
-      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.team ? `team:${ctx.team}` : ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf(ctx.team ? byOf(ctx.caller, null, ctx.team) : { kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ...(ctx.team ? { here: true, ...(mode.pick === undefined ? {} : { tools: mode.pick }) } : {}) }, byKey: true, yet: asked, leave: typeof ctx.leave === 'function' ? ctx.leave : null, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
+      const q = resumeLine.submit({ target: d.sessionKey, by: ctx.team ? `team:${ctx.team}` : ctx.keyId, payload: { cwd: (facts && facts.cwd) || '', hostId: (facts && facts.hostId) || null, actBy: SPEC.actByOf(ctx.team ? byOf(ctx.caller, null, ctx.team) : { kind: 'automation', key: ctx.keyId }), judged: { permission: mode.mode || null, ranIn: ranIn(facts), ...(mode.less ? { less: true } : {}), ...(ctx.team ? { here: true, ...(mode.pick === undefined ? {} : { tools: mode.pick }) } : {}) }, byKey: true, yet: asked, leave: typeof ctx.leave === 'function' ? ctx.leave : null, over: (r) => { rested = true; if (typeof ctx.over === 'function') ctx.over(); if (r) ended(r); else mine = null; }, still: (at) => { const n = goneOn(at); if (n && n.away && typeof askAway === 'function') void hearsOf(d.conversationId, at ? at.hostId : null); return n; } } });   // (row B-7c5e: …on the machine this start will be on; the one that may run it is asked meanwhile, for the next time)
       waits = !!(q.ok && q.position > 0);
       if (!q.ok) return { ok: false, code: q.code, why: `${q.count} of this ${ctx.team ? 'team' : 'key'}'s resumes wait their turn — ask again once one of them has started (conversations status names it live)`, count: q.count, noticeName: label };
       if (typeof ctx.keeps === 'function') ctx.keeps();   // the line says when its start has ended (`over`), also past the bound of this answer
@@ -2012,6 +2023,8 @@ function twoTeams(data) {
   const tk = shared.tasks, of = tk && typeof tk.ledOf === 'function' ? spawnGroupIds(data).filter((id) => tk.ledOf(id) && !tk.get(id).archived) : []; if (of.length < 2) return null;
   const [a, b] = of.map((id) => String(tk.get(id).title || id).slice(0, 80)); return { ok: false, code: 'in_other_team', message: `a conversation is of one team alone, and this start names two: «${a}» and «${b}». Nothing was started`, i18n: { key: TWO_TEAMS, params: { a, b } } };
 }
+/** who leads the team that this conversation is of, as its bare id | null */
+const leadOver = (key) => { try { const tk = shared.tasks, T = tk && typeof tk.teamsWith === 'function' ? tk.teamsWith(key)[0] : null, led = T ? tk.ledOf(T).lead : null; return led ? conversationOf(led) : null; } catch { return null; } };
 /** …A MEMBER OF A TEAM THAT A PERSON BRINGS BACK, or starts again, from its own window: what its create goes by is put into `data`, or it stays as it stands. It does no more unasked than its lead may now, as by every other road (src/server/team-acts.js atStart); a mode
  *  that they picked for it by hand stands, the one this press names too (`person`: the page's socket has the proof). Where nobody can say what it may do it asks before each step: the person sits before it, so nothing is refused. A program
  *  that has no such mode starts as it stands, and the team's page names it */
@@ -2023,7 +2036,7 @@ async function teamResumes(data, { person = false, adapter = null } = {}) {
   try { t = await shared.teamStart(key, { pressed: true, hostId: data.hostId || null, ranIn: f ? f.permission : null, saved, ofTeam: !!f && f.ofTeam }); } catch { t = { ok: false }; }
   if (t && unsaid) t = { ok: false };
   if (t && !t.ok) { const C = require('../team-ceiling.js'), c = C.ceiling({ agent: data.backend || 'claude', bounds: [C.ASK], alone: 'ask', fence: require('./hand-mode.js').fenceAt(adapter, data.hostId) }); t = c.ok ? { mode: c.mode, ...(c.pick ? { pick: c.pick } : {}) } : null; }
-  if (t && !t.byHand) Object.assign(data, { permissionMode: t.mode, extraArgs: undefined, ...(t.pick !== undefined ? { tools: t.pick || undefined } : {}), ...(t.mode !== PLAN ? { _planJudged: true } : {}) });
+  if (t && !t.byHand) Object.assign(data, { permissionMode: t.mode, extraArgs: undefined, ...(t.pick !== undefined ? { tools: t.pick || undefined } : {}), ...(t.mode !== PLAN ? { _planJudged: true } : {}), ...(t.less ? { _modeLess: true } : {}), _teamMode: true });   // (`_teamMode`: no mode of the settings, but the one that its team has for it · `_modeLess`: it is a narrower one than it ran in, for its lead's sake: the book of decisions, mode-notes noteOpened)
 }
 /** …and one that is started by nobody's press and goes on with what it ran in: the narrower mode that its team set for it since (src/server/team-acts.js narrowed) → { mode, pick? } | null */
 const teamNarrows = async (key, facts) => (shared.teamActs && typeof shared.teamActs.narrowed === 'function' ? shared.teamActs.narrowed(key, facts) : null);
@@ -2157,6 +2170,6 @@ function keyOpened(id, conversationId) {
 }
 
 module.exports = {
-  OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, teamNarrows, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
+  OPEN_REASON, OPEN_TIMEOUT_MS, leadOver, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, teamNarrows, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
   OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, defaultIdOf, paidByUse, paidName, limitChoices, catalogLevels, ...sharedOps,
 };

@@ -301,7 +301,7 @@ const ruleExportOnce = (M) => { const w = mk(M); seed(w, 505); w.tg._state.tasks
 // task-groups.json per write turn (the notes' saves coalesce; the trims' saves coalesce) — counted over a stand-in that writes when asked
 { const W = holdWriter(), dir = freshDir(); const tg = new REAL.TaskGroupManager({ dataDir: dir, onChange: () => {}, writer: W }); const g = tg.create({ title: 'burst' }); const w = { tg, id: g.id, dir };
   seed(w, 500); W.flushSync(); const n = { appends: 0, saves: 0 }; const wo = W.flushSync; let turn = 0;
-  const flushCounted = () => { const owed = [...W.st.owed.entries()]; for (const [f, o] of owed) { W.st.owed.delete(f); const b = o.produce(); if (b && typeof b === 'object' && 'append' in b) { n.appends++; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, b.append); } else if (b != null) { n.saves++; fs.writeFileSync(f, b); } if (o.onWritten) o.onWritten(true); } turn++; };
+  const flushCounted = () => { const owed = [...W.st.owed.entries()]; for (const [f, o] of owed) { W.st.owed.delete(f); const b = o.produce(); if (b && typeof b === 'object' && 'append' in b) { if (!/trail\.jsonl$/.test(f)) n.appends++;   /* (the book of decisions has its own file) */ fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, b.append); } else if (b != null) { n.saves++; fs.writeFileSync(f, b); } if (o.onWritten) o.onWritten(true); } turn++; };
   for (let i = 0; i < 200; i++) tg.addProgress(g.id, { note: `burst ${i}` });
   flushCounted(); const first = { ...n }; flushCounted(); void wo;
   check('a burst of 200 notes at the bound: ONE append job per month file (2: September and October) and at most two writes of the store over two write turns; 500 live after, 200 archived', first.appends === 2 && n.appends === 2 && n.saves <= 2 && tg.get(g.id).progress.length === 500 && archLines(w).length === 200, { first, n, turn }); }
@@ -413,7 +413,7 @@ console.log('⑦ S-groups: a removal and a clear wait for an archive append on i
   globalThis.__parchPlantRead = (n) => { PLANTS.set(n, (PLANTS.get(n) || 0) + 1); };
   const redIf = (inForce, witness, cond, words, detail) => { if (inForce) return check(words, cond, detail); console.log(`  ⊘ SKIP: ${words} — NOT JUDGED: its plant was not read in the window (${witness}; 主开发 r5135 law 1)`); return true; };
   const lineOf = (w, id) => archLines(w).find((x) => x.id === id);
-  const recordHas = (w) => { try { return fs.readFileSync(path.join(w.dir, 'task-groups.json'), 'utf8').includes(w.id); } catch { return null; } };
+  const recordHas = (w) => { try { return !!JSON.parse(fs.readFileSync(path.join(w.dir, 'task-groups.json'), 'utf8')).tasks[w.id]; } catch { return null; } };
   /** a group over the writer: 5 entries archived in September (landed), 500 live; then ONE more whose append to September FLIES, held */
   const world = async (M, { W, S }) => {
     const dir = freshDir(), tg = new M.TaskGroupManager({ dataDir: dir, onChange: () => { }, writer: W }), g = tg.create({ title: 'arch' });

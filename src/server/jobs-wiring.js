@@ -503,7 +503,7 @@ function create({ app, dataDir, broadcastAll, userTodos, log, serverSetting, tas
     try {
       let r;
       const pressedAt = Date.now();   // B-91aa's remainder (r4591 (2)): a start press is answered by ITS start's answer
-      if (act === 'stop') r = jm.stop(job, { force: !!req.body?.force });
+      if (act === 'stop') r = jm.stop(job, { force: !!req.body?.force, by: require('./who-acts.js').kept() });
       else if (act === 'start') r = jm.start(job, { caller: USER });   // B-b14a: the refusal is worded for its caller (the person views every job)
       else if (act === 'rm') r = jm.rm(job, { stop: !!req.body?.stop, orphan: !!req.body?.orphan, byUser: true });
       else if (act === 'answer') r = jm.answerPanel(job, req.body?.answers || {});

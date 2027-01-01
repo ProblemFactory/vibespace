@@ -1,0 +1,9 @@
+// THE RECORD OF DECISIONS IN ONE LINE of ⚙ Diagnostics (GET /api/why/record; src/server/trail.js report): how large data/trail.jsonl is, for how many changes since this start it is not known who made them (where there is one; the doors they came by stand in the folded technical part), how many wait because the storage does not
+// take them and what it says (a mode, an answer on a card and a folder's answer stand in no other file: a restart before they are written loses them), what was lost, and that it is large by now. COUNTS AND DOORS ONLY: no name and no line of it, for a report is copied and sent. PURE: imports nothing, touches no DOM; the caller hands t, esc and `fold` (src/lib/plain-words.js techFoldHtml). '' from a server that has none
+export function recordLine(r, { t, esc, fold = () => '' }) {
+  if (!r || typeof r !== 'object') return '';
+  const u = r.unknown && typeof r.unknown === 'object' ? r.unknown : {}, w = r.waiting && typeof r.waiting === 'object' ? r.waiting : {}, doors = Object.entries(u.doors || {}).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([d, n]) => `${d} ×${n}`).join(' · ');
+  const say = [Number.isFinite(r.size) ? t('The record of who decided what: {size} MB.', { size: (r.size / 1048576).toFixed(1) }) : t('The record of who decided what could not be read just now.'), ...(u.n > 0 ? [t('For {n} changes since this start it is not known who made them.', { n: u.n })] : []),
+    ...(w.n > 0 ? [w.why ? t('{n} lines wait: the record cannot be written just now ({reason}). A restart before that may lose them.', { n: w.n, reason: w.why }) : t('{n} lines wait to be written.', { n: w.n })] : []), ...(r.lost > 0 ? [t('{n} lines were lost.', { n: r.lost })] : []), ...(r.large ? [t('It is large by now.')] : [])];
+  return `<p class="dim" data-diag-record>${esc(say.join(' '))}</p>${u.n > 0 && doors ? fold([doors], { mono: true }) : ''}`;
+}

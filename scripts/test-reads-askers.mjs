@@ -196,6 +196,9 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
       'src/window-stamp.js': 1,
       'src/message-window.js': 1,
     },
+    'the pool of threads that a question to the book of decisions is read in: whoever watches one end is the pool\'s own': {
+      'src/safe-fs.js': 1,
+    },
     'the copies of a conversation that stand on the machines': {
       'src/copy-stands.js': 1,
     },
@@ -246,6 +249,9 @@ console.log('\n⑤ EVERY BEAT OF THE MODULES THE MEASURED WORLD LOADS');
     },
     'server.js\'s own: the list of conversations by its turns, and what it starts for the page and the stores — NOT MEASURED': {
       'server.js': 9,
+    },
+    'the gauge of the pool of threads that a question to the book of decisions is read in: a number a minute, no look at anything': {
+      'src/safe-fs.js': 1,
     },
     'the watch over a program of another harness, started by none of these rows': {
       'src/opencode-serve.js': 1,

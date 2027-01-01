@@ -135,8 +135,8 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
   const facts0 = { ended: !!w.run.endedAt, wrapper: M.has(w.W), left: M.has(w.U) };
   const r = await restart(w), red = await restart(w, { JM: NO_JUDGE });
   ok(!facts0.ended && !facts0.wrapper && facts0.left, 'the scene: the kill went (the wrapper gone, one process left asked about), the run\'s end not judged', facts0);
-  ok(r.state === 'interrupted' && r.cause === 'interrupted' && /^not stopped whole: its owner forced its stop — its (process group|wrapper) was killed.*; 1 process it could not judge is left running \(.*\) — seen when VibeSpace started again$/.test(r.words) && !/for now/.test(r.words), `A TASK STOPPED BY FORCE: interrupted, by its owner's stop, and what still stands said — «${r.words}»`, facts(r));
-  ok(r.told.length === 1 && /its owner forced its stop \(VibeSpace restarted meanwhile\); 1 process it started still runs: see its log/.test(r.told[0].text) && !START_AGAIN.test(r.told[0].text) && !r.told[0].wakes, 'its owner is told what it was — never to start it again, and no turn is started for it', { told: r.told });
+  ok(r.state === 'interrupted' && r.cause === 'interrupted' && /^not stopped whole: its stop was forced — its (process group|wrapper) was killed.*; 1 process it could not judge is left running \(.*\) — seen when VibeSpace started again$/.test(r.words) && !/for now/.test(r.words), `A TASK STOPPED BY FORCE: interrupted, by its owner's stop, and what still stands said — «${r.words}»`, facts(r));
+  ok(r.told.length === 1 && /its stop was forced \(VibeSpace restarted meanwhile\); 1 process it started still runs: see its log/.test(r.told[0].text) && !START_AGAIN.test(r.told[0].text) && !r.told[0].wakes, 'its owner is told what it was — never to start it again, and no turn is started for it', { told: r.told });
   ok(red.cause === 'env-restart' && red.told.length === 1 && START_AGAIN.test(red.told[0].text), 'RED (the record not asked, in a copy): «the machine restarted while it ran — start it again if it still matters», over a stop a person forced', facts(red));
   ok(r.signals.length === 0 && M.has(w.U), 'the start ended nothing', r.signals);
   ok(r.lines() === 1 && new RegExp(`made-up-u ${w.U}\\b`).test(r.log()) && /by its number, if it is yours and no VibeSpace hub/.test(r.log()), 'the line its log never got: which still runs, by name and number, and what a person can do', r.log().slice(-600));
@@ -146,13 +146,13 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
 {
   const w = await first({ plain: true }); w.force(); await w.answered(); w.die();
   const r = await restart(w);
-  ok(r.cause === 'interrupted' && r.words === 'stopped by force: its owner forced its stop — its process group was killed' && r.told.length === 1 && !START_AGAIN.test(r.told[0].text), 'nothing was left: «stopped by force», nothing more', facts(r));
+  ok(r.cause === 'interrupted' && r.words === 'stopped by force: its stop was forced — its process group was killed' && r.told.length === 1 && !START_AGAIN.test(r.told[0].text), 'nothing was left: «stopped by force», nothing more', facts(r));
   bye(w, r);
 }
 {
   const w = await first({ kind: 'service' }); w.force(); await w.answered(); w.die();
   const r = await restart(w);
-  ok(r.state === 'down' && r.cause === 'interrupted' && /^not stopped whole: its owner forced its stop/.test(r.words) && r.told.length === 0 && !r.job.desiredUp, 'A SERVICE: down by its owner\'s stop, its words with it; nobody is told, as ever', facts(r));
+  ok(r.state === 'down' && r.cause === 'interrupted' && /^not stopped whole: its stop was forced/.test(r.words) && r.told.length === 0 && !r.job.desiredUp, 'A SERVICE: down by its owner\'s stop, its words with it; nobody is told, as ever', facts(r));
   bye(w, r);
 }
 {
@@ -171,7 +171,7 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
   const wrote = (rec) => (run, ctl) => fs.writeFileSync(path.join(ctl, 'exit.json'), JSON.stringify({ endedAt: Date.now(), memory: null, ...rec }));
   const w = await first(); w.force(); await w.answered(); w.die();
   const r = await restart(w, { edit: wrote({ code: null, signal: 'SIGKILL' }) }), red = await restart(w, { JM: NO_FLAGS, edit: wrote({ code: null, signal: 'SIGKILL' }) });
-  ok(r.cause === 'interrupted' && r.told.length === 1 && /its owner forced its stop/.test(r.told[0].text), 'AN END RECORD OF THE KILL: interrupted, by its owner\'s stop', facts(r));
+  ok(r.cause === 'interrupted' && r.told.length === 1 && /its stop was forced/.test(r.told[0].text), 'AN END RECORD OF THE KILL: interrupted, by its owner\'s stop', facts(r));
   ok(red.state === 'failed' && red.told.length === 1 && /failed/.test(red.told[0].text), 'RED (the one judge without the record, in a copy): «failed», told to the owner as a failure', facts(red));
   const o = await first(), hold = holdDisk(o); o.force();
   const kr = saved(o.rec()); o.die(); M.delete(o.W); M.delete(o.A); M.delete(o.U);
@@ -182,7 +182,7 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
   const NO_MEMORY = without([["(!!end && !starved && (end.signal === 'SIGKILL' || end.code === 137))", "(!!end && (end.signal === 'SIGKILL' || end.code === 137)) /* RED */", 'want of memory before any signal']], 'no-memory');
   const mr = await restart(o, { JM: NO_MEMORY, edit: (run, ctl) => { run.killRec = kr; wrote({ code: null, signal: 'SIGKILL', memory: { cause: 'oom-bound' } })(run, ctl); } });
   ok(rm.cause === 'oom-bound' && !rm.words, 'MEMORY ENDED IT before any signal went: its own cause, no word of a stop', facts(rm));
-  ok(!!mr.words && /its owner forced its stop/.test(mr.words), 'RED (want of memory not told apart, in a copy): a stop\'s words on an end the memory made', facts(mr));
+  ok(!!mr.words && /its stop was forced/.test(mr.words), 'RED (want of memory not told apart, in a copy): a stop\'s words on an end the memory made', facts(mr));
   hold.answer(true); bye(w, r, red, o, ro, rm, mr);
 }
 {
@@ -191,11 +191,11 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
   const w = await first(); w.force(); await w.answered(); w.die();
   const was = BOOT; BOOT = 'boot-made-up-2';
   const r = await restart(w);
-  ok(r.cause === 'interrupted' && /^stopped by force: its owner forced its stop — /.test(r.words) && r.told.length === 1 && !START_AGAIN.test(r.told[0].text) && !/still run/.test(r.told[0].text), 'THE MACHINE RESTARTED TOO: still its owner\'s stop, nothing left of it', facts(r));
+  ok(r.cause === 'interrupted' && /^stopped by force: its stop was forced — /.test(r.words) && r.told.length === 1 && !START_AGAIN.test(r.told[0].text) && !/still run/.test(r.told[0].text), 'THE MACHINE RESTARTED TOO: still its owner\'s stop, nothing left of it', facts(r));
   BOOT = '';
   const bare = (run, ctl) => { const p = path.join(ctl, 'pid.json'); fs.writeFileSync(p, JSON.stringify({ ...JSON.parse(fs.readFileSync(p, 'utf8')), bootId: '' })); run.killRec.boot = ''; };
   const n = await restart(w, { edit: bare }), red = await restart(w, { JM: UNVERIFIED, edit: bare }); BOOT = was;
-  ok(n.state === 'interrupted' && /^not stopped whole: its owner forced its stop/.test(n.words) && n.rec === undefined, 'A MACHINE THAT NAMES NO BOOT: its end is the stop\'s there too', facts(n));
+  ok(n.state === 'interrupted' && /^not stopped whole: its stop was forced/.test(n.words) && n.rec === undefined, 'A MACHINE THAT NAMES NO BOOT: its end is the stop\'s there too', facts(n));
   ok(red.state === 'unverified' && !!red.rec, 'RED (the record not asked there, in a copy): «unverified after restart», the record for good', { ...facts(red), rec: !!red.rec });
   bye(w, r, n, red);
 }
@@ -210,7 +210,7 @@ console.log('§1 THE RUN WAS NOT JUDGED WHEN THE HUB WENT: its end is the stop\'
     const r = await restart(w); bye(w, r); return { by0, by, ...facts(r) };
   };
   const g = await joined(REAL), red = await joined(NOT_JOINED);
-  ok(g.by0 === 'limit' && g.by === 'force' && g.cause === 'interrupted' && /^ended: its owner forced its stop — VibeSpace restarted before its kill was known to have gone$/.test(g.words), 'A PRESS THAT JOINED A TIME LIMIT\'s KILL: after a restart it is that person\'s stop', g);
+  ok(g.by0 === 'limit' && g.by === 'force' && g.cause === 'interrupted' && /^ended: its stop was forced — VibeSpace restarted before its kill was known to have gone$/.test(g.words), 'A PRESS THAT JOINED A TIME LIMIT\'s KILL: after a restart it is that person\'s stop', g);
   ok(red.by === 'limit' && red.cause === 'timeout', 'RED (the joined press not noted, in a copy): told as a time limit\'s end', red);
   const u = await first(); u.job._untilHit = true; u.jm._escalate(u.job, null, 'it did not end on SIGTERM in 10 s', u.run); await u.answered(); u.die();
   const ru = await restart(u);
@@ -225,7 +225,7 @@ console.log('§2 THE RUN WAS JUDGED: its row says what stands now');
   const row0 = w.run.forced;
   const r = await restart(w), red = await restart(w, { JM: NO_LOOK });
   ok(/left running for now .* — asked about again$/.test(row0) && !!w.rec() && w.rec().left.length === 1, `the scene: the row's words while it is asked about — «${row0}»`, { row0, rec: w.rec() });
-  ok(/^not stopped whole: its owner forced its stop — .*; 1 process it could not judge is left running \(its shape could not be read: never killed blind\) — seen when VibeSpace started again$/.test(r.words) && r.told.length === 0, `STILL THERE: «${r.words}»`, facts(r));
+  ok(/^not stopped whole: its stop was forced — .*; 1 process it could not judge is left running \(its shape could not be read: never killed blind\) — seen when VibeSpace started again$/.test(r.words) && r.told.length === 0, `STILL THERE: «${r.words}»`, facts(r));
   ok(/for now/.test(red.words) && /for now/.test(red.disk.forced), 'RED (no look at the start, in a copy): «left running for now», for good', facts(red));
   ok(r.lines() === 1 && r.log().includes(`made-up-u ${w.U}`) && r.rec === undefined && r.disk.killRec === undefined && r.disk.forced === r.words, 'the line in its log; the words and the record\'s removal on disk together', { log: r.log().slice(-400), disk: r.disk.forced });
   // …and a second start finds none
@@ -234,7 +234,7 @@ console.log('§2 THE RUN WAS JUDGED: its row says what stands now');
   // it ended between the two hubs: the row no longer says that anything was left
   const u = row(w.U); M.delete(w.U);
   const g = await restart(w);
-  ok(g.words === 'stopped by force: its owner forced its stop — its wrapper was killed (its process group held a process the group\'s signal may not reach)' && /it had named 1 process: none still runs/.test(g.log()) && !/by its number/.test(g.log()), `GONE BY THEN: «${g.words}»`, { words: g.words, log: g.log().slice(-300) });
+  ok(g.words === 'stopped by force: its stop was forced — its wrapper was killed (its process group held a process the group\'s signal may not reach)' && /it had named 1 process: none still runs/.test(g.log()) && !/by its number/.test(g.log()), `GONE BY THEN: «${g.words}»`, { words: g.words, log: g.log().slice(-300) });
   M.set(w.U, { ...u, start: u.start + 1 });
   const s = await restart(w);
   ok(/^stopped by force/.test(s.words) && s.signals.length === 0, 'its number ANOTHER process by then (another start): gone, never said to run', facts(s));
@@ -265,7 +265,7 @@ console.log('§2 THE RUN WAS JUDGED: its row says what stands now');
   const r = await restart(w, { JM: Scoped, edit: (run) => { run.killRec.cut = true; } }), before = r.words, rs = await restart(w, { JM: ScopedRed });
   ok(/seen when VibeSpace started again$/.test(before) && /not all of it was looked at: more may be left\. This look ended nothing \(the scope of an ended run is cleared after it, as ever\)/.test(r.log()), 'its scope still to be cleared: the look says what stands, and that the clearing comes after it; a list read in part says so', { before, log: r.log().slice(-500) });
   M.delete(w.U); clear(); await until(() => r.run.forced !== before, 2000);
-  ok(/^stopped by force: its owner forced its stop/.test(r.run.forced) && !/left running/.test(r.run.forced), 'ITS SCOPE CLEARED: the row no longer says that anything is left', { forced: r.run.forced });
+  ok(/^stopped by force: its stop was forced/.test(r.run.forced) && !/left running/.test(r.run.forced), 'ITS SCOPE CLEARED: the row no longer says that anything is left', { forced: r.run.forced });
   ok(/left running/.test(rs.run.forced), 'RED (not counted anew after the clearing, in a copy): «left running», for good', { forced: rs.run.forced });
   // a run judged before the hub went: this start asks no clearing for it, and says none
   const e = await first(); e.force(); await e.answered(); await e.judged(); e.die();
@@ -374,7 +374,7 @@ function heldWriter({ why = null } = {}) {
   const rec = saved(w.rec()), rung = w.job._scopeKilled.at; w.die(); M.delete(w.W);
   const r = await restart(w);
   ok(rung >= at, 'the next rung of the ladder counts its step from the kill, not from the press that waited for its record', { rung, at });
-  ok(before === 0 && asked === 1 && rec.what === 'its scope was killed' && r.cause === 'interrupted' && /its owner forced its stop — its scope was killed/.test(r.words), 'A SCOPE\'s KILL: its record first, then the kill; after a restart its end is the stop\'s too', { before, asked, what: rec.what, ...facts(r) });
+  ok(before === 0 && asked === 1 && rec.what === 'its scope was killed' && r.cause === 'interrupted' && /its stop was forced — its scope was killed/.test(r.words), 'A SCOPE\'s KILL: its record first, then the kill; after a restart its end is the stop\'s too', { before, asked, what: rec.what, ...facts(r) });
   bye(w, r);
 }
 
@@ -394,8 +394,8 @@ console.log('§4 THE START\'s LOOK');
   const FLAGS = without([['    run.forced = what;\n    this._killSays(job, what);\n', '    job._stopRequested = true; job._stopForce = true; run.forced = what;   /* RED: the stop\'s flags put back */\n    this._killSays(job, what);\n', 'a start that puts the flags back']], 'flags-back');
   const w = await neverWent();
   const r = await restart(w, { passes: 3 });
-  ok(r.state === 'up' && !r.run.endedAt && /^not stopped whole: its owner forced its stop — VibeSpace restarted before its kill was known to have gone, and it still runs: stop it again$/.test(r.words) && r.signals.length === 0 && M.has(w.W), `A KILL THAT NEVER WENT: «${r.words}» — and nothing is ended by the start or its passes`, facts(r));
-  ok(r.told.length === 1 && /NOT stopped: its owner forced its stop, but VibeSpace restarted/.test(r.told[0].text) && !r.told[0].wakes && r.disk.killRec.stood === true, 'its owner is told that it still runs; the record stays till it ends', { told: r.told, rec: r.disk.killRec });
+  ok(r.state === 'up' && !r.run.endedAt && /^not stopped whole: its stop was forced — VibeSpace restarted before its kill was known to have gone, and it still runs: stop it again$/.test(r.words) && r.signals.length === 0 && M.has(w.W), `A KILL THAT NEVER WENT: «${r.words}» — and nothing is ended by the start or its passes`, facts(r));
+  ok(r.told.length === 1 && /NOT stopped: its stop was forced, but VibeSpace restarted/.test(r.told[0].text) && !r.told[0].wakes && r.disk.killRec.stood === true, 'its owner is told that it still runs; the record stays till it ends', { told: r.told, rec: r.disk.killRec });
   // a second start meets it standing: nothing is said twice; one that meets it gone — the machine restarted — never says «start it again»
   const r2 = await restart(r, { passes: 1 });
   ok(r2.words === r.words && r2.told.length === 0 && r2.lines() === 1 && r2.signals.length === 0, 'A SECOND START, it still stands: nothing judged or told again', { ...facts(r2), lines: r2.lines() });
@@ -412,7 +412,7 @@ console.log('§4 THE START\'s LOOK');
   const RAN_ON = without([['(!went && (!persons || ', '(!went && (true || ', 'a stood run\'s end by a kill\'s record']], 'went-after-all');
   const late = async (JM, rec) => { const x = await restart(r, { JM }); if (rec) endsAs(x, rec); await judgedBy(x, w.W); M.set(w.W, W0); bye({ jm: x.jm }); return x; };
   const gone = await late(REAL, { signal: 'SIGKILL' }), soft = await late(REAL, { code: 143, stop: 'SIGTERM', stopBy: 'engine' }), bare = await late(REAL, null), goneRed = await late(RAN_ON, { signal: 'SIGKILL' });
-  ok([gone, soft, bare].every((x) => x.job.state === 'interrupted' && x.run.cause === 'interrupted' && x.told.length === 1 && /ended: its owner forced its stop \(VibeSpace restarted meanwhile\)/.test(x.told[0].text) && !x.told[0].wakes && x.run.killRec === undefined), 'ITS KILL HAD GONE AFTER ALL (a kill\'s end record, a stop\'s, or none: its wrapper killed): that person\'s stop, told without a turn', [gone, soft, bare].map((x) => ({ state: x.job.state, cause: x.run.cause, forced: x.run.forced, told: toldAs(x) })));
+  ok([gone, soft, bare].every((x) => x.job.state === 'interrupted' && x.run.cause === 'interrupted' && x.told.length === 1 && /ended: its stop was forced \(VibeSpace restarted meanwhile\)/.test(x.told[0].text) && !x.told[0].wakes && x.run.killRec === undefined), 'ITS KILL HAD GONE AFTER ALL (a kill\'s end record, a stop\'s, or none: its wrapper killed): that person\'s stop, told without a turn', [gone, soft, bare].map((x) => ({ state: x.job.state, cause: x.run.cause, forced: x.run.forced, told: toldAs(x) })));
   ok(goneRed.job.state === 'failed' && goneRed.told.length === 1 && goneRed.told[0].wakes, 'RED (its own record believed alone, in a copy): «failed», and a turn started for it', { state: goneRed.job.state, told: toldAs(goneRed) });
   // …but a stop its wrapper never heard from the engine — a signal of nobody known, an old intent found beside a main that failed by itself hours later — is not that stop's answer
   const UNHEARD_TOO = without([[" && (!stood || this._stopHeard(end));", '; /* RED */', 'a stop nobody heard, on a run that ran on']], 'ran-on-unheard');
@@ -441,8 +441,8 @@ console.log('§4 THE START\'s LOOK');
   const later = await restart(r), red = await restart(red1, { JM: FORGETS });
   await until(async () => { if (!r.run.endedAt) await r.jm._sweep(); return !!r.run.endedAt; });
   ok(stood.state === 'up' && /its kill went, and its wrapper still stood when VibeSpace restarted: stop it again if it stays$/.test(stood.words) && stood.signals === 0, 'KILLED, AND ITS WRAPPER STANDS: said, and not killed again by the start or its passes', stood);
-  ok(r.job.state === 'interrupted' && r.run.cause === 'interrupted' && /^stopped by force: its owner forced its stop/.test(r.run.forced) && !r.told.some((t) => /failed/.test(t.text) || START_AGAIN.test(t.text)) && r.lines() === 1, 'its end, met by this hub, is that stop\'s — never «failed»; no second line in its log', { state: r.job.state, cause: r.run.cause, forced: r.run.forced, told: r.told, lines: r.lines() });
-  ok(later.cause === 'interrupted' && /^stopped by force: its owner forced its stop/.test(later.words) && !later.told.some((t) => START_AGAIN.test(t.text)), 'ITS END MET BY THE START AFTER: that stop\'s too', facts(later));
+  ok(r.job.state === 'interrupted' && r.run.cause === 'interrupted' && /^stopped by force: its stop was forced/.test(r.run.forced) && !r.told.some((t) => /failed/.test(t.text) || START_AGAIN.test(t.text)) && r.lines() === 1, 'its end, met by this hub, is that stop\'s — never «failed»; no second line in its log', { state: r.job.state, cause: r.run.cause, forced: r.run.forced, told: r.told, lines: r.lines() });
+  ok(later.cause === 'interrupted' && /^stopped by force: its stop was forced/.test(later.words) && !later.told.some((t) => START_AGAIN.test(t.text)), 'ITS END MET BY THE START AFTER: that stop\'s too', facts(later));
   ok(red.cause === 'env-restart' && red.told.some((t) => START_AGAIN.test(t.text)) && /stop it again if it stays/.test(red.words), 'RED (its record taken away while it stands, in a copy): «start it again» at the second start, and «stop it again» on an ended run for good', facts(red));
   bye(w, r, red1, later, red);
   // …its time limit passes while it stands, and the ladder kills it too: the end stays its owner's, whose kill went first
@@ -456,7 +456,7 @@ console.log('§4 THE START\'s LOOK');
   await until(async () => { if (!l.run.endedAt) await l.jm._sweep(); return !!l.run.endedAt; });
   await new Promise((x) => l.jm.persisted(x)); await sleep(20);
   ok(kept === 'force' && l.run.cause === 'interrupted' && l2.cause === 'interrupted', 'A TIME LIMIT\'s KILL AFTER IT, in the next life: the end is its owner\'s stop all the same, in that life and at the start after', { kept, cause: l.run.cause, after: facts(l2) });
-  ok(l.told.length === 1 && /stopped: its owner forced its stop before VibeSpace restarted, and it has ended now/.test(l.told[0].text) && !l.told[0].wakes, '…and its owner hears that end, without a turn', toldAs(l));
+  ok(l.told.length === 1 && /stopped: its stop was forced before VibeSpace restarted, and it has ended now/.test(l.told[0].text) && !l.told[0].wakes, '…and its owner hears that end, without a turn', toldAs(l));
   ok(lr.run.cause === 'timeout' && lr.told.some((t) => /timeout/.test(t.text)), 'RED (the earlier life\'s kill not asked at the end, in a copy): a time limit\'s end, over a stop a person had forced', { cause: lr.run.cause, told: toldAs(lr) });
   bye(o, l, l2, lr);
 }
@@ -473,7 +473,7 @@ console.log('§4 THE START\'s LOOK');
   ok(/^stopped by force/.test(nr.words), 'RED (a record not read taken for an empty one, in a copy): «stopped by force» over what is not known', { words: nr.words });
   const SAME = without([['    if (k.boot && mine && k.boot !== mine) return { ...out, cut: false };', '    /* RED: any boot is this one */', 'a record of another boot']], 'any-boot');
   const b = await boot2(() => restart(w, { edit: tear })), br = await boot2(() => restart(w, { JM: SAME, edit: tear }));
-  ok(/^stopped by force: its owner forced its stop — /.test(b.words) && b.rec === undefined, 'A RECORD OF ANOTHER BOOT: all of it ended with the machine, an entry that cannot be read too', facts(b));
+  ok(/^stopped by force: its stop was forced — /.test(b.words) && b.rec === undefined, 'A RECORD OF ANOTHER BOOT: all of it ended with the machine, an entry that cannot be read too', facts(b));
   ok(/^not stopped whole/.test(br.words), 'RED (its boot not asked, in a copy): something said to run that ended with the machine', { words: br.words });
   // its two caps: more entries than it keeps, more processes than it lists the children of
   const many = await restart(w, { edit: (run) => { run.killRec.left = Array.from({ length: 300 }, (_, i) => [2 ** 22 + 900000 + i, 7, 'unread']); } });
@@ -540,7 +540,7 @@ console.log('§5 THE OTHER JUDGES, AND WHOSE KILL IT WAS');
     const out = { held, state: r.job.state, cause: r.run.cause, forced: r.run.forced, rec: !!r.run.killRec, told: toldAs(r) }; bye(r); return out;
   };
   const g = await lifted(REAL, BOOT), bare = await lifted(REAL, ''), red = await lifted(LATE_BOOT, '');
-  ok([g, bare].every((x) => x.held && x.state === 'interrupted' && x.cause === 'interrupted' && /its owner forced its stop/.test(x.forced) && !x.rec && !x.told.some((t) => START_AGAIN.test(t))), 'THE LATE JUDGE: that stop\'s end too, with a boot named and with none', { g, bare });
+  ok([g, bare].every((x) => x.held && x.state === 'interrupted' && x.cause === 'interrupted' && /its stop was forced/.test(x.forced) && !x.rec && !x.told.some((t) => START_AGAIN.test(t))), 'THE LATE JUDGE: that stop\'s end too, with a boot named and with none', { g, bare });
   ok(red.state === 'unverified' && red.rec, 'RED (the record not asked there, in a copy): «unverified», the record kept', red);
   bye(w);
 }
@@ -552,7 +552,7 @@ console.log('§5 THE OTHER JUDGES, AND WHOSE KILL IT WAS');
   const w = await first(); w.force(); await w.answered(); w.die();
   const r = await restart(n, { JM: Starved }), red = await restart(n, { JM: StarvedRed }), went = await restart(w, { JM: Starved });
   ok(r.cause === 'oom' && r.state === 'failed' && !r.words && r.rec === undefined, 'WANT OF MEMORY, no signal known to have gone: its own end', facts(r));
-  ok(went.cause === 'interrupted' && /its owner forced its stop/.test(went.words), '…a kill that went: that stop\'s', facts(went));
+  ok(went.cause === 'interrupted' && /its stop was forced/.test(went.words), '…a kill that went: that stop\'s', facts(went));
   ok(red.cause === 'interrupted', 'RED (the kill\'s record alone believed, in a copy): a stop\'s end over a want of memory', facts(red));
   n.disk.answer(true); bye(n, w, r, red, went);
 }
@@ -560,7 +560,7 @@ console.log('§5 THE OTHER JUDGES, AND WHOSE KILL IT WAS');
   // A SERVICE whose wrapper stands though killed; one whose kill never went and that ran on
   const w = await first({ kind: 'service' }); row(w.W).stays = true; w.force(); await w.answered(); w.die();
   const r = await restart(w, { passes: 2 }), stood = { state: r.state, words: r.words, signals: r.signals.length }; await judgedBy(r, w.W, w.A, w.U);
-  ok(stood.state === 'up' && /its kill went, and its wrapper still stood when VibeSpace restarted/.test(stood.words) && stood.signals === 0 && r.job.state === 'down' && !r.job.desiredUp && r.run.cause === 'interrupted' && /^stopped by force: its owner forced its stop/.test(r.run.forced) && r.told.length === 0, 'A SERVICE THAT STANDS THOUGH KILLED: said, not killed again; its end is that stop\'s, and it stays down', { stood, state: r.job.state, cause: r.run.cause, forced: r.run.forced, told: toldAs(r) });
+  ok(stood.state === 'up' && /its kill went, and its wrapper still stood when VibeSpace restarted/.test(stood.words) && stood.signals === 0 && r.job.state === 'down' && !r.job.desiredUp && r.run.cause === 'interrupted' && /^stopped by force: its stop was forced/.test(r.run.forced) && r.told.length === 0, 'A SERVICE THAT STANDS THOUGH KILLED: said, not killed again; its end is that stop\'s, and it stays down', { stood, state: r.job.state, cause: r.run.cause, forced: r.run.forced, told: toldAs(r) });
   const n = await neverWent({ kind: 'service' }), n1 = await restart(n, { passes: 1 }), n2 = await boot2(() => restart(n1));
   ok(n1.state === 'up' && /and it still runs: stop it again$/.test(n1.words) && n1.told.length === 0 && n2.state === 'down' && !n2.job.desiredUp && n2.cause === 'env-restart' && !n2.words && n2.told.length === 0 && n2.rec === undefined, 'A SERVICE THAT RAN ON, gone with the machine: down, not wanted up, the start\'s word gone with it', { first: facts(n1), then: facts(n2) });
   n.disk.answer(true); bye(w, r, n, n1, n2);
@@ -670,7 +670,7 @@ const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { ret
   const f = await first({ plain: true }); f.force(); await f.answered(); f.die();
   const over = [await restart(s, { edit: ended(drained) }), await restart(s, { edit: ended({ ...drained, stopBy: 'intent' }) }), await restart(l, { edit: ended(drained) }), await restart(f, { edit: ended(drained) })], fine = await restart(s, { edit: ended({ ...drained, code: 0 }) }), red = await restart(s, { JM: ASKED, edit: ended(drained) });
   ok(over.every((x) => x.job.state === 'failed' && x.run.cause === 'error' && x.run.softBy === undefined && x.run.killRec === undefined && x.told.length === 1 && x.told[0].wakes) && fine.job.state === 'done' && fine.run.cause === 'ok', '…OVER A RESTART TOO: a plain stop\'s, one found on disk, a time limit\'s, a forced one\'s', [...over, fine].map(seen));
-  ok(/^stopped by force: its owner forced its stop/.test(over[3].run.forced || '') && /failed exit=1 error \(\d+m\) — what it left was stopped by force: its owner forced its stop/.test(over[3].told[0].text), '…a kill that went is still said on its row, and told of what the job had left: one cause for its end', { words: over[3].run.forced, told: over[3].told });
+  ok(/^stopped by force: its stop was forced/.test(over[3].run.forced || '') && /failed exit=1 error \(\d+m\) — what it left was stopped by force: its stop was forced/.test(over[3].told[0].text), '…a kill that went is still said on its row, and told of what the job had left: one cause for its end', { words: over[3].run.forced, told: over[3].told });
   ok(red.job.state === 'interrupted' && !red.told.some((t) => t.wakes), 'RED (the same copy, over a restart): its failure told as a stop, without a turn', seen(red));
   // …but a main that DIED OF THE STOP: the signal went to the whole group, and its wrapper handled that end before its own signal — its record says «ended» there too
   const ALL_ENDED = without([["return ['alone', 'alone-hub'].includes(exit.stopBy) || (", "return true || (   /* RED */", 'a main its stop ended']], 'all-ended');
@@ -704,7 +704,7 @@ const nextOver = async (w, o) => { const W0 = row(w.W); M.delete(w.W); try { ret
   const k = await neverWent({ plain: true }), k1 = await restart(k); due('_timedOut')(k1); await marked(k1, 'limit'); M.delete(k.W); M.delete(k.A);
   const k2 = await restart(k1, { edit: ended(HEARD) }), kred = await restart(k1, { JM: OLD, edit: ended(HEARD) }), kb = await boot2(() => restart(k1)), kbred = await boot2(() => restart(k1, { JM: OVER }));
   ok([k2, kb].every((x) => x.run.cause === 'timeout' && !x.run.forced && x.run.killRec === undefined && x.told.length === 1 && x.told[0].wakes), 'IT RAN ON, and a later life\'s time limit ended it as that hub restarted (by its end record, or the machine restarted too): the limit\'s end, told as ever', { record: seen(k2), machine: seen(kb) });
-  ok(kred.run.cause === 'interrupted' && /forced its stop/.test(toldAs(kred).join()), 'RED (the newer signal not asked, in a copy): the old stop\'s words', seen(kred));
+  ok(kred.run.cause === 'interrupted' && /its stop was forced/.test(toldAs(kred).join()), 'RED (the newer signal not asked, in a copy): the old stop\'s words', seen(kred));
   ok(kbred.run.cause === 'env-restart' && !kbred.told.some((t) => t.wakes), 'RED (nor asked where the machine restarted, in a copy): the limit\'s failure starts no turn', seen(kbred));
   // a time limit's kill that went over a wrapper that stands; a person's stop in the next life, the hub gone again
   const y = await first({ plain: true }); row(y.W).stays = true; y.job._timedOut = true; y.jm._escalate(y.job, null, 'it did not end on SIGTERM in 10 s', y.run); await y.answered(); y.die();

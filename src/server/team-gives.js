@@ -16,6 +16,8 @@
  *     goes, what the person gave to this one alone, and what somebody has through another Task Group: the person chose that one's members (主开发 r18803).
  *   WHO ELSE LOSES IT IS SAID, by whoever takes a thing back (`lost`): a share stands while its giver has the thing, so what hung on the one that is cut goes in that moment. Where the PERSON takes a thing back such shares leave
  *     the lists with it, so nothing wakes by itself where the thing is given anew; an act of the team's leaves them, as they stand for one that has the thing again.
+ *   THE BOOK OF DECISIONS HAS IT WITH THE RIGHT IT LEANS ON (src/trail.js `under`): a share, the entries by which its giver has the thing; one taken back by whoever gave it, that share; what falls with something that was taken
+ *     away, what it hung on, and it is VibeSpace's act (`share-fell`). By the right to `give` over a member: no line says yet who gave that right, so it leans on nothing.
  */
 const GM = require('../grant-model.js');
 const HELD = require('../grant-held.js');
@@ -25,6 +27,7 @@ const BL = require('../browser-login.js');
 const AK = require('../automation-keys.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
+const TRAIL = require('./trail.js'), WHO = require('./who-acts.js'), TT = require('../trail-team.js'), { K } = require('../trail.js');   // the book of decisions: by which right one of a team gives, and takes back
 const { sameConversation, conversationOf } = require('../task-membership.js');
 const { keyFromSessionKey } = GM;
 const VB = require('../vault-blocked.js');
@@ -159,10 +162,22 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   const wholeOf = (w) => { try { const g = w.tk.grantGroupsOf([w.T]); return new Set(GM.livingOf([...g.ids, ...g.inherited])); } catch { return new Set([w.T]); } };
 
   // ── THE THREE VERBS ──
-  /** WHAT ONE MAY USE, AND FROM WHOM IT HAS THAT. Oneself, or a member that whoever asks may give rights to; the lead: everybody */
-  const uses = ({ member = null } = {}, caller) => guarded(() => {
+  /** WHOSE RIGHTS MAY WHOEVER ASKS SEE: its own, or those of a member that it may give rights to; the lead: everybody's → { ok, w, key } | a refusal. (src/server/why.js asks it too: where a right comes from is told to whom the right itself is) */
+  const mayAsk = ({ member = null } = {}, caller) => {
     const w = where(caller); if (!w.ok) return w; const m = member ? memberOf(w, member) : { ok: true, key: w.me }; if (!m.ok) return m;
     if (m.key !== w.me) { const v = RULE.shares(w.team, w.here, { by: w.me, on: m.key }); if (!v.ok) return v; if (!v.all) return no('no_right', 'what another one may use is told to whoever leads the team: ask your lead', { ask: w.team.lead }); }
+    return { ok: true, w, key: m.key };
+  };
+  /** BY WHICH ENTRIES somebody has the thing that a word means (src/server/why.js; `facts`: what the doors know it by) → { ok, x, name, own?, homes: the rows by which one may have it, hits: [{ row, entry }], none where it may not use it, code, things: the names under which it is kept from a member, kept: the
+   *  team keeps it from this one } | a refusal by name. A word that names the door and the thing is taken as it stands, for one asks after what it has no more as well */
+  const lets = (word, facts) => guarded(() => {
+    const l = listOf(facts), hit = meant(word, l.things), is = /^([a-z-]+):(.+)$/.exec(String(word || '').trim()), spelt = !hit.ok && hit.code === 'no_such_thing' && is && GM.TEAM_DOORS.includes(is[1]) ? { door: is[1], id: is[2] } : null; if (!hit.ok && !spelt) return { ...hit, ...(l.dark.length ? { dark: l.dark } : {}) };
+    const x = spelt || hit.x; if (x.own) return { ok: true, x, name: x.name, own: true, homes: [], hits: [] };
+    const p = x.rule ? { homes: [x.id], things: [] } : partsOf(x), h = p ? has(x, p, facts) : { code: 'no_such_thing' }, things = (p && p.things) || []; return { ok: true, x, name: x.name || (p && p.name) || '', homes: (p && p.homes) || [x.id], hits: h.hits || [], things, ...(h.ok ? {} : { code: h.code, kept: GM.notForThis(facts, things) }) };
+  });
+  /** WHAT ONE MAY USE, AND FROM WHOM IT HAS THAT. Oneself, or a member that whoever asks may give rights to; the lead: everybody */
+  const uses = ({ member = null } = {}, caller) => guarded(() => {
+    const m = mayAsk({ member }, caller); if (!m.ok) return m; const { w } = m;
     const r = roster(w), facts = r.factsOf(m.key), l = listOf(facts), gave = sharesOf(w.T), whole = wholeOf(w), names = new Map(l.things.map((x) => [wordOf(x), x.name])), nameFor = (x) => { const n = names.get(wordOf(x)); return n ? { name: belt(n, 200) } : {}; };
     const things = l.things.slice(0, LIST_MAX).map((x) => {
       const p = x.own ? null : x.rule ? { homes: [x.id], things: [] } : partsOf(x), h = p ? has(x, p, facts) : {}, from = p ? sourcesOf(x, p, facts, r, h) : [];
@@ -198,7 +213,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     // what is kept from that member
     const at = p || { homes: [x.id], things: [{ door: x.door, resource: x.id }] }, kept = keptOf(w, m.key, at, x), lift = kept.find((k) => k.here), other = person ? null : kept.find((k) => !k.here || !its(k.row));
     if (other) return no('kept_from', other.row.all ? `the team's record has a line about ${called(m.key)} that cannot be read, so nothing of the team's reaches it: the user looks at it on the team's page` : other.here ? `${byWhom(w, other.row.by)} keeps that from ${called(m.key)}: whoever said so lets it have it again, or the lead` : `${byWhom(w, other.row.by)} keeps ${belt(`${other.row.door}:${other.row.resource}`, 300)} from ${called(m.key)}, and this is a part of it: let it have that first`, { ask: w.team.lead });
-    if (lift) { w.tk.writeLed(w.T, 'what a member may use', (led) => TR.withoutNot(led, m.key, { door: lift.row.door, resource: lift.row.resource })); r = roster(w); }
+    if (lift) { word(w, m.key, 'what a member may use', (led) => TR.withoutNot(led, m.key, { door: lift.row.door, resource: lift.row.resource })); r = roster(w); }
     const done = (more) => ({ ok: true, member: m.key, name: nameNow(m.key), what: belt(wordOf(x), 700), thing: belt(x.name || x.id, 200), ...(lift ? { lifted: true } : {}), ...more }), theirs = r.factsOf(m.key), had = stillOf(x, at, theirs, r);
     if (gone) return done({ from: had, why: 'you may not use it yourself' });
     /** …a share that cannot be: a refusal, and where a word was lifted that stands and is said */
@@ -219,14 +234,18 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     const place = { kind: 'member', team: w.T, key: to.key, from: me.key }, resource = by ? String(by.row.resource) : x.door === KEY ? x.rows[0] : p.homes[0], [row] = x.door === VAULT ? vaultRows(resource) : grants().rowsFor(x.door, resource); if (row && !Array.isArray(row.to)) return cannot('not_ready', `the list of ${nameOf(x)} cannot be read now: nothing was given`);
     const e = x.door === VAULT ? U.scopedMember(place, U.mergedScopes(on, now())) : { ...place, ...GM.widestOf(x.door, on) }, next = { except: [], ...(row || {}), door: x.door, resource, to: [...((row && row.to) || []).filter((y) => GM.principalKey(y) !== GM.principalKey(place)), e] }, would = has(x, p, theirs, { resource, row: next });
     if (!would.ok) return would.code === 'excepted' ? cannot('left_out', leftOut(m, x)) : would.code === 'groups_unreadable' ? cannot('not_ready', 'who is in what cannot be told right now: ask again in a moment') : cannot('yours_alone', `${nameOf(x)} cannot be handed on as you have it: the user lets another one use it`);
-    const again = lift && (() => w.tk.writeLed(w.T, 'what a member may use', (led) => TR.withNot(led, m.key, { door: lift.row.door, resource: lift.row.resource }, { by: lift.row.by, at: lift.row.at })));   // (nothing was given: the word that kept it from that member stands as before)
-    return landed(() => (x.door === VAULT ? door('vault').share(resource, e, { by: 'team' }) : grants().set(x.door, resource, { to: next.to, except: next.except }, 'team')), () => done({ from: [...had, { by: 'member', key: w.me, name: nameNow(w.me) }], ...(on.some((y) => y.tier === 'write-all') ? { less: true } : {}) }), `${nameOf(x)} was not given`, again);
+    const again = lift && (() => WHO.as(WHO.hub('rolled-back'), () => w.tk.writeLed(w.T, 'what a member may use', (led) => TR.withNot(led, m.key, { door: lift.row.door, resource: lift.row.resource }, { by: lift.row.by, at: lift.row.at }))));   // (nothing was given: the word that kept it from that member stands as before)
+    // (the rights it hands on: of what lets the giver in, what it may pass on)
+    const under = mine.hits.filter((h) => passes(x, [h.entry], r.leads(me), w.T).length).map(K.hit);
+    return landed(() => TRAIL.saying({ under }, () => (x.door === VAULT ? door('vault').share(resource, e, { by: 'team' }) : grants().set(x.door, resource, { to: next.to, except: next.except }, 'team'))), () => done({ from: [...had, { by: 'member', key: w.me, name: nameNow(w.me) }], ...(on.some((y) => y.tier === 'write-all') ? { less: true } : {}) }), `${nameOf(x)} was not given`, again);
   });
   const leftOut = (m, x) => `the user left ${called(m.key)} out of ${nameOf(x)}: only the user lets it in`;
   /** …behind the disk: the answer of a write that did not go through is that nothing was given. `back` lays again what was lifted for it; where that cannot be, it is said */
   const landed = (write, then, what, back = null) => { const said = (v) => { if (v && v.ok) return then(); let still = null; if (back) try { back(); } catch { still = ' That it was kept from that member is lifted all the same: say it again with take --not'; } return no(v && v.code === 'vault_locked' ? 'vault_locked' : (v && v.code) || 'not_written', `${what}: ${belt((v && v.error) || 'the list could not be written', 600)}${still ? `.${still}` : ''}`, still ? { lifted: true } : {}); }, r = GS.landing(grants(), write); return r && typeof r.then === 'function' ? r.then(said) : said(r); };
+  /** …written, with the right to `give` beside it for the book of decisions (the person leans on none) */
+  const word = (w, key, act, fn) => TRAIL.saying({ under: TT.usedFor(w.team, w.here, w.T, w.me, 'give', { on: key }) }, () => w.tk.writeLed(w.T, act, fn));
   /** one word into the team's record, by the right to `give` over that member */
-  const says = (w, key, act, fn, more) => { const v = RULE.may(w.team, w.here, { act: 'give', by: w.me, on: key }); if (!v.ok) return v; const wrote = w.tk.writeLed(w.T, act, fn); return { ok: true, member: key, name: nameNow(key), ...more, ...(wrote ? {} : { already: true }) }; };
+  const says = (w, key, act, fn, more) => { const v = RULE.may(w.team, w.here, { act: 'give', by: w.me, on: key }); if (!v.ok) return v; const wrote = word(w, key, act, fn); return { ok: true, member: key, name: nameNow(key), ...more, ...(wrote ? {} : { already: true }) }; };
   const darkWords = (dark) => `What cannot be told now: ${dark.map((d) => `${d.door} (${d.code === 'vault_locked' ? 'the vault is locked' : 'it could not be read'})`).join(', ')}`;
 
   /** …AND TAKES IT BACK: its own shares, or every one by the right to `give` over that member (the lead has it). `not`: not for this one, whoever gives it. `noSharing`: it lets nobody else use what it has */
@@ -249,11 +268,11 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
     const done = (more) => { const l = roster(w); return { ok: true, member: m.key, name: nameNow(m.key), what: belt(wordOf(x), 700), thing: belt(x.name || x.id, 200), ...more, still: stillOf(x, p, l.factsOf(m.key), l) }; };
     if (not) {
       if (isFull && !keptOf(w, m.key, p, x).some((k) => k.here)) return full();
-      const cut = cutter(w.T, x, p, [], { wide: true }), wrote = w.tk.writeLed(w.T, 'what a member may use', (led) => TR.withNot(led, m.key, { door: x.door, resource: x.id }, { by, at })), raw = rawOf(x, roster(w).factsOf(m.key)); cut.look(); return done({ not: true, ...(wrote ? {} : { already: true }), ...(raw ? { raw } : {}), ...whoElse([cut], m.key, r) });
+      const cut = cutter(w.T, x, p, [], { wide: true }), wrote = word(w, m.key, 'what a member may use', (led) => TR.withNot(led, m.key, { door: x.door, resource: x.id }, { by, at })), raw = rawOf(x, roster(w).factsOf(m.key)); cut.look(); return done({ not: true, ...(wrote ? {} : { already: true }), ...(raw ? { raw } : {}), ...whoElse([cut], m.key, r) });
     }
     const gone = mine.filter((s) => wordOf(s.x) === wordOf(x));
     if (!gone.length) { const from = sourcesOf(x, p, its, r), wide = sharesOf(w.T).find((s) => s.x.door === x.door && s.x.id !== x.id && p.homes.includes(s.row) && to.keys.includes(s.e.key)); return no('nothing_to_take', from.length && wide && from.some((s) => s.by === 'member') ? `${called(m.key)} may use ${nameOf(x)} as a part of ${belt(wordOf(wide.x), 300)}, which ${fromWords(from)}: take that back, or take --not keeps this one from it` : from.length ? `${called(m.key)} may use ${nameOf(x)}, and no share gives it that: ${fromWords(from)}. take --not keeps from it what the team has` : `${called(m.key)} may not use ${nameOf(x)}: there is nothing to take`, { from }); }
-    const cut = cutter(w.T, x, p, gone, { clears: person });
+    const cut = cutter(w.T, x, p, gone, { clears: person, mine: (e) => !person && me.keys.includes(e.from) });
     return landed(cut.go, () => { const stays = cut.stays().map((k) => r.keyOf(k) || k).map((k) => ({ key: k, name: nameNow(k) })); return done({ took: gone.filter((s) => s.e.from && cut.went(s)).map(({ e }) => r.keyOf(e.from) || e.from).map((k) => ({ key: k, name: nameNow(k) })), ...whoElse([cut], m.key, r), ...(stays.length ? { stays } : {}) }); }, `${nameOf(x)} was not taken back`);
   });
   /** ONE CHAT IS KEPT FROM IT, AND IT HAS THE RAW API OF THE ACCOUNT: that road knows no single chat (主开发 r18799), so the answer says it → that thing's word, or null */
@@ -270,14 +289,14 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   /** `gone` ([{ row, e }]) OUT OF THE LISTS OF ONE THING, and who has lost it by that besides whom it was taken from → { go(): the write, look(): what another act did is looked at, clear(): …and what hung on it goes, lost(): their names in the rows, unsure(): of somebody it cannot be told now, stays(): whose
    *  place a list did not let go, went(one of `gone`): did that one go }. What hung on it holds no more in that moment; the person takes that out of the lists too (`clears`), in the same write. SO DOES WHAT HAD SLEPT UNDER A WORD OF THE TEAM: a share that would have hung on it were it not kept from somebody, or if that one shared what it has, or were its team not put away. It was
    *  nobody's, so nobody is named for it; it would wake weeks later. A share that went out of the list by the write itself (WHOLE) is one that fell; any other thing whose row is gone is gone itself. `over`: the lists as they stood before that other act, where it is done already, and `then()`: as they stood less the names that it took off, by which what falls is judged: the same act may have left somebody out besides, or made an entry say less, and that clears nothing; `wide`: as `hanging` has it */
-  function cutter(T, x, p, gone, { over = null, then = null, clears = false, wide = false } = {}) {
+  function cutter(T, x, p, gone, { over = null, then = null, clears = false, wide = false, mine = () => false, hung = null } = {}) {   // `mine(entry)`: a share of whoever acts · `hung`: the keys that went, where another act took them (the book of decisions)
     const name = (s) => `${s.row}\0${GM.principalKey(s.e)}`, cut = new Set(gone.map(name)), dark = (e) => { if (!waits(e)) throw e; dim = true; }; let dim = false, fell = [], stuck = [];
     const stands = (how) => { try { const its = hanging(T, x, p, how, wide).filter((s) => !cut.has(name(s))); if (its.some((s) => s.holds === null)) dim = true; return its; } catch (e) { dark(e); return null; } }, held = (wordless) => (stands({ over, wordless }) || []).filter((s) => s.holds === true), had = held(false), slept = clears ? held(true) : [];
     /** …of these, the ones that hold no more; `left`: they stand in the list still */
     const falls = (those, wordless) => { const is = those.length ? stands({ over: then && then(), wordless }) : null, by = new Map((is || []).map((s) => [name(s), s.holds])); return is ? those.filter((s) => !by.has(name(s)) || by.get(name(s)) === false).map((s) => ({ ...s, left: by.has(name(s)) })).filter((s) => s.left || WHOLE.includes(x.door)) : []; };
     /** each out of its list; one that a list does not let go holds up none of the others → what the first of those said, or null */
-    const out = (list) => { let no1 = null; cutting++; try { for (const s of list) { const r = without(x.door, s.row, GM.principalKey(s.e)); if (!r.ok) { stuck.push(s); no1 = no1 || r; } } } finally { cutting--; } return no1; };
-    const look = () => { fell = falls(had, false); }, clear = () => { look(); return out([...new Map([...fell, ...falls(slept, true)].filter((s) => s.left).map((s) => [name(s), s])).values()]); };
+    const keyOf1 = (s) => K.grant(x.door, s.row, GM.principalKey(s.e)), out = (list, under = (s) => (mine(s.e) ? [keyOf1(s)] : [])) => { let no1 = null; cutting++; try { for (const s of list) { const r = TRAIL.saying({ under: under(s) }, () => without(x.door, s.row, GM.principalKey(s.e))); if (!r.ok) { stuck.push(s); no1 = no1 || r; } } } finally { cutting--; } return no1; };
+    const look = () => { fell = falls(had, false); }, fallen = (list) => WHO.as(WHO.hub('share-fell'), () => out(list, () => hung || gone.map(keyOf1))), clear = () => { look(); return fallen([...new Map([...fell, ...falls(slept, true)].filter((s) => s.left).map((s) => [name(s), s])).values()]); };
     return {
       go: () => { const r = out(gone); if (r && stuck.length === gone.length) return r; if (clears) clear(); else look(); return { ok: true }; }, look, clear, unsure: () => dim, went: (s) => !stuck.some((y) => name(y) === name(s)), stays: () => { let led = null; try { led = (roster({ T, here: [] }).led || {}).key; } catch (e) { dark(e); } return [...new Set(stuck.map((s) => s.e.key || led).filter(Boolean))]; },
       lost: () => { const whom = new Map(); try { const t = roster({ T, here: [] }); for (const s of fell) { const m = t.of(s.e.key), h = m ? has(s.x, s.q, t.factsOf(s.e.key)) : { ok: true }; if (h.code === 'groups_unreadable') dim = true; else if (!h.ok) whom.set(m.key, s.e.key); } } catch (e) { dark(e); } return [...whom.values()]; },
@@ -332,7 +351,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
         for (const [T, of] of its) for (const id of new Set(at.ids.values())) {
           if (![...of].some((y) => on(y).has(id))) continue;
           const x = { door: d, id }, mine = [...at.ids].filter(([, i]) => i === id).map(([r]) => r), p = part(x);
-          const cut = cutter(T, x, p ? { ...p, homes: [...new Set([...p.homes, ...mine])] } : { homes: mine, things: [{ door: d, resource: id }] }, [], { over, then, clears: true }), r = cut.clear(); if (r) log(`${T}: what hung on somebody who was taken off a list stays in it (${r.code || 'no code'})`);
+          const cut = cutter(T, x, p ? { ...p, homes: [...new Set([...p.homes, ...mine])] } : { homes: mine, things: [{ door: d, resource: id }] }, [], { over, then, clears: true, hung: [...at.was].flatMap(([row, was]) => { const is = keys(grants().rowsFor(d, row)[0]); return [...keys(was)].filter((k) => k && !is.has(k)).map((k) => K.grant(d, row, k)); }) }), r = cut.clear(); if (r) log(`${T}: what hung on somebody who was taken off a list stays in it (${r.code || 'no code'})`);
           const fell = cut.lost(), stuck = cut.stays(), dim = cut.unsure(); for (const k of fell) put(lost, T, k); for (const k of stuck) put(stays, T, k); unsure = unsure || dim; if (fell.length || stuck.length || dim) things.set(wordOf(x), x);
         }
       }
@@ -375,7 +394,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), grants = () 
   };
   const told = (fn) => (ask, caller) => { const r = fn(ask, caller); return r && typeof r.then === 'function' ? r.then((v) => lockTold(v, caller)) : lockTold(r, caller); };
 
-  return { uses, give: told(give), take: told(take), places, cutPlace, waysOf, below };
+  return { uses, mayAsk: (ask, caller) => guarded(() => mayAsk(ask, caller)), lets, give: told(give), take: told(take), places, cutPlace, waysOf, below };
 }
 
 /** A CHAT OF THE TEAM WAS CLEARED, AND WHAT IT HAS BY OTHERS OF IT, AND LETS THEM USE, GOES ALONG WITH ITS PLACE (主开发 r18288: a member's rows and rights go with the window). The team's record says what has not followed yet, one row a clear (src/task-groups.js sharesOwed); each share that names the old one, as the one who has it or as the one who gave it, goes
@@ -401,10 +420,10 @@ function followOver({ tasks, grants = () => null, doors = {}, log = () => {} }) 
     const all = (list, put) => { for (const x of list) { const w = put(x); if (!w || !w.ok) return w || { ok: false, code: 'failed' }; } return { ok: true }; };
     const open = !whole ? { ok: true } : behind.has('open') ? { ok: false } : GS.landing(g, () => g.moveShares(team, f, t, 'team'));
     // (by the row whose marks hold: a member that the vault never marked is not marked for it here)
-    const vaulted = (act) => GS.landing(g, () => (unread() ? { ok: false, code: 'store_unread' } : all(rowsAt(VAULT), ({ resource }) => {
+    const vaulted = (act) => GS.landing(g, () => WHO.as(WHO.hub('clear'), () => (unread() ? { ok: false, code: 'store_unread' } : all(rowsAt(VAULT), ({ resource }) => {
       const v = typeof doors.vault === 'function' ? doors.vault() : null, [row] = v ? v.rowsOf(resource) : []; if (!v || (row && row.unverifiedLocked)) return { ok: false, code: 'vault_locked' }; if (row && row.unverifiedMarks) return { ok: false, code: 'marks_unread' };
-      return all(goes((row && row.to) || []), (x) => act(v, resource, x));
-    })));
+      return all(goes((row && row.to) || []), (x) => TRAIL.saying({ under: [K.grant(VAULT, resource, x.was)] }, () => act(v, resource, x)));
+    }))));
     const gone = [], comes = () => vaulted((v, resource, x) => { gone.push(`${resource}\0${x.was}`); return x.now ? v.share(resource, U.scopedMember({ kind: 'member', team, key: x.now.key, from: x.now.from }, U.scopesOf(x.now)), { by: 'team' }) : { ok: true }; });
     const leaves = (r) => (r && r.ok && gone.length ? vaulted((v, resource, x) => (gone.includes(`${resource}\0${x.was}`) ? v.revoke(resource, x.was, { by: 'team' }) : { ok: true })) : r), sealed = waits ? { ok: false } : behindOthers(team, () => { const first = comes(); return first && typeof first.then === 'function' ? first.then(leaves) : leaves(first); }), asked = opens;
     return Promise.all([open, sealed]).then(([a, b]) => {

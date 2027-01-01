@@ -14,6 +14,7 @@ const TR = require('../team-record.js');
 const RIGHTS = require('../team-rights.js');
 const STAMP = require('../list-stamp.js');
 const { sameConversation } = require('../task-membership.js');
+const TRAIL = require('./trail.js'), TT = require('../trail-team.js');   // the book of decisions: by which right that was given, or taken back
 
 const WORD = /^manage(?::|$)/i;
 /** is what `give` or `take` names a right to manage, and no thing to use */
@@ -62,7 +63,9 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     return { ...(fell.length ? { fell } : {}), ...(less.length ? { less } : {}) };
   };
   const full = () => no('list_full', 'the team\'s record holds as many rights as it can: nothing was given. Take back what nobody needs any more');
-  const write = (w, fn) => w.tk.writeLed(w.T, ACT, fn);
+  /** `under`: the rights it is done by, for the book of decisions (the person leans on none) */
+  const write = (w, fn, under = []) => TRAIL.saying({ under }, () => w.tk.writeLed(w.T, ACT, fn));
+  const mayBy = (w, act, o) => TT.usedFor(w.team, w.here, w.T, w.me, act, o);
 
   const give = ({ member, what, over = null, pass = false } = {}, caller) => {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; const a = actsOf(what); if (!a.ok) return a;
@@ -76,7 +79,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     }
     // «may be passed on» is said of the row: it would come to hold over somebody it was not said of
     for (const row of rows) { const had = TR.passClash(w.raw.led, row); if (had) { const whom = had.over === 'team' ? 'the whole team' : had.over.map((k) => (k === TR.OWN ? 'whom it opens itself' : called(k))).join(', '); return no('pass_differs', `${called(m.key)} ${had.by === null ? 'has' : 'was given'} manage:${row.act} over ${whom} and may${had.pass ? '' : ' not'} pass that on: ${had.pass ? 'say --pass here too, or take that back first (take … --pass)' : 'name those here too, or give this without --pass'}`); } }
-    if (!TR.manageRoom(w.raw.led, rows)) return full(); const wrote = write(w, (led) => rows.reduce((l, row) => TR.withManage(l, row, now()), led)), S = standingNow(w);
+    if (!TR.manageRoom(w.raw.led, rows)) return full(); const wrote = write(w, (led) => rows.reduce((l, row) => TR.withManage(l, row, now()), led), [...new Set(rows.flatMap((r) => mayBy(w, r.act, { passes: true })))]), S = standingNow(w);
     if (wrote) log(`${w.T}: ${w.me || 'the person'} gave ${m.key} ${rows.map((r) => r.act).join(', ')}`);
     return { ok: true, manage: true, member: m.key, name: nameNow(m.key), may: hasNow(S, w, m.key, a.acts, true), ...(!bound && rows.some((r) => Array.isArray(r.over) && r.over.includes(TR.OWN)) ? { own: true } : {}), ...(wrote ? {} : { already: true }) };
   };
@@ -100,7 +103,8 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
       if (a.all) touched = touched.filter((act) => over(act).length); const odd = a.all ? from.filter((k) => !touched.some((act) => over(act).includes(k))) : from.filter((k) => a.acts.some((act) => !over(act).includes(k)));
       if (odd.length) return no('nothing_to_take', `${called(m.key)} was not given ${a.all || a.acts.length === 1 ? 'that' : 'all of that'} over ${word(odd)}: there is nothing to take`, { ask: w.team.lead });
     }
-    const acts = touched; write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led)); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
+    const acts = touched, own = its.filter((r) => acts.includes(r.act) && r.by !== null && w.me && sameConversation(r.by, w.me));   // (one takes back what it gave by having given it; anybody else's by the right to give over that member)
+    write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led), [...new Set([...mayBy(w, 'give', { on: m.key }), ...own.flatMap((r) => TT.keysOf(w.T, { ...r, to: m.key }))])]); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
     const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), touched2 = fellOf(was, hangs(w), w, m.key);
     return { ok: true, manage: true, member: m.key, name: nameNow(m.key), took: acts, ...(pass ? { pass: true } : {}), ...(from ? { over: from.map((k) => (k === TR.OWN ? TR.OWN : nameNow(k))) } : {}), still, ...touched2 };
   };

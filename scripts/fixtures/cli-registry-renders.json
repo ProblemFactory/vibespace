@@ -90,10 +90,10 @@
     "sha256": "0ff706ba83f729d77e3b25ca38f8b0f502be3b1a71f7e90d27eb0e643e4e4323"
    },
    "now": {
-    "bytes": 967,
-    "sha256": "02c30ccce295a85465160eff2c6d0c9fad1c63147dbf4663d157347698c31d2b"
+    "bytes": 971,
+    "sha256": "0c5435b243c04beaf0b555053ee766e57ec7c8f3fbe4fd611c5354a40daaa6b0"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · one group / none · read": {
    "base": {
@@ -101,10 +101,10 @@
     "sha256": "92bfd3f34db652460290b1a1b0fb1755acc2f3862af9f9f57dfbc837d2675507"
    },
    "now": {
-    "bytes": 1090,
-    "sha256": "50b7b50265c130898633fb8d38a03d8c2f8cd0718ed8ba10e1bcd3eb0fc8775c"
+    "bytes": 1094,
+    "sha256": "9d638248cfac64679ccfab0611cd022837a103768ec751438a0e9d736a0d1193"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · one group / none · request": {
    "base": {
@@ -112,10 +112,10 @@
     "sha256": "e677cf377fb3fbcdf41764c715c4514132be35d0a4df86ab7e2e5d8d12a049da"
    },
    "now": {
-    "bytes": 1090,
-    "sha256": "7bcb769803777d613bc3bfc2720c5b964cac848d59476105e4622a873e2ef2a1"
+    "bytes": 1094,
+    "sha256": "42309ce4fd1d4b89a1c5606e6fd3afddfc9b364856fd33b202dd1017b0f8349e"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · several groups": {
    "base": {
@@ -123,10 +123,10 @@
     "sha256": "078423795f344cefd0af209b4b56439a9cfbfdc8f9ee6b0d0d0c50fc7c0b5e7f"
    },
    "now": {
-    "bytes": 980,
-    "sha256": "adc26eacdb2cb7562b1bf100c9ca1c79ee40546c86a719eca68eded88dac06a0"
+    "bytes": 984,
+    "sha256": "21175eae440b1a13ad417a242ea48e52b2b1be9059bc1beb5e6df9e5256ed1da"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · several groups · read": {
    "base": {
@@ -134,10 +134,10 @@
     "sha256": "6670eb40ca5a4fac4b66c8efafa34d887eb3677fc6e3189740ebf80d4e06ce76"
    },
    "now": {
-    "bytes": 1103,
-    "sha256": "43cb30fd37f221fbbd32012a5e4f30acaf7e876fe9b0ace53b3457ce6400cf49"
+    "bytes": 1107,
+    "sha256": "ef344f13d5f2891b297be57d0ba94f8637e09f7dfd3719d72385d4409eea3c5d"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · several groups · request": {
    "base": {
@@ -145,10 +145,10 @@
     "sha256": "cdb15dd9a30ae4a435255ee0d91200922845d8265c457ab051c23aebd742fe17"
    },
    "now": {
-    "bytes": 1103,
-    "sha256": "396441c2c23c7af0ccb22256dd8d3c3ac92eeebdecc7e8402d1483cc2a828210"
+    "bytes": 1107,
+    "sha256": "f5dc8be2cfb7e4dc9ff704c9222a2ee85e4a6f62614fe0024b943ee91d9af426"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · manager · several groups · read": {
    "base": {
@@ -156,10 +156,10 @@
     "sha256": "f82a9423735c2723d6d0a4014b29eb750c68db390ae33d1f8aa44ec33b64056e"
    },
    "now": {
-    "bytes": 1238,
-    "sha256": "e65c50c4e8c39d80a5a244285c82037c6a1031fca37ac4dca6911748da9ad2ba"
+    "bytes": 1242,
+    "sha256": "2a90a2e88271f2136ebde2b13acc21fb9b2ac4052bdd188018c6acb41ebaa891"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, channels after jobs (+24 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · lane agent-context-owner-facts (B-7960 b): the ask paragraph / segment names the tray in the hub's words — its label in the owner's language + its CURRENT place (src/tray-words.js over the chrome settings; here the default: the “For you” tray at the bottom right), never a literal place · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · status only": {
    "base": {
@@ -167,10 +167,10 @@
     "sha256": "e5c0f6df7dafe8009d46880e4dbf1701fec8c8e786802f57716f1fc4bb380abd"
    },
    "now": {
-    "bytes": 431,
-    "sha256": "1908742cc0e2f843ae95860b098b195936a69d84e7aa86d1ba087e7ad5f22d9a"
+    "bytes": 435,
+    "sha256": "6ac8ec996c97512521e887494734e7dfb62b30ebec5ee1456993655c8ca1afa3"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, − ask|task|jobs (a closed toggle's manual is no longer pointed at — 2.211.0) (+10 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · 2.369.470 (row B-5418): `working` is asked of nobody"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, − ask|task|jobs (a closed toggle's manual is no longer pointed at — 2.211.0) (+10 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · the owner, 2026-12-31: + the why topic in the docs pointer · 2.369.470 (row B-5418): `working` is asked of nobody"
   },
   "reminder · every toggle off": {
    "base": {
@@ -178,10 +178,10 @@
     "sha256": "dd48164665ff89d500b71946d6ded11459f62994415f41052882936048bc7497"
    },
    "now": {
-    "bytes": 308,
-    "sha256": "1fcfea68a0635a78ad016de2bd0e92ebe43d75528c76d3c07f52b5d812c48929"
+    "bytes": 312,
+    "sha256": "1ad9b624ec65112639ca19d5c080c8cb8f4fdfa762447f3461e8eb5bd591ca99"
    },
-   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, − status|ask|task|jobs (a closed toggle's manual is no longer pointed at — 2.211.0) (+3 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B)"
+   "change": "the docs pointer names every OPEN row's topic in row order: + design|exit|window|apps, − status|ask|task|jobs (a closed toggle's manual is no longer pointed at — 2.211.0) (+3 B) · lane agent-feedback (.301): + the vibespace-feedback segment (88 B) and `feedback` in the docs pointer · lane vault-e2e-password: + `vault` in the docs pointer (vibespace-vault, index-only — 6 B) · + remote (vibespace-remote, lane device-act-audit .315: the acts the hub took on a machine for THIS conversation; index-only) (+7 B) · design q-046 (lane automation-keys-core): + `api` in the docs pointer (+4 B) · the owner, 2026-12-31: + the why topic in the docs pointer"
   },
   "no-group intro": {
    "base": {

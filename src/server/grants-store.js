@@ -18,8 +18,9 @@
  *  · LIVE: every change is mirrored into the server-owned `grants` StateSync store (key = door + NUL + resource, value
  *    = the public row) so every open client redraws at once (the multi-client law); a client's state-set into it is
  *    refused (`clientWrites:false`); its version persists here so a client never sees a rollback.
- *  · AUDITED: one line per write to data/grants-audit.jsonl — who, when, which row, the principals added / removed in
- *    `to` and in `except` (principal keys: ids, never a value — a grant holds none). Rotated at 4 MiB (one `.1`).
+ *  · SAID IN THE BOOK OF DECISIONS (src/trail.js, src/server/trail.js): one act is one line, made here at the act (`land`): who (minted, src/server/who-acts.js, never the word a door hands on), what of which row, with the settings
+ *    before and after, and by which right. It rides in this very file (`trail`) in the write that holds the decision, until the book has it: a hub that is killed loses both or none. A changed id is no line of these rows: `renamed` says it.
+ *    (The record before it, data/grants-audit.jsonl, is written by this release no more: each start's beginning reads it, for an older release that ran in between writes there.)
  *  · «除了» LEAVES BY NAME ONLY (lane held-except-doors, 2026-10-31): a write keeps every exception the stored row holds
  *    unless it NAMES it (`removeExcept` — principal keys or entries: what the page SAID it takes away, «X will no longer be
  *    excluded»); one left out unnamed is refused `except_unnamed` (GM.exceptUnnamed — the sentence GM.EXCEPT_UNNAMED_WORDS),
@@ -52,8 +53,8 @@ const { WORDS: OVER_WORDS } = require('../list-stamp.js');
 const { AsyncLocalStorage } = require('async_hooks');
 const { redactSecrets, secretName, REDACTED } = require('../secret-shapes.js');   // lane held-except-doors r6: a repaired row's raw `except` is named masked
 const { SyncStore } = require('../sync-store.js');
+const TRAIL = require('./trail.js'), WHO = require('./who-acts.js');   // the book of decisions, and who acts now
 
-const AUDIT_ROTATE_BYTES = 4 * 1024 * 1024;
 const STORE_REFUSALS = Object.freeze(['not_written', 'store_unreadable', 'except_unnamed', 'only_unnamed', 'store_owed', 'not_landed']);   // r12339: + store_owed (its own boot step still owed)   // lane lg-group-parents: + only_unnamed (a marked «仅本组» entry written silent on the flag)
 
 /** B-574d: THE CHANGES OF ONE REQUEST, or of one step that asks (`answering`): each change of a grant made in its async chain is noted here, till it is `over` */
@@ -66,14 +67,13 @@ class GrantsSync extends SyncStore {
 }
 
 const keyOf = (door, resource) => GM.rowKey(door, resource);
-// lane lg-group-parents: a «仅本组» entry is its own word in the audit (`group:X (only)`) — a flip of the flag is an added + a removed
+// lane lg-group-parents: a «仅本组» entry is its own word here (`group:X (only)`)
 const keysOf = (list) => (Array.isArray(list) ? list.map((e) => { const k = GM.principalKey(e); return k && e && e.only === true ? `${k} (only)` : k; }).filter(Boolean) : []);
-const diff = (was, now) => ({ added: now.filter((k) => !was.includes(k)), removed: was.filter((k) => !now.includes(k)) });
 
-function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, memory = false, idChanges = null, writer = null } = {}) {
+function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(), log = () => { }, memory = false, idChanges = null, writer = null, trail = null } = {}) {   // trail: the book, where it is not the one of `dataDir` (a suite's)
   if (!dataDir && !memory) throw new Error('grants-store: dataDir is required (or memory: true — a store that keeps nothing on disk)');
   const file = memory ? null : path.join(dataDir, 'grants.json');
-  const auditFile = memory ? null : path.join(dataDir, 'grants-audit.jsonl');
+  const book = memory ? TRAIL.NONE : trail || TRAIL.of(dataDir, { writer, log, now }), ride = book.riding('grants', () => [...(flying ? flying.lines : []), ...owedLines].map((l) => l.line));
   let standingLinksOf = null;   // row B-98ea lane A (主开发 r7041): the link engine's getter of the standing link ids (none: closed)
   const rows = new Map();          // door\0resource → the normalized row
   const bad = [];                  // rows on disk this release cannot read (kept, reported, never matched)
@@ -89,6 +89,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.rows)) throw new Error('not a grants document');
     syncVersion = Number(raw.syncVersion) || 0;
     if (raw.followed !== undefined) place.followed = raw.followed;
+    ride.back(raw.trail);   // the lines of the last life that its file does not know to be in the book: asked in `trailBegins`
     for (const r of raw.rows) {
       const n = GM.normRow(r);
       if (n.ok) rows.set(keyOf(n.row.door, n.row.resource), GM.asSaved(n.row));
@@ -106,14 +107,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   for (const [k, r] of rows) sync.data[k] = GM.publicRow(r);
   const listeners = new Set();
 
-  const docOf = (version) => ({ v: 1, rows: [...rows.values(), ...bad], ...(waits.size ? { outWaits: [...waits.values()] } : {}), syncVersion: version, ...place });
-  const audit = (line) => {
-    if (!auditFile) return;
-    try {
-      try { if (fs.statSync(auditFile).size > AUDIT_ROTATE_BYTES) fs.renameSync(auditFile, `${auditFile}.1`); } catch { }
-      fs.appendFileSync(auditFile, JSON.stringify(line) + '\n', { mode: 0o600 });
-    } catch (e) { log(`[grants] audit line not written: ${e && e.message}`); }
-  };
+  const docOf = (version, lines) => ({ v: 1, rows: [...rows.values(), ...bad], ...(waits.size ? { outWaits: [...waits.values()] } : {}), syncVersion: version, ...place, ...(lines.length ? { trail: lines } : {}) });
   const copy = (r) => JSON.parse(JSON.stringify(r));
   const UNREADABLE_ROW = (door, resource) => ({ door, resource, to: null, unreadable: true });
   // r12339 (主开发 r12339 (2), lane hub-loop-stalls): THE STORE's OWN BOOT STEP OWED — data/grants.json missing while its lists wait to be
@@ -183,12 +177,12 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   // ── the way to the disk (B-574d, 主开发 r17398 / r17625) ───────────────────────────────────────────────────────────────────
   // WHAT IS NOT ON THE DISK AS MEMORY HAS IT: row key → { was: the row the DISK has (null: none), seq: its last change, note: what its marker keeps beside it }
   const open = new Map();
-  // ONE SNAPSHOT for whoever writes this file (a change of a row, of an id, of what waits to be left out): the bytes with the open rows in them, the number of the ids they follow, the audit lines and the
+  // ONE SNAPSHOT for whoever writes this file (a change of a row, of an id, of what waits to be left out): the bytes with the open rows in them, the number of the ids they follow, the lines of the book and the
   // waiting names that go with them. Landed, all of it is told; failed, all of it is owed again, in front of what came since
   let seq = 0, landedSeq = 0, flying = null, wanted = false;   // `wanted`: an empty document too (ensureFile)
-  let movesSaid = 0;                 // rows gone by a new id that are owed, as the journal has said it (once, not at each try)
+  let movesSaid = 0, movesOwed = 0;  // rows gone by a new id that are owed, as the journal has said it (once, not at each try), and how many there are
   const doubt = new Map(), aside = new Map();   // rows of the writes whose thread was lost with them, every one of them (key → [row]), till the next one lands; and the rows that differ from the disk's by no act of anybody (a new id, the lists from before this store): key → seq
-  let owedLines = [];                // { k, line, move? }: what the audit has not been told, for the bytes that hold it are not on disk
+  let owedLines = [];                // { ks: its rows, line, stays? }: lines of the book whose act is not on disk yet (`stays`: of an act that is never taken back)
   const asked = new Set();           // the changes somebody waits for (hear)
   const markers = new Map();         // door → the one that marks its members (markedBy, marksOf)
   const landings = new Set(), noteWaits = new Set();
@@ -209,11 +203,11 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** …and the narrower of them all: `o` itself where none of them has less */
   const least = (k, o, air) => mayLie(k, o, air).reduce((a, b) => { const v = between(k, a, b); return !v.takes ? a : !v.gives ? b : { was: v.row, had: v.row }; });
   function bytesNow() {
-    flying = { seq, rows: new Map([...open].map(([k, o]) => [k, { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note), note: o.note }])), number: place.followed ?? null, lines: owedLines, waits: waitsDue };
-    owedLines = []; waitsDue = false;
+    flying = { seq, rows: new Map([...open].map(([k, o]) => [k, { was: rows.get(k) || null, had: vouched(k, rows.get(k) || null, o.note), note: o.note }])), number: place.followed ?? null, lines: owedLines, moves: movesOwed, waits: waitsDue };
+    owedLines = []; movesOwed = 0; waitsDue = false;
     // where there was no file, and there is nothing to put in one, none is made: the boot reads from that whether the store was deleted (server/migrations.js grantsStoreBoot)
     if (absent && !wanted && !rows.size && !bad.length && !doubt.size) { const due = flying.waits; wentOut(true); waitsDue = waitsDue || due; return null; }
-    return JSON.stringify(docOf(sync.version), null, 1);
+    return JSON.stringify(docOf(sync.version, [...ride.doc(), ...flying.lines.map((l) => l.line)]), null, 1);
   }
   function hand() {
     if (!file || unreadable) return;
@@ -227,7 +221,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const went = []; doubt.clear(); for (const [k, n] of aside) if (n <= f.seq) aside.delete(k);
     for (const [k, x] of f.rows) { const o = open.get(k); if (o && o.seq <= f.seq) open.delete(k); else if (o) Object.assign(o, { was: x.was, had: x.had }); went.push({ ...ofKey(k), note: x.note }); }
     for (const a of asked) if (a.seq <= f.seq) asked.delete(a);
-    for (const l of f.lines) audit(l.line);
+    ride.went(f.lines.map((l) => l.line));
     if (ids) ids.landed(place, f.number);
     for (const [door, m] of markers) { const its = m.landed ? went.filter((x) => x.door === door) : []; if (its.length) m.landed(its); }
     for (const w of [...waits.values()]) if (w.code === 'not_landed') api.leaveOutAlong(w.from, w.to, w.by, w);
@@ -238,9 +232,10 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   function stayed(err) {
     const f = flying, code = (err && err.code) || 'write failed'; flying = null;
     if (f) { owedLines = [...f.lines, ...owedLines]; waitsDue = waitsDue || f.waits; }
+    if (f) movesOwed += f.moves;
     if (code === 'EDROPPED') { if (f && err.posted) for (const [k, x] of f.rows) { const l = doubt.get(k) || []; if (!l.some((y) => JSON.stringify(y.was) === JSON.stringify(x.was))) doubt.set(k, [...l, x]); } return; }   // nothing failed, the same is made again (its thread was lost with it: it may have landed)
     if (code === 'EEXIST' && absent) { unreadable = `${path.basename(file)} was not there when this start read it, and is there now`; log(`[grants] ${unreadable} — nothing is written over it; every grant is refused by name until the next start reads it`); noteSettled(true); return; }
-    const moves = owedLines.filter((l) => l.move === true).length;
+    const moves = movesOwed;
     if (moves > movesSaid) log(`[grants] ${moves} row(s) go by a conversation's new id in memory and are not on disk yet (${code}) — written with the next write that lands, else followed again at the next start`);
     movesSaid = Math.max(moves, movesSaid);
     takeBack([...open.keys()]); noteSettled(true);
@@ -267,11 +262,12 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       put(c.k, c.next); Object.assign(open.get(c.k), { seq: n, note: c.note });
       const left = { was: c.next, had: c.had === undefined ? vouched(c.k, c.next, c.note) : c.had };
       for (const a of asked) if (!a.taking && a.keys.has(c.k) && between(c.k, left, a.keys.get(c.k)).gives) { if (!a.back) for (const k of a.keys.keys()) rest.add(k); a.back = true; }   // (whoever asked for more than stands now, also one whose act took something from what was given a moment before)
-      const mine = [...(flying ? flying.lines : []), ...owedLines].filter((l) => l.k === c.k && !l.move).pop(), by = mine ? mine.line.by : 'user';
-      const side = (f) => { const d = diff(keysOf(c.was && c.was[f]), keysOf(c.next && c.next[f])), safe = (l) => l.map((x) => redactSecrets(String(x)).text); return { added: safe(d.added), removed: safe(d.removed) }; };
-      c.line = { at, by, op: c.next ? 'set' : 'remove', door: c.door, resource: c.resource, to: side('to'), except: side('except'), note: 'a write did not reach the disk: what it gave was taken back', why: 'not-landed' };
-      owedLines.push({ k: c.k, line: c.line });   // behind the line of what it takes back: the audit tells both, once the bytes that hold neither are on disk
+      Object.assign(c, { by: open.get(c.k).by || 'user', why: 'not-landed' });
     }
+    // …AND THE BOOK HAS IT AS WHAT IT IS, behind the line of what it takes back: nobody's act, but the storage's no (one line for each line that is taken back: `of`)
+    const lay = [...(flying ? flying.lines : []), ...owedLines].filter((l) => !l.stays), from = new Map();
+    for (const c of changes) for (const s of GM.setsOf(c.was, c.next)) { const l = lay.filter((x) => x.line.sets.some((y) => y.k === s.k)).pop(), n1 = l ? l.line.n : 0; if (!from.has(n1)) from.set(n1, { ks: new Set(), sets: [] }); from.get(n1).ks.add(c.k); from.get(n1).sets.push(s); }
+    for (const [of, x] of from) says({ sets: x.sets, by: WHO.hub('not-saved'), how: 'not-saved', of: of || null, at }, x.ks);
     log(`[grants] ${changes.length} row(s) of who may use what were not saved: what was given is taken back, what was taken away stays so and is written by itself`);
     hand(); changes.forEach((c) => tellOf(c, c.was));
     const more = [...rest].filter((k) => !keys.includes(k)); if (more.length) takeBack(more, air);
@@ -282,19 +278,22 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const from = o.had || o.was, names = (l) => JSON.stringify(keysOf(l).sort()), as = new Map(((from && from.to) || []).map((e) => [m.says(e), e])), to = next.to.map((e) => as.get(m.says(e)));
     return from && names(from.except) === names(next.except) && to.every(Boolean) ? { row: { ...next, to }, note: back() } : { row: next, note: m.undecide(resource), undecided: true };
   }
-  /** ONE write of one or more row changes `[{k, next, line, note?}]`: memory, the mirror and the listeners at once, the file by the store writer, the audit lines as it lands. `carried`: rows from the lists of
-   *  before this store (seed), nobody's giving here: they stay in memory and owed, and a next start carries them again. */
-  function land(changes, { carried = false, taking = false } = {}) {
-    const was = changes.map((c) => rows.get(c.k) || null), had = changes.map((c, i) => (file ? vouched(c.k, was[i], (open.get(c.k) || {}).note) : null)), act = { seq: ++seq, keys: new Map(), back: false, taking, hear };   // (keys: each row as this act left it; `taking`: a click that takes somebody out and asks for nothing else of the row, a Deny over an Allow on its way: what others were given there and is on no disk yet is not its own)
+  /** a line of the book, owed with the rows `ks` (src/server/trail.js make: who, and by which right, is asked there) */
+  function says(act, ks, stays = false) { for (const line of book.make({ act: 'grant', ...act })) owedLines.push({ ks: new Set(ks), line, ...(stays ? { stays: true } : {}) }); }
+  /** ONE write of one or more row changes `[{k, door, resource, next, by, at, why?, group?, note?, gone?}]`: memory, the mirror and the listeners at once, the file by the store writer, and ONE LINE OF THE BOOK in that very write.
+   *  `carried`: rows from the lists of before this store (seed), nobody's giving here: they stay in memory and owed, and a next start carries them again. `say`: what the line says beside the rows: `by`, where it is a rule of the
+   *  hub's that the word does not name, `under`, `how`, `more` sets */
+  function land(changes, { carried = false, taking = false, say = {} } = {}) {
+    const { more = [], ...said } = say, was = changes.map((c) => rows.get(c.k) || null), sets = file ? changes.flatMap((c, i) => [...GM.setsOf(was[i], c.next), ...(c.gone || [])]).concat(more) : [], had = changes.map((c, i) => (file ? vouched(c.k, was[i], (open.get(c.k) || {}).note) : null)), act = { seq: ++seq, keys: new Map(), back: false, taking, hear };   // (keys: each row as this act left it; `taking`: a click that takes somebody out and asks for nothing else of the row, a Deny over an Allow on its way: what others were given there and is on no disk yet is not its own)
     changes.forEach((c, i) => {
       put(c.k, c.next); takenOff(c.k, was[i], c.next); if (!file) return;
-      owedLines.push({ k: c.k, line: c.line, ...(carried ? { move: 'row' } : {}) });
       const o = open.get(c.k); if (carried && !o) { aside.set(c.k, act.seq); return; }
       const note = c.note || (o && o.note) || null;   // (a change with no mark of its own, a Task Group that is deleted: the members it leaves are the ones marked before it, and their number is not on disk yet)
-      open.set(c.k, { was: o ? o.was : was[i], had: o ? o.had : had[i], seq: act.seq, note });
+      open.set(c.k, { was: o ? o.was : was[i], had: o ? o.had : had[i], seq: act.seq, note, by: carried && o ? o.by : c.by });
       act.keys.set(c.k, { was: c.next, had: vouched(c.k, c.next, note) });
     });
-    if (!file) for (const c of changes) { const m = markerOf(c.line.door); if (m.landed) m.landed([{ door: c.line.door, resource: c.line.resource, note: c.note || null }]); }
+    if (!file) for (const c of changes) { const m = markerOf(c.door); if (m.landed) m.landed([{ door: c.door, resource: c.resource, note: c.note || null }]); }
+    says({ sets, word: changes[0].by, at: changes[0].at, how: changes.some((c) => c.repaired) ? 'repaired' : changes[0].by === 'import' ? 'backup' : null, ...said }, changes.map((c) => c.k), carried);
     hand();
     if (file && !carried) noted(act);
     changes.forEach((c, i) => tellOf(c, was[i]));
@@ -352,7 +351,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   /** at a start, and in a suite: what is owed lands now, within the writer's bound → whether it is on disk */
   api.landNow = (waitedBy = 'grants.json') => { if (!file) return true; if (unreadable) return false; if (!W().pending(file)) return true; const r = W().flushSync([file], { waitedBy }); return !r.deferred && !unreadable && !(r.left || []).some((x) => x.file === file); };
   function tell(c, was) {
-    for (const fn of listeners) { try { fn({ door: c.line.door, resource: c.line.resource, row: c.next ? copy(c.next) : null, was: was ? copy(was) : null, by: c.line.by, ...(c.line.why ? { why: c.line.why, ...(c.line.group ? { group: c.line.group } : {}) } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
+    for (const fn of listeners) { try { fn({ door: c.door, resource: c.resource, row: c.next ? copy(c.next) : null, was: was ? copy(was) : null, by: c.by, ...(c.why ? { why: c.why, ...(c.group ? { group: c.group } : {}) } : {}) }); } catch (e) { log(`[grants] a change listener threw: ${e && e.message}`); } }
   }
   /** The change one `{door, resource, to, except, removeExcept?}` asks for → `{ok:true, change|null (nothing to do), row, was}` |
    *  a refusal (lane held-except-doors: an exception `was` holds that `except` leaves out unnamed ⇒ `except_unnamed`). */
@@ -384,7 +383,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // lane held-except-doors r4 (主开发's acceptance of r3, MAJOR): a row this release cannot read (kept «judged as it is» at load)
     // holds NO exception a door could have shown (GM.publicRow publishes none for it) — so none can be named, and the Save
     // that replaces it is a REPAIR (the dialogs promise it: «save it again»). The writer accepts it and names what it drops
-    // ITSELF, in the audit line (`repaired`); never a refusal (r3 refused every repair except_unnamed, for ever)
+    // ITSELF, in its line of the book (how: `repaired`); never a refusal (r3 refused every repair except_unnamed, for ever)
     const nw = was ? GM.normRow(was) : null;
     const raw = nw && !nw.ok ? was : null;
     v.row = GM.marksAfter(goesOnAs || (laid && was ? { ...was, except } : was), v.row, { person: !goesOnAs && /^user\b/.test(by), by });   // row B-2484: which entries are the hub's own (`laid`: the vault's writer hands on the marks of the list it was given; `goesOnAs`: the row that goes on here under a new name, nobody's giving)
@@ -395,11 +394,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     const carried = (r) => (r ? { rule: r.rule, blocks: r.blocks, cleared: r.cleared } : {});
     const removing = !v.row.to.length && !v.row.except.length && !v.row.rule && !(v.row.blocks && v.row.blocks.length) && !v.row.cleared;   // r937 MUST 2: a row a removal emptied is KEPT (`cleared`)
     if (removing ? !was : (was && JSON.stringify({ to: was.to, except: was.except, ...carried(was) }) === JSON.stringify({ to: v.row.to, except: v.row.except, ...carried(v.row) }))) return { ok: true, change: null, k, row: was, was };
-    // r9: the audit's own key lists pass the masker too, by value (a token-shaped conversation key is never written in clear)
-    const byValue = (dd) => ({ added: dd.added.map((x) => redactSecrets(String(x)).text), removed: dd.removed.map((x) => redactSecrets(String(x)).text) });
-    const d = { to: byValue(diff(keysOf(was && was.to), removing ? [] : keysOf(v.row.to))), except: byValue(diff(keysOf(was && was.except), removing ? [] : keysOf(v.row.except))) };
-    // r5 (主开发's acceptance of r4, MINOR): `dropped` = exactly the stored entries this write does NOT keep (by principal key, else
-    // by their raw shape) — never a kept one — the first 20, then «and N more»
+    // r5 (主开发's acceptance of r4, MINOR): WHAT A REPAIR DROPS = exactly the stored exceptions this write does NOT keep (by principal key, else by their raw shape), never a kept one. Whom this release can name goes by its key
+    // (GM.setsOf); of the others the book has the shape, the first 20, then «and N more»
     const shapeOf = (x) => { try { return JSON.stringify(x); } catch { return String(x); } };
     const pkSafe = (x) => { try { return GM.principalKey(x) || null; } catch { return null; } };
     const keptKeys = new Set(v.row.except.map(pkSafe).filter(Boolean)), keptShapes = new Set(v.row.except.map(shapeOf));
@@ -407,12 +403,12 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     // r6 (主开发's acceptance of r5, 3): an `except` that is NOT a list (a newer release's shape) is dropped WHOLE — named as its
     // raw shape, bounded (≤ 200 characters) and with every secret-shaped value masked (src/secret-shapes.js)
     const notList = raw && raw.except !== undefined && !Array.isArray(raw.except);
-    // r7–r9 (主开发's acceptance of r6 / r7 / r8): every string the repair audit writes goes through the ONE masker. A dropped entry
+    // r7–r9 (主开发's acceptance of r6 / r7 / r8): every string that a repair writes down goes through the ONE masker. A dropped entry
     // this release can name is written as its principal key, masked by value. Any other shape (an entry from a newer release, a
     // non-list `except`) is masked BOTH ways and the two unioned: (1) every raw string value and field name on its own — real
     // newlines, so the line rules fire (a PEM block, a .netrc «password …»; r8's JSON text held them as the two characters \n and
     // wrote both in clear) — and a value under a secret NAME masked whole; (2) the whole JSON text — the name rules over every pair.
-    // An exception's own conversation key stays readable (r8 wrote «"key": «redacted»» — the audit no longer said which
+    // An exception's own conversation key stays readable (r8 wrote «"key": «redacted»» — the record no longer said which
     // conversations it dropped): r10 — ONLY `key` inside an object whose `kind` is 'conversation' (r9 exempted key / id / principal /
     // kind at every depth, and its \u0001 name hid them from the whole-text pass too: a nested config `key` was written in clear).
     // A value that spells its newlines as the two characters \n (a PEM or a .netrc kept in a .env line or JSON-in-a-string) is
@@ -425,10 +421,9 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
         return maskStr(JSON.stringify(walk(x))).replace(/"\\u0001key":/g, '"key":');
       } catch { return `${REDACTED} (a shape too deep to read)`; }
     };
-    const nameOf = (x) => { const pk = pkSafe(x); return pk ? redactSecrets(pk).text : maskShape(x); };
-    const dropped = notList ? [`(not a list) ${maskShape(raw.except).slice(0, 200)}`] : [...gone.slice(0, 20).map((x) => nameOf(x).slice(0, 120)), ...(gone.length > 20 ? [`and ${gone.length - 20} more`] : [])];
-    const repaired = raw ? { note: 'repaired an unreadable row', why: redactSecrets(String(nw.why || nw.code || 'unreadable')).text.slice(0, 120), dropped } : null;
-    return { ok: true, row: removing ? null : v.row, was, change: { k, next: removing ? null : v.row, line: { at, by, op: removing ? 'remove' : 'set', door, resource: v.row.resource, to: d.to, except: d.except, ...(repaired ? { repaired } : {}) } } };
+    const nameOf = (x) => { const pk = pkSafe(x); return pk ? redactSecrets(pk).text : maskShape(x); }, odd = gone.filter((x) => !GM.bareOf(x));
+    const dropped = notList ? [`(not a list) ${maskShape(raw.except).slice(0, 200)}`] : [...odd.slice(0, 20).map((x) => nameOf(x).slice(0, 120)), ...(odd.length > 20 ? [`and ${odd.length - 20} more`] : [])];
+    return { ok: true, row: removing ? null : v.row, was, change: { k, door, resource: v.row.resource, next: removing ? null : v.row, by, at, ...(raw ? { repaired: true, gone: dropped.map((x) => ({ k: GM.trailKeys.except(door, v.row.resource, `(unread) ${x.replace(/\|/g, '¦')}`), from: true, to: null })) } : {}) } };
   }
 
   /**
@@ -456,16 +451,15 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
    *  along, as at a changed id (moveAll): a write that fails takes back what somebody gave there a moment before, and nothing else. Both names are owed. Over a name that has a row, or had one a moment ago, it is a change like any other */
   api.goesOn = (door, from, to, by = 'user') => {
     const a = keyOf(door, String(from)), b = keyOf(door, String(to)), r = rows.get(a), free = !owed && !unreadable && a !== b && ![rows, open, doubt].some((m) => m.has(b)); if (!r) return { ok: true, changed: [] };
-    const list = [{ door, resource: String(to), to: r.to, except: r.except || [] }, { door, resource: String(from), to: [], except: [], removePlaces: true, removeExcept: r.except || [] }], p = free ? plan(door, list[0].resource, list[0], String(by), now()) : null, goes = !!(p && p.ok && p.change);
+    const under = [...(r.to || []).map((e) => GM.trailKeys.grant(door, String(from), GM.principalKey(e))), ...(r.except || []).map((e) => GM.trailKeys.except(door, String(from), GM.principalKey(e)))], list = [{ door, resource: String(to), to: r.to, except: r.except || [] }, { door, resource: String(from), to: [], except: [], removePlaces: true, removeExcept: r.except || [] }], p = free ? plan(door, list[0].resource, list[0], String(by), now()) : null, goes = !!(p && p.ok && p.change);
     if (goes) {
       const as = (x) => { for (const f of ['was', 'had']) if (x[f]) x[f] = { ...x[f], resource: String(to) }; };
       for (const m of [open, doubt, ...(flying ? [flying.rows] : []), ...[...asked].map((x) => x.keys)]) { const x = m.get(a); if (!x) continue; [x].flat().forEach(as); m.delete(a); m.set(b, x); }
-      for (const l of [...owedLines, ...(flying ? flying.lines : [])]) if (l.k === a) l.k = b;
       for (const m of laidFor.values()) if (m.has(a)) { m.set(b, m.get(a)); m.delete(a); }   // (and who was taken off it since a window left it: a person's word, still)
     }
-    return many(list, by, { carried: goes, goesOnAs: goes ? r : null });
+    return many(list, by, { carried: goes, say: { under }, goesOnAs: goes ? r : null });
   };
-  function many(list, by, { carried = false, goesOnAs = null } = {}) {
+  function many(list, by, { carried = false, goesOnAs = null, say = {} } = {}) {
     if (owed) return owedRefusal();   // r12339
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const at = now(), changes = [], seen = new Set();
@@ -477,8 +471,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       seen.add(p.change.k); changes.push(p.change);
     }
     if (!changes.length) return { ok: true, changed: [] };
-    land(changes, { carried });
-    return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) };
+    land(changes, { carried, say });
+    return { ok: true, changed: changes.map(rowOf) };
   }
   /** Remove the row of (door, resource) — nobody. → `{ok:true, changed, was}` | a refusal. */
   api.remove = (door, resource, by = 'user', { note = null } = {}) => {
@@ -508,7 +502,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   api.onDisk = () => !!file && fs.existsSync(file);
   /** The migration's first run leaves a store on disk even when it carried nothing (a fresh instance), so a LATER boot that
    *  finds none knows it was deleted — never silence. Writes the empty document only when no file is there and the
-   *  store is readable; never a row, never an audit line. → whether it wrote. */
+   *  store is readable; never a row, never a line of the book. → whether it wrote. */
   api.ensureFile = () => {
     if (!file || unreadable || api.onDisk()) return false;
     wanted = true; hand(); if (api.landNow('grants.json, made at the first start') && api.onDisk()) return true;
@@ -538,12 +532,13 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** the rows go by the new id in memory, and with them every row that is kept aside till a write lands (what the disk has, what is on its way): the disk's own bytes and the list of the changes say the same. `as`: the rule by which a row does (a cleared chat's shares), else the one of a conversation's id */
   function moveAll(from, to, by, forkWaits, only = null, as = null) {
-    const goes = as || ((r) => GM.moveConversationKey(r, from, to, { forkWaits })), m = movesOf(from, to, by, goes, only), its = (k) => !only || (k === only && m.changes.length > 0), told = m.changes.map((c) => [c, rows.get(c.k)]), n = ++seq, on = (r) => (r && GM.normRow(r).ok ? goes(r).row : r);
-    for (const c of m.changes) { put(c.k, c.next); if (file) { aside.set(c.k, n); owedLines.push({ k: c.k, line: c.line, move: only || as ? 'row' : true }); } }
+    const goes = as || ((r) => GM.moveConversationKey(r, from, to, { forkWaits })), m = movesOf(from, to, by, goes, only), its = (k) => !only || (k === only && m.changes.length > 0), told = m.changes.map((c) => [c, rows.get(c.k) || null]), n = ++seq, on = (r) => (r && GM.normRow(r).ok ? goes(r).row : r);
+    // (a changed id is ONE line of the book, `renamed`, whoever hears of it first: none of these rows. A cleared chat goes on as another conversation: each of its shares ends, and the next one's begins)
+    for (const [c, was] of told) { put(c.k, c.next); if (!file) continue; aside.set(c.k, n); if (as) says({ sets: GM.setsOf(was, c.next), by: WHO.hub('clear'), under: GM.setsOf(was, c.next).filter((x) => x.to === null).map((x) => x.k), at: c.at }, [c.k], true); else if (!only) movesOwed++; }
     for (const [k, x] of [...open, ...(flying ? flying.rows : []), ...[...doubt].flatMap(([k, l]) => l.map((x) => [k, x])), ...[...asked].flatMap((a) => [...a.keys])]) if (its(k)) Object.assign(x, { was: on(x.was), had: on(x.had) });
     return { ...m, told };
   }
-  const rowOf = (c) => ({ door: c.line.door, resource: c.line.resource });
+  const rowOf = (c) => ({ door: c.door, resource: c.resource });
   /** row B-0848: what is still owed to another (`waits`) goes by whichever name a row has now → did one change */
   function owedGoesOn(from, to) { let any = false; for (const w of waits.values()) if (w.from.includes(String(from)) && !w.from.includes(String(to))) { w.from.push(String(to)); any = true; } return any; }
   function movesOf(from, to, by, goes, only = null) {
@@ -552,7 +547,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
       if ((only && k !== only) || !GM.normRow(r).ok) continue;
       const m = goes(r);
       if (m.left) left.push({ door: r.door, resource: r.resource });   // r11397 a: K5 left it as it is — the follower says so once
-      if (m.moved) changes.push({ k, next: m.row, line: { at, by: String(by), op: 'move', door: r.door, resource: r.resource, from: redactSecrets(String(from)).text, to: redactSecrets(String(to)).text, entries: m.moved, ...(m.stays ? { alsoLeftOut: redactSecrets(String(from)).text } : {}) } });
+      if (m.moved) changes.push({ k, next: m.row, at, by: String(by), door: r.door, resource: r.resource });
     }
     return { changes, left };
   }
@@ -638,26 +633,29 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const leaveOutNow = (from, to, by, here, window = false, instead = '', whole = false) => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — nothing was written` };
-    const at = now(), changes = [], marked = [], taken = laidFor.get(String(to)) || new Map(); let no = null, undecided = null;
+    const at = now(), changes = [], marked = [], under = [], taken = laidFor.get(String(to)) || new Map(); let no = null, undecided = null;
+    /** (the persons' words it goes by: whom of `from` that row leaves out) */
+    const leans = (r) => { for (const f of from) { if (listOf(r, 'except').some((e) => e && e.kind === 'conversation' && e.key === String(f))) under.push(GM.trailKeys.except(r.door, r.resource, `conversation:${f}`)); if (listOf(r, 'blocks').some((b) => b && b.key === `agent:${f}`)) under.push(GM.trailKeys.block(r.door, r.resource, `agent:${f}`)); } }, say = { by: WHO.hub('left-out-along') };
     for (const [k, r] of rows) {
       if (!GM.normRow(r).ok) continue;   // (it lets nobody in as it stands)
       const m = GM.leaveOutAlong(r, from, to, taken.get(k), { here, window, instead }); if (!m.added) continue;
       if (m.full) { const row = redactSecrets(String(r.resource)).text; no ||= { ok: false, code: 'too_many', full: { door: r.door, resource: r.resource, left: m.left }, error: `the row ${r.door} ${row} takes no further entry — it was not written` }; continue; }
       if (tooLongBack(k, m.row)) { no ||= { ok: false, code: 'not_landed', error: 'a change of that list is on its way to the disk, and both together are more than it takes: asked again as it lands' }; continue; }
+      leans(r);
       if (m.marked) marked.push({ door: r.door, resource: r.resource, except: m.row.except, removeExcept: m.instead ? [`conversation:${instead}`] : [] });
-      else changes.push({ k, next: m.row, line: { at, by: String(by), op: 'leave-out-along', door: r.door, resource: r.resource, to: redactSecrets(String(to)).text, entries: m.added, ...(m.instead ? { instead: redactSecrets(String(instead)).text } : {}) } });
+      else changes.push({ k, next: m.row, at, by: String(by), door: r.door, resource: r.resource });
     }
-    if (changes.length && !whole) land(changes);
+    if (changes.length && !whole) land(changes, { say: { ...say, under } });
     for (const { door, resource, except, removeExcept } of marked) {
       if (whole && no) break;
-      const { write } = markerOf(door), v = write ? write(resource, except, { by, removeExcept }) : null;
+      const { write } = markerOf(door), v = write ? WHO.as(WHO.hub('left-out-along'), () => TRAIL.saying({ under: under.filter((x) => x.startsWith(`except|${door}|${resource}|`)) }, () => write(resource, except, { by, removeExcept }))) : null;
       if (v && v.ok) continue;
       const r = { ok: false, code: (v && v.code) || 'not_written', error: (v && v.error) || `nobody here marks a row of ${door} — it was not written` }; if (r.code === 'marks_undecided') undecided ||= r; else no ||= r;
     }
     if (no && no.full) isFull(no.full);
-    if (changes.length && whole && !no) land(changes);
+    if (changes.length && whole && !no) land(changes, { say: { ...say, under } });
     if (no) return no;   // (undecided, below: a vault row whose marks were lost hands nothing out until a person's Save decides it: whoever asks holds nobody for that one alone, and the Save pays it)
-    const added = [...changes.map((c) => c.line), ...marked].map((x) => ({ door: x.door, resource: x.resource }));
+    const added = [...changes, ...marked].map(rowOf);
     return inTheAir([...from, String(to)]) ? { ok: false, code: 'not_landed', added, error: 'what it is left out of is on its way to the disk: asked again as it lands' } : undecided || { ok: true, added };
   };
   /** row B-2484 (主开发 r17759): WHAT ONLY THE HUB ADDED GOES AGAIN ONCE ITS CONVERSATION CANNOT COME BACK, for a list takes no more than LIST_MAX and one is added with each clear, branch and tick. Which entries those are says their mark (GM.laidIn):
@@ -683,8 +681,8 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
         if (!v || !v.ok) continue;   // (the other rows are looked through all the same)
       }
       else {
-        const n = m.row, stands = n.to.length || n.except.length || n.rule || n.blocks || n.cleared, went = (f) => diff(keysOf(r[f]), keysOf(n[f])).removed.map((x) => redactSecrets(String(x)).text);
-        changes.push({ k, next: stands ? n : null, line: { at, by, op: m.gone ? 'gone-ended' : 'gone-look', door: r.door, resource: r.resource, ...(m.gone ? { to: { added: [], removed: went('to') }, except: { added: [], removed: went('except') }, ...(n.blocks ? { blocks: { added: [], removed: (r.blocks || []).filter((b) => !n.blocks.some((x) => x.key === b.key)).map((b) => redactSecrets(String(b.key)).text) } } : {}) } : {}), looked: m.looked, back: m.back } });
+        const n = m.row, stands = n.to.length || n.except.length || n.rule || n.blocks || n.cleared;
+        changes.push({ k, next: stands ? n : null, at, by, door: r.door, resource: r.resource });   // (a look that only marks one decides nothing: no line)
       }
       out.gone += m.gone; out.looked += m.looked; out.back += m.back;
     }
@@ -711,42 +709,52 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** row B-96a4: A DELETED TASK GROUP LEAVES THE ROWS, one `side` a call ('to' with its own visibility row, then 'except' — the order is the
    *  delete's: src/task-groups.js _removeNow), every door in ONE write (all or nothing), by the PURE rule GM.withoutGroup. Each row
-   *  that changed has its broadcast, its audit line and its listeners' call, both marked `why: 'group-deleted'`. A row this release cannot
+   *  that changed has its broadcast and its listeners' call (marked `why: 'group-deleted'`), and all of them one line of the book, how: that very word. A row this release cannot
    *  read is never touched: it admits nobody. → {ok:true, changed:[{door, resource}], kept:[{door, resource}]} | a refusal (nothing written) */
   api.dropGroup = (id, side, by = 'user') => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const goneUse = (res) => { const u = rows.get(keyOf('automation-key-use', res)); if (!u) return false; const x = GM.withoutGroup(u, id, 'to', { at }); return !!x.gone && !x.row; };
-    const at = now(), changes = [], kept = [], WHY = 'group-deleted', masked = (l) => l.map((x) => redactSecrets(String(x)).text);
+    const at = now(), changes = [], kept = [], WHY = 'group-deleted', word = String(by || 'user');
     for (const [k, r] of rows) {
       const w = GM.withoutGroup(r, id, side, { at });
       if (w.kept) kept.push({ door: r.door, resource: r.resource });
       // an automation key's grant that goes takes its reach row with it, as the grant's own ✕ does (automation-engine dropRows)
       if (r.door === 'automation-key-reach' && side === 'to' && goneUse(r.resource)) { w.gone = w.gone || 1; w.row = null; }
       if (!w.gone) continue;
-      const left = (f) => { const d = diff(keysOf(r[f]), keysOf(w.row && w.row[f])); return { added: [], removed: masked(d.removed) }; };
-      changes.push({ k, next: w.row, line: { at, by: String(by || 'user'), op: w.row ? 'set' : 'remove', door: r.door, resource: r.resource, to: left('to'), except: left('except'), why: WHY, group: String(id) } });
+      changes.push({ k, next: w.row, at, by: word, door: r.door, resource: r.resource, why: WHY, group: String(id) });
     }
-    if (changes.length) land(changes);
-    for (const x of kept) (changes.length && file ? (line) => owedLines.push({ line }) : audit)({ at, by: String(by || 'user'), op: 'kept', ...x, except: { added: [], removed: [] }, note: `it leaves group:${String(id)} out and is marked by the vault: left as it is`, why: WHY });
-    return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })), kept };
+    // (a row that leaves the group out and is marked by the vault stays as it is: the line says that it was looked at, from = to)
+    const more = kept.map((x) => ({ k: GM.trailKeys.except(x.door, x.resource, `group:${String(id)}`), from: true, to: true }));
+    if (changes.length) land(changes, { say: { how: WHY, more } }); else if (more.length && file) book.note({ act: 'grant', sets: more, word, how: WHY, at });
+    return { ok: true, changed: changes.map(rowOf), kept };
   };
-  /** row B-5418: WHOEVER IS TAKEN OUT OF A TEAM leaves its shares behind (`keys`: conversations, or what says them for a door), every door in ONE write, by the PURE rule GM.withoutShares; each row that changed has its broadcast, its audit line and its
+  /** row B-5418: WHOEVER IS TAKEN OUT OF A TEAM leaves its shares behind (`keys`: conversations, or what says them for a door), every door in ONE write, by the PURE rule GM.withoutShares; each row that changed has its broadcast, its place in the one line of the book and its
    *  listeners' call, `why: 'left-team'`. → {ok:true, changed:[{door, resource}]} | a refusal (nothing written: they give nothing all the same while that one is out) */
   api.dropShares = (team, keys, by = 'user') => {
     if (owed) return owedRefusal();
     if (unreadable) return { ok: false, code: 'store_unreadable', error: `${unreadable} — repair or move it aside first; nothing was written` };
     const at = now(), changes = [], WHY = 'left-team', by1 = new Map(), of = (d) => { if (!by1.has(d)) by1.set(d, typeof keys === 'function' ? keys(d) : keys); return by1.get(d); };
-    for (const [k, r] of rows) { const next = GM.withoutShares(r, String(team), of(r.door)); if (next === r) continue; changes.push({ k, next, line: { at, by: String(by || 'user'), op: next ? 'set' : 'remove', door: r.door, resource: r.resource, to: { added: [], removed: diff(keysOf(r.to), keysOf(next && next.to)).removed.map((x) => redactSecrets(String(x)).text) }, except: { added: [], removed: [] }, why: WHY, group: String(team) } }); }
-    if (changes.length) land(changes);
-    return { ok: true, changed: changes.map((c) => ({ door: c.line.door, resource: c.line.resource })) };
+    for (const [k, r] of rows) { const next = GM.withoutShares(r, String(team), of(r.door)); if (next === r) continue; changes.push({ k, next, at, by: String(by || 'user'), door: r.door, resource: r.resource, why: WHY, group: String(team) }); }
+    if (changes.length) land(changes, { say: { how: WHY } });
+    return { ok: true, changed: changes.map(rowOf) };
   };
   api.onChange = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
   api.flush = () => { api.landNow('grants.json, a flush'); };   // (at a stop the writer's own exit pass writes it: rank 0)
   api.sync = sync;
   api.dataDir = dataDir ? path.resolve(dataDir) : null;
   api.file = file;
-  api.auditFile = auditFile;
+  api.trail = book;   // the book of decisions these rows are said in
+  /** THIS FILE HAS BECOME THE MEMORY OF A LIFE (server.js, once its start's steps are over): what stands is held against the last word of the book, and what rode in the file and is not there goes now (src/server/trail.js held). Off the
+   *  loop, written later; nothing waits for it → a promise of { ok, begun, old, found } */
+  api.trailBegins = () => {
+    if (!file || unreadable) return Promise.resolve({ ok: false, code: unreadable ? 'store_unreadable' : 'no_book' });
+    if (owed) return new Promise((r) => forMade.push(() => r(api.trailBegins())));
+    return book.held('grants', () => {
+      const standing = []; for (const r of rows.values()) { const all = (l) => (Array.isArray(l) ? l : []), by = new Map([...all(r.to), ...all(r.except), ...all(r.blocks)].filter(Boolean).map((e) => [e.kind ? GM.principalKey(e) : String(e.key), e])); for (const s of GM.setsOf(null, r)) { const e = by.get(s.k.slice(s.k.lastIndexOf('|') + 1)) || {}; standing.push([s.k, s.to, Number(e.at || r.at) || 0, String(e.by || r.by || '')]); } }
+      return { standing, waiting: [...(flying ? flying.lines : []), ...owedLines].map((l) => l.line), ride, renames: (idChanges && typeof idChanges.all === 'function' ? idChanges.all().changes : []).map((c) => ({ from: c.from, to: c.to, at: c.at })) };
+    }, { stays: GM.DOORS.filter((d) => !GM.movesWithId(d)) });
+  };
   if (ids && !unreadable) followAndSay();   // before any door reads a row
   return api;
 }
@@ -838,4 +846,4 @@ function note(act) { const ctx = ACTS.getStore(); if (!ctx || ctx.over) return f
 /** What the hub writes beside a request, and nobody asked for in it (what a load carries behind an unlock): no act of that request, whose answer says nothing of it */
 const unasked = (fn) => ACTS.run(null, fn);
 
-module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, answering, note, unasked, NOT_SAVED, STORE_REFUSALS, AUDIT_ROTATE_BYTES };
+module.exports = { create, install, installGeneration, store, forDir, followConversation, answerAfterLanding, landing, answering, note, unasked, NOT_SAVED, STORE_REFUSALS };

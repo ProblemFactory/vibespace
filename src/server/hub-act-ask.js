@@ -53,6 +53,7 @@
 const crypto = require('crypto');
 const P = require('../hub-act-policy.js');
 const E = require('../exit-reach.js');
+const TRAIL = require('./trail.js');   // the book of decisions: that an «always» was a card's, and which item it answered
 const DA = require('../device-acts.js');
 const RS = require('../remote-shell.js');   // PURE
 const RC = require('../remote-command.js');   // PURE
@@ -265,7 +266,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       if (a === 'always') {
         if (typeof setHubPolicy !== 'function') throw namedError('no_policy_writer', 'this server cannot change the machine\'s list');
         writingFor = st.hostId;
-        try { await setHubPolicy(st.hostId, 'everyone', { by: answeredBy || 'user' }); } finally { writingFor = null; }
+        try { await setHubPolicy(st.hostId, 'everyone', { by: answeredBy || 'user', item: st.todoId || null }); } finally { writingFor = null; }
         for (const o of [...asks.values()]) if (o.hostId === st.hostId) settle(o, 'always', { answeredBy, why: 'answered' });
         for (const o of [...standing.values()]) if (o.hostId === st.hostId) { closeStanding(o, 'always'); standing.delete(o.dk); }
         return { ok: true, state: 'always', machine: st.machine };
@@ -286,7 +287,7 @@ function create({ hosts, userTodos = null, log = () => {}, now = () => Date.now(
       // ONE switch: the machine's Hub automation list → everyone (every kind) — written FIRST; a write that fails allows nothing
       if (typeof setHubPolicy !== 'function') throw namedError('no_policy_writer', 'this server cannot change the machine\'s list');
       writingFor = k.hostId;
-      try { await setHubPolicy(k.hostId, 'everyone', { by: answeredBy || 'user' }); } finally { writingFor = null; }
+      try { await setHubPolicy(k.hostId, 'everyone', { by: answeredBy || 'user', item: k.todoId || null }); } finally { writingFor = null; }
       for (const o of [...asks.values()]) if (o.hostId === k.hostId) settle(o, 'always', { answeredBy, why: 'answered', fact });
       for (const o of [...standing.values()]) if (o.hostId === k.hostId) { closeStanding(o, 'always'); standing.delete(o.dk); } // lane ledger-dedup-law: its standing items too
       return { ok: true, state: 'always', machine: k.machine };
@@ -506,7 +507,8 @@ function wire({ hosts, userTodos, exitProxy, settingOf, activeSessions, env = pr
   const R = require('../window-reach.js');
   const asker = create({
     hosts, userTodos, log, settingOf, instanceKind: () => P.instanceKindOf(env, { presetsDir: presetsDir() }),
-    setHubPolicy: (hostId, mode) => exitProxy.setAccess(hostId, { hub: { mode } }, { by: 'user' }),
+    // (`by`: whose sign-in answered, for that machine's own log; the book of decisions knows the press by itself, and hears that it was a card's, and which item of For you: `item`)
+    setHubPolicy: (hostId, mode, { by = 'user', item = null } = {}) => TRAIL.saying({ how: 'card', ask: item }, () => exitProxy.setAccess(hostId, { hub: { mode } }, { by: 'user', answeredBy: by })),
     nameOf: (by) => {
       const key = String(by).slice('agent:'.length);
       for (const [id, s] of activeSessions) { try { if (R.callerKeys(s, id).includes(key)) return s.name || s.webuiName || null; } catch { } }

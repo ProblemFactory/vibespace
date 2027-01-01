@@ -49,6 +49,7 @@ const path = require('path');
 const GM = require('../grant-model.js');
 const U = require('../vault-use-grant.js');
 const GS = require('./grants-store.js');
+const WHO = require('./who-acts.js');   // the book of decisions: what the hub puts back by itself is nobody's act
 const { BASE_NEEDED } = require('../list-stamp.js');   // PURE (row B-708a)
 const VI = require('../vault-inventory.js'), VR = require('../vault-run.js');   // row B-c902: is it an agent's entry
 
@@ -463,7 +464,8 @@ function create({ grants = () => GS.store(), vault = null, now = () => Date.now(
   /** r4 (C): THE RESTORE — a snapshot written back RAW: no row rules, no widening check (it restores what WAS, lawful when it
    *  was written), every member re-marked at a NEW generation (the partial write's row can never be replayed over it); a row
    *  that was not there is removed. → { ok: true, restored: true } | a named refusal (the caller stops by name). */
-  function restoreRow(id, snap, { by = 'user' } = {}) {
+  const restoreRow = (id, snap, how = {}) => WHO.as(WHO.hub('rolled-back'), () => putBack(id, snap, how));   // (what a step that failed had written goes as it came: nobody's act, for the book of decisions)
+  function putBack(id, snap, { by = 'user' } = {}) {
     if (!okId(id)) return named('bad_resource');
     if (!unlocked()) return named('vault_locked');
     { const refused = marksRefused(id); if (refused) return refused; }   // r3002 (a): the marks held / this row undecided — refused before the grants store is touched

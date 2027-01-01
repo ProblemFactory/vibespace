@@ -39,6 +39,7 @@ const DOOR = require('./mount-door'); // B-afc4: the blocked-path door — asked
 const crypto = require('crypto');
 const os = require('os');
 const E = require('./exit-reach.js');
+const TRAIL = require('./server/trail.js'), { K } = require('./trail.js');   // the book of decisions: a machine's two switches
 const MN = require('./machine-name.js');   // the machine rename's second follow (r11573 H6): a machine named as the resolver reads a name
 // 主开发 r8967 (2): AN OPEN CONNECTION NEVER GETS MORE THAN A NEW ASK IN THE SAME STATE WOULD GET. A holder kept only because its Task
 // Group membership is still being READ (B-55dc: a moved cwd's realpath with no fact yet) is kept at most UNREAD_HOLD_MS after the re-judge
@@ -150,6 +151,7 @@ class ExitProxyManager {
     this.settingOf = typeof settingOf === 'function' ? settingOf : () => undefined; // lane exit-transfer: the user's transfer bound (exit.transferMaxBytes)
     this.auditMaxBytes = Math.max(64 * 1024, Number(auditMaxBytes) || AUDIT_MAX_BYTES);
     this._storeWriter = storeWriter;
+    this._lists = null;   // the switches of the machines as the book of decisions was last told of them (_saysLists); null: not read yet
     this._live = new Map(); // hostId → { server, sockets:Set, localPort, door: { port, link }, users:Set<sessionId> }
     this._pullTargets = new Set(); // fix r1: the local paths a pull is writing now — one pull per local target at a time
     this._asks = new Map(); // askId → { askId, hostId, machine, sessionKey, sessionId, name, cmd, askedAt, timer, resolve, todoId }
@@ -180,6 +182,7 @@ class ExitProxyManager {
         this._settleAsk(k, by === 'expired' ? 'expired' : 'denied', by === 'expired' ? 'timeout' : `item-${String(status)}-by-${String(by || 'user')}`);
       });
     }
+    this._lists = this._switches(); this._begun = false;   // (from here on a switch that is saved says its line: holding them against the book comes behind the other stores, minutes later on a storage that is slow)
   }
 
   // ── context + facts ───────────────────────────────────────────────────────
@@ -320,9 +323,29 @@ class ExitProxyManager {
       const named = (id) => { try { return !!(this.hosts && typeof this.hosts.namedByCopy === 'function' && this.hosts.namedByCopy(id)); } catch { return true; } };   // B-f276 family unit 2 (r3115 (2)): a machine a kept copy of torn hosts.json names keeps its lists
       const gone = g.rowsOfDoor('exit').filter((r) => { const id = String(r.resource).replace(/:(use|run)$/, ''); return !ids.has(id) && !named(id); });
       if (!gone.length) return 0;
-      const w = g.setMany(gone.map((r) => ({ door: 'exit', resource: r.resource, to: [], except: [], removePlaces: true, removeExcept: r.except || [] })), 'machine-removed');   // lane held-except-doors: the machine is gone — its exceptions go by name
+      const w = TRAIL.saying({ how: 'machine-removed' }, () => g.setMany(gone.map((r) => ({ door: 'exit', resource: r.resource, to: [], except: [], removePlaces: true, removeExcept: r.except || [] })), 'machine-removed'));   // lane held-except-doors: the machine is gone — its exceptions go by name
       return w.ok ? gone.length : 0;
     } catch (e) { this.log(`the lists of a removed machine were not pruned: ${e && e.message}`); return 0; }
+  }
+  // ── THE BOOK OF DECISIONS (src/trail.js) HAS A MACHINE'S TWO SWITCHES: whether VibeSpace may act there by itself (`hub-acts`), and whether each command asks first (`run-ask`). Who may use it is the grants' own line ──
+  _bookOf() { return this._book || (this._book = TRAIL.of(this.dataDir, { writer: this._storeWriter })); }
+  /** the switches as they stand → Map key → { to, at, by } (one that says nothing of its own, and so follows the instance, is not there); null: the list of machines cannot be read now */
+  _switches() {
+    if (!this.hosts || (typeof this.hosts.held === 'function' && this.hosts.held())) return null;
+    const out = new Map(); for (const row of this._hosts()) { const s = E.switchesOf(this._raw(row.id)), v = { at: s.at, by: s.by }; if (s.hub) out.set(K.hubActs(row.id), { to: s.hub, ...v }); if (s.ask) out.set(K.runAsk(row.id), { to: true, ...v }); }
+    return out;
+  }
+  /** THE ONE PLACE THAT SAYS WHAT CHANGED THERE: a Save, a card's «always», an import, a machine that is removed (it takes its switches along: whoever's act that is, where somebody pressed) → its line */
+  _saysLists({ how = null } = {}) {
+    const was = this._lists, now = was ? this._switches() : null; if (!now) return;
+    const ids = new Set(this._hosts().map((h) => String(h.id))), sets = [], gone = [];
+    for (const [k, v] of now) { const had = was.get(k); if (!had || had.to !== v.to) sets.push({ k, from: had ? had.to : null, to: v.to }); } for (const [k, v] of was) if (!now.has(k)) (ids.has(k.slice(k.indexOf('|') + 1)) ? sets : gone).push({ k, from: v.to, to: null });
+    this._lists = now; this._bookOf().note({ act: 'hub-acts', sets, how }); this._bookOf().note({ act: 'hub-acts', sets: gone, word: 'machine-removed', how: 'machine-removed' });
+  }
+  /** what stands, held against the book (server.js, once a start's steps are over; the lift of a held hosts.json) → src/server/trail.js held's promise */
+  trailBegins() {
+    this._begun = true; this._lists = this._switches() || new Map(); if (!this._switches()) return Promise.resolve({ ok: false, code: 'store_unreadable' });
+    return this._bookOf().held('machines', () => ({ standing: [...(this._switches() || new Map())].map(([k, v]) => [k, v.to, v.at, v.by]) }), { act: 'hub-acts' });
   }
   /** What GET /api/hosts serves as a machine's `exit` (the row's summary and accent read it). */
   publicExit(h) { const v = E.exitView(this.accessOf(h)); if (v.hub && v.hub.mode === 'default') delete v.hub; if (v.lastRun) v.lastRun = this.namedRun(v.lastRun); const u = this.jobUsesOf(h && h.id); if (u.n > 0) v.jobUses = u; const en = h && this._ended && this._ended.get(String(h.id)); if (en) v.ended = { ...en }; return v; }   // B-36d1: the row's count of the jobs' uses (since this hub started) and a job's last run named live
@@ -546,7 +569,7 @@ class ExitProxyManager {
    * `run` is settled `ask_denied` (why `revoked`) and its For-you item resolved. → `{access, base, changed,
    * stopped, settled}` | throws a named error (the route maps the code).
    */
-  async setAccess(hostId, body, { by = 'user' } = {}) {
+  async setAccess(hostId, body, { by = 'user', answeredBy = null } = {}) {   // `answeredBy`: whose sign-in it was, where the door knows it: for this machine's log (`by` is the word that the lists' own rules read)
     this._refuseIfHeld();
     const h = this._raw(hostId);
     if (!h) throw namedError('not-found', 'no such machine');
@@ -563,12 +586,12 @@ class ExitProxyManager {
     // THE ONE WRITER (lane grants-unify): both lists in one write, then the record's own fields (ask, hub, stamp)
     const w = store.setMany(E.exitRows(v.access, hostId, v.removeExcept, v.removePlaces), by);
     if (!w.ok) throw namedError(w.code, w.error || w.code);
-    this.hosts.setExitAccess(hostId, E.storedExit(v.access));
+    this.hosts.setExitAccess(hostId, E.storedExit(v.access)); this._saysLists();
     try { this.hosts.hubActs?.onPolicyChanged?.(hostId); } catch { } // lane hub-act-ask: the cards of this machine re-judged by its list
     if (v.changed.hub) { try { this.hosts.payOwed?.(hostId); } catch { } }   // B-fb3d: an end refused there waits for this list; it is asked now (src/server/dial-holds.js)
     const now = this.access(hostId);
-    this.audit({ hostId, machine: h.name || h.id, verb: 'access-changed', by, ok: true, changed: v.changed, summary: E.summaryOf(now) });
-    this.log(`machine ${h.id}: who can use it changed by ${by} — network ${now.use.mode}${now.use.mode === 'only' ? ` (${now.use.who.length})` : ''}, commands ${now.run.mode}${now.run.mode === 'only' ? ` (${now.run.who.length})` : ''}${now.run.ask ? ' (ask)' : ''}`);
+    this.audit({ hostId, machine: h.name || h.id, verb: 'access-changed', by: answeredBy || by, ok: true, changed: v.changed, summary: E.summaryOf(now) });
+    this.log(`machine ${h.id}: who can use it changed by ${answeredBy || by} — network ${now.use.mode}${now.use.mode === 'only' ? ` (${now.use.who.length})` : ''}, commands ${now.run.mode}${now.run.mode === 'only' ? ` (${now.run.who.length})` : ''}${now.run.ask ? ' (ask)' : ''}`);
     // THE ONE RE-JUDGE (verify-r3 census) — never a second loop of its own
     await this.rejudgeAll('access-changed').done;
     const liveAfter = this._live.get(hostId);
@@ -603,7 +626,7 @@ class ExitProxyManager {
     const out = { stopped: [], settled: [], asks: [], hosts: [] };
     const stopping = [];
     const ended = [];   // …and the ones that bound ended (said once: the row, the agent's card)
-    if (/^hosts-/.test(String(why))) this.pruneLists();   // lane grants-unify: a hosts.json write that dropped a machine drops its lists
+    if (/^hosts-/.test(String(why))) { this.pruneLists(); if (why === 'hosts-hosts.json read') { if (this._begun) this.trailBegins().catch(() => { }); else this._lists = this._switches(); } else this._saysLists(why === 'hosts-import' ? { how: 'backup' } : {}); }   // lane grants-unify: a hosts.json write that dropped a machine drops its lists
     try {
       const sm = this.sessionsMap();
       const endedS = new Set((goneSessions || []).filter((x) => x != null && x !== '').map(String));

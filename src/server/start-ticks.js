@@ -18,6 +18,7 @@
 const T = require('../start-ticks.js');
 const { begunWord, addressableId } = require('../claude-lock-capture.js');
 const { startedBy } = require('../grant-model.js');
+const WHO = require('./who-acts.js'), TRAIL = require('./trail.js');   // the book of decisions: whose tick it was
 const inDoubt = (s) => require('./window-standing.js').current().inDoubt(s);   // row B-8656: which conversation this terminal runs is being asked (of a paired machine, or of its locks: row B-9a0f): nothing is given to it before the answer
 const errWord = (e) => (e && e.code) || 'an error';
 const OPEN_FAMILY = /^(store-blocked|store_unread|store_unreadable|automation_unread)$/;   // a list that is held unread: neither a no nor a failed write
@@ -196,7 +197,7 @@ function create({ activeSessions = () => new Map(), keyOf = () => '', stores = {
         s._ticked = T.withRow(s._ticked, r, { state: 'giving' });
         const said = await keep(id, s); if (!holds(s, r)) continue;   // (let go meanwhile)
         if (!said || !stands()) { s._ticked = T.withRow(s._ticked, r, { state: 'owed' }); if (live(id, s)) keep(id, s); if (!said) sooner(T.HELD_MS); continue; }
-        const a = await give1(r, at(s)), v = T.afterTry(r, a);
+        const a = await WHO.as(WHO.again(r.who) || WHO.nobody('start'), () => TRAIL.saying({ how: 'start' }, () => give1(r, at(s))), ''), v = T.afterTry(r, a);   // (in the book of decisions it is whoever ticked it, whose message was over long ago)
         if (addressableId(s) !== cid) { if (v.done) { s._ticksHere = T.hereHad(s._ticksHere, r, cid); if ((offered(key) || []).some((x) => T.same(x, r))) offers(key, { drop: [r] }); await keep(id, s); } break; }   // (the window went on as it was given: that one has it, and what is owed by now is the next one's)
         if (v.done) { log.log(`[ticks] ${id}: ${T.countsOf([r])} ticked for it given to the conversation it began`); s._ticksHere = T.hereHad(s._ticksHere, r, cid); await strike(id, s, r); continue; }
         if (!holds(s, r)) continue;

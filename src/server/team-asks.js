@@ -13,6 +13,7 @@ const SB = require('./stored-by.js');
 const TR = require('../team-record.js');
 const CN = require('../foryou-actions.js');
 const OF = require('./owner-facts.js');
+const TRAIL = require('./trail.js');   // the book of decisions: which card it answered
 const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
 
 /** `i18nKey` = the extractor's marker for a declared human-visible string */
@@ -92,7 +93,7 @@ function create({ tasks, userTodos, deliver = null, namesNow = null, labelOf = (
     const a = it.action; if (!stands(it)) { close(it, 'ask-over'); return no('ask_unknown', 'that question is not open any more'); }
     const isFolder = a.what === 'folder', what = isFolder ? `members may work in ${a.folder}` : `${labelOf(a.agent)} may be opened in ${a.folder} with the settings that stood there`;
     if (choice === 'allow') {
-      try { tk.writeLed(a.team, 'what the person allowed a team', (led) => (isFolder ? TR.withFolder(led, a.folder) : TR.withSettings(led, { agent: a.agent, folder: a.folder, is: a.is }, now()))); }
+      try { TRAIL.saying({ how: 'card', ask: it.id }, () => tk.writeLed(a.team, 'what the person allowed a team', (led) => (isFolder ? TR.withFolder(led, a.folder) : TR.withSettings(led, { agent: a.agent, folder: a.folder, is: a.is }, now())))); }
       catch (e) { const cause = errWord(e); log(`${a.team}: an answer was not written (${cause})`); return no((e && e.code) || 'failed', 'it could not be written down: nothing was changed, press again'); }
     }
     close(it, choice === 'allow' ? 'allowed' : 'denied', true); log(`${a.team}: the person ${choice === 'allow' ? 'allowed' : 'refused'} ${isFolder ? 'a folder' : 'the settings of a folder'}`);

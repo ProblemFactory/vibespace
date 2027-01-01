@@ -54,6 +54,7 @@ import { createRequire } from 'node:module';
 import { scratch, landedFile, landingWriter } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { auditOf as grantLines } from './lib/trail-lines.mjs';
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const GM = require(path.join(REPO, 'src/grant-model.js'));
@@ -236,7 +237,7 @@ async function runAnswered(w, args, { answer = 'deny', reauthed = false, door = 
 }
 const auditOf = (w) => { try { return fs.readFileSync(landedFile(path.join(w.dataDir, 'vault-audit.jsonl')), 'utf8'); } catch { return ''; } };
 const linesOf = (w, ev) => auditOf(w).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.event === ev);
-const grantAudit = (w) => { w.grants.landNow(); try { return fs.readFileSync(path.join(w.dataDir, 'grants-audit.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const grantAudit = (w) => grantLines(w.grants);
 /** A free entry the owner stored (the engine's ONE writer), its row id and its reference. */
 function entryOf(w, { label = LABEL, hosts = [] } = {}) {
   const name = 'secret:' + crypto.randomBytes(5).toString('hex');
@@ -275,7 +276,7 @@ console.log('③ THE WRITER — hosts required, a widening needs 验证是你, e
   const r2 = w.useGrants.setRow(e.id, { to: [m] }, { reauthed: true });
   await sleep(10);
   ok(gateOf(r2.ok) && gateOf(ROW(w, e)) && ROW(w, e).to[0].hosts.join() === '192.168.1.1', 'with 验证是你: the row is written', r2);
-  ok(verdictOf(grantAudit(w).some((l) => l.door === 'vault-use' && l.resource === e.id && l.to.added.includes('conversation:cid-asker-1'))), 'THROUGH THE ONE WRITER: the grants store\'s audit line names the door, the entry and who was added (data/grants-audit.jsonl)');
+  ok(verdictOf(grantAudit(w).some((l) => l.door === 'vault-use' && l.resource === e.id && l.to.added.includes('conversation:cid-asker-1'))), 'THROUGH THE ONE WRITER: the grants store\'s audit line names the door, the entry and who was added (the book of decisions)');
   ok(contentsFrames(w).length === f0 + 1, 'the write notifies the Vault window (ONE vault-contents frame)', contentsFrames(w).length - f0);
   const r3 = w.useGrants.setRow(e.id, { to: [{ ...m, hosts: ['192.168.1.1', '10.0.0.9'] }] }, { reauthed: false });
   ok(!r3.ok && r3.code === 'reveal_needs_password', 'a NEW HOST on a click ⇒ reveal_needs_password (a widening)', r3);

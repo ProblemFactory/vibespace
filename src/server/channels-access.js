@@ -18,6 +18,7 @@ const LS = require('../list-stamp.js');   // PURE (row B-708a): what a list save
 const WS = require('../channel-watch-spec.js');   // lane agent-watch-parity: the agent's watch = the Notify dialog's grammar, judged by the same validators
 const P = require('../channel-policy.js');
 const ACL = require('../channel-acl.js');
+const WHO = require('./who-acts.js'), TRAIL = require('./trail.js');   // the book of decisions: what the hub puts back by itself is nobody's act
 const GM = require('../grant-model.js');   // row B-5418: is this a place in a team?
 const TA = require('../team-answer.js');   // …and whom an answer gives a chat to
 const { tailReadAt, keptReads } = require('../channel-focus.js');   // B-574d's read mark
@@ -1542,7 +1543,7 @@ function create(engineCtx) {
     try {
     if (approve) {
       const v = ACL.validateGrant({ principal: req.principal, scope: req.scope, level: 'visible', origin: 'request', at: t, by });
-      const w = v.ok ? await CG.landing(() => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by, whom: whom.to })) : { ok: false, code: 'bad-grant', error: v.error };
+      const w = v.ok ? await CG.landing(() => TRAIL.saying({ ask: req.todoId, how: 'card' }, () => CG.setLevel(CG.RES.request(en.key), v.grant.principal, 'visible', { at: t, by, whom: whom.to }))) : { ok: false, code: 'bad-grant', error: v.error };
       if (!w.ok) return { ok: false, code: w.code, error: w.error, ...(w.half ? { grantHalf: w.half } : {}) };
       grant = v.grant; given = w.changed === true;
     }
@@ -1560,7 +1561,7 @@ function create(engineCtx) {
     }, { durable: true });
     } finally { approving.delete(requestId); }
     if (!applied) {   // it went meanwhile (its conversation did, or newer requests put it off its list; a second answer is told so above): what this answer gave goes back, and its item leaves, said gone (主开发 r17882)
-      if (given) CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by, whom: whom.to });
+      if (given) WHO.as(WHO.hub('rolled-back'), () => CG.setLevel(CG.RES.request(en.key), grant.principal, null, { by, whom: whom.to }));
       settleItems([req.todoId], 'gone');
       return { ok: false, code: 'not-found', error: 'No such request' };
     }
@@ -1879,7 +1880,7 @@ function create(engineCtx) {
       const g = grainReadAt(req0.adapterId, req0.grain) || { watchers: [] };   // r5: the one reader
       const had = g.watchers.find((x) => x && pkOf(x.principal) === pk) || null, rule = had && had.mode === 'filtered' && inlineFilterId(had.filterId) ? filterFor(had.filterId) : null;   // …with a rule of its own, which the write below replaces or lets go
       const mark = ownWatchBlockOf(req0.scope, CG.grainResource(req0.scope.kind === 'conversation' ? 'conversation' : 'account', req0.scope.id), pk);   // …and whether a person had taken its own away here, which that write lifts
-      const w = await setGrain(req0.adapterId, req0.grain, { one: { ...req0.watch } }, { by });   // row B-88b4: beside what stands, which can refuse neither it nor its taking back below
+      const w = await TRAIL.saying({ ask: req0.todoId, how: 'card' }, () => setGrain(req0.adapterId, req0.grain, { one: { ...req0.watch } }, { by }));   // row B-88b4: beside what stands, which can refuse neither it nor its taking back below
       if (!w || !w.ok) { deciding.delete(requestId); return w || { ok: false, code: 'error', error: 'the notification could not be written' }; }
       const there = await watchLanded(req0, pk); if (!there.ok) { deciding.delete(requestId); return there; }
       undo = had ? { one: { ...had, ...(rule ? { filter: filterBody(rule) } : {}) }, back: {} } : { drop: [pk], back: { mark } };
@@ -1891,7 +1892,7 @@ function create(engineCtx) {
       // the cure (主开发 09:24Z): the other order — the asker withdrew while this Allow wrote its watcher: the watch is taken back
       // (a live watch never stands on a request whose card says withdrawn, or denied in another window)
       const endedAs = ((store.index.table('watchRequests') || []).find((r) => r && r.id === requestId) || {}).status;
-      if (undo && endedAs !== 'approved') { try { const u = await setGrain(req0.adapterId, req0.grain, undo, { by }); if (!u || !u.ok) throw new Error((u && (u.error || u.code)) || 'refused'); } catch (e) { log.warn(`[channels] ${requestId}: the Allow's watch could not be taken back after the request ended ${endedAs} (${(e && e.message) || e}) — a live watch may stand on it`); } }   // the shoulds: a take-back that fails is said
+      if (undo && endedAs !== 'approved') { try { const u = await WHO.as(WHO.hub('rolled-back'), () => setGrain(req0.adapterId, req0.grain, undo, { by })); if (!u || !u.ok) throw new Error((u && (u.error || u.code)) || 'refused'); } catch (e) { log.warn(`[channels] ${requestId}: the Allow's watch could not be taken back after the request ended ${endedAs} (${(e && e.message) || e}) — a live watch may stand on it`); } }   // the shoulds: a take-back that fails is said
       return { ok: false, code: 'bad-state', error: 'request already decided (in another window, a moment ago)', ...(endedAs ? { state: endedAs } : {}) };
     }
     const told = store.audit({ kind: 'acl', op: approve ? 'watch-approve' : 'watch-deny', principal: req0.principal, scope: req0.scope, requestId, at: t, by });

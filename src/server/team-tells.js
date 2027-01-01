@@ -10,6 +10,7 @@ const TR = require('../team-record.js');
 const MATERIAL = require('../team-material.js');
 const STAMP = require('../list-stamp.js');
 const { sameConversation } = require('../task-membership.js');
+const TRAIL = require('./trail.js'), TT = require('../trail-team.js');   // the book of decisions: by which right it was chosen
 
 const ACT = 'what a member is told by itself';
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -19,7 +20,7 @@ function create({ where, memberOf, called, belt = (t) => String(t), now = () => 
   const rowsOf = (w) => w.tk.materialOf(w.T), choiceNow = (w, key) => TR.toldOf(w.tk.get(w.T).led, w.here, [key]), goneOn = (w, key) => (w.tk.ledOf(w.T).members.find((m) => sameConversation(m.key, key)) || {}).goneOn || null;
   /** the stamp of a choice, and of whose it is: a chat that was cleared goes on as another conversation, and has left its own choice behind */
   const went = (on) => (on ? [['went', on]] : []), stampOf = (choice, on) => STAMP.stampOf([...TR.toldFacts(choice), ...went(on)]);
-  const write = (w, key, choice) => { const wrote = w.tk.writeLed(w.T, ACT, (led) => TR.withTold(led, key, choice, now())); if (wrote) log(`${w.T}: ${w.me || 'the person'} chose what ${key} is told by itself (${!choice ? 'all' : choice.off ? 'nothing' : `${choice.only.length} rows`})`); return wrote; };
+  const write = (w, key, choice) => { const wrote = TRAIL.saying({ under: TT.usedFor(w.team, w.here, w.T, w.me, 'context', { on: key }) }, () => w.tk.writeLed(w.T, ACT, (led) => TR.withTold(led, key, choice, now()))); if (wrote) log(`${w.T}: ${w.me || 'the person'} chose what ${key} is told by itself (${!choice ? 'all' : choice.off ? 'nothing' : `${choice.only.length} rows`})`); return wrote; };
 
   /** some words → { ok, choice, rows } | a refusal; nothing is written */
   const meant = (w, text) => { const r = MATERIAL.choiceFrom(text, rowsOf(w)); return r.ok ? r : no(r.code, belt(r.why, 1500)); };

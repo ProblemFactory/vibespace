@@ -54,6 +54,7 @@ const fs = require('fs');
 const path = require('path');
 const VJ = require('../vault-job.js');
 const { ownerSince } = require('../task-membership.js');
+const WHO = require('./who-acts.js'), TRAIL = require('./trail.js');   // the book of decisions: what the hub puts back by itself is nobody's act
 const { landing } = require('./grants-store.js');   // B-574d: a step behind the grants' landing
 const VB = require('../vault-blocked.js');   // B-627b: the lock's KINDS OF WAIT (PURE)
 const VR = require('../vault-run.js');
@@ -588,9 +589,9 @@ function create({ vault, grants = () => null, log = () => { }, userTodos = null,
         let w = null;
         // each write NARROWED (no re-judge between them — the review: a job started by the first row and then a failed second one
         // would have run on a half approval); ONE re-judge once every row landed, below
-        try { w = narrow(() => g.set(VJ.DOOR, x.e, { to: x.next.to, except: x.next.except }, 'user')); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
+        try { w = TRAIL.saying({ ask: q.todoId, how: 'card' }, () => narrow(() => g.set(VJ.DOOR, x.e, { to: x.next.to, except: x.next.except }, 'user'))); } catch (e) { w = { ok: false, code: 'not_written', error: (e && e.message) || 'write failed' }; }
         if (!w || !w.ok) {   // what this press wrote is taken back (narrowing: no re-judge) — nothing stays half-approved
-          for (const d of done.reverse()) { try { narrow(() => (d.row0 ? g.set(VJ.DOOR, d.e, { to: d.row0.to || [], except: d.row0.except || [] }, 'user') : g.remove(VJ.DOOR, d.e, 'user'))); } catch (e2) { log(`[vault-job] ${q.jobId}: a half-written approval could not be taken back (${(e2 && e2.message) || e2})`); } }
+          for (const d of done.reverse()) { try { WHO.as(WHO.hub('rolled-back'), () => narrow(() => (d.row0 ? g.set(VJ.DOOR, d.e, { to: d.row0.to || [], except: d.row0.except || [] }, 'user') : g.remove(VJ.DOOR, d.e, 'user')))); } catch (e2) { log(`[vault-job] ${q.jobId}: a half-written approval could not be taken back (${(e2 && e2.message) || e2})`); } }
           return { ok: false, code: (w && w.code) || 'not_written', error: (w && w.error) || 'the approval could not be saved — nothing changed' };
         }
         done.push(x);

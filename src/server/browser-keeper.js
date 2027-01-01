@@ -4553,7 +4553,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     if (g && first && !(typeof g.whenMade === 'function' && g.whenMade(() => wentOn(bk, { first, to, at, again: true })))) {
       const o = to && to !== first ? g.leaveOutAlong(bk, String(to), 'window-went-on') : { ok: true }, out = o.ok || o.code === 'not_landed';
       if (!out) log.warn?.(`[browser] ${bk}: conversation ${String(to).slice(0, 8)} is not left out where a list leaves that browser out (${o.code}); that list goes on naming the browser, which leaves out whoever browses with it, and the next start of the hub asks again`);
-      const r = out ? g.moveConversation(bk, String(first), 'window-went-on') : o; if (out && !r.ok) log.warn?.(`[browser] ${bk}: a list that names it stays as it is (${r.code}); the next start of the hub asks again`);
+      const r = out ? g.moveConversation(bk, String(first), 'window-went-on') : o; if (out && r.ok && (r.moved || []).length) g.trail?.renamed(bk, String(first), { rule: 'id-known' }); if (out && !r.ok) log.warn?.(`[browser] ${bk}: a list that names it stays as it is (${r.code}); the next start of the hub asks again`);
     }
     if (reg.told[bk] && (!again || reg.told[bk].at < at)) { delete reg.told[bk]; save(); }
     judgeKey(bk); if (!quiet) tellPages();

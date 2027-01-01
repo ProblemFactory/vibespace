@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, PARENTS_MOST: PARENTS_MAX, leftKey, leftMarks, leftNamesOf, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, PARENTS_MOST: PARENTS_MAX, leftKey, leftMarks, leftNamesOf, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, askedAs, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const PEOPLE = require('./team-people.js'); // PURE: who is of a team, and from when to when
@@ -190,6 +190,8 @@ const agentBlock = (s) => toAgentText(s == null ? '' : s, { kind: 'block' });
 // lane cli-registry: the SessionStart tools section renders from THE agent CLI registry (one row per CLI on PATH — its
 // paragraph, its gate); CHANNELS_SECTION_LINES (lane channels-teach: the paragraph by reach) lives in its row, re-exported
 const { renderSessionStartTools, CHANNELS_SECTION_LINES } = require('./agent-cli-registry.js');
+const TG = require('./trail-groups.js'); // PURE: what of a group's record is a decision, and what changed between two saves (the book of decisions)
+const { K, SETS_MAX } = require('./trail.js'), TEAM_TRAIL = require('./trail-team.js'), TRAIL = require('./server/trail.js'), WHO = require('./server/who-acts.js'); // …its keys, the book itself, and who acts now
 const OF = require('./server/owner-facts.js'); // lane agent-context-owner-facts (B-7960): the owner's clock + tray words (PURE src/when-words.js, src/tray-words.js bound to the instance)
 
 // Task Groups (岗位) have NO status — they are persistent roles; only an
@@ -514,7 +516,7 @@ function sanitizeStrArray(arr, cap = 200) {
 const noneFitWords = (n, gid = '') => `none fit inline — ${n} line${n === 1 ? '' : 's'}; \`vibespace-task ${gid}show\` prints the newest`;
 
 class TaskGroupManager {
-  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null, idChanges = null, onSeen = null }) {
+  constructor({ dataDir, onChange, readUserState, getSetting, isPathShadowed, mirrorFs, mirrorBoundMs, sigBoundMs, isLiveKey, liveNames = null, borrowedNameOf = null, startsOwed = null, startOf = null, startAsk = null, isNobody = null, grants = null, homeDir, unreadNotice = null, unreadRetry = null, hostRealOf = null, writer = null, idChanges = null, onSeen = null, trail = null }) {   // trail: the book of decisions, where it is not the one of `dataDir` (a suite's)
     // B-16d7: (hostId, cwd) → the real path THAT machine resolved for a cwd it listed (src/hosts.js realCwdOf), or null
     this._hostRealOf = typeof hostRealOf === 'function' ? hostRealOf : () => null;
     this._writerDep = writer;   // lane lg-store-writes U5: the store writer (a suite's stand-in), else the process's
@@ -572,7 +574,8 @@ class TaskGroupManager {
     // row B-16eb: `startOf(startGroups)` → { name: `webui:<id>`, is, begun(): claude-lock-capture's words } of the live session whose start's own list that is; `startAsk` → the promise of the answer it waits for, or null
     this._startOf = typeof startOf === 'function' ? startOf : () => null; this._startAsk = typeof startAsk === 'function' ? startAsk : () => null;
     this._isNobody = typeof isNobody === 'function' ? isNobody : () => false;   // row B-0848: is the window of this name (`webui:<id>`) nobody now: its program runs a conversation that is not its own
-    this._archLive = new Set();
+    this._archPressed = [];   // [{ key, on, at: { by, via, under } }]: who put it in the archive, or took it out, till that has landed
+    this._archLive = new Map();   // …archived while it runs: its key → who put it in the archive, for it leaves its groups at its end
     this._archOwed = new Map();   // the census cure (finding 3): archived keys whose unbind is not on disk yet — kept OUT of the baseline (B-0248 step 3: key → the generation of its unbind)
     this._archSeen = null;
     this._archList = null; this._archLanding = false; this._archAgain = false; this._archGen = 0;   // B-0248 step 3: the last archive list, the owed unbind's one landing in flight (_landArchived), the owed keys' generation
@@ -583,9 +586,13 @@ class TaskGroupManager {
     this._unread = null; this._unreadSaid = null; this._unreadTries = 0; this._unreadT = null; this._unreadP = null;
     this._unreadNotice = unreadNotice && typeof unreadNotice.say === 'function' ? unreadNotice : null;
     this._unreadRetryCfg = unreadRetry && typeof unreadRetry === 'object' ? unreadRetry : {};
+    // THE BOOK OF DECISIONS (src/trail.js): `_told` = the copy that the next save is held against (src/trail-groups.js), none while a file is being read · `_toldMoved`: the ids that changed since · `_toldFell`: the keys that a bound pushed out ·
+    // `_lines`: made and in no file yet · `_linesIn`: those in the bytes that are being written
+    this._book = trail || TRAIL.of(dataDir, { writer }); this._ride = this._book.riding('task-groups', () => this._lines); this._idList = idChanges;
+    this._told = null; this._toldMoved = []; this._toldFell = new Set(); this._lines = []; this._linesIn = []; this._begins = false;
     this._ids = idChanges ? idChanges.keeper('the Task Groups', () => { if (!this._unread) { this.followIds(); this._notify(); } }) : null;   // row B-f2a0
     this._mark = SRH.landingMark();   // THE FIRST LANDING's MARK, its one owner (r5778 MUST 2 / should 3): its own facts, never the hold's code
-    this._afterLoad(this._load());
+    this._afterLoad(this._load()); this._toldNow();
     if (!this._unread) this._closeStaleNotice(0); // S1: a held boot's notice does not outlive a start that reads
   }
 
@@ -693,11 +700,11 @@ class TaskGroupManager {
     try { const W = this._writer(); if (W.pending(this._file)) W.flushSync([this._file]); } catch { }
     const read = (f) => { try { return { text: timedSync('task-groups.read', () => fs.readFileSync(f, 'utf-8')) }; } catch (error) { return { error }; } };
     const a = groupsAnswer(SR.storeAnswer(read(this._file), { valid: STORE_SHAPE }));
-    if (a.state === 'data') { this._state = a.value; return true; }
+    if (a.state === 'data') { this._state = this._linesOut(a.value); return true; }
     this._state = { version: 1, tasks: {} };
     if (a.state !== 'missing') { this._holdUnread(a, this._file); return null; } // NEVER written over: held
     const l = groupsAnswer(SR.storeAnswer(read(this._legacyFile), { valid: STORE_SHAPE }));
-    if (l.state === 'data') { this._state = l.value; this._mark.missingRead(); this._save({ boot: true }); return true; } // migrate tasks.json → task-groups.json (r3616: its first write exclusive — task-groups.json was not there) (lane lg-store-writes U5: a boot save, landed before the boot's migrations read the file)
+    if (l.state === 'data') { this._state = this._linesOut(l.value); this._mark.missingRead(); this._save({ boot: true }); return true; } // migrate tasks.json → task-groups.json (r3616: its first write exclusive — task-groups.json was not there) (lane lg-store-writes U5: a boot save, landed before the boot's migrations read the file)
     if (l.state === 'unreadable') { this._holdUnread(l, this._legacyFile); return null; } // the old file EXISTS and could not be read: held, never started over
     this._mark.missingRead();   // THE FIRST LANDING (r3616): absent at this start — its first write is an exclusive create
     return false; // absent (an unparsable legacy file is an old build's, left in place as before)
@@ -783,9 +790,9 @@ class TaskGroupManager {
       if (held) { this._holdUnread(held, file); return false; }
       const was = this._unread, said = this._unreadSaid, tries = this._unreadTries;
       // THE HOLD LIFTS ONLY AFTER A WHOLE LOAD: the load (its migrations, their saves) runs with the hold down; a throw restores it
-      this._unread = null; this._state = state;
+      this._unread = null; this._told = null; this._lines = []; this._linesIn = []; this._state = this._linesOut(state);   // (what was changed in memory before the hold is not kept: neither are its lines)
       this._mark.lifted();   // r5778 MUST 2: the adopted file is this store's own now — the next write clears the writer's mark, by the mark's OWN fact (a hold whose code a read again changed never strands it)
-      try { if (existed === 'legacy') this._save(); this._afterLoad(true); } // the legacy file migrated forward, as the boot does
+      try { if (existed === 'legacy') this._save(); this._afterLoad(true); this._toldNow(); } // the legacy file migrated forward, as the boot does
       // the HOLD FIRST, then the empty state (must 1): from the hold on, every write this load queued is refused at its write
       catch (e) { this._unread = was; this._state = { version: 1, tasks: {} }; this._unreadSaid = said; console.warn(`[tasks] ${was.file} read again but its load failed (${e && e.message}) — STILL HELD`); this._unreadRetrySoon(); return false; }
       this._unreadSaid = null; this._unreadTries = 0;
@@ -793,6 +800,7 @@ class TaskGroupManager {
       console.log(`[tasks] ${was.file} read again after ${tries} tr${tries === 1 ? 'y' : 'ies'}: ${Object.keys(this._state.tasks || {}).length} Task Group(s) — the hold is lifted`);
       if (said && this._unreadNotice && typeof this._unreadNotice.lift === 'function') { try { this._unreadNotice.lift(said.handle); } catch { } }
       for (const when of [true, 'end']) for (const fn of [...(this._liftHooks || [])]) if (fn.first === when) { try { fn(); } catch { /* a listener's own */ } }   // (`end`: behind the other first ones) row B-34bd: the id changes of the hold are in the record before any listener judges by it (an open exit was closed for good by a name its conversation no longer had)
+      if (this._begins) this.trailBegins().catch(() => { });   // …and what stands in it is held against the book of decisions, as at a start
       this._notify(); // the late load: every listener told (the re-judge of reach, the board, the roster)
       for (const fn of [...(this._liftHooks || [])]) { try { fn(); } catch { /* a listener's own */ } }   // B-f276 unit B: the family's one notice hears the lift
       return true;
@@ -816,7 +824,29 @@ class TaskGroupManager {
   /** the process's store writer (src/store-writer.js) — or a suite's */
   _writer() { return this._writerDep || require('./store-writer.js').storeWriter(); }
   /** the document on disk: the held old fields ride back beside each record (one release — see _holdLegacy) */
-  _docForDisk() { return !this._legacy.size ? this._state : { ...this._state, tasks: Object.fromEntries(Object.entries(this._state.tasks).map(([id, t]) => [id, this._legacy.has(id) ? { ...t, ...this._legacy.get(id) } : t])) }; }
+  _docForDisk() {
+    const doc = !this._legacy.size ? this._state : { ...this._state, tasks: Object.fromEntries(Object.entries(this._state.tasks).map(([id, t]) => [id, this._legacy.has(id) ? { ...t, ...this._legacy.get(id) } : t])) };
+    this._linesIn = this._lines.slice(); const trail = [...this._ride.doc(), ...this._linesIn]; return trail.length ? { ...doc, trail } : doc;   // the lines of the book travel in the write that holds what they say, till the book has them
+  }
+
+  // ── THE BOOK OF DECISIONS (src/trail.js; what of a record is a decision: src/trail-groups.js) ──
+  /** the lines that the file held at a start, or at a lift, out of the state: they are the book's, asked at `trailBegins` */
+  _linesOut(state) { if (state && 'trail' in state) { const { trail, ...rest } = state; this._ride.back(trail); return rest; } return state; }
+  /** a file has become the memory, its own steps done: from here on each save says what changed (nothing before this is a difference: `trailBegins`) */
+  _toldNow() { this._told = this._unread ? null : TG.copies(this._state.tasks); this._toldMoved = []; this._toldFell.clear(); }
+  /** THE ONE PLACE THAT SAYS WHAT A SAVE CHANGED: the records against the copy of the last one → one line, owed with the write. `rule`: VibeSpace's own act, by its name · `word`: …by a writer's word (who-acts.js HUB_WORDS) · `how` · `under`: the rights
+   *  it leans on · `meant`: of a team's record, the keys that the change is about (`writeLed`): all else that moves in it went along. Who else it was is asked of the chain it runs in. Lines that cannot be made are the book's to count: no save fails for one */
+  _decided({ rule = null, word = '', how = null, under = null, meant = null } = {}) {
+    if (!this._told) return;
+    let sets = []; try { sets = TG.changed(this._told, this._state.tasks, { renames: this._toldMoved, fell: this._toldFell, meant, along: !!rule }); } catch (e) { console.warn(`[tasks] what a change decided could not be told to the book of decisions (${(e && (e.code || e.name)) || 'an error'})`); this._told = TG.copies(this._state.tasks); }
+    this._toldMoved = []; this._toldFell.clear(); if (!sets.length) return;
+    this._lines.push(...this._book.make({ act: 'group', sets, word, how, under, ...(rule ? { by: WHO.hub(rule) } : {}) }));
+  }
+  /** THIS FILE HAS BECOME THE MEMORY OF A LIFE (server.js, once its start's steps are over; the lift of a hold): what stands is held against the last word of the book (src/server/trail.js held), off the loop, and nobody waits for it → a promise */
+  trailBegins() {
+    this._begins = true; if (this._unread) return Promise.resolve({ ok: false, code: 'store_unreadable' });
+    return this._book.held('task-groups', () => ({ standing: TG.standing(this._state.tasks), waiting: this._lines, ride: this._ride, renames: (this._idList && typeof this._idList.all === 'function' ? this._idList.all().changes : []).map((c) => ({ from: c.from, to: c.to, at: c.at })) }), { act: 'group' });
+  }
   /** THE ANSWER OF AN ACT WAITS FOR THE STORE (lane lg-store-writes U5): true once task-groups.json holds every change made so
    *  far (false: a write failed, is still queued at the writer's bound, or the exit left it — said by the writer); the loop
    *  never waits. `answer(saved)` — the route's answer on the writer's SYNCHRONOUS road (the U4/U5 cure): called inside the
@@ -828,10 +858,11 @@ class TaskGroupManager {
    *  to the writer by name, made when the write is due (a burst of notes is one write), as an ACT (rank 0 + durable(): an
    *  agent's note and a person's edit are the writer's next writes, and their routes answer once persisted() resolves). A
    *  BOOT save (a legacy migration, a migrated record) lands before the boot's migrations read the file: `{ boot: true }`. */
-  _save({ boot = false } = {}) {
+  _save({ boot = false, rule = null, word = '', how = null, under = null, meant = null } = {}) {   // the last five: what the book of decisions says beside the change (_decided)
     if (this._unread) return false; // HELD unread: task-groups.json is never written over (THE STORE HELD UNREAD)
     this._rev = (this._rev || 0) + 1;
     for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) t.led = TEAM_RIGHTS.pruned(TR.kept(t.led, t.sessions), t.sessions);   // row B-5418: whichever road took the lead off the list, it leads no more; whichever took a right from a member, what hung on it is gone
+    this._decided({ rule, word, how, under, meant });
     let landed = { ok: true, why: null };   // the census cure ((b)): a BOOT save answers its landing — its caller's failure branch reads it
     try {
       const W = this._writer();
@@ -858,6 +889,7 @@ class TaskGroupManager {
   _appeared() { this._mark.appeared(); this._holdUnread({ code: 'appeared', why: 'found after this start found none' }, this._file); }
   /** a store write's outcome (the writer's onWritten): a failure said once until one lands */
   _storeWritten(ok, e) {
+    if (ok && this._linesIn.length) { const went = new Set(this._linesIn); this._linesIn = []; this._lines = this._lines.filter((l) => !went.has(l)); this._ride.went([...went]); }   // they are on the disk with what they say: the book's now
     if (!ok && e && e.code === 'EEXIST') { this._appeared(); return; }
     if (!ok && e && e.code === 'EFOLDER') { if (!this._storeOwedSaid) { this._storeOwedSaid = true; console.warn('[tasks] task-groups.json not written: its folder is not the folder this start read (another drive or share is mounted there?) — kept in memory, written once that folder is back'); } return; }   // B-574d: the writer holds the folder; every act is answered «not kept» by its landing
     if (!ok && e && e.code === 'EDROPPED') return;   // r12667 R2 (a): a DROP is owed again (the writer says it) — never a failure line, never the failure's one saying spent
@@ -2046,7 +2078,7 @@ class TaskGroupManager {
       rep.groups++; rep.rows += m.rows.length; rep.folders += m.folders; rep.notes += m.notes; rep.merged += m.merged; rep.nonRecursive += m.nonRecursive;
     }
     if (rep.groups) {   // lane lg-store-writes U5: the boot migration's rows are on disk when it returns (the ledger records it next)
-      const L = this._save({ boot: true }); this._notify();
+      const L = this._save({ boot: true, word: 'migration' }); this._notify();
       // the census cure ((b), B-a09e's class): rows not on disk at the bound ⇒ the migration THROWS by name — not recorded, and the
       // runner holds the migrations after it (EVSNOTONDISK, the order law); the next boot migrates again (idempotent: ctx set ⇒ skipped)
       if (!L.ok) throw Object.assign(new Error(`task-groups.json: the migrated context rows are in memory and not on disk yet (${L.why}) — not recorded, the migration runs again at the next boot`), { code: 'EVSNOTONDISK' });
@@ -3473,7 +3505,7 @@ class TaskGroupManager {
    *  lane held-except-doors: Closed KEEPS the members left out (an except-only row — they hold again when the group is opened
    *  again; never a silent drop), and `externalVisibilityRemoveExcept` names each one the change takes away (one left out
    *  unnamed ⇒ the ONE writer's `except_unnamed`, thrown with its code). */
-  _setVisibility(id, patch) {
+  _setVisibility(id, patch, by = 'user') {   // `by`: whose the door takes it for, handed on: an agent's change is not said to be the person's
     const g = this._grants();
     if (!g) throw new Error('the grants store is not available — the visibility was not changed');
     const cur = this.visibilityOf(id);
@@ -3481,7 +3513,7 @@ class TaskGroupManager {
     const except = patch.externalVisibilityExcept !== undefined ? (Array.isArray(patch.externalVisibilityExcept) ? patch.externalVisibilityExcept : null) : cur.externalVisibilityExcept;
     if (except === null) throw new Error('externalVisibilityExcept must be a list of conversations ({kind:"conversation", key}) and Task Groups');
     const removeExcept = Array.isArray(patch.externalVisibilityRemoveExcept) ? patch.externalVisibilityRemoveExcept : [];
-    const w = g.set('group-visibility', String(id), { to: level ? [{ kind: 'group', id: String(id), level }] : [], except, removeExcept }, 'user');
+    const w = g.set('group-visibility', String(id), { to: level ? [{ kind: 'group', id: String(id), level }] : [], except, removeExcept }, by);
     if (!w.ok) throw Object.assign(new Error(w.error || w.code), { code: w.code });
   }
 
@@ -3654,6 +3686,20 @@ class TaskGroupManager {
     const seen = new Set(ids), out = [], queue = [...ids];
     while (queue.length) for (const p of this.parentsOf(queue.shift())) if (!seen.has(p)) { seen.add(p); queue.push(p); out.push(p); }
     return out;
+  }
+  /** BY WHICH ROADS a conversation is of the group `id`, as it stands now (the question «where does this right come from», src/trail.js): each living group it is of that is `id`, or stands under it, the shortest road first →
+   *  [{ group, by: 'listed' · 'folder' (that group's row finds it) · 'started' (it was opened into it, and its start still owes it the place on the list), key: what the book of decisions has it under (null: 'started'), up: the key of each step to
+   *  a parent }]; [] = by none; null = nobody can say now. `args`: groupsForSession's. The same facts in the same order as the one verdict (task-membership memberVerdict) */
+  wayInto(args = {}, id = '') {
+    if (this._unread) return null; if (!this._has(id) || this._state.tasks[id].archived) return [];   // (one that is put away has nobody in it, by any road: no grant goes by it either)
+    const own = this.groupsForSession(args), ask = this._askOf(args), out = [];
+    for (const t of own) {
+      const up = this._pathUp(t.id, id); if (!up) continue;
+      const row = memberRowOf(t, () => []), names = askedAs(row, row.team && ask.own ? [ask.own] : ask.keys, ask.own).names, name = names.find((k) => row.sessions.has(k)), by = name !== undefined ? 'listed' : isMemberOf(row, ask) ? 'started' : 'folder';
+      const rows = by === 'folder' ? this._ctxRows(t) : [], res = rows.length ? this._memberRes(t) : [], at = rows.find((r, i) => memberFolders([r], [res[i]]).some((f) => folderOnHost(f, ask.hostId) && ask.cwds.some((c) => insideFolder(c, f))));
+      out.push({ group: t.id, by, key: by === 'listed' ? K.in(t.id, TG.convOf(name)) : at ? K.folder(t.id, at.path) : null, up: up.slice(1).map((p, i) => K.parent(up[i], p)) });
+    }
+    return !out.length && own.unread ? null : out.sort((a, b) => a.up.length - b.up.length);
   }
   /** The heal (the boot's load and importBundle): every group's parents re-read as the writer would take them — gone ids,
    *  built-in names, itself and duplicates dropped, the cap kept AFTER that, and an edge that would close a cycle dropped. The
@@ -3829,54 +3875,49 @@ class TaskGroupManager {
     // row B-34bd: the members written whole — judged before any field moves: whoever the list takes away was taken out by this write, whoever it adds comes back
     const members = patch.sessions !== undefined ? this._named(sanitizeStrArray(patch.sessions, 2000)) : null, membersLeft = members ? this._leftOfWrite(t, members, bearer ? 'agent' : 'person') : null;
     if (patch.archived !== undefined && !patch.archived && t.archived) this._backAsTeam(t, members || (Array.isArray(t.sessions) ? t.sessions : [])); else if (members && !patch.archived) this._oneTeam(t, members);
+    // THE CHANGE IS WORKED OUT WHOLE, AND THEN LAID IN: `next` has each field as it shall stand (undefined: it goes), and nothing of the record moves before all of them are good. A refusal halfway left what it had moved in memory, the next save of anybody wrote
+    // that to the disk, and the book of decisions (_decided) had it as that one's act
+    const next = {};
     if (patch.title !== undefined) {
       const clean = String(patch.title || '').trim();
       if (!clean) throw new Error('title required');
-      t.title = clean;
+      next.title = clean;
     }
     if (patch.kind !== undefined) {
       if (!KINDS.includes(patch.kind)) throw new Error('invalid kind');
-      t.kind = patch.kind;
+      next.kind = patch.kind;
     }
-    if (patch.archived !== undefined) { const was = t.archived === true; if (was && !patch.archived && TR.isTeam(t)) { const away = PEOPLE.awayOf([...PEOPLE.awayOf(t.away), { from: PEOPLE.endOf(t), till: Date.now() }]); if (away.length) t.away = away; } t.archived = !!patch.archived; if (!t.archived) delete t.archivedAt; else if (!was) t.archivedAt = Date.now(); }   // (when it was put away: a team counts its members' use up to then, and again from when it is back, src/server/usage-teams.js)
-    if (patch.objective !== undefined) t.objective = String(patch.objective || '');
+    if (patch.archived !== undefined) { const was = t.archived === true; if (was && !patch.archived && TR.isTeam(t)) { const away = PEOPLE.awayOf([...PEOPLE.awayOf(t.away), { from: PEOPLE.endOf(t), till: Date.now() }]); if (away.length) next.away = away; } next.archived = !!patch.archived; if (!next.archived) next.archivedAt = undefined; else if (!was) next.archivedAt = Date.now(); }   // (when it was put away: a team counts its members' use up to then, and again from when it is back, src/server/usage-teams.js)
+    if (patch.objective !== undefined) next.objective = String(patch.objective || '');
     const before = members && TR.isTeam(t) ? t.sessions || [] : [], out = before.filter((k) => !members.some((x) => sameConversation(x, k)));   // row B-5418: who leaves the team by this write
-    if (members && TR.isTeam(t)) t.led = this._comeIn(t, t.led, members.filter((k) => !before.some((x) => sameConversation(x, k))));
-    if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     // lane task-group-context: the table is written whole (`ctx`); the old fields still edit it, as the rows they mean
     // (folders = exactly these 自动发现会话 folders, contextDir = this 记笔记 folder / null = none)
     const ctxBefore = JSON.stringify(this._ctxRows(t));
     if (patch.ctx !== undefined) {
       if (!Array.isArray(patch.ctx)) throw new Error('ctx must be an array of rows');
-      t.ctx = TC.sanitizeRows(patch.ctx, { selfId: t.id });
+      next.ctx = TC.sanitizeRows(patch.ctx, { selfId: t.id });
     }
     if (patch.folders !== undefined || patch.contextDir !== undefined) {
       const legacy = {};
       if (patch.folders !== undefined) legacy.folders = this._sanitizeFolders(patch.folders);
       if (patch.contextDir !== undefined) legacy.contextDir = this._sanitizeContextDir(patch.contextDir);
-      t.ctx = TC.applyLegacyPatch(this._ctxRows(t), this._res(t), legacy);
+      const as = { ...t, ...next }; next.ctx = TC.applyLegacyPatch(this._ctxRows(as), this._res(as), legacy);
     }
-    const ctxChanged = JSON.stringify(this._ctxRows(t)) !== ctxBefore;
-    if (patch.color !== undefined) t.color = this._sanitizeColor(patch.color);
-    if (patch.pattern !== undefined) t.pattern = this._sanitizePattern(patch.pattern);
-    if (patch.muted !== undefined) { if (patch.muted === true) t.muted = true; else delete t.muted; }   // 主开发 r19459 (the owner's wish): none of its conversations blinks or pops up (src/lib/mute-marks.js); no agent is told of it
-    if (patch.injectContext !== undefined) t.injectContext = !!patch.injectContext;
+    const ctxChanged = JSON.stringify(this._ctxRows({ ...t, ...next })) !== ctxBefore;
+    if (patch.color !== undefined) next.color = this._sanitizeColor(patch.color);
+    if (patch.pattern !== undefined) next.pattern = this._sanitizePattern(patch.pattern);
+    if (patch.muted !== undefined) next.muted = patch.muted === true ? true : undefined;   // 主开发 r19459 (the owner's wish): none of its conversations blinks or pops up (src/lib/mute-marks.js); no agent is told of it
+    if (patch.injectContext !== undefined) next.injectContext = !!patch.injectContext;
     // Background-job owner-notify tri-state (2.344.0): true/false override the
     // global agents.jobNotify for jobs owned by this group's sessions; null =
     // inherit. Any group's explicit false wins over another's true (quietest).
-    if (patch.jobNotify !== undefined) t.jobNotify = patch.jobNotify === true ? true : patch.jobNotify === false ? false : null;
-    // Communication Channels v1 (2.362.0): how visible this group's sessions
-    // are to sessions OUTSIDE the group — 'none' (default, opaque) |
-    // 'visible' (listable) | 'messageable' (listable + can be messaged).
-    // lane grants-unify: the level and the members it leaves OUT («除了») are the group's row of the ONE grants store, written
-    // through the ONE writer — the record's own pre-unify `externalVisibility` stays on disk one release, never read
-    if (patch.externalVisibility !== undefined || patch.externalVisibilityExcept !== undefined) this._setVisibility(id, patch);
+    if (patch.jobNotify !== undefined) next.jobNotify = patch.jobNotify === true ? true : patch.jobNotify === false ? false : null;
     // agent browser P1 (§3.2.5): the group's default profile for NEW sessions
     // (a `bp-<8 hex>` id or null); binding/unbinding never rewrites a running
     // session's pin — a default is where a session STARTS
-    if (patch.browserProfileId !== undefined) t.browserProfileId = sanitizeBrowserProfileId(patch.browserProfileId);
+    if (patch.browserProfileId !== undefined) next.browserProfileId = sanitizeBrowserProfileId(patch.browserProfileId);
     // MULTIVIEW D4: the group's default per-conversation browser cap — a conversation's own value (chip / Session Properties) wins
-    if (patch.browserCap !== undefined) t.browserCap = sanitizeBrowserCap(patch.browserCap);
+    if (patch.browserCap !== undefined) next.browserCap = sanitizeBrowserCap(patch.browserCap);
     // patch.plan is deliberately IGNORED (checklist removed 2.121.0) — an old
     // client bundle may still send it; a stored dormant t.plan stays untouched.
     if (patch.backlog !== undefined) {
@@ -3899,14 +3940,23 @@ class TaskGroupManager {
         ...(it?.resolvedBy ? { resolvedBy: String(it.resolvedBy).slice(0, 120) } : {}),
         ...(Number(it?.resolvedAt) ? { resolvedAt: Number(it.resolvedAt) } : {}),
       })).filter((it) => it.text);
-      t.backlog = normalized; // every item — see the CAPS note: a bound is a READ's, never the store's
+      next.backlog = normalized; // every item — see the CAPS note: a bound is a READ's, never the store's
     }
     if (patch.attention !== undefined) {
-      t.attention = patch.attention
+      next.attention = patch.attention
         ? { reason: String(patch.attention.reason || ''), since: Number(patch.attention.since) || Date.now() }
         : null;
     }
-    // lane lg-group-parents (the U2 read, MAJOR 2): the lineage moves only after every check above that can throw has passed
+    // Communication Channels v1 (2.362.0): how visible this group's sessions
+    // are to sessions OUTSIDE the group — 'none' (default, opaque) |
+    // 'visible' (listable) | 'messageable' (listable + can be messaged).
+    // lane grants-unify: the level and the members it leaves OUT («除了») are the group's row of the ONE grants store, written
+    // through the ONE writer — the record's own pre-unify `externalVisibility` stays on disk one release, never read
+    if (patch.externalVisibility !== undefined || patch.externalVisibilityExcept !== undefined) this._setVisibility(id, patch, bearer ? 'agent' : 'user');
+    // …and nothing can refuse any more: all of it is laid in
+    for (const [f, v] of Object.entries(next)) if (v === undefined) delete t[f]; else t[f] = v;
+    if (members && TR.isTeam(t)) t.led = this._comeIn(t, t.led, members.filter((k) => !before.some((x) => sameConversation(x, k))));
+    if (members) { t.sessions = members; this._setLeft(t, membersLeft); this._archRebound(t.sessions); }
     const ancBefore = parents !== undefined ? this.ancestorsOf([t.id]) : [];   // the chain's cure (E, its read): the ancestors before the move
     if (parents !== undefined) { if (parents.length) t.parents = parents; else delete t.parents; }
     const ancMoved = parents !== undefined ? [...new Set([...ancBefore, ...this.ancestorsOf([t.id])])] : [];   // … and after: their derived descendants moved
@@ -3927,7 +3977,7 @@ class TaskGroupManager {
     if (ctxChanged) t.ctxUpdatedAt = t.updatedAt;
     this._save();
     const noticeIds = [...new Set([...touched, ...ancMoved, ...(patch.archived === false ? this._withAbove(t).slice(1) : [])])];
-    if (out.length) this._sharesEnd(id, out);
+    if (out.length) this._sharesEnd(id, out, bearer ? 'agent' : 'user');
     this._notify(noticeIds.length ? [id, ...noticeIds] : id);   // the chain's cure (E, the U4 should + its read): every descendant touched, and the old and new ancestors, named in the notice
     return this._out(t);
   }
@@ -3940,6 +3990,7 @@ class TaskGroupManager {
     // (one removal, each press answered once); while it waits no new append of this group begins (_archiveProduce)
     const waiting = this._removing.get(id);
     if (waiting) { if (answer) waiting.push(answer); return { pending: true }; }
+    const at = WHO.now(), as = (fn) => WHO.as(at.by, () => TRAIL.saying({ how: 'group-deleted' }, fn), at.via); by = { ...by, as };   // (whoever pressed is known now, and each step below is theirs however long it waits: the book of decisions)
     const due = archivableId(id) ? [...this._archQ].filter(([, q]) => q.gid === id && q.flying).map(([f]) => f) : [];
     const ears = answer ? [answer] : [];
     this._removing.set(id, ears);
@@ -3950,7 +4001,7 @@ class TaskGroupManager {
       for (const ear of ears.splice(0)) { try { ear(err || null, v); } catch { } }
     };
     let behind = false;   // B-574d: what it was allowed is on its way off the disk, and the record goes behind that (_removeNow)
-    const r = this._whenArchiveSettled(due, () => this._removeNow(id, by), (err, v) => { if (!err && v && typeof v.then === 'function') { behind = true; v.then((x) => end(null, x), end); } else end(err, v); });
+    const r = this._whenArchiveSettled(due, () => as(() => this._removeNow(id, by)), (err, v) => { if (!err && v && typeof v.then === 'function') { behind = true; v.then((x) => end(null, x), end); } else end(err, v); });
     if (r.pending || behind || answer) return r.pending || behind ? { pending: true } : r.value;
     if (r.err) throw r.err;   // answered at once (nothing on its way, or a refusal at once): as before
     return r.value;
@@ -3970,18 +4021,18 @@ class TaskGroupManager {
     const held = () => this.rightsOf(id), mine = held(); if (!mine.ok) throw rightsError('TASK_RIGHTS_KEPT', mine.error, mine.code);
     this._archiveIdle(id);
     const g = this._grants(), take = () => { this._takeRights(id, mine, by); return { ok: true }; };
-    if (!g || typeof g.landing !== 'function') { take(); return this._dropRecord(id, held()); }
-    let waited = false; const r = g.landing(take, () => {
+    if (!g || typeof g.landing !== 'function') { take(); return this._dropRecord(id, held(), by); }
+    let waited = false; const as = by.as || ((fn) => fn()), r = g.landing(take, () => as(() => {
       if (waited) try { this._refuseUnread('deleting a Task Group'); } catch (e) { throw rightsError('TASK_RIGHTS_GONE', e.message, e.code); }   // (that one IS saved: what stops the delete is the list of the groups)
       if (!this._state.tasks[id]) return undefined;
       const now = held();   // what it was given while that was on its way goes too, before its record
-      return waited && now.ok && (now.to.length || now.codes.length) ? this._removeNow(id, by) : this._dropRecord(id, now);
-    });
+      return waited && now.ok && (now.to.length || now.codes.length) ? this._removeNow(id, by) : this._dropRecord(id, now, by);
+    }));
     if (!r || typeof r.then !== 'function') return r;
     waited = true; return r.then((x) => { if (x && x.half) throw rightsError('TASK_RIGHTS_UNSAVED', 'the storage is slow or failing', x.why); });
   }
   /** …and its archive with its record: steps 3 and 4 (`mine`: what still names it, rightsOf) */
-  _dropRecord(id, mine) {
+  _dropRecord(id, mine, by = {}) {
     // THE BASE'S ORDER (the release is the oracle — the census cure, 主开发 2026-11-19 08:56Z, the hunt's finding 4): the cleanup in
     // the other stores FIRST, then the record. A kill before the record lands brings the group back WITHOUT its visibility row (the
     // safe side: it admits nobody new).
@@ -3996,7 +4047,7 @@ class TaskGroupManager {
     const saved = this._save();
     // step 4 rides the landing (src/store-writer.js ride): a write that fails or waits keeps it, and it runs when the removal lands,
     // however late; a hub that stops before then never ran it — the group is back on disk, and still left out
-    if ((!mine.ok || mine.except.length) && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => this._dropLeftOut(id), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
+    if ((!mine.ok || mine.except.length) && saved && saved.ok) require('./store-writer.js').ride(this._writer(), this._file, () => (by.as || ((fn) => fn()))(() => this._dropLeftOut(id, by)), { what: 'a deleted Task Group leaves the lists that left it out', timeoutMs: null });
     this._notify(touched.length ? [id, ...touched] : id);
   }
   /** WHAT STAYS OF A TEAM THAT IS DELETED: its name as it stands at that moment and who was of it from when to when (PURE src/team-people.js goneOf), so that what it used is still one row in the Usage window (src/server/usage-teams.js).
@@ -4068,24 +4119,24 @@ class TaskGroupManager {
   /** steps 1 and 2 of a delete: what it was given goes, one write a store. A refusal keeps the group and says what it lost. */
   _takeRights(id, mine, by = {}) {
     const g = this._grants(), c = this._codes ? this._codes() : null;
-    const w = g ? g.dropGroup(String(id), 'to', 'user') : { ok: true };
+    const w = g ? g.dropGroup(String(id), 'to', by.bearer ? 'agent' : 'user') : { ok: true };
     if (!w.ok) throw rightsError('TASK_RIGHTS_KEPT', w.error || w.code, w.code);
     const k = c && mine.codes.length ? c.dropGroup(String(id), { who: (by && by.who) || null, ip: (by && by.ip) || null }) : { ok: true };
     if (!k.ok) throw rightsError('TASK_RIGHTS_PART', k.why || k.code, k.code);
   }
   /** step 4 of a delete: the rows that leave the group out let go of it, its removal on disk. A group that is back under its id by then (an
    *  import) keeps them: they are its own. What stays names nobody: no new group gets its id. */
-  _dropLeftOut(id) {
+  _dropLeftOut(id, by = {}) {
     if (this._state.tasks[id]) { console.warn(`[tasks] ${id} was deleted and is there again: the places that leave it out stay, they are its own`); return; }
-    let why = null; try { const r = this._grants().dropGroup(String(id), 'except', 'user'); if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
+    let why = null; try { const r = this._grants().dropGroup(String(id), 'except', by.bearer ? 'agent' : 'user'); if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id} is deleted; the places that leave it out still name it (${why}) — they leave out nobody`);
   }
   /** row B-5418: whoever was taken out of a team leaves behind what was shared with it there, and what it shared: it gave nothing from then on, and comes back to nothing (one that the archive took out is only away). What of a cleared chat has not
    *  followed yet counts as the one's whose place it is by now (team-record sharesLeft): it goes with that one, and stays where the old one alone is taken out. A store that cannot
    *  take it now keeps them, and says so here: they give nothing while that one is out, and the page of the thing names each with its own press */
-  _sharesEnd(id, keys) {
+  _sharesEnd(id, keys, by = 'user') {
     const t = this._state.tasks[id], out = t && TR.isTeam(t) ? keys.map(String).filter((k) => GM.keyFromSessionKey(k)) : []; if (!out.length) return;
-    let why = null; try { const g = this._grants(), r = g ? g.dropShares(String(id), (door) => TR.sharesLeft(t.led, out, door).map((k) => GM.keyFromSessionKey(k)), 'user') : { ok: true }; if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
+    let why = null; try { const g = this._grants(), r = g ? g.dropShares(String(id), (door) => TR.sharesLeft(t.led, out, door).map((k) => GM.keyFromSessionKey(k)), by) : { ok: true }; if (!r.ok) why = r.code || 'refused'; } catch (e) { why = (e && (e.code || e.name)) || 'an error'; }
     if (why) console.warn(`[tasks] ${id}: what was shared with ${out.length} that left it stays on the lists (${why}) — it gives nothing while they are out`);
   }
   // Granular tag add/remove — atomic server-side so two clients binding
@@ -4147,7 +4198,7 @@ class TaskGroupManager {
       this._setLeft(t, left);
       t.updatedAt = at;
     }
-    if (changed.length && !dryRun) { this._save(); if (by !== 'archive') for (const [g, out] of Object.entries(gone)) this._sharesEnd(g, out); this._notify(changed); }
+    if (changed.length && !dryRun) { this._save({ how: by === 'archive' ? 'archived' : null }); if (by !== 'archive') for (const [g, out] of Object.entries(gone)) this._sharesEnd(g, out, by === 'agent' ? 'agent' : 'user'); this._notify(changed); }
     return { changed, gone };
   }
 
@@ -4165,6 +4216,8 @@ class TaskGroupManager {
   _backAsTeam(t, keys) { if (!TR.isTeam(t)) return; const members = keys.flatMap((key) => this.teamsWith(key).filter((x) => x !== t.id).slice(0, 1).map((x) => ({ key, teamId: x, team: this._titleOf(x) }))); if (members.length) throw Object.assign(this._teamNo('members_elsewhere', t.id), { members }); }
   /** the team's record as it holds → { lead, limits, members, manage, folders, making? } | null: that group is no team. While the store is held nobody can say (isHeldUnread) */
   ledOf(id) { const t = this._has(id) ? this._state.tasks[id] : null; return TR.isTeam(t) ? TR.read(t.led, t.sessions) : null; }
+  /** the home folder that this store reads a group's folders with (src/server/why.js judges one as it does) */
+  get homeFolder() { return this._home; }
   /** the living teams whose list names this conversation, by any spelling → [group id]: one that is put away holds nobody */
   teamsWith(sessionKey) { const k = String(sessionKey || ''); return k ? Object.values((this._state && this._state.tasks) || {}).filter((t) => TR.isTeam(t) && !t.archived && Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))).map((t) => t.id) : []; }
   /** the open rows this conversation has claimed, over every living group → [{ id, group, text }] (the turn log: the task a turn was for). None while the store is held */
@@ -4180,11 +4233,11 @@ class TaskGroupManager {
   /** a new team in ONE write, marked as being made: the mark goes in the write that names its lead (setTeamLead). `limits`: as team-record limitsPlan answered them */
   createTeam(body, { limits = null } = {}) { return this.create(body, { led: TR.fresh({ limits }) }); }
   /** THE ONE WRITER of a team's record: `fn` gets it as it stands and answers the one that shall stand; the very same one = nothing to write → was anything written */
-  writeLed(id, act, fn) {
+  writeLed(id, act, fn, { about = null } = {}) {   // `about`: the one head of its keys that the act is about (src/trail-team.js), where the same change takes other things along
     this._refuseUnread(act);
     const t = this.get(id); if (!TR.isTeam(t)) throw this._teamNo('no_team', id);
     const next = fn(t.led); if (next === t.led) return false;
-    t.led = next; t.updatedAt = Date.now(); this._save(); this._notify(id); return true;
+    const meant = new Set([...TEAM_TRAIL.meantBy(t.led, next, id)].filter((k) => !about || k.startsWith(`${about}|`))); t.led = next; t.updatedAt = Date.now(); this._save({ meant }); this._notify(id); return true;
   }
   /** WHO LEADS (null: nobody): a person's act, no agent's road comes here. The new lead is put on the team's list in the same write, and the former one stays on it as a member → { lead, was } */
   setTeamLead(id, sessionKey = null) {
@@ -4192,7 +4245,7 @@ class TaskGroupManager {
     const t = this.get(id), was = (this.ledOf(id) || {}).lead || null; if (!TR.isTeam(t)) throw this._teamNo('no_team', id);
     const key = sessionKey === null ? null : this._named([String(sessionKey || '')])[0] || ''; if (key === '') throw new Error('sessionKey required');
     if (key) this.bind(id, key, { by: 'person' });   // (refused here where it is of another team)
-    this.writeLed(id, 'who leads a team', (led) => (key ? TR.whole(TR.withLead(led, key)) : TR.withLead(led, null)));
+    this.writeLed(id, 'who leads a team', (led) => (key ? TR.whole(TR.withLead(led, key)) : TR.withLead(led, null)), { about: 'lead' });   // (what one had as a member goes as it leads, and so does what others might do to it: nobody took that back)
     return { lead: key, was };
   }
   /** A CHAT WAS CLEARED: the window that showed `fromKey` goes on as `toKey` (主开发 r18288; what moves: team-record movedOn). In every living team that has the old one on its list the new one gets the place, in one
@@ -4201,14 +4254,14 @@ class TaskGroupManager {
    *  again elsewhere and cleared there) stays where it went: a start asks for the earlier window too → the group ids */
   placeMovesOn(fromKey, toKey, { log = (m) => console.log(m), clearedAt = 0 } = {}) {
     this._refuseUnread('a place in a team that goes along with its window');
-    const [from] = this._named([String(fromKey || '')]), [to] = this._named([String(toKey || '')]), ids = []; if (!from || !to || sameConversation(from, to)) return ids;
+    const [from] = this._named([String(fromKey || '')]), [to] = this._named([String(toKey || '')]), ids = [], its = []; if (!from || !to || sameConversation(from, to)) return ids;
     for (const id of this.teamsWith(from)) {
       const t = this._state.tasks[id], other = this.teamsWith(to).find((x) => x !== id); if (((t.led && t.led.members) || []).some((m) => m && m.goneOn && sameConversation(m.key, from) && (sameConversation(m.goneOn, to) || (clearedAt > 0 && Number(m.goneAt) >= clearedAt)))) continue;
       if (other) { log(`[tasks] ${id}: a cleared chat's place stays with the old conversation, for the new one is of the team ${other}`); continue; }
       const back = t.sessions.some((k) => sameConversation(k, to)) ? null : leftWithout(t.left, [to], { by: 'agent' }); if (back && back.held.length) continue; if (back) { t.sessions = [...t.sessions, to]; this._setLeft(t, back); }
-      t.led = TR.movedOn(t.led, from, to, Date.now()); t.updatedAt = Date.now(); ids.push(id);
+      its.push(...TG.keysWith(t, TG.convOf(from))); t.led = TR.movedOn(t.led, from, to, Date.now()); t.updatedAt = Date.now(); ids.push(id);
     }
-    if (ids.length) { this._save(); this._notify([...new Set(ids.flatMap((id) => this._withAbove(this._state.tasks[id])))]); }
+    if (ids.length) { this._save({ rule: 'clear', under: [...new Set([...ids.map((id) => K.in(id, TG.convOf(from))), ...its])].slice(0, SETS_MAX) }); this._notify([...new Set(ids.flatMap((id) => this._withAbove(this._state.tasks[id])))]); }
     return ids;
   }
   /** …and what others of the team let it use, and it let them, follows in the grants (src/server/team-gives.js followOver): what has not yet, the earliest clear first → [{ team, from, to: whose the place is by now, however often that window was cleared since, owed: 'all' | 'vault', at }] */
@@ -4218,7 +4271,8 @@ class TaskGroupManager {
   /** …it has, or (`owed`) all but that */
   sharesFollowed(id, { from, to }, owed = null) { this.writeLed(id, 'what goes along with a cleared chat', (led) => TR.followed(led, from, to, owed)); }
   /** A THING HAS ANOTHER NAME FROM NOW ON (a window that was started again): what a team keeps from one of it by the old name is kept by the new one, in every team → how many teams said something of it */
-  thingMovesOn(door, from, to) { this._refuseUnread('what is kept from a member of a team'); return this.teams({ all: true }).filter((id) => this.writeLed(id, 'what a member may use', (led) => TR.thingRenamed(led, String(door), String(from), String(to)))).length; }
+  thingMovesOn(door, from, to) { this._refuseUnread('what is kept from a member of a team'); const was = (id) => this.ledOf(id).notFor.filter((r) => r.door === String(door) && r.resource === String(from)).map((r) => TEAM_TRAIL.notKey(id, r));
+    return this.teams({ all: true }).filter((id) => WHO.as(WHO.hub('window-went-on'), () => TRAIL.saying({ under: was(id) }, () => this.writeLed(id, 'what a member may use', (led) => TR.thingRenamed(led, String(door), String(from), String(to)))))).length; }   // (VibeSpace's own step, whoever started that window again: who keeps it from whom is as it was)
   /** is a team of 2.369.462 here still, whose record is to be made of what its key says (the migration below): its key is no waste before that */
   oldTeamsStand() { return this._unread ? null : TR.hasOld(this._state.tasks); }
   /** THE TEAMS OF 2.369.462 GET THEIR RECORD, once (src/server/migrations.js 2026-12-team-record; what of them comes along: team-record fromOld). `aside(gone)` is handed the hidden groups before
@@ -4230,7 +4284,7 @@ class TaskGroupManager {
     if (aside) aside(Object.fromEntries(r.gone.map((id) => [id, tasks[id]])));
     this._state.tasks = TR.laid(tasks, r, Date.now()); for (const id of r.gone) this._legacy.delete(id);
     for (const [id, from] of Object.entries(r.above)) this.addProgress(id, { note: `This Task Group stood under ${from.map((x) => `"${this._titleOf(x)}"`).join(', ')}, which is a team now. Nothing stands under a team, so what that one is given does not reach this group any more` });   // (said where the person reads it; the load would take the link out in silence)
-    this._save(); this._notify();
+    this._save({ word: 'migration' }); this._notify();
     return { teams: Object.keys(r.led).length, gone: r.gone.length, ...(Object.keys(r.above).length ? { unlinked: Object.keys(r.above) } : {}) };
   }
 
@@ -4281,7 +4335,7 @@ class TaskGroupManager {
     if (later.moved) this._state.later = later.map;
     this.repairEnds();   // the lists say it now: a start's bind waits for the records' read, never for the disk below
     if (ids.length || later.moved) {
-      this._save(); if (ids.length) this._notify(ids);
+      this._save({ word: 'migration' }); if (ids.length) this._notify(ids);
       if (!(await this.persisted())) throw Object.assign(new Error('task-groups.json: the repaired member lists are in memory and not on disk yet — not recorded, the repair runs again at the next boot'), { code: 'EVSNOTONDISK' });
     }
     return repairCounts(plan.map(([, r]) => r));
@@ -4339,6 +4393,7 @@ class TaskGroupManager {
   _setLeft(t, r) {
     if (!r || !r.moved) return;
     if (r.left.length) t.left = r.left; else delete t.left;
+    for (const m of r.dropped || []) this._toldFell.add(K.out(t.id, TG.convOf(m.k)));   // (the bound's doing, not whoever's act this is: the book of decisions has it as fallen)
     const lost = (r.dropped || []).filter((m) => m.by !== 'archive').length;
     if (lost) console.warn(`[tasks] ${t.id}: ${lost} of the conversations taken out of it longest ago are not kept in mind any more (at most ${LEFT_MAX})`);
   }
@@ -4385,7 +4440,7 @@ class TaskGroupManager {
       const r = leftRekey(t.left, String(fromKey || ''), String(toKey || ''), { copyAt: at });
       if (r.moved) { this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
     }
-    if (ids.length) { this._save(); this._notify(ids); }
+    if (ids.length) { this._save({ rule: 'left-out-along', under: ids.map((id) => K.out(id, TG.convOf(fromKey))) }); this._notify(ids); }
     return ids;
   }
   /** …and does group `id` still take the next thread of a terminal that was started in it (task-membership startStands)? A group deleted since: no */
@@ -4396,7 +4451,7 @@ class TaskGroupManager {
     const t = this._state.tasks[id], k = String(key || '');
     if (this._unread || !t || (Array.isArray(t.sessions) && t.sessions.some((x) => sameConversation(x, k))) || this.outOfStart(id, k)) return false;
     const r = leftWith(t.left, [k], { by: 'update', at: Date.now() }); if (!r.moved) return false;
-    this._setLeft(t, r); t.updatedAt = Date.now(); this._save(); this._notify([id]); return true;
+    this._setLeft(t, r); t.updatedAt = Date.now(); this._save({ rule: 'not-begun-here' }); this._notify([id]); return true;
   }
   /** row B-16eb: is the conversation `name` on the list of group `id` (by any spelling) */
   lists(id, name) { const t = this._state.tasks[id]; return !!t && Array.isArray(t.sessions) && t.sessions.some((k) => sameConversation(k, String(name || ''))); }
@@ -4415,11 +4470,11 @@ class TaskGroupManager {
   startSilent(id, name) { const t = this._state.tasks[id], by = t ? leftIndex(t.left).get(String(name || '')) : null; return !t || !!t.archived || (!!by && by !== 'update'); }
   /** row B-16eb: the entry somebody made for a window before it had an id (`webui:<id>`) leaves the lists: that window shows a conversation that was there before it, and by the entry it would come in.
    *  No mark: nobody took it out → the group ids it stood in (the window's record keeps them: conversation-ops settleTakenOut) */
-  dropEarly(name, { tell = true } = {}) {
+  dropEarly(name, { tell = true, rule = 'window-ended' } = {}) {   // `rule`: why, as the book of decisions has it
     const k = String(name || ''), ids = [];
     if (this._unread || !k.startsWith('webui:')) return ids;
     for (const t of Object.values(this._state.tasks)) if (t && Array.isArray(t.sessions) && t.sessions.includes(k)) { t.sessions = t.sessions.filter((x) => x !== k); t.updatedAt = Date.now(); ids.push(t.id); }
-    if (ids.length) { this._save(); if (tell) this._notify(ids); }   // (`tell` false: the caller tells, once what goes with it has moved)
+    if (ids.length) { this._save({ rule }); if (tell) this._notify(ids); }   // (`tell` false: the caller tells, once what goes with it has moved)
     return ids;
   }
   /** is `name` (a conversation's, or its live session's) out of the start in group `id` — by any mark, the ones a page is not told of too */
@@ -4444,6 +4499,7 @@ class TaskGroupManager {
     const out = { memberships: 0, backlog: 0, log: 0, left: 0, ids: [], tell: () => { } };
     const f = String(fromKey || ''), to = String(toKey || '');
     if (!f || !to || f === to) return out;
+    if (members) this._toldMoved.push([TG.convOf(f), TG.convOf(to)]);   // (one line of the book, `renamed`, said by whoever heard of the change: what stands under the old name is no difference here)
     const swap = (list) => (list.includes(to) ? list.filter((k) => k !== f) : list.map((k) => (k === f ? to : k))), kept = this._laterMoved(f, to, at);
     for (const t of Object.values(this._state.tasks)) {
       let touched = false;
@@ -4470,38 +4526,41 @@ class TaskGroupManager {
       for (const p of Array.isArray(t.progress) ? t.progress : []) if (p && p.session === f) { p.session = to; out.log++; touched = true; }
       if (touched) { t.updatedAt = Date.now(); out.ids.push(t.id); }
     }
-    out.some = out.ids.length > 0 || kept; if (out.some && save) this._save();
+    out.some = out.ids.length > 0 || kept; if (save) { if (out.some) this._save({ rule: !f.startsWith('webui:') ? 'id-change' : to.startsWith('webui:') ? 'window-went-on' : 'id-known' }); else this._toldMoved = []; }
     if (out.some) { const ids = out.ids.slice(); out.tell = () => this._notify(ids); }   // row B-8e40: a conversation in no group is told of too (no id named): the list of the changed ids says another thing now
     return out;
   }
 
   /** row B-f2a0 (主开发 r17366): THE LISTS FOLLOW EVERY CHANGE OF A CONVERSATION'S ID that they have not followed yet (src/server/id-changes-store.js); the number of the last one stands beside the
    *  groups in the same file (`followed`), in the write that holds the move. A step answers rekeyConversation's own answer (its program is not known: null) */
-  followIds() { this._refuseUnread('moving a conversation to its new id'); if (this._followIds().save) this._save(); }
+  followIds() { this._refuseUnread('moving a conversation to its new id'); if (this._followIds().save) this._save({ rule: 'id-change' }); else this._toldMoved = []; }
   _followIds() { return this._ids.follow(this._state, (c) => { const keys = keysOf(c); return keys && this.rekeyConversation(...keys, { at: c.at, waiting: c.forks, save: false }); }); }
 
   /** An ARCHIVED conversation leaves every group (lane task-group-fanout; measured: 752 member keys in the lanes group,
    *  never pruned). The user-state write hook hands the archive list in; only the keys NEW since the last list are
    *  unbound (a conversation bound again after its archive stays). One still RUNNING keeps its groups until it ends —
    *  its next turn still needs the group's context (the owner's constraint) — and leaves at the first write after.
+   *  The list is handed in once it is on the disk, in nobody's request: who put it there, or took it out, was noted as it was pressed (archivePressed)
    *  → the group ids that changed */
   noteArchived(list) {
     if (this._unread) return []; // THE STORE HELD UNREAD: nothing consumed — the archive list is judged after the hold lifts
     const now = new Set((Array.isArray(list) ? list : []).map(String));
-    if (Array.isArray(list)) this._liftUnarchived(now);
+    const here = WHO.now(), its = (a, k) => a.key === k || sameConversation(a.key, k), whose = (k, on) => (this._archPressed.filter((a) => a.on === on && its(a, k)).pop() || { at: here }).at, as = (at, fn) => WHO.as(at.by, () => TRAIL.saying({ under: at.under || [] }, fn), at.via);
+    if (Array.isArray(list)) this._liftUnarchived(now, whose, as);
     const was = this._archSeen;
     this._archList = now;              // B-0248 step 3: the list itself (a landing that answers later puts its keys back into the baseline only while it holds them)
     this._archSeen = new Set(now);
+    const fresh = new Set([...now].filter((k) => was && !was.has(k))), by = new Map(); for (const k of fresh) this._archLive.set(k, whose(k, true));
+    this._archPressed = this._archPressed.filter((a) => a.on !== now.has(a.key));   // (what this list has is over; a press that it does not have yet lands with a later one)
     if (!was) return [];
-    const fresh = new Set([...now].filter((k) => !was.has(k))); for (const k of fresh) this._archLive.add(k);
     const due = [];
-    for (const k of [...this._archLive]) {
+    for (const [k, put] of [...this._archLive]) {
       if (!now.has(k)) { this._archLive.delete(k); continue; }   // unarchived meanwhile
       let live = false; try { live = !!this._isLiveKey(k); } catch { live = false; }
-      if (!live) { this._archLive.delete(k); due.push(k); } else if (fresh.has(k)) this._leadsNoMore(k);
+      if (!live) { this._archLive.delete(k); due.push(k); if (!by.has(put)) by.set(put, []); by.get(put).push(k); } else if (fresh.has(k)) as(put, () => this._leadsNoMore(k));
     }
     if (!due.length && !this._archOwed.size) return [];
-    const changed = due.length ? this.unbindKeys(due, { by: 'archive' }).changed : [];
+    const changed = [...new Set([...by].flatMap(([at, keys]) => as(at, () => this.unbindKeys(keys, { by: 'archive' }).changed)))];   // (each by whoever put it in the archive: for one that ran on, that was another write of this list)
     // B-0248 step 3 (r1436): THE UNBIND OFF THE LOOP. It is handed to the store writer (unbindKeys' save: an act, the writer's next
     // writes) — never a synchronous flush of the whole store on the main thread (it was one: lane lg-store-writes U5's law D). THE
     // BASELINE LAW STANDS (the census cure, 主开发 2026-11-19 08:56Z — the hunt's finding 3): from the hand-off until the store says it
@@ -4515,19 +4574,24 @@ class TaskGroupManager {
     for (const k of this._archOwed.keys()) this._archSeen.delete(k);
     return changed;
   }
+  /** WHO CHANGES THE ARCHIVE, as the change is made (src/routes/persistence.js writeUserState; the book of decisions): kept beside the keys it put in or took out till a list that has them lands (noteArchived) */
+  archivePressed(was, is) {
+    const a = new Set((was || []).map(String)), b = new Set((is || []).map(String)), at = { ...WHO.now(), under: TRAIL.leans() };
+    for (const key of b) if (!a.has(key)) this._archPressed.push({ key, on: true, at }); for (const key of a) if (!b.has(key)) this._archPressed.push({ key, on: false, at }); this._archPressed = this._archPressed.slice(-5000);
+  }
   /** row B-5418: A LEAD THAT IS ARCHIVED WHILE IT RUNS leads no more from that moment on, for that is what the person was told before the press; it stays a member until it ends, as in every group. Once a press: whoever is put back in the lead after it keeps the place */
   _leadsNoMore(key) { for (const t of Object.values(this._state.tasks)) if (TR.isTeam(t)) { if (t.led.lead && sameConversation(t.led.lead, key)) this.setTeamLead(t.id, null); this.writeLed(t.id, 'who may do what in a team', (led) => TR.managesNoMore(led, key)); } }
   /** …and is it on the archive list, as that was handed in last, or read at the start? One that runs still is of its groups until it ends, and is given nothing new there (src/server/team-manage.js) */
   archivedNow(key) { const l = this._archList || this._archSeen, k = String(key || ''); return !!k && !!l && [...l].some((x) => sameConversation(x, k)); }
   /** row B-34bd: whoever the archive list names no more is set aside no more: the archive's mark goes (never a person's, never an agent's), so it is
    *  of the group it was started in as before its archive, and a job it left is judged by that. The list it left is not written back */
-  _liftUnarchived(now) {
-    const ids = [];
+  _liftUnarchived(now, whose, as) {
+    const by = new Map();   // whoever took it out of the archive → Map group → its marks
     for (const t of Object.values(this._state.tasks)) {
       if (!t || !Array.isArray(t.left) || !t.left.some((m) => m && m.by === 'archive')) continue;
-      const r = leftUnarchived(t.left, (k) => now.has(k)); if (r.moved) { if (TR.isTeam(t)) for (const m of leftMarks(t.left)) if (m.by === 'archive' && !r.left.some((x) => x.k === m.k)) t.led = TR.withOut(t.led, m.k, m.at); this._setLeft(t, r); t.updatedAt = Date.now(); ids.push(t.id); }
+      const stay = new Set(leftUnarchived(t.left, (k) => now.has(k)).left.map((m) => m.k)); for (const m of leftMarks(t.left)) if (!stay.has(m.k)) { const at = whose(m.k, false); if (!by.has(at)) by.set(at, new Map()); by.get(at).set(t, [...(by.get(at).get(t) || []), m.k]); }
     }
-    if (ids.length) { this._save(); this._notify(ids); }
+    for (const [at, its] of by) as(at, () => { for (const [t, keys] of its) { if (TR.isTeam(t)) for (const m of leftMarks(t.left)) if (m.by === 'archive' && keys.includes(m.k)) t.led = TR.withOut(t.led, m.k, m.at); this._setLeft(t, leftWithout(t.left, keys, { by: 'unarchive' })); t.updatedAt = Date.now(); } this._save({ how: 'archived' }); this._notify([...its.keys()].map((t) => t.id)); });
   }
   /** a conversation bound AGAIN (bind, a whole members write): an unbind still owed for it is not retried — it re-enters the baseline
    *  (the census cure, finding 3: the person's later act wins; B-0248 step 3: every membership-adding road, not only bind) */
@@ -4688,7 +4752,8 @@ class TaskGroupManager {
    *  that same turn); EVSARCHIVEFAILING — an owed write FAILED inside this wait (the storage keeps failing); EVSARCHIVEBUSY — an append held
    *  at its file's last wait or older than the bound (at once), still owed or on its way at the bound, a month's landing refused otherwise
    *  (the hub stopping). The words are the synchronous settle's they replace. → { pending } (false: answered before the return) */
-  importArchiveSettled(answer) {
+  importArchiveSettled(then) {
+    const answer = WHO.handed(then);
     const W = this._writer(), bound = Math.round((Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);   // the writer's own synchronous bound (store-pace syncBoundMs)
     const owing = () => [...this._archQ.keys()].filter((f) => { const q = this._archQ.get(f); return !!(q && (q.flying || q.ids.size)); });
     let said = false, timer = null;
@@ -4747,7 +4812,8 @@ class TaskGroupManager {
   }
   /** B-574d, S-groups' import doors (主开发 r13001): the imported groups' LANDING, AWAITED (the writer's durable, its synchronous bound —
    *  the synchronous flush's it replaces): `answer(ok, why)` ONCE, on the writer's synchronous road (inside the exit's flush at a stop) */
-  importLanded(answer) {
+  importLanded(then) {
+    const answer = WHO.handed(then);
     const W = this._writer(), bound = Math.round((Number.isFinite(W.graceMs) && W.graceMs > 0 ? W.graceMs : 90000) / 3);
     let heard = false;
     const said = (ok) => {
@@ -4774,6 +4840,7 @@ class TaskGroupManager {
    *  applied (IMPORT_PART). THE EXIT'S START (r13320 (1), the writer's onExitBegin, registered at the first turn): every waiting import is
    *  answered EVSIMPORTSTOPPED at once, and the holder — nothing applied: EVSIMPORTSTOPPED; sections applied: atExit — its turn ended there:
    *  a month that lands in the exit's pass, its own timer, a waiter the exit never resolves can no longer apply it or leave it unanswered.
+   *  ONE THAT WAITED RUNS AS WHOEVER ASKED FOR IT (WHO.handed): the end of the one before it starts it, inside somebody else's request; so does what follows a landing of the store writer's (importArchiveSettled, importLanded).
    *  THE TWO MOMENTS (r13333 (6)): a NEW import, and one WAITING when the turn passes, is refused from the stop's SIGNAL (the writer's
    *  exitStartedAt); the HOLDER is answered at beginExit (the hook) — between the two it may still finish by itself.
    *  → { waiting } — how many imports were ahead of this one (0: it acts now) */
@@ -4794,7 +4861,7 @@ class TaskGroupManager {
       if (exiting()) { for (const job of q.waiting.splice(0)) { if (job.timer) { clearTimeout(job.timer); job.timer = null; } try { job.stopped(IMPORT_STOPPED()); } catch { } } return; }
       start(q.waiting.shift());
     };
-    const job = { run, stopped, atExit, timer: null };
+    const job = { run: WHO.handed(run), stopped, atExit, timer: null };
     if (exiting()) { try { stopped(IMPORT_STOPPED()); } catch { } return { waiting: 0 }; }   // asked after the exit began: nothing applied
     const ahead = q.waiting.length + (q.busy ? 1 : 0);
     if (q.busy) {
@@ -5193,7 +5260,7 @@ class TaskGroupManager {
       createdAt: existing?.createdAt || now,
       updatedAt: now,
     };
-    this._save();
+    this._save({ how: 'file', meant: 'all' });
     this._notify(id);
     return { ...this._state.tasks[id] };
   }
@@ -5316,7 +5383,7 @@ class TaskGroupManager {
     // this section — the groups LAND first (bounded), as the release's synchronous save did
     if (n) {
       for (const id of late) if (this._state.tasks[id]) this._archRebound(this._state.tasks[id].sessions);   // B-0248 step 3: an imported member is a person's act — an owed archive unbind of it is not retried
-      this._save(); this._notify();
+      this._save({ how: 'backup', meant: 'all' }); this._notify();
       // the census cure ((b)) — B-574d, S-groups' import doors (主开发 r13001): the groups LAND before the import writes the other stores,
       // AWAITED by the caller (importLanded: the writer's durable, its synchronous bound), never the loop's; not on disk in the bound,
       // the route stops the import there and says so (EVSNOTONDISK; the groups stay in memory and the writer lands them)

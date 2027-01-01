@@ -159,7 +159,7 @@ function pointUnread(meta, { size = null, statCode = null } = {}) {
 }
 
 /** Setup persistence routes. Requires { dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth } context. */
-function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getHosts, getMounts, getTasks, getAccounts, getUsageHistory, onSettingsWrite, onUserStateWrite = () => {}, getExitProxy = () => null, userStateClock = () => Date.now(), userStateMono = () => performance.now(), writer = null, idChanges = null }) {   // (lane sidebar-echo-order r7: the facts' clock — a test's virtual one)
+function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getHosts, getMounts, getTasks, getAccounts, getUsageHistory, onSettingsWrite, onUserStateWrite = () => {}, onArchivePress = () => {}, getExitProxy = () => null, userStateClock = () => Date.now(), userStateMono = () => performance.now(), writer = null, idChanges = null }) {   // (lane sidebar-echo-order r7: the facts' clock — a test's virtual one)
   const broadcast = (msg) => {
     const json = JSON.stringify(msg);
     wss.clients.forEach(client => {
@@ -2018,6 +2018,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     UO.moveFacts(draft, prevT, after, now, decided || new Set(), writer, undefined, omits, whole ? UO.KEYS : null, maxMoves, (op) => op.key === 'sessionConfigs' && LAYER.includes(op.field));   // (an import decides every key whole, at its time)
     _userStateFacts.sweep(draft, now);   // a fact older than a week is dropped HERE, at most hourly (no op old enough to need it is applied)
     writeUserStateFile(next, draft);   // a refusal by name throws here, nothing moved; else the cache (THE PENDING STATE) and the facts
+    if (next.archivedSessions !== prevT.archivedSessions) try { onArchivePress(prevT.archivedSessions, next.archivedSessions); } catch (e) { console.warn('[user-state] who changed the archive was not noted:', (e && (e.code || e.name)) || 'an error'); }   // (who it was is known here alone: the write hook runs at the landing, in nobody's request)
     // move in its `accepted` — and every page is told the state, and the write hook runs, at the LANDING (userStateLanded)
   }
 
@@ -2705,7 +2706,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
       const holds = landingsNow(), answer = (bad) => importThrew(req, res, e, appliedNow, { unlanded: settingsUnlanded, bad }); landingsNow = () => [];
       try { return afterAll(holds, answer); } catch { return answer([]); }
     };
-    const guard = (fn) => (...a) => { try { return fn(...a); } catch (e) { return threw(e); } };
+    const guard = (fn) => require('../server/who-acts.js').handed((...a) => { try { return fn(...a); } catch (e) { return threw(e); } });   // (a section that waits for a landing is written as whoever asked for this import, whoever's answer it is called from: the book of decisions)
     // r13240 (2) THE BELT: every final answer after the stores' landings (afterAll's callbacks, on the writer's road) answers through the
     // guard — a throw there is answered and the turn ends — and a stopped turn's late landing answers nothing
     const guardedAnswer = (fn) => guard((...a) => { landingsNow = () => []; return turn.stopped ? undefined : fn(...a); });

@@ -113,7 +113,7 @@ function world({ TG = TaskGroupManager, WIRE = TGW, more = {} } = {}) {
     const runs = new Set([LEAD]), x = world({ TG, more: { isLiveKey: (k) => runs.has(k) } }), out = [], look = () => out.push([x.lead(), x.raw().sessions.includes(LEAD)]); x.tg.noteArchived([]); look();
     x.tg.noteArchived([LEAD]); look(); x.tg.setTeamLead(x.T, LEAD); x.tg.noteArchived([LEAD, TWO]); look(); x.tg.noteArchived([TWO]); x.tg.noteArchived([TWO, LEAD]); look(); runs.clear(); x.tg.noteArchived([TWO, LEAD]); look(); return out;
   };
-  const own2 = archived(TaskGroupManager), red2 = archived(without(STORE, ' else if (fresh.has(k)) this._leadsNoMore(k);', '', 'leads-until-it-ends').TaskGroupManager);
+  const own2 = archived(TaskGroupManager), red2 = archived(without(STORE, ' else if (fresh.has(k)) as(put, () => this._leadsNoMore(k));', '', 'leads-until-it-ends').TaskGroupManager);
   ok(same(own2, [[LEAD, true], [null, true], [LEAD, true], [null, true], [null, false]]), '③ a lead that is archived while it runs leads no more from then on, and is a member until it ends; the person may put it back in the lead, and no later write of the archive list takes that away', own2);
   ok(same(red2[1], [LEAD, true]) && same(red2[4], [null, false]), '③ red: a copy that waits for its end lets it lead on, though the person was told that nobody does', red2);
 }

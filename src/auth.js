@@ -755,6 +755,13 @@ class Auth {
    *  cookie itself; one sign-in = one handle), or null without one. The ONE cookie reader stays this file (test-auth). */
   static signInHandle(req) { const t = Auth.cookieToken(req); return t ? tokenDigest(t).slice(0, 12) : null; }   // int317: the ONE hash door — the first 12 hex of auth.json's key for this login (no secret)
 
+  /** the sign-in behind such a handle, for whoever writes down who acted (src/server/who-acts.js) → { ua } | null: there is none | undefined: this hub does not hold the table (the interface does) */
+  loginOf(handle) {
+    const all = this._state && this._state.tokens; if (!all) return undefined;
+    const k = /^[0-9a-f]{12}$/.test(String(handle)) ? Object.keys(all).find((d) => d.startsWith(handle)) : null, rec = k ? all[k] : null;
+    return rec && Auth.loginAlive(rec) ? { ua: String(rec.ua || '') } : null;
+  }
+
   static cookieToken(req) { return cookieTokenOf(req.headers.cookie); }   // the table's shared reader (src/signin-table.js)
 
   /** THE SAME-ORIGIN RULE for this request (src/write-origin.js): a write or a WebSocket handshake that rides the

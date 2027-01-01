@@ -455,6 +455,7 @@ const S1_ROWS = {
   'src/server/delivery-wake.js': [2, 'HOLD the wake grant (its gate) · PAST a cron parent'],
   'src/server/delivery-wake-line.js': [1, 'VIEW itemNow (row B-ae0a: the name of a job that resumed a conversation, for the sheet a person opens) — held (heldReason): the name the line has, never «removed»'],
   'src/exit-proxy.js': [1, 'VIEW _jobOf (B-36d1): a job\'s name and its conversation\'s for the Commands / Activity / Last-run words — held: no name («a background job of …»); its liveness asks jobRunningIn (KEPT: «cannot say» keeps a job\'s pair, never dropped on the store\'s silence)'],
+  'src/server/who-acts.js': [1, 'VIEW bearerOf (the book of decisions: which job acted, and for whom) — held: «a job token that no job has», and the door itself refuses that call by the hold\'s name before anything is written'],
   'src/server/exit-routes.js': [1, 'HOLD exitCallerOr401 (B-36d1: a job\'s bearer at the exit\'s door — tokenHeldAnswer by name; not ready: the lock\'s words)'],
   'src/server/connection-door.js': [1, 'HOLD callerOf (row B-2565 U3: a job\'s bearer at the connection door — tokenHeldAnswer by name; not ready: the lock\'s words)'],
   'src/server/job-speaks.js': [1, 'HOLD over (row B-5418: a job\'s `vibespace-team report user` — tokenHeldAnswer by name; not ready: the lock\'s words; nothing is written)'],
