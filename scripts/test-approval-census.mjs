@@ -296,9 +296,9 @@ const ROWS = [
     d: [decl('nothing is approved by it: the lead\'s reason stands there as its words')],
     gate: [['scripts/test-member-hold-acts.mjs', 'that one goes on and the other waits']] },
   // the money that the person gave a team, or one of it, for an account billed by use is over: ONE item a right, and nothing goes on until they press one of three
-  { id: 'team-pay-over', surface: 'the money for an account billed by use is used up, or its time is over — "The team <team> has used up the $<n> for accounts billed by use" + who was stopped (Give more… / That is all / Where it went in For you; one item a right, gone once more is given or it is taken back)',
+  { id: 'team-pay-over', surface: 'the money for an account billed by use is used up, or its time is over, or nobody could count it for ten minutes — "The team <team> has used up the $<n> for accounts billed by use" + who was stopped (Give more… / That is all / Where it went in For you; one item a right, gone once more is given or it is taken back)',
     doors: [['A', 'src/server/pay-card.js', /^team-pay-over$/]],
-    a: [pin('src/server/pay-card.js', /const over = led \? P\.shown\(T\)\.filter\(\(r\) => !r\.ended && !r\.old && \['used', 'over'\]\.includes\(r\.is\)\)/, 'the sum and who was stopped are the hub\'s own count (src/server/team-pay.js)')],
+    a: [pin('src/server/pay-card.js', /const over = led \? P\.shown\(T\)\.filter\(\(r\) => !r\.ended && !r\.old && \['used', 'over', 'uncounted'\]\.includes\(r\.is\)\)/, 'the sum and who was stopped are the hub\'s own count (src/server/team-pay.js)')],
     b: [decl('«Give more…» opens the box in which it was given, with nothing chosen beforehand; «That is all» takes it back; nothing is taken for an answer by a time that went by')],
     c: [pin('src/foryou-actions.js', /\{ type: 'team-pay-over', identity: 'pay', producer: 'src\/server\/pay-card\.js',/, 'THE registry row: one producer, one item a right'), pin('src/routes/teams.js', /app\.post\('\/api\/teams\/:id\/pay', person\(/, 'the press is the person\'s: an agent\'s bearer is refused')],
     d: [decl('no words of an agent stand on it: names of conversations, and the hub\'s own sums')],
