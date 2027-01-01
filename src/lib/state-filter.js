@@ -12,8 +12,8 @@ export const PICKS = Object.freeze([AT_WORK, ...STATES.filter((x) => !busy(x)), 
 export function picksOf(now, remark, needs = false) { const sign = (remark && remark.sign) || null; return [...new Set([busy(now.does) ? AT_WORK : now.does, ...(needs || sign === 'asks' ? [YOU] : []), ...(sign && sign !== 'asks' ? [SAID + sign] : [])])]; }
 const pickWord = (id) => (id.startsWith(SAID) ? remarkWord(id.slice(SAID.length)) : wordOf(id === AT_WORK ? 'works' : id));
 
-// What was kept under the names of before finds what it found. It stands under a name of its own: an older page that is opened again reads its own, and a name that this page does not know is no box, so it never hides everybody
-const WAS = { working: [AT_WORK], 'needs-input': [YOU], blocked: [SAID + 'stuck'], review: [SAID + 'look'], done: [SAID + 'done'], idle: ['rests', 'queue', 'lead'], running: ['terminal'] };
+// What was kept under the names of before finds what it found («working» held a terminal of which nobody can say more, too). It stands under a name of its own: an older page that is opened again reads its own, and a name that this page does not know is no box, so it never hides everybody
+const WAS = { working: [AT_WORK, 'terminal'], 'needs-input': [YOU], blocked: [SAID + 'stuck'], review: [SAID + 'look'], done: [SAID + 'done'], idle: ['rests', 'queue', 'lead'], running: ['terminal'] };
 /** the boxes this browser kept → their names, or null: everybody is shown */
 export function keptPicks() {
   const read = (key) => { try { const text = localStorage.getItem(key); return text === null ? undefined : JSON.parse(text); } catch { return undefined; } }, now = read(KEPT), list = now !== undefined ? now : (read(BEFORE) || []);
