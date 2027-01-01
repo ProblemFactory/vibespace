@@ -2837,6 +2837,7 @@ export default {
   "{name} is a folder, not a file — nothing was replaced": "{name} 是文件夹，不是文件——什么都没有替换",
   "{name} is a file, not a folder — nothing was replaced": "{name} 是文件，不是文件夹——什么都没有替换",
   "{name} is a link, not a folder (a copy never writes through a link) — nothing was replaced": "{name} 是链接，不是文件夹（复制从不通过链接写入）——什么都没有替换",
+  "«{name}» is there already: nothing was made and nothing was changed — pick another name": "“{name}”已经有了：没有新建，也没有改动任何东西——请换一个名字",
   "«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first": "“{name}”已在那里：没有改名——请换一个名字，或先把已在那里的那个移走或改名",
   "«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one": "“{name}”在这个磁盘上保留原来的大小写：没有改名——请先改成另一个名字，再改成新的名字",
   "Pasted {n} items": "已粘贴 {n} 个项目",

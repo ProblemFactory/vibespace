@@ -59,7 +59,7 @@ function daemonInfoOf(dm) { try { const st = typeof dm.status === 'function' ? d
 const named = (code, message, status, params) => Object.assign(new Error(message), { code, status, params });
 // verify-r2: the Files view's refusals travel as a CODE (+ its params) beside the English `error` — the client words them
 // in the reader's language (src/lib/file-explorer-ops.js fsErrorText); every other error: `{ error }` as before
-const FS_REFUSALS = Object.freeze(['device_agent_outdated', 'windows_unsupported', 'windows_no_shell', 'host-unreachable', 'answer-too-large', 'control-line-too-large', 'save_path_refused']); // host-unreachable: a paired ssh machine refused BY NAME (lane hub-dies-dead-ssh-host); answer-too-large: a reply over its op's cap (B-7f0b D8)
+const FS_REFUSALS = Object.freeze(['device_agent_outdated', 'windows_unsupported', 'windows_no_shell', 'host-unreachable', 'answer-too-large', 'control-line-too-large', 'save_path_refused', 'file_stands']); // host-unreachable: a paired ssh machine refused BY NAME (lane hub-dies-dead-ssh-host); answer-too-large: a reply over its op's cap (B-7f0b D8)
 // B-3972 unit 2 (主开发 r14388 (2), r14473 (3)): the one builder's refusals of a save's PATH (src/remote-command.js), each said by the page
 // by its why — a NUL, a length; a script the builder refuses is a fault of the tree, never of the path: it travels as at the release
 const BUILDER_REFUSED = new Map([['remote_name_has_nul', 'nul'], ['remote_command_too_long', 'too-long']]);
@@ -635,6 +635,24 @@ class RemoteFs {
     if (!this._directSaid) this._directSaid = new Set();   // only an object the constructor never made (a request's view finds its base's)
     const first = !this._directSaid.has(String(id)); this._directSaid.add(String(id));
     return { success: true, road: 'direct', inPlace: first ? direct[1] : null };
+  }
+
+  /** A NEW EMPTY FILE, AND ONLY WHERE NOTHING STANDS (the Files window's New File). The save above replaces; this one never does, and it is
+   *  judged on that machine where the file is made, never by a look before it: its shell's own «no clobber» opens the file as a new one or
+   *  not at all (ssh, and a paired Mac or Linux). A Windows agent has no shell: its write-stream that may not overwrite, which looks in the
+   *  very step that puts the file there (two calls of its system, one behind the other). An agent that has neither says that it cannot:
+   *  never the plain save in its place. Something there ⇒ `file_stands`. */
+  async newFile(id, filePath) {
+    const stands = () => named('file_stands', `«${path.posix.basename(String(filePath).replace(/\\/g, '/'))}» is there already: nothing was made and nothing was changed — pick another name`, 409, { name: path.posix.basename(String(filePath).replace(/\\/g, '/')) });
+    const w = await this._win(id);
+    if (w) {
+      try { await w.fsWriteStream(await this._devAbs(id, w, filePath), { source: [], size: 0, overwrite: false, by: this._actBy }); return { success: true }; }
+      catch (e) { if (/^(?:already exists|is a folder|not a regular file): /.test(String(e && e.message))) throw stands(); throw writeMarked(e); }
+    }
+    const out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e "$f" ] || [ -L "$f" ]; then echo stands; elif e=$( (set -C; : > "$f") 2>&1 ); then echo made; elif [ -e "$f" ] || [ -L "$f" ]; then echo stands; else printf "%s\\n" "$e" >&2; exit 1; fi`, [filePath]))).trim().split('\n').pop().trim();
+    if (out === 'made') return { success: true };
+    if (out === 'stands') throw stands();
+    throw Object.assign(new Error('that machine did not say whether the file was made'), { writeUnknown: true });
   }
 
   async mkdir(id, dirPath) {

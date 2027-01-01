@@ -185,6 +185,8 @@ ok(Array.isArray(win.conn.info.posixShells) && win.conn.info.posixShells.length 
   ok(Buffer.compare(await rf.readBinary(ID, J2('bin.dat'), 1, 3), Buffer.from([2, 0, 3])) === 0, 'readBinary(offset, length)');
   await rf.write(ID, '~/new/b.txt', Buffer.from('written'));
   ok(fs.readFileSync(J2('new', 'b.txt'), 'utf8') === 'written', 'write (its folder made)');
+  await rf.newFile(ID, '~/new/empty.txt'); const taken = [await rejects(rf.newFile(ID, '~/a.txt')), await rejects(rf.newFile(ID, J2('docs')))];
+  ok(fs.readFileSync(J2('new', 'empty.txt'), 'utf8') === '' && taken.every((e) => e && e.code === 'file_stands') && fs.readFileSync(J2('a.txt'), 'utf8') === 'hello from the device\n' && !fs.existsSync(J2('a.txt.vs-part')) && !fs.existsSync(J2('new', 'empty.txt.vs-part')), 'a new file: made empty; a name that is there, a file\'s or a folder\'s, is refused as taken, its bytes as they were, and nothing is left beside it', taken.map((e) => e && [e.code, e.message]));
   await rf.mkdir(ID, J2('made', 'deep'));
   ok(fs.statSync(J2('made', 'deep')).isDirectory(), 'mkdir (recursive)');
   await rf.rename(ID, J2('new', 'b.txt'), J2('new', 'c.txt'));

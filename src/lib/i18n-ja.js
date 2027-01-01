@@ -2837,6 +2837,7 @@ export default {
   "{name} is a folder, not a file — nothing was replaced": "{name} はファイルではなくフォルダーです——何も置き換えていません",
   "{name} is a file, not a folder — nothing was replaced": "{name} はフォルダーではなくファイルです——何も置き換えていません",
   "{name} is a link, not a folder (a copy never writes through a link) — nothing was replaced": "{name} はフォルダーではなくリンクです（コピーはリンクを通して書き込みません）——何も置き換えていません",
+  "«{name}» is there already: nothing was made and nothing was changed — pick another name": "「{name}」はすでにあります。何も作成せず、何も変更していません。別の名前にしてください",
   "«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first": "「{name}」はすでにそこにあります。名前は変更していません。別の名前にするか、先にそこにあるものを移動するか名前を変更してください",
   "«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one": "「{name}」はこのディスクでは元の大文字・小文字のままです。名前は変更していません。いったん別の名前に変えてから、新しい名前に変えてください",
   "Pasted {n} items": "{n} 個の項目を貼り付けました",

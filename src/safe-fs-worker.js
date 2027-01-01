@@ -641,6 +641,14 @@ const OPS = {
     return { result: { success: true } };
   },
 
+  // A NEW EMPTY FILE, AND ONLY WHERE NOTHING STANDS (the Files window's New File): the open itself refuses a name that is there — a file,
+  // a folder, a link to nothing — so there is no moment between a look and the write. The save above replaces; this one never does
+  newFile({ path: p }) {
+    try { fs.closeSync(fs.openSync(p, 'wx')); }
+    catch (e) { if (e.code === 'EEXIST') throw Object.assign(new Error(`«${path.basename(p)}» is there already: nothing was made and nothing was changed — pick another name`), { code: 'file_stands' }); throw e; }
+    return { result: { success: true } };
+  },
+
   mkdir({ path: p }) {
     fs.mkdirSync(p, { recursive: true });
     return { result: { success: true } };

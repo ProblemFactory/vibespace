@@ -225,7 +225,7 @@ router.use(async (req, res, next) => {
   }
   next();
 });
-const PATH_WRITES = new Set(['/api/mkdir', '/api/file/write']);   // the routes whose body `path` is what they CREATE
+const PATH_WRITES = new Set(['/api/mkdir', '/api/file/write', '/api/file/new']);   // the routes whose body `path` is what they CREATE
 const pullShadowBody = (s) => require('../machine-mounts.js').pullShadowBody(s);   // the words live with the door (WebDAV says the same)
 
 router.get('/api/home', async (req, res) => {
@@ -667,6 +667,20 @@ router.post('/api/file/write', async (req, res) => {
   } catch (err) {
     const a = FW.answerOf(err, 'this machine'); if (a) return res.status(a.status).json(a.body);
     res.status(err.status || 400).json({ error: err.message + roMountHint(req, req.body.path, err) });
+  }
+});
+
+// A NEW FILE IS A DOOR OF ITS OWN, never the save with no words in it (the Files window's New File sent that, and a file of that name was
+// emptied): made only where nothing stands, judged where it is written (this machine's worker op `newFile`, another machine's RemoteFs
+// `newFile`). A hub that has no such door answers 404, and nothing is written. Something there ⇒ 409 `file_stands` and its name
+router.post('/api/file/new', async (req, res) => {
+  const asked = req.body && req.body.path; if (typeof asked !== 'string' || !asked) return res.status(400).json({ error: 'path required' });
+  const R = rfs(req), machine = R ? String(R.host) : 'this machine', p = R ? remotePath(asked) : safePath(asked);
+  try { await FW.orderedWrite(R ? `${R.host}\n${p}` : `\n${p}`, () => (R ? R.fs.newFile(R.host, p) : sfs(req).call('newFile', { path: p }))); return res.json({ success: true }); }
+  catch (e) {
+    if (e && e.code === 'file_stands') return res.status(409).json({ error: e.message, code: 'file_stands', params: { name: path.posix.basename(p) } });
+    const a = FW.answerOf(e, machine); if (a) return res.status(a.status).json(a.body);
+    return R ? res.status(400).json(fsErrorBody(e)) : res.status(e.status || 400).json({ error: e.message + roMountHint(req, asked, e) });
   }
 });
 

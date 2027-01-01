@@ -427,7 +427,7 @@ function _modalShell(title, { kind = 'decision', onClose = null, opener = 'perso
   return { overlay, body, okBtn, cancelBtn, closeBtn, close };
 }
 
-export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, note = null, kind = 'form', opener = 'person', from = null, rows = null, tick = null } = {}) {
+export function showInputDialog({ title = t('Input'), label = '', value = '', placeholder = '', confirmText = t('OK'), multiline = false, decorate = null, validate = null, act = null, note = null, kind = 'form', opener = 'person', from = null, rows = null, tick = null } = {}) {
   return new Promise((resolve) => {
     let deco = null, settled = false;
     const finish = (result) => { if (settled) return; settled = true; try { deco && deco.destroy && deco.destroy(); } catch { } resolve(result); };
@@ -473,12 +473,18 @@ export function showInputDialog({ title = t('Input'), label = '', value = '', pl
       const noteNow = () => { let w = ''; try { w = String(note(input.value) || ''); } catch { w = ''; } hint.textContent = w; hint.classList.toggle('hidden', !w); };
       body.appendChild(hint); input.addEventListener('input', noteNow); noteNow();
     }
-    if (typeof validate === 'function') body.appendChild(err);
-    const submit = () => {
-      const why = typeof validate === 'function' ? validate(input.value) : '';
+    // `act(value)` → a promise of '' | the refusal's words: what OK does, done while the box stands (one at a time), so that a name somebody
+    // else has is said under it and the line stays as it was typed. Closed meanwhile: what was asked goes on, and its words have nobody
+    if (typeof validate === 'function' || typeof act === 'function') body.appendChild(err);
+    let acting = false;
+    const submit = async () => {
+      if (acting || settled) return;
+      let why = typeof validate === 'function' ? validate(input.value) : '';
+      const line = input.value;
+      if (!why && typeof act === 'function') { acting = true; okBtn.disabled = true; try { why = await act(line); } catch (e) { why = String((e && e.message) || e); } finally { acting = false; okBtn.disabled = false; } if (settled) return; }
       if (why) { err.textContent = String(why); err.classList.remove('hidden'); input.focus(); return; }
       if (tickBox) tick.checked = tickBox.checked;
-      done(input.value);
+      done(line);
     };
     okBtn.onclick = submit;
     cancelBtn.onclick = closeBtn.onclick = () => done(null);

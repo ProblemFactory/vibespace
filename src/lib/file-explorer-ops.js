@@ -133,6 +133,7 @@ export function fsErrorText(d) {
   if (d && d.code === 'rename_case_kept') return t('«{name}» keeps its old case on this disk: nothing was renamed — rename it to another name first, then to the new one', { name: p.name || '' });   // B-32f1 (r6556): a case-blind disk under a Linux hub kept the case
   // 主开发 r14051 F1: the delete's door refusal (src/routes/files.js), in the reader's language
   if (d && d.code === 'delete_target_refused') return t('«{name}» is refused: a delete names one entry by its own name — never the home, the root, or a path with a «.» or «..» part; nothing was deleted', { name: p.name || '' });
+  if (d && d.code === 'file_stands') return t('«{name}» is there already: nothing was made and nothing was changed — pick another name', { name: p.name || '' });
   if (d && d.code === 'rename_target_stands') return t('«{name}» already stands there: nothing was renamed — pick another name, or move or rename the one that stands there first', { name: p.name || '' });
   // 主开发 r6632 (5): the file road between machines (src/routes/files.js crossHostTransfer) — its refusals by code, in the reader's language
   if (d && d.code === 'src_gone') return p.move ? t('the file {src} is no longer there: nothing was moved', { src: p.src || '' }) : t('the file {src} is no longer there: nothing was copied', { src: p.src || '' });
@@ -223,16 +224,19 @@ export function installExplorerOps(FileExplorer) {
   Object.assign(FileExplorer.prototype, {
     async createFile() {
     const here = this._here(); // verify-r6 E1: the folder shown when the dialog opened
-    const n = await showInputDialog({ title: t('New File'), label: t('File name'), confirmText: t('Create') });
-    if (!n || !n.trim()) return;
-    const r = await fetch('/api/file/write', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ path: here.path(n.trim()), content: '', quiet: true })) }).catch(() => null);
-    if (!r?.ok) {
+    // A NAME THAT IS TAKEN is said under the box, and the box stays with what was typed: nothing is made or changed (the door of a new file, never the save)
+    const make = async (v) => {
+      if (!v.trim()) return '';
+      const r = await fetch('/api/file/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ path: here.path(v.trim()) })) }).catch(() => null);
+      this.refresh();
+      if (r?.ok) return '';
       // Show WHY (the server appends e.g. a read-only-mount hint) — the bare
       // "failed" toast hid the actual cause (real report).
-      const d = await r?.json().catch(() => null);
+      const d = await r?.json().catch(() => null); if (d?.code === 'file_stands') return fsErrorText(d);
       showToast(t('Create file failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) });
-    }
-    this.refresh();
+      return '';
+    };
+    await showInputDialog({ title: t('New File'), label: t('File name'), confirmText: t('Create'), act: make });
   },
 
     async createDir() {
