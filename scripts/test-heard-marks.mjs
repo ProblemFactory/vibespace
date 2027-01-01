@@ -47,7 +47,8 @@ const BASE = { SS: require(path.join(REPO, SS)), BR: require(path.join(REPO, BOO
 /** a chat's wrapper: what it says is in its file first, and with whoever is connected */
 const wrapperIn = (dir, backend = 'codex') => {
   const sock = `cw-${++n}-1793300000001`, id = 'sess-' + sock.slice(3), buf = path.join(dir, 'buffers', id + '.buf');
-  fs.writeFileSync(path.join(dir, 'sockets', sock), ''); fs.writeFileSync(buf, ''); fs.writeFileSync(path.join(dir, 'buffers', id + '.json'), J({ mode: 'chat', backend, streaming: false, activeTurnId: null, caps: { fence: SJ.FENCE_VERSION, receipts: true } }));
+  fs.openSync(path.join(dir, 'sockets', sock), 'w'); fs.writeFileSync(buf, '');   // (held open, as its wrapper holds it: a hub asks each socket again ten seconds behind its start, and a fifth of a second here)
+  fs.writeFileSync(path.join(dir, 'buffers', id + '.json'), J({ mode: 'chat', backend, streaming: false, activeTurnId: null, caps: { fence: SJ.FENCE_VERSION, receipts: true } }));
   fs.writeFileSync(path.join(dir, 'meta', sock + '.json'), J({ webuiSessionId: id, name: 'a chat', cwd: dir, backend, mode: 'chat', backendSessionId: 'conv-' + n, createdAt: Date.now() }));
   const w = { id, sock, buf, line: null, asked: 0, say(...r) { for (const x of r) { fs.appendFileSync(buf, lines(x)); if (w.line && w.line.up) w.line.say(x); } } };
   w.got = []; w.read = (x) => { let f = null; try { f = JSON.parse(x); } catch { return; } if (f.type !== 'webui_fence') { w.got.push(f); return; } w.asked++; fs.appendFileSync(buf, SJ.fenceLine(f.id) + '\n'); if (w.line) w.line.say(JSON.parse(SJ.fenceLine(f.id))); }; return w;

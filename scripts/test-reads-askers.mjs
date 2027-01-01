@@ -202,6 +202,9 @@ console.log('\n④ EVERY DOOR BY WHICH ONE MODULE LETS ANOTHER LISTEN');
       'src/server/groups-hold.js': 1,
       'src/device-audit.js': 1,
     },
+    'a chat that a start of the hub knew nothing of, told that no turn runs there: heard by the pool\'s own stop and a hand-over that was armed; no chat of this world is brought back by a start': {
+      'src/server/turn-facts.js': 1,
+    },
     'who of a team is on hold, changed or ended: heard by the gate, the programs\' side and For you; the world has no team': {
       'src/server/member-holds.js': 2,
     },
