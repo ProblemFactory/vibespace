@@ -483,7 +483,7 @@ console.log('— ④ the chat cards in the normalizers: by time on a rebuild, ga
       const draw = async () => { const m = N.createMessageManager('claude', 'view-t'), owed = N.browserCardsOwed(); await N.convertWithCards(m, long, N.browserCardsFor({ conversationId: 'c-1' })); lateCardsTo(ws, 'view-t', m, 'c-1', owed); return m; };
       let m = await draw(); const v = page(m, 20, 40, { readOnly: true });
       if (act === 'again') m = await draw(); if (act === 'closed') ws.readyState = 3; if (act === 'shut') WH.dropLateCards(ws, 'view-t');
-      r.come(); await (act === 'closed' || act === 'shut' ? turns() : allFour(ws.frames)); for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
+      r.come(); await r.whole; for (const by = Date.now() + 10e3; act === 'closed' && ws._lateCards.size && Date.now() < by;) await new Promise((go) => setTimeout(go, 2)); await (act === 'closed' || act === 'shut' ? turns() : allFour(ws.frames)); /* the record is home first, however long it took */ for (const f of ws.frames) if (f.type === 'msg' && f.sessionId === 'view-t') take(v, f);
       return { m, v, n: ws.frames.length, q: r.asked.at(-1), held: ws._lateCards.size };
     };
     const one = await view(), again = await view('again'), closed = await view('closed'), shut = await view('shut');
