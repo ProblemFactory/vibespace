@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // THE TWO-SOONEST HIGHLIGHT NEVER LANDS ON THE POOL ROW (2026-09-18, owner:
 // "你会把池账号也算作即将刷新的账号然后 highlight"). The roster marks the two rows
-// whose "next reset" countdown is smallest (markSoonRows → .usage-acct-soon,
+// whose "next reset" countdown is smallest (markSoonRows → `row.__soon`, then a mark,
 // 2026-09-15). A POOL row prints its current TARGET's countdown (that is what
 // the pool bills right now), so ranking it spent one of the two slots on a
 // member that is already listed — the owner's roster lit "全部" (mirroring
 // Member M at 4h34m) and one member, and the second-soonest member went dark.
 // The rule now skips rows flagged data-pooled; the pool keeps its countdowns.
-// SINCE ROW B-6631 the mark is A THIN GREEN LINE LEFT OF THE NAME (the owner, 2026-12-30; before it a green ground, which was read as a state of the
-// account), its reason the name's tip and a line at the head of the «…» (`row.__soon`), and a short list has no «soonest»: two of four or more, one of two or three
+// SINCE ROW B-6631 it is SAID IN WORDS ALONE: at the name's tip and at the head of the «…» (`row.__soon`). A green ground was read as a state of the account, and the thin green line after it as
+// «in use now». A short list has no «soonest»: two of four or more, one of two or three
 // Real markSoonRows over a fake list (manage-agents.js imports in node).
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -24,16 +24,14 @@ const NOW = Date.parse('2026-09-18T03:00:00Z');
 const M = 60 * 1000, H = 60 * M;
 // a fake roster row: its rings carry the instant it counts to (data-next-ms), the row carries data-pooled for a pool
 const mkRow = (id, { nextMs = null, pooled = false, out = false } = {}) => {
-  const classes = new Set();
   const lbl = nextMs == null ? null : { dataset: { nextMs: String(nextMs) } };   // (the row's rings: `.acct-usage`, stamped with the one instant that this row counts to)
   return {
     id, dataset: { id, ...(pooled ? { pooled: '1' } : {}), ...(out ? { out: '1' } : {}) },
-    classList: { toggle: (c, on) => { if (on) classes.add(c); else classes.delete(c); }, contains: (c) => classes.has(c) },
     querySelector: (sel) => (sel === '.acct-usage[data-next-ms]' ? lbl : null), lbl,
   };
 };
 const mkList = (rows) => ({ querySelectorAll: (sel) => (sel === '.acct-key-row' ? rows : []) });
-const soon = (rows) => rows.filter((r) => r.classList.contains('usage-acct-soon')).map((r) => r.id);
+const soon = (rows) => rows.filter((r) => /^its limits come back soonest here: ./.test(r.__soon || '')).map((r) => r.id);
 
 console.log('— the incident shape');
 {
@@ -46,10 +44,10 @@ console.log('— the incident shape');
     mkRow('login', {}),                                            // the machine login: no countdown
   ];
   markSoonRows(mkList(rows), NOW);
-  ok('the two soonest MEMBERS light up (L 2h4m, M 4h34m) — the pool row does not', JSON.stringify(soon(rows)) === '["memberL","memberM"]', JSON.stringify(soon(rows)));
+  ok('the two soonest MEMBERS say it (L 2h4m, M 4h34m) — the pool row does not', JSON.stringify(soon(rows)) === '["memberL","memberM"]', JSON.stringify(soon(rows)));
   ok('the pool row is told no reason, and its rings keep the instant they count to (it is not a candidate, it is not unlabelled)', rows[0].__soon === '' && rows[0].lbl.dataset.nextMs === String(NOW + 4 * H + 34 * M), rows[0].__soon);
   ok('a marked member says why, and when', gateOf(/^its limits come back soonest here: /.test(rows[1].__soon)) && verdictOf(/^its limits come back soonest here: /.test(rows[2].__soon)) && rows[1].__soon !== rows[2].__soon, [rows[1].__soon, rows[2].__soon].join(' | '));
-  ok('a row with no countdown is never marked', !rows[5].classList.contains('usage-acct-soon'));
+  ok('a row with no countdown is never marked', rows[5].__soon === '');
 }
 console.log('— NEGATIVE CONTROL: the pre-fix shape (no data-pooled flag) is exactly the bug');
 {
@@ -90,9 +88,8 @@ console.log('— wiring pins');
   const ma = fs.readFileSync(path.join(REPO, 'src/lib/manage-agents.js'), 'utf8');
   ok('the ONE template of a pool\'s row stamps data-pooled, and each roster\'s pools go through it', (ma.match(/data-pooled="1"/g) || []).length === 1 && /function poolRowHtml\([^\n]*\n[^\n]*data-pooled="1"/.test(ma) && (ma.match(/(?<!function )\bpoolRowHtml\(a, \{/g) || []).length === 3);
   ok('markSoonRows reads the flag off the row and excludes it from the ranking', gateOf(/pooled: row\.dataset\?\.pooled === '1'/.test(ma)) && verdictOf(/rows\.filter\(\(r\) => r\.ms > now && !r\.pooled && !r\.out\)/.test(ma)));
-  const css = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
-  ok('it is a line left of the name and nothing else: no ground, no colour of the figures', /\n\.acct-key-row\.usage-acct-soon > \.acct-type-icon::after \{ [^}]*width: 2px;[^}]*background: var\(--green\); \}/.test(css) && [...css.matchAll(/\.usage-acct-soon[^{]*\{([^}]*)\}/g)].every((m) => /::after/.test(m[0]) || /^(?:position: relative;|margin-left: [^;]*;)$/.test(m[1].trim())));   // (margin-left: at the narrowest the name makes room for the line, which lay on its first letter)
-  ok('…and its words are the name\'s tip and a line at the head of the «…»', /\[who\.__words, row\.__money, row\.__soon\]/.test(fs.readFileSync(path.join(REPO, 'src/lib/account-money-view.js'), 'utf8')) && /if \(row\.__soon\) out\.push\(\{ f: 'soon', quiet: true, h: row\.__soon \}\);/.test(fs.readFileSync(path.join(REPO, 'src/lib/program-cards.js'), 'utf8')));
+  ok('it wears no mark: a line left of the name was read as «in use now» by two of three', !/usage-acct-soon/.test(ma) && !/usage-acct-soon/.test(fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8')));
+  ok('its words are the name\'s tip and a line at the head of the «…»', /\[who\.__words, row\.__money, row\.__soon\]/.test(fs.readFileSync(path.join(REPO, 'src/lib/account-money-view.js'), 'utf8')) && /if \(row\.__soon\) out\.push\(\{ f: 'soon', quiet: true, h: row\.__soon \}\);/.test(fs.readFileSync(path.join(REPO, 'src/lib/program-cards.js'), 'utf8')));
   ok('ci.mjs runs this suite', verdictOf(/'test-roster-soon-rows'/.test(fs.readFileSync(path.join(REPO, 'scripts/ci.mjs'), 'utf8'))));
 }
 console.log(`\n${pass} passed, ${fail} failed`);

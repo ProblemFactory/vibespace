@@ -222,13 +222,13 @@ const ROWS = (root) => `(() => {
   const root = ${root}; if (!root) return null;
   const R = (el) => el.getBoundingClientRect(), vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && R(el).width > 0;
   return [...root.querySelectorAll('.prog-card[data-program="claude"] .acct-key-row')].map((row) => {
-    const line = getComputedStyle(row.querySelector('.acct-type-icon'), '::after'), rr = R(row), back = row.querySelector('.acct-back'), note = row.querySelector('.acct-note');
+    const rr = R(row), back = row.querySelector('.acct-back'), note = row.querySelector('.acct-note');
     return {
       id: row.dataset.id, name: (row.querySelector('.acct-key-name')?.textContent || '').replace(/\\s+/g, ' ').trim(), rowH: rr.height, noted: row.classList.contains('is-noted'), folds: getComputedStyle(row).getPropertyValue('--folds').trim() === '1',
-      soon: row.classList.contains('usage-acct-soon'), green: line.content !== 'none' && parseFloat(line.width) === 2 ? line.backgroundColor : '', soonWhy: row.__soon || '', back: vis(back) ? back.textContent.trim() : '',
+      soon: !!row.__soon, tip: row.querySelector('.acct-key-name')?.title || '', soonWhy: row.__soon || '', back: vis(back) ? back.textContent.trim() : '',
       signs: [...row.querySelectorAll('.acct-flags .acct-flag')].filter(vis).map((b) => ({ f: b.dataset.f, text: b.textContent.trim(), tip: b.title, aria: b.getAttribute('aria-label'), icon: !!b.querySelector('svg'), color: getComputedStyle(b).color, left: R(b).left, right: R(b).right, overRings: [...row.querySelectorAll('.acct-donut-col')].filter(vis).some((c) => Math.min(R(c).right, R(b).right) - Math.max(R(c).left, R(b).left) > 1 && Math.min(R(c).bottom, R(b).bottom) - Math.max(R(c).top, R(b).top) > 1), inRow: R(b).left >= rr.left - 0.5 && R(b).right <= rr.right + 0.5 && R(b).top >= rr.top - 0.5 && R(b).bottom <= rr.bottom + 0.5 })),
-      quiet: (row.__flags || []).filter((x) => x.quiet).map((x) => x.h), nameColor: getComputedStyle(row.querySelector('.acct-key-name')).color, nameMid: (R(row.querySelector('.acct-key-name')).top + R(row.querySelector('.acct-key-name')).bottom) / 2,
-      cols: [...row.querySelectorAll('.acct-donut-col')].map((col) => { const d = col.querySelector('.acct-usage-donut'), e = col.querySelector('.acct-donut-eta'), p = col.querySelector('.acct-donut-pct'); return { of: col.dataset.w, label: d?.querySelector('span')?.textContent || '', drawn: vis(d), x: d ? (R(d).left + R(d).right) / 2 : null, mid: d ? (R(d).top + R(d).bottom) / 2 - rr.top : null, w: d ? R(d).width : 0,
+      quiet: (row.__flags || []).filter((x) => x.quiet).map((x) => x.h), said: (row.__flags || []).map((x) => x.h), nameColor: getComputedStyle(row.querySelector('.acct-key-name')).color, nameMid: (R(row.querySelector('.acct-key-name')).top + R(row.querySelector('.acct-key-name')).bottom) / 2,
+      cols: [...row.querySelectorAll('.acct-donut-col')].map((col) => { const d = col.querySelector('.acct-usage-donut'), e = col.querySelector('.acct-donut-eta'), p = col.querySelector('.acct-donut-pct'); return { of: col.dataset.w, label: d?.querySelector('span')?.textContent || col.querySelector('.acct-donut-name')?.textContent || '', drawn: vis(d), x: d ? (R(d).left + R(d).right) / 2 : null, mid: d ? (R(d).top + R(d).bottom) / 2 - rr.top : null, w: d ? R(d).width : 0,
         figure: p ? p.textContent.trim() : null, eta: e && e.textContent.trim() ? e.textContent.trim() : null, etaDrawn: vis(e), etaColor: e ? e.style.color : null, etaFont: e ? getComputedStyle(e).fontSize : null, beside: e && vis(e) ? R(e).left >= R(d).right - 1 && R(e).right <= rr.right + 0.5 : null, under: e && p && vis(e) ? R(e).top >= R(p).top : null, tip: d?.title || '' }; }),
     };
   });
@@ -254,7 +254,7 @@ try {
   check('the local roster draws the six seeded members with their rings', !!rows, rows && rows.map((r) => [r.name, r.cols.length]));
   if (!rows) throw new Error('no roster');
   const [a, b, c, d, e, f] = SEEDED.map((id) => byId(rows, id)), six = [a, b, c, d, e, f];
-  check(`Member A: the times read ${expectA.join(' / ')} in the order of its limits (5h, 7d, Fa)`, etas(a).join(' ') === expectA.join(' ') && a.cols.map((x) => x.label).join(' ') === '5h 7d Fa', a.cols.map((x) => [x.label, x.eta]));
+  check(`Member A: the times read ${expectA.join(' / ')} in the order of its limits (5h, 7d, Fable)`, etas(a).join(' ') === expectA.join(' ') && a.cols.map((x) => x.label).join(' ') === '5h 7d Fable', a.cols.map((x) => [x.label, x.eta]));
   check('Member A: each stands beside its ring, under the figure, inside the row', a.cols.every((x) => x.beside === true && x.under === true), a.cols);
   check('Member A: a small mark (8 to 11 px)', a.cols.every((x) => /^(8|9|10|11)(\.\d+)?px$/.test(x.etaFont || '')), a.cols.map((x) => x.etaFont));
   check('Member A: its colour is the limit\'s pressure from 80 % up (7d 87 %, Fable 96 %), the text\'s below (5h 42 %)', a.cols[0].etaColor === 'var(--text-secondary)' && a.cols.slice(1).every((x) => !!x.etaColor && x.etaColor !== 'var(--text-secondary)'), a.cols.map((x) => x.etaColor));
@@ -267,20 +267,20 @@ try {
   check(`Member F (7d spent, resets in 6 d 14 h), E (7d spent, in 20 h): their weekly ring says when`, /^[67]d$/.test(f.cols.find((x) => x.of === '7d').eta || '') && /^(20|19)h$/.test(e.cols.find((x) => x.of === '7d').eta || ''), [etas(f), etas(e)]);
 
   console.log('§1b the two whose limits come back soonest');
-  check('the green line stands on D (≈ 40m) and A (≈ 65m) alone; E (blocked: 20 h, its sooner 5h is not the answer), F (6 d), B and C have none', d.soon && a.soon && rows.filter((r) => r.soon).length === 2 && rows.every((r) => !!r.green === r.soon), rows.map((r) => [r.name, r.soon, r.green]));
+  check('«its limits come back soonest here» is said of D (≈ 40m) and A (≈ 65m) alone, at the name too; E (blocked: 20 h, its sooner 5h is not the answer), F (6 d), B and C have none', d.soon && a.soon && rows.filter((r) => r.soon).length === 2 && rows.every((r) => (!!r.soonWhy && r.tip.includes(r.soonWhy)) === r.soon), rows.map((r) => [r.name, r.soon, r.tip]));
   check('…its reason is said in words, with the hour, at the head of the «…»; the others say nothing of it', [a, d].every((r) => /come back soonest/.test(r.soonWhy) && r.quiet.some((x) => /come back soonest/.test(x))) && [b, c, e, f].every((r) => !r.soonWhy), rows.map((r) => [r.name, r.soonWhy]));
   check('the 30 s tick is armed on the open surface', verdictOf(await evalJs('!!app._agentsNextTick')));
   // the tick re-spells from the STAMPED instant — drive it with an injected clock instead of waiting
   const later = (min) => evalJs(`(() => { app._retickNextLabels(document, Date.now() + ${min} * 60 * 1000); return ${ROWS(LOCAL)}; })()`), t35 = await later(35), t50 = await later(50);
   check('tick +35 min: D ≈ 5m, A ≈ 30m; D and A still the two soonest', /^[4-6]m$/.test(etas(byId(t35, AD.id))[0] || '') && /^(29|30)m$/.test(etas(byId(t35, A.id))[0] || '') && byId(t35, AD.id).soon && byId(t35, A.id).soon, t35.map((r) => [r.name, etas(r), r.soon]));
-  check('tick +50 min: D\'s reset has PASSED — its time goes blank and the line leaves it; A (≈ 15m) and another are the two soonest', etas(byId(t50, AD.id))[0] === null && !byId(t50, AD.id).soon && /^1[4-5]m$/.test(etas(byId(t50, A.id))[0] || '') && byId(t50, A.id).soon && t50.filter((r) => r.soon).length <= 2, t50.map((r) => [r.name, etas(r), r.soon]));
+  check('tick +50 min: D\'s reset has PASSED — its time goes blank and nothing says it is the soonest; A (≈ 15m) and another are the two soonest', etas(byId(t50, AD.id))[0] === null && !byId(t50, AD.id).soon && /^1[4-5]m$/.test(etas(byId(t50, A.id))[0] || '') && byId(t50, A.id).soon && t50.filter((r) => r.soon).length <= 2, t50.map((r) => [r.name, etas(r), r.soon]));
   await evalJs(`(() => { app._agentsRefreshHook(); return 1; })()`);
   const back = await until(async () => { const r = await evalJs(ROWS(LOCAL)); return r && /^(39|40|38)m$/.test(etas(byId(r, AD.id))[0] || '') && byId(r, AD.id).soon && byId(r, A.id).soon && !byId(r, AE.id).soon ? r : null; }, 20000, 300);
-  check('drawn anew, D\'s time and the two lines are back from the data (a passed one is blank only until the next drawing)', !!back, (await evalJs(ROWS(LOCAL)) || []).map((r) => [r.name, etas(r), r.soon]));
+  check('drawn anew, D\'s time and the two reasons are back from the data (a passed one is blank only until the next drawing)', !!back, (await evalJs(ROWS(LOCAL)) || []).map((r) => [r.name, etas(r), r.soon]));
 
   console.log('§1c paid overage: a sign where money is spent now, a quiet line where it may be');
   const coin = (r) => r.signs.find((x) => x.f === 'coin') || null;
-  check('Member E (paid overage IN USE, $12.50 of $50 spent): a sign with the money, whole sentence in title AND aria-label, inside its row and over no ring', !!coin(e) && /12\.50/.test(coin(e).text) && /billed per use now/.test(coin(e).tip) && /\$12\.50 \/ \$50/.test(coin(e).tip) && coin(e).aria === coin(e).tip && coin(e).inRow && !coin(e).overRings && coin(e).color !== e.nameColor, e.signs);
+  check('Member E (paid overage IN USE, $12.50 of $50 spent): a sign in a word and no sum beside it (r19869), which stands at the head of its «…»; whole sentence in title AND aria-label, inside its row and over no ring', !!coin(e) && coin(e).text === 'paying' && /billed per use now/.test(coin(e).tip) && !/\$/.test(coin(e).tip) && e.said.some((x) => /\$12\.50 \/ \$50/.test(x)) && coin(e).aria === coin(e).tip && coin(e).inRow && !coin(e).overRings && coin(e).color !== e.nameColor, e.signs);
   check('Member D (allowed, not in use): no sign, a line at the head of its «…»', !coin(d) && d.quiet.some((x) => /paid by use once it is used up/.test(x)), [d.signs, d.quiet]);
   check('Member C (rejected by its organisation) and every other row: neither', rows.filter((r) => coin(r)).length === 1 && [a, b, c, f].every((r) => !r.quiet.some((x) => /paid by use/.test(x))), rows.map((r) => [r.name, r.signs.map((x) => x.f), r.quiet]));
   await shot('roster-1200x800.png');
@@ -292,20 +292,20 @@ try {
     await evalJs(`(() => { const row = ${LOCAL}.querySelector('.acct-key-row[data-id="${A.id}"]'); row.__vsMark = 'kept'; return 1; })()`);
     const seen = (want) => until(async () => { const r = await evalJs(ROWS(LOCAL)); return r && want(r) ? r : null; }, 25000, 500);
     put(aFile, (o) => { o.fiveHour.utilization = 0.77; }); put(eFile, (o) => { o.spend = { used: 20, limit: 50 }; o.fiveHour.utilization = 0.35; });
-    const live = await seen((r) => byId(r, A.id).cols[0].figure === '77%' && /20/.test((coin(byId(r, AE.id)) || {}).text || '') && byId(r, AE.id).cols[0].figure === '35%');
+    const live = await seen((r) => byId(r, A.id).cols[0].figure === '77%' && byId(r, AE.id).said.some((x) => /\$20(?!\d)/.test(x)) && byId(r, AE.id).cols[0].figure === '35%');
     const kept = await evalJs(`${LOCAL}.querySelector('.acct-key-row[data-id="${A.id}"]').__vsMark || null`);
-    check(`A's 5h moved 42 → 77 % and E's money $12.50 → $20 on the OPEN roster within the poll's interval, in place (the same row)`, !!live && kept === 'kept', { live: live && [byId(live, A.id).cols[0], coin(byId(live, AE.id))], kept });
+    check(`A's 5h moved 42 → 77 % and E's money $12.50 → $20 on the OPEN roster within the poll's interval, in place (the same row)`, !!live && kept === 'kept', { live: live && [byId(live, A.id).cols[0], byId(live, AE.id).said], kept });
     if (live) check('…three rings still, at the same x (±1px), each with its time', byId(live, A.id).cols.length === 3 && Math.abs(byId(live, A.id).cols[0].x - a.cols[0].x) <= 1 && etas(byId(live, A.id)).every(Boolean), byId(live, A.id).cols);
     put(aFile, (o) => { o.fiveHour.utilization = 0.42; }); put(eFile, (o) => { o.spend = { used: 12.5, limit: 50 }; o.fiveHour.utilization = 0.1; });
-    check('…and moves back when the disk does (the poll is the source, not a one-shot)', !!await seen((r) => byId(r, A.id).cols[0].figure === '42%' && /12\.50/.test((coin(byId(r, AE.id)) || {}).text || '')));
+    check('…and moves back when the disk does (the poll is the source, not a one-shot)', !!await seen((r) => byId(r, A.id).cols[0].figure === '42%' && byId(r, AE.id).said.some((x) => /12\.50/.test(x))));
   }
 
   console.log('§2 a narrow panel: one line an account');
   {
     const narrow = await panel(304), its = (narrow || []).filter((r) => SEEDED.includes(r.id));
     check('each account is one folded line with its rings, and no figure beside them', its.length === 6 && its.every((r) => r.folds && r.cols.filter((x) => x.drawn).length >= 2 && r.cols.every((x) => !x.etaDrawn)), its.map((r) => [r.name, r.folds, r.cols.map((x) => [x.drawn, x.etaDrawn])]));
-    check(`the time of the limit that stops an account stays on its line (E «${byId(narrow, AE.id).back}», F «${byId(narrow, AF.id).back}»); one that nothing stops has none`, /^(20|19)h$/.test(byId(narrow, AE.id).back) && /^[67]d$/.test(byId(narrow, AF.id).back) && byId(narrow, AD.id).back === '' && byId(narrow, B.id).back === '', its.map((r) => [r.name, r.back]));
-    check('the green line is on the same two', its.filter((r) => r.soon && r.green).map((r) => r.name).sort().join() === 'Member A,Member D', its.map((r) => [r.name, r.soon, r.green]));
+    check(`the time of the limit that stops an account stays on its line, with what it is the time of (F «${byId(narrow, AF.id).back}»); one that goes on, paid by use, says that and no time (E); one that nothing stops has none`, byId(narrow, AE.id).back === '' && /^[67]d to reset$/.test(byId(narrow, AF.id).back) && byId(narrow, AD.id).back === '' && byId(narrow, B.id).back === '', its.map((r) => [r.name, r.back]));
+    check('the same two are said to be the soonest', its.filter((r) => r.soon).map((r) => r.name).sort().join() === 'Member A,Member D', its.map((r) => [r.name, r.soon]));
     await shot('roster-304.png');
   }
 
@@ -324,7 +324,7 @@ try {
     check(`${tag}: the roster stands`, !!m, m && m.map((r) => [r.name, r.cols.length])); if (!m) continue;
     const geom = await evalJs(`(() => { const dlg = document.querySelector('#agents-dialog-overlay .dialog').getBoundingClientRect(); return { left: dlg.left, right: dlg.right, vw: innerWidth }; })()`);
     check(`${tag}: the page fits the phone and nothing in it runs sideways`, geom.left >= 0 && geom.right <= geom.vw + 0.5 && noSideways(await sideways(MODAL)), { geom, sideways: await sideways(MODAL) });
-    check(`${tag}: A's three times, B none, the line on D and A alone, the rows of one height`, etas(byId(m, A.id)).join(' ').replace(/^1h\dm/, '1h') === '1h 15h 3d' || etas(byId(m, A.id)).filter(Boolean).length === 3 ? etas(byId(m, B.id)).every((x) => x === null) && m.filter((r) => r.soon).map((r) => r.name).sort().join() === 'Member A,Member D' && spread(m.filter((r) => !r.noted).map((r) => r.rowH)) < 0.5 : false, m.map((r) => [r.name, etas(r), r.soon, r.rowH]));
+    check(`${tag}: A's three times, B none, the reason at D and A alone, the rows of one height`, etas(byId(m, A.id)).join(' ').replace(/^1h\dm/, '1h') === '1h 15h 3d' || etas(byId(m, A.id)).filter(Boolean).length === 3 ? etas(byId(m, B.id)).every((x) => x === null) && m.filter((r) => r.soon).map((r) => r.name).sort().join() === 'Member A,Member D' && spread(m.filter((r) => !r.noted).map((r) => r.rowH)) < 0.5 : false, m.map((r) => [r.name, etas(r), r.soon, r.rowH]));
     check(`${tag}: every sign stands inside its row`, m.every((r) => r.signs.every((x) => x.inRow)), m.map((r) => [r.name, r.signs]));
     // THE RUNNER'S SHAPE (2.369.128): a line under a program's head that quotes a long path — one unbreakable token
     const eph = await evalJs(`(() => { const sec = ${MODAL}, at = sec.querySelector('.prog-card .prog-notes'); const row = document.createElement('div'); row.className = 'ob-cli-ephemeral btn-bar'; row.innerHTML = '<span class="usage-warn"></span>'; row.firstChild.textContent = '⚠ ' + '/opt/hostedtoolcache/node/22.19.0/x64/lib/node_modules/@anthropic-ai/claude-code/'.repeat(3) + 'cli.js'; at.append(row);
@@ -350,7 +350,7 @@ try {
   await openPage(); await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return 1; })()`); await openPage();
   {
     const z = await panel(504, (r) => !!coin(byId(r, AE.id))), ze = byId(z, AE.id), zd = byId(z, AD.id);
-    check('zh: E\'s money sign and its sentence, D\'s quiet line and the reason of the green line, all in Chinese; the sign inside its row, over no ring', !!z && /12\.50/.test(coin(ze).text) && /按量收费/.test(coin(ze).tip) && coin(ze).aria === coin(ze).tip && coin(ze).inRow && !coin(ze).overRings && zd.quiet.some((x) => /按量/.test(x)) && /[\u4e00-\u9fff]/.test(zd.soonWhy), [ze.signs, zd.quiet, zd.soonWhy]);
+    check('zh: E\'s money sign and its sentence, D\'s quiet line and the reason of the soonest, all in Chinese; the sign inside its row, over no ring', !!z && coin(ze).text === '额外付费' && /按量收费/.test(coin(ze).tip) && coin(ze).aria === coin(ze).tip && coin(ze).inRow && !coin(ze).overRings && zd.quiet.some((x) => /按量/.test(x)) && /[\u4e00-\u9fff]/.test(zd.soonWhy), [ze.signs, zd.quiet, zd.soonWhy]);
     check('zh: every ring of one limit still at one x', ['5h', '7d'].every((k) => spread((z || []).flatMap((r) => r.cols.filter((x) => x.of === k && x.drawn).map((x) => x.x))) <= 1));
     await shot('roster-1200x800-zh.png');
   }

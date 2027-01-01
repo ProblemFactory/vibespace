@@ -14,7 +14,7 @@ import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { linePress, wireHeadFold } from './account-folds.js';
 import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js';   // row B-6631: who set a value, and when
-import { byName, convsHtml, drawnFor, flagPress, iconButton, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
+import { byName, convsHtml, drawnFor, flagPress, iconButton, paysHtml, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
 import { techFold } from './plain-words.js';   // (r3106 (2)) the damaged list's kept bytes, named in the one fold door   // the name a conversation wears in the sidebar (the remove confirm names it so)
 
@@ -145,7 +145,7 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
   if (!head.parentElement) sec.append(head);
   const nameOf = Object.fromEntries(programs.map((p) => [p.key, p.label])), takers = programs.filter((b) => ['claude', 'codex'].includes(b.key)), first = (takers.find((b) => b.installed) || takers[0] || {}).key;
   head.querySelector('.acct-add').onclick = () => { done(); openProviderWizard({ backend: first, programs, onDone: refresh }); };   // (whom it is for is asked in the dialog itself)
-  const box = document.createElement('div'); box.className = 'acct-list'; sec.append(box); box.addEventListener('click', (e) => { if (notePress(e, saveNote) || flagPress(e) || whoPress(e) || linePress(e)) e.stopPropagation(); });
+  const box = document.createElement('div'); box.className = 'acct-list'; if (rows.length) box.innerHTML = paysHtml(); sec.append(box); box.addEventListener('click', (e) => { if (notePress(e, saveNote) || flagPress(e) || whoPress(e) || linePress(e)) e.stopPropagation(); });
   for (const p of rows) {
     const its = programs.filter((b) => canUse(p, b.key)), here = programs.filter((b) => b.installed && canTake(p, b.key)).map((b) => b.key), open = programs.filter((b) => canTake(p, b.key) && !canUse(p, b.key));
     const facts = rowFacts(p, nameOf), warn = [...facts.failed, ...(its.length ? [] : [open.length ? t('no agent may use it now') : t('no program here can use it')])], where = runs && { name: runs.name, words: t('runs on {names} alone', { names: runs.name }) }, may = () => askPrograms(p, programs, { shares: (b) => { const w = [...document.querySelectorAll(`[data-shared-on="${b}"][data-shared-of="${CSS.escape(p.id)}"]`)].map((x) => x.dataset.usd).find(Boolean); return w ? t('7 days {usd}', { usd: w }) : ''; }, starts: () => (starts ? starts.on(p.id) : []), onSaved: refresh });

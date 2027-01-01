@@ -605,7 +605,7 @@ const losesSignInWords = (on) => { const names = on.names.join(', ') + (on.more 
 const poolWarnHtml = (a, else_) => (poolIsEmpty(a) ? `<span class="acct-warn">${escHtml(t('nobody is in it yet, so nothing can run on it'))} <button type="button" class="agent-btn pool-fill" data-pool="${escHtml(a.id)}">${escHtml(t('Choose its accounts…'))}</button></span>` : else_ ? `<span class="acct-warn">${escHtml(else_)}</span>` : '');
 /** A POOL IN ONE LINE (row B-6631): its icon in its colour, its name, how many can serve, a mark a member, what was spent through it. Its members stand in the list below it, whole */
 function poolRowHtml(a, { isDef = false, hue = '', kind = '', words = '', star = '', where = '' } = {}) {
-  return rowHtml({ id: a.id, cls: 'acct-pool-row' + (isDef ? ' is-default' : ''), data: ` data-pooled="1" role="button" tabindex="0" aria-pressed="false" style="--hue:${hue}"`, icon: ROSTER_ICONS.POOL_F, kind, name: a.name, tip: [a.name, where, t('press: only its accounts stay bright')].filter(Boolean).join(' · '), note: a.note || '', after: poolCanHtml(), words, cell: poolMarksSlot(), star, menu: moreHtml(a.name) });
+  return rowHtml({ id: a.id, cls: 'acct-pool-row' + (isDef ? ' is-default' : ''), data: ` data-pooled="1" role="button" tabindex="0" aria-pressed="false" style="--hue:${hue}"`, icon: ROSTER_ICONS.POOL, kind, name: a.name, tip: [a.name, where, t('press: only its accounts stay bright')].filter(Boolean).join(' · '), note: a.note || '', after: poolCanHtml(), words, cell: poolMarksSlot(), star, menu: moreHtml(a.name) });
 }
 const moreHtml = (name = '') => `<button type="button" class="acct-icon acct-menu" title="${escHtml(t('More actions'))}" aria-label="${escHtml(name ? t('{name}: more actions', { name }) : t('More actions'))}" aria-haspopup="menu">${ROSTER_ICONS.DOTS}</button>`;
 /** THE STAR: what a new conversation starts on where nobody picks an account. One filled star a program, for all machines together or for the one that is chosen; `where`: the machines it can start on (empty: all) */
@@ -628,8 +628,7 @@ export const ROSTER_ICONS = Object.freeze({
   CROWN: rosterSvg('<path d="M2.5 12.5h11M3 12.5L2 4.5l3.2 2.6L8 3l2.8 4.1L14 4.5l-1 8z"/>'),
   GLOBE: rosterSvg('<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2 2-2 10 0 12M8 2c2 2 2 10 0 12"/>'),
   KEY: rosterSvg('<circle cx="5" cy="9" r="2.6"/><path d="M7.4 8.2 14 3M11.5 5.2l1.6 1.6M13 3.7l1.6 1.6"/>', 1.5),
-  POOL: rosterSvg('<circle cx="5.4" cy="6.2" r="3"/><circle cx="10.6" cy="6.2" r="3"/><circle cx="8" cy="10.6" r="3"/>', 1.3),
-  POOL_F: rosterSvg('<circle cx="5.4" cy="6.2" r="3" fill="currentColor"/><circle cx="10.6" cy="6.2" r="3" fill="currentColor"/><circle cx="8" cy="10.6" r="3" fill="currentColor"/>', 1.3),   // the pool stands on this account now
+  POOL: rosterSvg('<circle cx="5.4" cy="6.2" r="3" fill="currentColor"/><circle cx="10.6" cy="6.2" r="3" fill="currentColor"/><circle cx="8" cy="10.6" r="3" fill="currentColor"/>', 1.3),
   STAR_F: rosterSvg('<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .8 4.3L8 11.6 4.1 13.6l.8-4.3-3.1-3 4.3-.6z" fill="currentColor"/>'),
   STAR_O: rosterSvg('<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .8 4.3L8 11.6 4.1 13.6l.8-4.3-3.1-3 4.3-.6z"/>'),
   DOTS: rosterSvg('<circle cx="3" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.3" fill="currentColor" stroke="none"/>'),
@@ -980,8 +979,8 @@ function remoteClaudeSubscriptionLoginCommand(id) {
 // 就能知道哪个账号马上要可用了, 顺便可以把即将刷新的两个账号 highlight 一下").
 // `_acctUsageHtml` stamps each row with ONE instant (`data-next-ms`): PURE `accountResetEta` picks it (the LATEST reset among the row's SPENT
 // buckets when it is blocked, for that is when it becomes usable, else the EARLIEST upcoming reset; «spent» = the pool's own hard bars, THRESH).
-// THE TWO SOONEST ROWS OF A LIST WEAR A THIN GREEN LINE LEFT OF THE NAME (the owner, 2026-12-30: a green ground on two rows was taken for a state of
-// theirs, and no sign at all left the owner's first wish unanswered); why, and when, is at the name and at the head of the «…» (`row.__soon`). The countdowns
+// THE TWO SOONEST ROWS OF A LIST SAY SO IN WORDS ALONE, at the name's tip and at the head of the «…» (`row.__soon`): a green ground on two rows was taken for a state of
+// theirs, and the thin green line that came after it for «in use now» (two readers of three, 01-01). The countdowns
 // under the rings carry their own instants and are spelled anew every 30 s with no refetch (`retickNextLabels`), and the two are marked anew with them.
 const SOON_ROWS = 2;   // …of a list of four or more; of two or three it is one, and one account alone is «the soonest» of nothing (row B-6631)
 /** a five-hour countdown as this page writes it: the whole of it, without the zeros at its end («2h6m», «3h») */
@@ -989,19 +988,18 @@ const rowEta = (ms, now) => { const s = fullEta(ms, now); return s && s.replace(
 /** Does an account's sign-in let nothing start until a person signs in there again: it ended or was cleared (`loginState`), or the pool and a start refuse it (`leaving`; `signInRefused`, row B-8764's)? All three
  *  speak of this machine's folder; a list of another machine holds only what is usable there, so nothing of it is out. PURE */
 export const signInOut = (a, { local = true } = {}) => !!a && local && (['expired', 'logged-out'].includes((a.loginState || {}).state) || !!(a.leaving || a.signInRefused));
-/** Mark the SOON_ROWS rows of `list` whose countdown is smallest (fewer rows
- *  carrying one ⇒ mark what exists; none ⇒ nothing marked). A POOL row is never a candidate
+/** Name the SOON_ROWS rows of `list` whose countdown is smallest (`row.__soon`; fewer rows
+ *  carrying one ⇒ name what exists; none ⇒ nothing named). A POOL row is never a candidate
  *  (2026-09-18, owner: "你会把池账号也算作即将刷新的账号然后 highlight"): its
  *  countdown is its current TARGET's, so counting it spends one of the two
  *  slots on a member that is already listed — the pool keeps its label, the
- *  member row is the one that lights up. Nor is a row whose sign-in lets nothing start (row B-fa62, `signInOut`, on the row as data-out): what comes
+ *  member row is the one that says it. Nor is a row whose sign-in lets nothing start (row B-fa62, `signInOut`, on the row as data-out): what comes
  *  back at its reset is of no use until a person signs in there again, so it takes no slot from a row that can serve. Exported for the smoke. */
 export function markSoonRows(list, now = Date.now()) {
   if (!list) return;
   const rows = [...list.querySelectorAll('.acct-key-row')].map((row) => ({ row, ms: Number(row.querySelector('.acct-usage[data-next-ms]')?.dataset.nextMs) || 0, pooled: row.dataset?.pooled === '1', out: row.dataset?.out === '1' }));
   const may = rows.filter((r) => r.ms > now && !r.pooled && !r.out), soon = new Set(may.sort((a, b) => a.ms - b.ms).slice(0, Math.min(SOON_ROWS, Math.floor(may.length / 2))).map((r) => r.row));
   for (const { row, ms } of rows) {
-    row.classList.toggle('usage-acct-soon', soon.has(row));   // (the line: public/style.css. No colour of the time itself: a green one beside a red ring was a riddle to four readers of five)
     row.__soon = soon.has(row) ? t('its limits come back soonest here: {when}', { when: dayAndTime(ms, { now }) }) : '';
   }
 }
@@ -2642,7 +2640,7 @@ export function installManageAgents(App, ctx = {}) {
     const laneOfDonut = (x0) => (x0 && x0 === u.fiveHour ? 'plan:5h' : x0 && x0 === u.sevenDay ? 'plan:7d' : x0 && x0.name ? quotaModel.laneOfBucket(u, 'scoped', x0.name) : null);
     const aged = [], guesses = new Set();   // the limits of this row that were read long before its newest · why a figure is a guess, a sentence each
     let next = null;   // THE ROW'S OWN countdown: worked out below, before the rings that are drawn with it
-    const donut = (label, x0, tipName, est0, readAt = u.fetchedAt) => {
+    const donut = (label, x0, tipName, est0, readAt = u.fetchedAt, model = '') => {   // `model`: a limit of one model alone: its whole name stands beside the ring, before the figure (of two letters in the ring two readers of three knew none)
       const v = bucketView(quotaModel, x0, est0, now, { readAt });
       const x = v.reading, estBucket = v.est;
       const pair = estDisplayPair(x, estBucket);
@@ -2666,7 +2664,8 @@ export function installManageAgents(App, ctx = {}) {
       // equal while the donut floated above an empty gap).
       // the figure beside the ring: how much is used. One whose reset has come and that nobody has read since stands at about nothing (dashed is «nobody has read it», and that alone); one on which something ran since has no figure yet
       const none = v.served && pair.estPct == null, fresh = v.unconfirmed && pair.estPct == null;
-      const figHtml = none ? '' : fresh ? `<b class="acct-donut-pct">${pctWords(0, true)}</b>` : `<b class="acct-donut-pct"${eff > 80 ? ` style="color:${figure(eff, out)}"` : ''}>${fig}</b>`;
+      // …and where that limit is used up the word, and no «100%»: the account goes on with its other models, and a hundred stood in red and in amber for nobody knew what
+      const spent = !out && eff >= 100, figHtml = none ? '' : fresh ? `<b class="acct-donut-pct">${pctWords(0, true)}</b>` : `<b class="acct-donut-pct"${eff > 80 ? ` style="color:${figure(eff, out)}"` : ''}>${spent ? escHtml(t('used up')) : fig}</b>`;
       // ui-words: an attribute of the mark and its colour, no words
       const etaHtml = none ? '' : eta && !fresh ? `<span class="acct-donut-eta" data-at="${at || ''}"${full ? ' data-full="1"' : ''} style="color:${eff > 80 ? figure(eff, out) : 'var(--text-secondary)'}">${escHtml(eta)}</span>` : '<span class="acct-donut-eta-slot" aria-hidden="true"></span>';
       // L3 (lane account-reset-door): a lane whose own reading is far older than the row's freshest says so ON ITSELF: in the ring's tooltip, in the interface's words, and at the head of the row's «…»
@@ -2675,7 +2674,7 @@ export function installManageAgents(App, ctx = {}) {
       const staleTip = stale ? ' · ' + escHtml(t('read {age} ago', { age: staleOf(t) })) : old && at0 ? ' · ' + escHtml(t('read {when}', { when: ago(at0, { now }) })) : '';
       const words = `${tip}${staleTip}${guessW ? ' · ' + escHtml(t('guessed')) : ''}`;   // (the figure beside the ring says them too: «≈58%» is the sign itself, and it is there that one asks)
       // ui-words: the ring's two colours, no words
-      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}${none || fresh ? '' : out ? ' is-out' : eff >= 100 ? ' is-spent' : eff > 80 ? ' is-high' : ''}" data-w="${label === '5h' ? '5h' : label === '7d' ? '7d' : 'cap'}"><span class="acct-usage-donut${about ? ' acct-donut-about' : ''}${v.served && none ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}" title="${words}" style="background:${fresh ? 'var(--ring-track, var(--bg-input))' : bg}"><span>${escHtml(label)}</span></span><span class="acct-donut-fig" title="${words}">${figHtml}${etaHtml}</span></span>`;
+      return `<span class="acct-donut-col${stale ? ' acct-donut-aged' : ''}${none || fresh ? '' : out ? ' is-out' : eff >= 100 ? ' is-spent' : eff > 80 ? ' is-high' : ''}" data-w="${label === '5h' ? '5h' : label === '7d' ? '7d' : 'cap'}"><span class="acct-usage-donut${about ? ' acct-donut-about' : ''}${v.served && none ? ' acct-donut-unconfirmed' : ''}${v.served ? ' acct-donut-served' : ''}" title="${words}" style="background:${fresh ? 'var(--ring-track, var(--bg-input))' : bg}"><span>${model ? '' : escHtml(label)}</span></span><span class="acct-donut-fig" title="${words}"><span class="acct-donut-top">${model ? `<b class="acct-donut-name">${escHtml(model)}</b>` : ''}${figHtml}</span>${etaHtml}</span></span>`;
     };
     // A READING WITHOUT A 5h WINDOW SHOWS ITS OTHER LIMIT (lane usage-two-rings r2, owner 2026-11-05 — the taskbar row's
     // twin, ONE builder `capRing`): 7d + the model-scoped cap in NO5H_RINGS' order (every cap, the one that exhausts first
@@ -2693,9 +2692,9 @@ export function installManageAgents(App, ctx = {}) {
     const acctCap = wins || !scopedCapsReadOnDemand(backend) ? null : capRing(quotaModel, u, est, now, { pair: estDisplayPair, t, refreshOff: (this?.settings?.get?.('accounts.onDemandQuotaRefresh') || 'manual') === 'off' });
     const cap = has5h ? null : acctCap;
     const caps = wins ? [] : acctCap ? acctCap.all : readingCaps(u, est); // every cap the reading carries, in its order
-    const capDonut = (c) => (c.state === 'read' ? donut(c.label, c.bucket, c.tipName, c.est, c.readAt)
+    const capDonut = (c) => (c.state === 'read' ? donut(c.label, c.bucket, c.tipName, c.est, c.readAt, capWord(c.name) || c.name)
       // ui-words: the ring's ground, a colour of the theme
-      : `<span class="acct-donut-col" data-w="cap"><span class="acct-usage-donut acct-donut-unconfirmed" title="${escHtml(c.tip)}" style="background:var(--ring-track, var(--bg-input))"><span>${escHtml(c.label)}</span></span><span class="acct-donut-fig"></span></span>`);
+      : `<span class="acct-donut-col" data-w="cap"><span class="acct-usage-donut acct-donut-unconfirmed" title="${escHtml(c.tip)}" style="background:var(--ring-track, var(--bg-input))"><span>${c.name ? '' : escHtml(c.label)}</span></span><span class="acct-donut-fig">${c.name ? `<span class="acct-donut-top"><b class="acct-donut-name">${escHtml(capWord(c.name) || c.name)}</b></span>` : ''}</span></span>`);
     // 主开发 r8606: a five-hour figure held apart, on a member with no five-hour figure of its own: an EMPTY dashed ring in its place (no count, no countdown)
     const heldRing = !wins && !has5h && heldFiveHourOf(u, now) ? `<span class="acct-donut-col" data-w="5h"><span class="acct-usage-donut acct-donut-unconfirmed acct-donut-held" title="${escHtml(t('5h: a figure that may be another account’s — not counted'))}" style="background:var(--ring-track, var(--bg-input))"><span>5h</span></span><span class="acct-donut-fig"></span></span>` : '';
     // EACH LIMIT HAS ITS PLACE (row B-6631): 5h, 7d, then the models' own, one under the other down a card. A plan without a five-hour limit says so where that ring would stand; a set of limits of
