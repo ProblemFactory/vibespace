@@ -66,7 +66,7 @@ const SECTIONS = [
   [CODE, '§104a every session', '§104b nothing else', 'spelled ONCE (src/local-index.js'], [CODE, '§105 no browser'], [SCRIPTS, '§105 every ENGINE_ID_ROWS'], [CODE, '§106 no anti-bot', '§106 every row'],
   [CODE, 'is a prefix src/agent-env.js agentEnv drops', 'are conversation names read as marks', 'roads that finish a child', '§112 the roads'],
   [SCRIPTS, 'each row has its kind and reason and asks'], [either(CODE, SCRIPTS), "THE HUB'S SEAM: "],
-  [either(CODE, /^scripts\/modules\//), '§117 no new load runs', '§117 no new file of the hub starts', '§117 every file of the hub', '§117 the lists name', '§117 the list of old loads'],
+  [either(CODE, /^scripts\/modules\//), '§117 no new load runs', '§117 no new file of the hub starts', '§117 no new file of the hub loads a file of the page', '§117 every new load says', '§117 every file of the hub', '§117 the lists name', '§117 the list of old loads'],
 ];
 /** One row a check: the suite, the changed files that can move it (its own suite, and any script or fixture it names, always can), its words;
  *  «?words»: a line the suite prints only when something is stale.

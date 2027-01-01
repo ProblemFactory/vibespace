@@ -10117,9 +10117,11 @@ await section(async () => {
   const table = readTable(), tree = ML.readLoads(REPO), age = async () => 0;   // which of two loads came last is the script's own question to git, not the build's
   const judged = (plant = {}, tab = table) => ML.judge(REPO, ML.readLoads(REPO, { plant, over: tree }), tab, { age });
   const now = await judged(), of = (j) => ML.told(j).map((t) => `\n    ${t}`).join('\n');
-  const only = (j, ...keys) => of({ ...j, upwards: [], circle: [], starts: [], homeless: [], gone: [], goneFiles: [], added: [], twice: [], odd: [], unread: [], ...Object.fromEntries(keys.map((k) => [k, j[k]])) });
+  const only = (j, ...keys) => of({ ...j, upwards: [], circle: [], starts: [], pages: [], blind: [], homeless: [], gone: [], goneFiles: [], added: [], twice: [], odd: [], unread: [], ...Object.fromEntries(keys.map((k) => [k, j[k]])) });
   ok(now.upwards.length === 0 && now.circle.length === 0, `§117 no new load runs upwards or closes a circle (${now.files} files, ${now.loads} loads; the largest circle ${now.largest} files; ${table.loads.size} old loads listed)${now.upwards.length || now.circle.length ? ` — ${only(now, 'upwards', 'circle')}\n    ${ML.STUCK}` : ''}`);
   ok(now.starts.length === 0, `§117 no new file of the hub starts programs by itself (${now.started} old ones listed)${only(now, 'starts')}`);
+  ok(now.pages.length === 0, `§117 no new file of the hub loads a file of the page (${now.paged} old loads listed)${only(now, 'pages')}`);
+  ok(now.blind.length === 0, `§117 every new load says in its text what it loads (${now.blinded} old ones listed that do not)${only(now, 'blind')}`);
   ok(now.homeless.length === 0 && now.twice.length === 0 && now.odd.length === 0 && now.unread.length === 0, `§117 every file of the hub belongs to one module${only(now, 'homeless', 'twice', 'odd', 'unread')}`);
   ok(now.gone.length === 0 && now.goneFiles.length === 0, `§117 the lists name only what is there${only(now, 'gone', 'goneFiles')}`);
   ok(now.added.length === 0, `§117 the list of old loads took no new line${only(now, 'added')}`);
@@ -10132,6 +10134,16 @@ await section(async () => {
   ok(rise.upwards.length === 1 && verdictOf(/vault-kinds\.js:\d+ now loads src\/server\/browser-keeper\.js\. «vault» may not know «browsers»/.test(of(rise))), `§117 CONTROL: a load from a module into one above it is red by both names (${rise.upwards.length})`);
   const starter = await judged(more('src/fd-close.js', "const later = () => require('node:child_process').spawn('true');"));
   ok(starter.starts.length === 1 && starter.upwards.length === 0 && verdictOf(/fd-close\.js:\d+ now starts programs by itself \(child_process\)/.test(of(starter))), `§117 CONTROL: a file that begins to start programs is red (${starter.starts.length})`);
+  // every way a load is written: read as what it is, or said to be unreadable; never passed over
+  const FORMS = { "require('./x.js')": './x.js', 'require(`./x.js`)': './x.js', "require?.('./x.js')": './x.js', "module.require('./x.js')": './x.js', "import('./x.js')": './x.js', "require.resolve('./x.js')": './x.js', "require(path.join(__dirname, '..', 'x.js'))": '../x.js',
+    "const X = './x.js'; require(X)": './x.js', "const S = path.join(__dirname, '..'); require(path.join(S, 'x.js'))": '../x.js', "require(a ? './x.js' : './y.js')": './x.js ./y.js', 'require(`./${n}.js`)': '?', "require('./x' + n)": '?', 'require(n)': '?', 'import(n)': '?',
+    "const r = require; r('./x.js')": '?', 'go(require)': '?', "createRequire(__filename)('./x.js')": '?', "const { createRequire: c } = require('module'); c(__filename)('./x.js')": '?', "typeof require === 'function' && require.main === module": '', "require(path.join(rootDir, 'package.json'))": '' };
+  const misread = Object.entries(FORMS).filter(([t, want]) => ML.loadsOf(t, 'src/server/a.js').map((l) => (l.odd === undefined ? l.spec : '?')).join(' ') !== want).map(([t]) => t);
+  ok(misread.length === 0, `§117 CONTROL: ${Object.keys(FORMS).length} ways to write a load are each read, or said to be unreadable${misread.length ? ` — WRONG: ${misread.join(' | ')}` : ''}`);
+  const veiled = await judged({ ...more('src/fd-close.js', 'const later = () => require(`./store-writer.js`);'), ...more('src/vault-kinds.js', "const later = () => require(require('path').join(__dirname, 'server', 'browser-keeper.js'));"), ...more('src/line-bound.js', "const later = (n) => require(n);") });
+  ok(veiled.circle.length === 1 && veiled.upwards.length === 1 && veiled.blind.length === 1 && verdictOf(/line-bound\.js:\d+ now loads something that the text does not say: n\./.test(of(veiled))), `§117 CONTROL: a circle behind a template, an upward load behind a built path and a load of nobody knows what are red each (${veiled.circle.length}, ${veiled.upwards.length}, ${veiled.blind.length})`);
+  const paged = await judged(more('src/fd-close.js', "const later = () => require('./lib/utils.js');"));
+  ok(paged.pages.length === 1 && verdictOf(/fd-close\.js:\d+ now loads src\/lib\/utils\.js, a file of the page/.test(of(paged))), `§117 CONTROL: a file of the hub that begins to load a file of the page is red (${paged.pages.length})`);
   const quiet = await judged(more('src/fd-close.js', "// require('./store-writer.js')\nconst said = \"require('./store-writer.js')\";"));
   ok(quiet.circle.length === 0 && quiet.upwards.length === 0, '§117 CONTROL: the same load in a comment and inside a string is none');
   const fine = await judged(more('src/jobs.js', "const later = () => require('./fd-close.js');"));

@@ -15,6 +15,7 @@ src/sealed-orders.js
 src/channel-cold-store.js > src/channel-store.js
 src/channel-store.js > src/channel-cold-store.js
 src/server/channel-places.js > src/server/loop-counts.js
+src/server/channels-engine.js > ?path.join(VENDOR_ROOT,m.adapter)
 src/server/channels-engine.js > src/disk-free.js
 src/server/channels-engine.js > src/migration-runner.js
 src/server/channels-engine.js > src/server/loop-blame.js

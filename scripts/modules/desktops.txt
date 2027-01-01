@@ -29,15 +29,18 @@ src/lib/own-program-row.js
 src/mac-helper-identity.js
 src/office-open.js
 src/sound-model.js
+data/bin/vibespace-window > ?f
 src/agentd/program-act.js > src/login-shell.js
 src/app-serve.js > child_process
 src/app-serve.js > src/egress-fence.js
 src/desktop-display.js > child_process
 src/desktop-display.js > src/browser-verbs.js
 src/desktop-display.js > src/mark-carriers.js
+src/desktop-handover.js > src/lib/modifier-map.js
 src/installed-apps.js > child_process
 src/program-facts.js > src/login-shell.js
 src/routes/desktop-apps.js > src/installs.js
+src/server/apps-wiring.js > ?stub
 src/server/desktop-access.js > child_process
 src/server/desktop-access.js > src/installs.js
 src/server/desktop-access.js > src/server/hub-act-ask.js

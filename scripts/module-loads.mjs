@@ -6,8 +6,9 @@
 //   … --root=<dir>                           another checkout, read with its own table (or with this one's: --table=<dir>)
 //
 // Why: from 2026-12-25 to 2027-01-01 the largest circle of the hub grew from 40 files to 71, each step a small load inside a function that
-// nobody saw. A change of one file of a circle can reach all of it. So a LOAD here is every literal relative require, require.resolve, import and
-// import(), wherever it stands: a load inside a function counts like one at the top (at the top the hub has no circle at all).
+// nobody saw. A change of one file of a circle can reach all of it. So a LOAD here is every relative require, require.resolve, import and import(),
+// wherever it stands: a load inside a function counts like one at the top (at the top the hub has no circle at all). A function that is HANDED IN is no
+// load: the circle says whether a change drags others along, not whether two files have to do with each other.
 //
 // THE RULES, each judged by NAME and never by a number, so that two branches that both got better stay right when they are joined:
 //   upwards   a load from a module into one that stands above it (MODULES in scripts/modules.mjs, top first) and is not on the list
@@ -19,6 +20,8 @@
 //   homeless  a product file of the hub that no module claims
 //   starts    a file of the hub that loads child_process or node-pty and is not on the list: who starts a program is the device's side (the person's word
 //             of 2027-01-01, hub and device apart). By file; each single place that starts one is a row of test-architecture §94
+//   pages     a file of the hub's side that loads a file of the page (src/lib, the page's entries) and is not on the list
+//   blind     a load that the text does not say (a path put together at run time, «require» under another name) and is not on the list
 // A line whose load still stands but is neither any more («set free» by somebody's cut, or by a file that changed its module) is no fault: a NEW load
 // that closed a circle over it would be off the list itself. --left names them, --lower --free takes them out.
 import fs from 'node:fs';
@@ -48,33 +51,85 @@ export function hubFiles(root) {
   });
 }
 
-/** The loads a text spells: [{ spec, at }], by acorn's own words, so that one in a comment or inside a string is none. */
+/** The loads a text spells: [{ spec, at }] and, of those nobody can read, [{ odd, at }]. By acorn's own words, so that one in a comment or inside a
+ *  string is none. A file where every load is a plain quoted word is read by its words alone; one with any other use of require, import() or
+ *  createRequire is parsed, and what stands there is worked out as far as the text says it: a quoted word, a template with nothing in it, a constant
+ *  of the same file, path.join(__dirname, …), either side of a «? :». What is left (`odd`) is a load of we do not know what. */
 const STARTS = /^(?:node:)?(child_process|node-pty)$/;
-export function loadsOf(text) {
-  const out = []; if (!/['"](?:\.\.?\/|(?:node:)?child_process['"]|node-pty['"])/.test(text)) return out;
-  let p2 = null, p1 = null;
-  for (const t of acorn.tokenizer(text, { ecmaVersion: 'latest', sourceType: 'module', allowHashBang: true })) {
-    if (t.type.label === 'string' && (/^\.\.?\//.test(t.value) || STARTS.test(t.value)) && p1 && (p1.value === 'from' || p1.type.label === 'import'
-      || (p1.type.label === '(' && p2 && (p2.value === 'require' || p2.value === 'resolve' || p2.type.label === 'import')))) out.push({ spec: t.value, at: t.start });
-    p2 = p1; p1 = t;
+const OPTS = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true };
+const MAY = /['"`]\.\.?\/|['"](?:node:)?child_process['"]|['"]node-pty['"]|\bcreateRequire\b|\brequire\b(?!\s*\(\s*['"]|\.(?:main|cache|extensions)\b)|\bimport\s*\(\s*[^'"\s]|\brequire\s*\(\s*(['"])[^'"\n]*\1\s*[^)\s]/;
+export function loadsOf(text, file = 'x.js') {
+  const out = []; if (!MAY.test(text)) return out;
+  // the last four words, oldest first: z a b c. A quoted word is null among the names and stands in `cs`
+  let z = null, a = null, b = null, c = null, bs = false, cs = false, plain = true;
+  for (const t of acorn.tokenizer(text, { ...OPTS, sourceType: 'module' })) {
+    bs = cs; cs = t.type.label === 'string'; z = a; a = b; b = c; c = cs ? null : t.value ?? t.type.label;
+    if (b === 'require' && !bs) { if (a === '.' || (c !== '(' && c !== '.' && a !== 'typeof')) { plain = false; break; } }   // under another name, or handed on
+    else if (b === 'createRequire' && !bs) { plain = false; break; }
+    else if (b === '(' && !bs && (a === 'require' || a === 'import' || (a === 'resolve' && z === '.'))) { if (cs) out.push({ spec: t.value, at: t.start }); else if (a !== 'resolve') { plain = false; break; } }
+    else if (cs && (b === 'from' || b === 'import') && !bs) out.push({ spec: t.value, at: t.start });
+    if (a === '(' && bs && c !== ')' && (z === 'require' || z === 'import')) { plain = false; break; }   // require('./a' + x): a word that goes on
   }
-  return out;
+  return plain ? out.filter((l) => /^\.\.?\//.test(l.spec) || STARTS.test(l.spec)) : parsedLoads(text, file);
+}
+
+function parsedLoads(text, file) {
+  let ast = null; for (const sourceType of ['module', 'script']) { try { ast = acorn.parse(text, { ...OPTS, sourceType }); break; } catch (e) { if (sourceType === 'script') throw e; } }
+  const kids = (n) => { const out = []; for (const k in n) { const v = n[k]; if (k === 'type' || !v || typeof v !== 'object') continue; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') out.push(x); } else if (typeof v.type === 'string') out.push(v); } return out; };
+  const consts = new Map(), all = []; { const todo = [[ast, null]]; while (todo.length) { const [n, up] = todo.pop(); all.push([n, up]); if (n.type === 'VariableDeclaration' && n.kind === 'const') for (const d of n.declarations) if (d.id.type === 'Identifier') consts.set(d.id.name, consts.has(d.id.name) ? null : d.init); for (const x of kids(n)) todo.push([x, n]); } }
+  const isName = (n, name) => !!n && n.type === 'Identifier' && n.name === name, here = path.posix.dirname(file);
+  const isPath = (n) => isName(n, 'path') || (n.type === 'CallExpression' && isName(n.callee, 'require') && /^(?:node:)?path$/.test(String(n.arguments[0] && n.arguments[0].value)));
+  /** what a node says: a list of quoted words (`s`) and places in the repository (`p`), or null: it does not say */
+  const says = (n, deep = 0) => {
+    if (!n || deep > 6) return null;
+    if (n.type === 'Literal') return typeof n.value === 'string' ? [{ s: n.value }] : null;
+    if (n.type === 'TemplateLiteral' && !n.expressions.length) return [{ s: n.quasis[0].value.cooked }];
+    if (isName(n, '__dirname')) return [{ p: here }];
+    if (n.type === 'Identifier') return consts.get(n.name) ? says(consts.get(n.name), deep + 1) : null;
+    if (n.type === 'ConditionalExpression') { const a = says(n.consequent, deep + 1), b = says(n.alternate, deep + 1); return a && b ? [...a, ...b] : null; }
+    if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && isPath(n.callee.object) && /^(?:join|resolve)$/.test(n.callee.property.name)) {
+      const parts = n.arguments.map((x) => says(x, deep + 1)); if (parts.slice(1).every((x) => x && x.length === 1 && x[0].s !== undefined) && parts[0] && parts[0].length === 1 && parts[0][0].p !== undefined) return [{ p: path.posix.join(parts[0][0].p, ...parts.slice(1).map((x) => x[0].s)) }];
+      const end = n.arguments[n.arguments.length - 1]; return end && end.type === 'Literal' && /\.json$/.test(String(end.value)) ? [{ s: String(end.value) }] : null;   // a file of data, wherever it lies, is no load of code
+    }
+    return null;
+  };
+  const out = [], rel = (p) => { const r = path.posix.relative(here, p); return r.startsWith('.') ? r : `./${r}`; }, flat = (n) => text.slice(n.start, n.end).replace(/\s+/g, '').slice(0, 70);
+  const put = (n, arg) => { const v = says(arg); if (!v) return void out.push({ odd: flat(arg || n), at: n.start }); for (const x of v) { const spec = x.p !== undefined ? rel(x.p) : x.s; if (/^\.\.?\//.test(spec) || STARTS.test(spec)) out.push({ spec, at: n.start }); } };
+  const ours = (n) => n.type === 'VariableDeclarator' && isName(n.id, 'require') && n.init && n.init.type === 'CallExpression';   // const require = createRequire(import.meta.url): a module's own require
+  for (const [n, up] of all) {
+    if ((n.type === 'ImportDeclaration' || n.type === 'ExportNamedDeclaration' || n.type === 'ExportAllDeclaration') && n.source) put(n.source, n.source);
+    else if (n.type === 'ImportExpression') put(n, n.source);
+    else if (n.type === 'CallExpression') {
+      const c = n.callee;
+      if (isName(c, 'require') || (c.type === 'MemberExpression' && !c.computed && c.property.name === 'require')) put(n, n.arguments[0]);
+      else if (c.type === 'MemberExpression' && !c.computed && c.property.name === 'resolve' && isName(c.object, 'require')) put(n, n.arguments[0]);
+      else if (isName(c, 'createRequire') || (c.type === 'MemberExpression' && !c.computed && c.property.name === 'createRequire')) {
+        if (up && ours(up)) continue;
+        const next = up && up.type === 'CallExpression' && up.callee === n ? says(up.arguments[0]) : null; if (!next || next.some((x) => x.p !== undefined || /^\.\.?\//.test(x.s))) out.push({ odd: flat(up && up.type === 'CallExpression' ? up : n), at: n.start });   // of a package, by its bare name: none of ours
+      }
+    } else if ((n.type === 'Property' && isName(n.key, 'createRequire') && !isName(n.value, 'createRequire')) || (n.type === 'ImportSpecifier' && isName(n.imported, 'createRequire') && !isName(n.local, 'createRequire'))) out.push({ odd: 'createRequire', at: n.start });
+    else if (isName(n, 'require') && up && !(up.type === 'CallExpression' && up.callee === n) && !(up.type === 'MemberExpression' && up.object === n && !up.computed && /^(?:resolve|main|cache|extensions)$/.test(up.property.name))
+      && !(up.type === 'UnaryExpression' && up.operator === 'typeof') && !(up.type === 'VariableDeclarator' && up.id === n) && !(up.type === 'MemberExpression' && up.property === n && !up.computed) && !(up.type === 'Property' && up.key === n && !up.shorthand && !up.computed) && !(/Function/.test(up.type) && up.params.includes(n))) out.push({ odd: 'require', at: n.start });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /** Every load of the hub, once: Map «a > b» → { from, to, spec, at }. `plant`: { file: text } over the tree's own; `over`: an earlier reading of the
  *  same tree, so that only what was planted is read again. */
 export function readLoads(root, { plant = {}, over = null } = {}) {
-  const files = [...new Set([...(over ? over.files : hubFiles(root)), ...Object.keys(plant)])].sort(), known = new Set(files), said = new Map(), loads = new Map(), starts = new Map(), unread = [];
+  const files = [...new Set([...(over ? over.files : hubFiles(root)), ...Object.keys(plant)])].sort(), known = new Set(files), said = new Map(), loads = new Map(), starts = new Map(), pages = new Map(), blind = new Map(), unread = [];
   const text = (f) => plant[f] ?? fs.readFileSync(path.join(root, f), 'utf8');
   for (const f of files) {
-    if (over && plant[f] === undefined) said.set(f, over.said.get(f)); else { try { said.set(f, loadsOf(text(f))); } catch (e) { unread.push(`${f}: ${e.message}`); said.set(f, []); } }
-    for (const { spec, at } of said.get(f)) {
+    if (over && plant[f] === undefined) said.set(f, over.said.get(f)); else { try { said.set(f, loadsOf(text(f), f)); } catch (e) { unread.push(`${f}: ${e.message}`); said.set(f, []); } }
+    for (const { spec, odd, at } of said.get(f)) {
+      if (odd !== undefined) { if (!blind.has(key(f, `?${odd}`))) blind.set(key(f, `?${odd}`), { from: f, to: `?${odd}`, odd, at }); continue; }
       const st = STARTS.exec(spec); if (st) { if (sideOf(f) === 'hub' && !starts.has(key(f, st[1]))) starts.set(key(f, st[1]), { from: f, to: st[1], spec, at }); continue; }
       const b = path.posix.normalize(path.posix.join(path.posix.dirname(f), spec)), to = [b, `${b}.js`, `${b}.mjs`, `${b}.cjs`, `${b}/index.js`].find((c) => known.has(c));
       if (to && to !== f && !loads.has(key(f, to))) loads.set(key(f, to), { from: f, to, spec, at });
+      const page = to ? null : [b, `${b}.js`].find((c) => isPage(c) && /\.js$/.test(c) && (plant[c] !== undefined || fs.existsSync(path.join(root, c)))); if (page && !pages.has(key(f, page))) pages.set(key(f, page), { from: f, to: page, spec, at });
     }
   }
-  return { files, said, loads, starts, unread, lineOf: (p) => text(p.from).slice(0, p.at).split('\n').length };
+  return { files, said, loads, starts, pages, blind, unread, lineOf: (p) => text(p.from).slice(0, p.at).split('\n').length };
 }
 
 /** The circles: Map file → the number of its circle (files that reach each other). */
@@ -143,9 +198,9 @@ export async function judge(root, read, table, { founded = new Set(fs.readFileSy
   const listed = [...table.loads.keys()];
   return {
     circle: (await makers(root, own, off.filter(inside), age)).map((p) => ({ ...p, line: read.lineOf(p) })), upwards: off.filter(up).map((p) => ({ ...p, line: read.lineOf(p), circle: inCircle(ring, p) ? [p.from, ...wayBack(all, p.from, p.to)] : null })),
-    starts: [...read.starts].filter(([k]) => !table.loads.has(k)).map(([, p]) => ({ ...p, line: read.lineOf(p) })),
-    gone: listed.filter((k) => !read.loads.has(k) && !read.starts.has(k)), goneFiles: [...table.files.keys()].filter((f) => !fs.existsSync(path.join(root, f)) && !read.files.includes(f)),
-    added: listed.filter((k) => { const [a, b] = k.split(' > '); return !founded.has(mark(key(once(a), once(b)))); }), started: read.starts.size,
+    ...Object.fromEntries(['starts', 'pages', 'blind'].map((kind) => [kind, [...read[kind]].filter(([k]) => !table.loads.has(k)).map(([, p]) => ({ ...p, line: read.lineOf(p) }))])),
+    gone: listed.filter((k) => !read.loads.has(k) && !read.starts.has(k) && !read.pages.has(k) && !read.blind.has(k)), goneFiles: [...table.files.keys()].filter((f) => !fs.existsSync(path.join(root, f)) && !read.files.includes(f)),
+    added: listed.filter((k) => { const [a, b] = k.split(' > '); return !founded.has(mark(key(once(a), once(b)))); }), started: read.starts.size, paged: read.pages.size, blinded: read.blind.size,
     homeless: read.files.filter((f) => !mod.get(f)), twice: table.twice, odd: table.odd, unread: read.unread,
     free: listed.filter((k) => { const p = read.loads.get(k); return p && !inside(p) && !up(p); }),
     largest: Math.max(0, ...Object.values(sizes)), inCircles: ring.size, files: read.files.length, loads: all.length, mod, all,
@@ -165,12 +220,14 @@ export function told(j) {
   for (const p of j.upwards) { const low = lowerHome(j, p);
     out.push(`${p.from}:${p.line} now loads ${p.to}. «${m(p.from)}» may not know «${m(p.to)}»: that module stands above it (MODULES in scripts/modules.mjs).\n`
       + (p.circle ? `      It closes a circle too: ${p.circle.map(short).join(' → ')}\n` : '')
-      + (low ? `      What to do: ${short(p.to)} itself needs nothing above «${low}». If it is a small question that many ask, move its line «${p.to}» into scripts/modules/${low}.txt and the load is right as it stands. If it is «${m(p.to)}»'s own business, ${HAND('the answer', short(p.from))}.`
+      + (low ? `      What to do: ${short(p.to)} itself needs nothing above «${low}». If it is a small question that many ask and holds no state, move its line «${p.to}» into scripts/modules/${low}.txt and the load is right as it stands. If it is «${m(p.to)}»'s own business, ${HAND('the answer', short(p.from))}.`
         : `      What to do: ${HAND('the function', short(p.from))}; or let «${m(p.from)}» say what happened and «${m(p.to)}» listen.`)); }
   for (const p of j.circle) out.push(`${p.from}:${p.line} now loads ${p.to}, and that closes a circle inside «${m(p.from)}»: ${p.circle.map(short).join(' → ')}\n`
     + (p.or.length ? `      (one of these is the new one, git cannot say which: ${[p, ...p.or].slice(0, 5).map((x) => `${short(x.from)} → ${short(x.to)}`).join(', ')})\n` : '')
     + `      Whoever changes one of these files has changed them all; a load inside a function counts too.\n      What to do: ${HAND('the function', short(p.from))}; or put the one thing both need into a file of its own that loads neither.`);
   for (const p of j.starts) out.push(`${p.from}:${p.line} now starts programs by itself (${p.to}). Who starts one shall be the device's side, on this machine as on any other.\n      What to do: ask a file that does it already (src/server/child-starter.js for a short command; the device agent's calls, src/agentd/client.js, for one on a machine), or ${HAND('the function', short(p.from))}.`);
+  for (const p of j.pages) out.push(`${p.from}:${p.line} now loads ${p.to}, a file of the page. The hub runs without any page, and a page may be somebody else's.\n      What to do: put the one thing both need into a file of src/ that loads nothing of the page, and let both load that.`);
+  for (const p of j.blind) out.push(`${p.from}:${p.line} now loads something that the text does not say: ${/^(?:require|createRequire)$/.test(p.odd) ? `«${p.odd}» itself goes on under another name` : p.odd}. What nobody can read, nobody can judge.\n      What to do: write the file's name in quotes where it is loaded, or in one constant of the same file; path.join(__dirname, '…') is read too.`);
   for (const f of j.homeless) { const t = {}; for (const x of j.all) { const o = x.from === f ? x.to : x.to === f ? x.from : null; if (o && m(o) && m(o) !== 'base' && m(o) !== 'hub') t[m(o)] = (t[m(o)] || 0) + 1; } const best = Object.entries(t).sort((a, b) => b[1] - a[1])[0];
     out.push(`${f} belongs to no module yet.\n      What to do: add the line «${f}» to ${best ? `scripts/modules/${best[0]}.txt (most of what it loads, or is loaded by, is there)` : 'the file of its module in scripts/modules/'}, or begin its name with a word of its module («browser-», «channel-» …).`); }
   if (j.gone.length || j.goneFiles.length) out.push(`${[...j.gone, ...j.goneFiles].length} line(s) of scripts/modules/ name what is gone. Good: it got less. Take them out with «node scripts/module-loads.mjs --lower»:\n${[...j.gone, ...j.goneFiles].slice(0, 12).map((k) => `      ${k}`).join('\n')}`);
@@ -192,14 +249,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = path.resolve(arg('root') || HERE), table = readTable(arg('table') || path.join(root, 'scripts/modules')), read = readLoads(root);
   if (has('found')) {   // THE FOUNDING, and only it: every load that is wrong today becomes a line. Done once, by whoever holds the modules
     const all = [...read.loads.values()], mod = new Map(read.files.map((f) => [f, table.moduleOf(f)])), { up, inside } = wrong(all, mod);
-    const bad = [...all.filter((p) => inside(p) || up(p)).map((p) => key(p.from, p.to)), ...read.starts.keys()].sort();
+    const bad = [...all.filter((p) => inside(p) || up(p)).map((p) => key(p.from, p.to)), ...read.starts.keys(), ...read.pages.keys(), ...read.blind.keys()].sort();
     takeOut(table, new Set(table.loads.keys()));
     for (const m of MODULES) { const mine = bad.filter((k) => (mod.get(k.split(' > ')[0]) || 'hub') === m), f = path.join(table.dir, `${m}.txt`); if (mine.length) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/\n*$/, '\n') + mine.join('\n') + '\n'); }
     fs.writeFileSync(path.join(table.dir, 'founded.txt'), `# the loads that stood on the list on the day it was founded, a short hash each (sha1 of «a > b»): a line that is not among them was added later. Never edited by hand\n${bad.map(mark).sort().join(' ')}\n`);
     console.log(`founded: ${bad.length} loads, in ${((performance.now() - t0) / 1000).toFixed(1)} s`); process.exit(0);
   }
-  const j = await judge(root, read, table), line = `the hub: ${j.files} files, ${j.loads} loads; the largest circle ${j.largest} files, ${j.inCircles} in any circle; ${table.loads.size} loads listed, ${j.started} of them files that start programs by themselves (${((performance.now() - t0) / 1000).toFixed(1)} s)`;
-  if (has('lower')) console.log(`${takeOut(table, new Set([...j.gone, ...j.goneFiles, ...(has('free') ? j.free : [])]))} line(s) taken out. ${line}`);
+  const j = await judge(root, read, table), line = `the hub: ${j.files} files, ${j.loads} loads; the largest circle ${j.largest} files, ${j.inCircles} in any circle; ${table.loads.size} lines listed (${j.started} files that start programs, ${j.paged} loads of a page's file, ${j.blinded} that cannot be read) (${((performance.now() - t0) / 1000).toFixed(1)} s)`;
+  if (has('lower')) console.log(`${takeOut(table, new Set([...j.gone, ...j.goneFiles, ...(has('free') ? j.free : [])]))} line(s) taken out of ${table.loads.size} + ${table.files.size}; ask again without --lower`);
   else if (has('left')) { const by = {}; for (const [, m] of table.loads) by[m] = (by[m] || 0) + 1; console.log(line); for (const m of MODULES) if (by[m]) console.log(`  ${m.padEnd(10)} ${by[m]}`); console.log(`set free by a cut, to be taken out with --lower --free: ${j.free.length}`); }
   else { const t = told(j); for (const x of t) console.log(`✗ ${x}\n`); if (t.length) console.log(`${STUCK}\n`); console.log(`${t.length ? `${t.length} fault(s)` : 'clean'} — ${line}`); process.exitCode = t.length ? 1 : 0; }
 }

@@ -120,6 +120,7 @@ src/settings-merge.js > src/helper-fact.js
 src/slow-reader.js > src/ws-keepalive.js
 src/socket-dir.js > src/browser-profiles.js
 src/storage-path.js > src/mount-path-class.js
+src/store-exit-keeper.js > ?require
 src/store-writer.js > src/server/loop-counts.js
 src/task-membership.js > src/start-ticks.js
 src/zst-plain.js > src/discovery-facts.js

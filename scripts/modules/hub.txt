@@ -74,10 +74,13 @@ src/temp-sweepers.js
 src/ui-needs.js
 server.js > child_process
 server.js > node-pty
+src/agentd/agentd.js > ?c
+src/hub-pool.js > ?at
 src/incident.js > child_process
 src/left-behind.js > child_process
 src/mark-carriers.js > child_process
 src/opslog.js > child_process
+src/routes/persistence.js > src/lib/desktop-record.js
 src/server/agent-tool-generators.js > child_process
 src/server/boot-trace.js > child_process
 src/server/mounts-plugins-wiring.js > child_process
@@ -85,3 +88,4 @@ src/server/ops-routes.js > child_process
 src/server/runtime-boot.js > child_process
 src/server/tls.js > child_process
 src/ws-handler.js > child_process
+src/ws-handler.js > src/lib/desktop-record.js

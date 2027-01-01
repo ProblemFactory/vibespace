@@ -36,6 +36,7 @@ src/adapters/codex.js > src/codex-merge.js
 src/adapters/codex.js > src/codex-message-manager.js
 src/adapters/codex.js > src/codex-thread-read.js
 src/adapters/codex.js > src/discovery-facts.js
+src/adapters/codex.js > src/history-pass.js
 src/adapters/codex.js > src/history-seam.js
 src/adapters/codex.js > src/history-weight.js
 src/adapters/codex.js > src/hub-pool.js
@@ -44,7 +45,10 @@ src/adapters/codex.js > src/rewind-cut.js
 src/adapters/codex.js > src/session-store.js
 src/adapters/codex.js > src/tail-facts.js
 src/adapters/codex.js > src/transcript-folds.js
+src/adapters/codex.js > src/transcript-search.js
 src/adapters/codex.js > src/transcript-worker.js
+src/adapters/codex.js > src/walk-made.js
+src/adapters/codex.js > src/walk-rows.js
 src/agy-ask.js > src/agent-tool-rules.js
 src/agy-ask.js > src/helper-ask.js
 src/claude-model-catalog.js > src/claude-level-signal.js

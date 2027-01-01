@@ -9,9 +9,13 @@ data/bin/agent-browser
 src/lib/live-strip-layout.js
 src/novnc-patch.js
 src/webauthn-sign.js
+data/bin/vibespace-browser > ?f
+data/bin/vibespace-browser > ?path.join(root,'src','desktop-display.js')
+data/bin/vibespace-browser > ?path.join(treeRoot,'src','browser-account-home.js')
 src/browser-disk.js > src/runaway-guard.js
 src/browser-facts.js > child_process
 src/browser-kept.js > src/channel-record.js
+src/browser-takeover.js > src/lib/modifier-map.js
 src/routes/browser.js > src/job-model.js
 src/server/browser-attach-launch.js > child_process
 src/server/browser-bindings.js > child_process

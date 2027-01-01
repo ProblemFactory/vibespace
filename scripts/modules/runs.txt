@@ -76,6 +76,13 @@ src/terminal-says.js
 src/terminal-word.js
 src/window-conversation.js
 src/ws-create.js
+data/bin/acp-wrapper.js > src/waits-as-typed.js
+data/bin/agy-wrapper.js > src/waits-as-typed.js
+data/bin/chat-wrapper.js > src/claude-letters.js
+data/bin/chat-wrapper.js > src/program-hold.js
+data/bin/chat-wrapper.js > src/waits-as-typed.js
+data/bin/codex-chat-wrapper.js > src/program-hold.js
+data/bin/codex-chat-wrapper.js > src/waits-as-typed.js
 data/bin/vibespace-feedback > src/agent-cli-text.js
 src/claude-lock-capture.js > src/server/sent-record.js
 src/claude-lock-rule.js > src/window-reach.js

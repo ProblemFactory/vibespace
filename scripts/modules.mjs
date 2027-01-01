@@ -11,7 +11,8 @@
 //   src/channels/             every file under that folder
 //   src/server/x.js           that one file
 //   src/a.js > src/b.js       a load of this module that stands in a circle or runs upwards: the debt list of scripts/module-loads.mjs.
-//   src/a.js > child_process  the same list: this file starts processes by itself (child_process, node-pty), which shall become the device's work.
+//   src/a.js > child_process  the same list: this file starts processes by itself (child_process, node-pty), which shall become the device's work
+//   src/a.js > ?path          the same list: it loads something that its text does not say
 //                             IT ONLY GETS SHORTER
 //   src/new.js < src/old.js   the file was moved: its debt lines keep their standing under the new name
 // A single file wins over a folder, a folder over a word, a longer word over a shorter one.
