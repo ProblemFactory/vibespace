@@ -11,6 +11,7 @@
 const { acked } = require('../input-road.js');   // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const TURNS = require('../turn-log.js');   // the turn log: a turn's start, the message it began with, its end, each by its record's own stamp
 const { opensLate } = require('../turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
+const { goesOn } = require('../heard-marks.js');   // whose stream goes on where it was, over a line that is made again
 const { notSaved } = require('../press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { openedSaid } = require('../../resume-line.js');   // PURE: what a conversation was opened with (r16227 (4))
 const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (row B-c19d)
@@ -63,7 +64,7 @@ function create({ engine, noteHarnessModels, deliverRef, permissionRulesRef }) {
   // windowOnce) — they change the conversation's state, and enter neither the ring nor a card (its feedLive) nor a helper's steps again.
   // feedOwn (r15257): a notice this hub makes itself is in no ring, so it is drawn whatever line it was made at
   function attach(session, id, ptyProcess, { feedLive, feedOwn = feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos, inRing = () => false }) {
-    TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins
+    if (!goesOn.has(session)) TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins (but its stream goes on where it was: nothing of it went by unheard)
     let lineBuf = '';
     // lane queued-is-not-woke round 2: a (re)attach of a session whose wrapper holds frames of ours ASKS it for its queue
     // (queue-resync) — an entry its turn carried while the hub was down settles from the answer. Property access on the ref.

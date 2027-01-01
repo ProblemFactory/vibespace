@@ -16,7 +16,7 @@ const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane au
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const TURNS = require('../../server/turn-log.js');   // the turn log: a turn's start, the message it began with, its end, each by its record's own stamp: a backlog's too, told when it happened
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
-const { standing: heardLate } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
+const { standing: heardLate, goesOn } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { activityCode, failedForGood } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (主开发 r18315)
@@ -33,7 +33,7 @@ function sayHandBackNotOnDisk(deliverRef, id, cid, n) {
 function create({ engine, deliverRef, permissionRulesRef }) {
   const { noteTurnEnd, recordCodexQuotaSignal, catchUpResetCreditFromBuffer, noteTurnRunning, noteTurnStart, noteTurnError, recordIsLate } = engine;
   function attach(session, id, ptyProcess, { feedLive, broadcastToSession, broadcastActiveSessions, readSessionMeta, writeSessionMeta, patchSessionMeta, updateSessionTodos }) {
-    TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins
+    if (!goesOn.has(session)) TURNS.lost(session);   // a bridge that is there again: whose turn runs is not known until the next one begins (but its stream goes on where it was: nothing of it went by unheard)
     const compactionSaid = (() => { try { return require('../../harnesses').get(session.backend || '').compactionSaid; } catch { return null; } })();   // how its program says that what it was told may be gone, or null
     // THE WORD A RESTART LOSES (lane reset-path verify r10): before this bridge's first live byte, the keyed reset-credit
     // records the wrapper wrote to its own buffer file while no server was attached (a press that straddled the restart:

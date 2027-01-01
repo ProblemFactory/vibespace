@@ -53,7 +53,7 @@ function create({ dataDir, runs = () => false, writer, now = () => Date.now(), s
   };
 }
 let shared = null;
-function lost(session) { H.giveBack(session, null); if (session._turnOpen) require('./session-brain.js').noteTurnAttach(session); }
+function lost(session) { H.giveBack(session, null); if (session._turnOpen) require('./session-brain.js').noteTurnAttach(session); else require('./turn-log.js').lost(session); }
 /** whose stream goes on where it was, with no start between: its reader's attach forgets nothing (./session-brain.js noteTurnAttach) */
 const goesOn = new WeakSet();
 /** whose last turn, of those that ended while nobody listened, is being heard this moment: its end is how the conversation stands, however old (./usage-pool-engine.js) */
