@@ -1372,8 +1372,9 @@ console.log('— §9 the account rows at the owner\'s PHONE width (215 / 180 px,
     const usage = { 'sub-00000000012d': u(0.62, 0.4, { overage: { inUse: true, asOf: N } }), 'sub-00000000012e': u(0.5, 1), 'sub-00000000012f': u(1, 0.02) };
     const at = async (name, width) => { await S.page(name, { width: 700, height: 1000 }); const rows = await S.draw({ accts, usage, width }); return { rows, list: Object.entries(rows), wide: await S.ev('window.wide()') }; }, sum = (m) => m.list.map(([id, r]) => `${id.slice(-3)} ${Math.round(r.nameW)}px/${r.shown}ch`).join(', ');
     for (const w of [215, 180]) {
-      const a = await at('now', w);
-      ck(`BROWSER §9 @${w}: every name keeps ≥ 6 of its 12 characters (${sum(a)})`, a.list.length === 6 && a.list.every(([, r]) => r.name.replace(/\s+/g, ' ').trim().length === 12 && r.shown >= 6 && r.folds));
+      // (a card of 180 px is narrower than the side panel opens with. An account that is paying extra AND has to sign in soon says both there, and its name has what is left: four characters and more; each other one its six)
+      const a = await at('now', w), least = (r) => (w === 180 && r.signs.filter((x) => x.drawn).length > 1 ? 4 : 6);
+      ck(`BROWSER §9 @${w}: every name keeps ≥ 6 of its 12 characters, at 180 one with two signs ≥ 4 (${sum(a)})`, a.list.length === 6 && a.list.every(([, r]) => r.name.replace(/\s+/g, ' ').trim().length === 12 && r.shown >= least(r) && r.folds) && a.list.filter(([, r]) => least(r) < 6).length === (w === 180 ? 1 : 0));
       ck(`BROWSER §9 @${w}: each account is ONE line (${a.list.map(([, r]) => Math.round(r.h)).join('/')} px)`, a.list.every(([, r]) => r.h <= 46));
       const signs = a.list.filter(([, r]) => r.signs.length), said = (r, x) => r.head.some((h) => h && x.tip.includes(h.slice(0, 12)));
       ck(`BROWSER §9 @${w}: the first sign of a row stands whole on its line and can be pressed; one there is no room for is said at the head of the «…»`, signs.length >= 2 && signs.every(([, r]) => r.signs[0].lines <= 1 && r.signs[0].inRow && r.signs[0].hit && r.signs.slice(1).every((x) => (x.hit && x.inRow) || said(r, x))) || verdictOf(console.error('    ' + JSON.stringify(signs.map(([id, r]) => [id, r.signs.map((x) => [x.f, x.hit, x.tip]), r.head])))));
