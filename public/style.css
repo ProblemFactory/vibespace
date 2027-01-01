@@ -2122,6 +2122,10 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .ns-third-tag { margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 11px; }
 .dialog-check-hint { grid-column: 2; font-size: 11px; color: var(--text-dim); line-height: 1.4; }
 .dialog-check-hint.hidden { display: none; }
+/* …one that is no part of what ticks the box (the question before a deletion): the two stand in one grid, the row's own two columns */
+.dialog-delete-own { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; row-gap: 2px; align-items: center; }
+.dialog-body .dialog-delete-own label.dialog-check-row { display: contents; }
+.dialog-delete-own > .dialog-hint { grid-column: 1 / -1; }
 /* …and the HIDE rule must out-rank BOTH of them. `.dialog label.hidden`
    (0,2,1) above is what actually hides every other dialog row, and the grid
    rule here ties it on specificity while coming LATER in the file — so the
