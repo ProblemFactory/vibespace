@@ -2650,7 +2650,7 @@ body.hide-empty-thinking .chat-compact .chat-msg.chat-empty-thinking { display: 
 .chat-said-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 20px 8px; user-select: text; }
 .chat-said-list:focus { outline: none; }
 .chat-view.is-said > .chat-waits { flex: none; margin-top: 4px; }
-.chat-said-gap { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 20px; font-size: 12px; color: var(--text-secondary); border-top: 1px solid var(--border); }
+.chat-said-gap { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 20px; font-size: 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border); }
 .chat-said-gap[hidden] { display: none; }
 .chat-said-list > * { max-width: 820px; margin-inline: auto; }
 .chat-said-day { text-align: center; font-size: 11px; color: var(--text-dim); margin: 6px auto 10px; }

@@ -6,12 +6,12 @@ import { asksByItself, owe } from './late-focus.js';
 import { twinOf, joined, inFile } from '../talk-said.js';
 
 const held = new Map();   // the team → its store: whoever draws it last lets it go
-const PAGE = 60, FILLS = 8;
+const PAGE = 60, FILLS = 8, AWAY = 12;
 
-/** → { now(key): { turns, now, works, asks, more, posts?, unread?: why not all of it could be read } | null: not read yet, all(): every key that was read, sends(): what went to several, failed(), older(key, { press }), want(key): it is asked for now, again(keys): …once more, at a press, on(fn, signal, win) }
+/** → { now(key): { turns, now, works, asks, more, posts?, unread?: why not all of it could be read } | null: not read yet, all(): every key that was read, sends(): what went to several, failed(), older(key, { press }), want(key): it is asked for now, before(): more of whoever is archived, again(keys): …once more, at a press, on(fn, signal, win) }
  *  WHOSE ASK IT IS (row B-0577): a part may lie on a paired machine, whose Hub automation list says who may look there. The window says it (`win`, ./late-focus.js): one that a layout laid again and nobody touched asks by itself, also as the connection comes back; what a machine did not let it see is asked for again at the person's first act there */
 export function saidOf(app, team) {
-  const had = held.get(team); if (had) return had; const parts = new Map(), heard = new Set(), wins = new Set(), out = new Map(); let asked = null, failed = null, sends = [];
+  const had = held.get(team); if (had) return had; const parts = new Map(), heard = new Set(), wins = new Set(), out = new Map(); let asked = null, failed = null, sends = [], away = [];   // (`away`: whoever is archived and was not read yet. A team that opened a hundred helpers in a month reads a hundred files otherwise, as often as a page is loaded)
   const tell = (key) => { for (const fn of [...heard]) fn(key); }, itself = () => wins.size > 0 && [...wins].every((w) => asksByItself(w));
   /** THE ONE ASK. Behind it, where it went by itself and a machine said that it was not to be looked at: that part is owed */
   const ask = async (q) => {
@@ -31,11 +31,12 @@ export function saidOf(app, team) {
   const posts = (p, x) => { if (!x.posts) return; p.teamRoom = x.teamRoom; p.posts = [...new Map([...(p.posts || []), ...x.posts].map((y) => [y.id, gone.has(`r:${y.id}`) || y.cleared ? { ...y, text: clearedText() } : y])).values()]; };
   const take = (x, { page = false } = {}) => { if (x.room) for (const [k, q] of parts) if (k !== x.key && q.room === x.room) parts.delete(k); const p = parts.get(x.key) || { turns: [] }, other = !page && !!x.src && !!p.src && x.src !== p.src; p.src = x.src || (page ? null : p.src); parts.set(x.key, p); Object.assign(p, { now: x.now, works: !!x.works, asks: x.asks || [], ...(page ? { room: x.room } : {}), ...(page ? { more: !!x.more, unread: x.unread || null } : {}) }); if (x.turns) lay(p, x.key, x.turns, { page, list: !!x.src }); posts(p, x); if (other || x.anew) again(x.key); };   // (`other`: the turns that are held here have other names now; the room is one member's for good: after a clear its conversation goes on under another name, and its page has what was said before as well)
   /** one of them, read by itself. What could not be read is no «nothing was said»: why is kept (`unread`) */
-  const one = (key, q = {}) => out.get(key) || out.set(key, ask({ key, limit: PAGE, ...q }).then((r) => { const x = r && r.parts && r.parts[0]; if (x) take(x, { page: true }); else parts.set(key, { works: false, now: null, asks: [], more: false, turns: [], ...parts.get(key), unread: 'unreadable' }); tell(key); }).finally(() => out.delete(key))).get(key);
+  const one = (key, q = {}) => out.get(key) || out.set(key, ask({ key, limit: PAGE, ...q }).then((r) => { const x = r && r.parts && r.parts[0]; if (x) take(x, { page: true }); else parts.set(key, { works: false, now: null, asks: [], more: false, turns: [], ...parts.get(key), unread: r && r.code === 'no_member' ? 'no-file' : 'unreadable' }); tell(key); }).finally(() => out.delete(key))).get(key);
+  const each = (l) => Promise.all([1, 2].map(async () => { while (l.length && heard.size) await one(l.shift()); }));
   /** all of them: whoever runs here at once, each of the others by itself, for its file is looked at */
   const read = () => (asked = asked || (async () => {
     const r = await ask({ limit: PAGE }); if (!r || !Array.isArray(r.parts)) { failed = r || {}; return tell(null); } failed = null; sends = r.sends || []; for (const x of r.parts) take(x, { page: true }); tell(null);
-    const rest = [...(r.rest || []), ...(r.away || []).filter((k) => !parts.has(k) || parts.get(k).unread)]; await Promise.all([1, 2].map(async () => { while (rest.length && heard.size) await one(rest.shift()); }));
+    away = (r.away || []).filter((k) => !parts.has(k) || parts.get(k).unread); await each([...(r.rest || []), ...away.splice(0, AWAY)]);
   })().finally(() => { asked = null; }));
   const watch = (on) => app.ws.send({ type: 'team-said-watch', team, on });
   /** …what one of them told the person by itself is a line of its small group: the hub says that the group changed, and its newest page is asked for. So is the first page of one that came into the team after this page read it */
@@ -52,6 +53,8 @@ export function saidOf(app, team) {
       p.reading = true; const before = p.turns[0].at, r = await ask({ key, before, limit: PAGE, ...(press && !itself() ? { press: 1 } : {}) }); p.reading = false; const x = r && r.parts && r.parts[0]; if (!x) return; lay(p, key, x.turns, { page: true, before }); p.more = !!x.more && p.turns.length > 0 && p.turns[0].at < before; if (x.unread) p.unread = x.unread; posts(p, x); tell(key);   // (a page that brought nothing older is the last one)
     },
     want: (key) => (parts.has(key) ? undefined : one(key)),
+    /** the person reads back: the next of those that are archived */
+    before: () => { away = away.filter((k) => !parts.has(k)); if (away.length) each(away.splice(0, AWAY)); },
     again: (keys) => (failed ? read() : Promise.all(keys.map((k) => { const p = parts.get(k); return p && !p.unread ? store.older(k) : one(k, { press: 1 }); }))),
     /** is more of it on its way? */
     reading: (key) => out.has(key) || !!parts.get(key)?.reading, filled: (key) => (parts.get(key)?.filled || 0) >= FILLS,

@@ -55,7 +55,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
     return { teamRoom: g.id, posts: posts.sort((a, b) => a.at - b.at) };
   }
 
-  /** → { ok, parts: [{ key, room, src?, turns, works, now, asks?, more, unread? }], sends, rest?: the keys to ask for one by one, away?: …of whoever is archived, which change no more }, the lead's part with `teamRoom` and `posts` (postsOf) | a refusal */
+  /** → { ok, parts: [{ key, room, src?, turns, works, now, asks?, more, unread? }], sends, rest?: the keys to ask for one by one, away?: …of whoever is archived, which change no more, the last opened first }, the lead's part with `teamRoom` and `posts` (postsOf) | a refusal */
   async function page({ team, key = null, before = null, limit = 60, by = null, press = false }) {
     const all = rooms(team); if (!all) return { ok: false, code: 'no_team', why: 'there is no such team' }; const mine = key ? all.filter((r) => r.key === key) : all; if (key && !mine.length) return { ok: false, code: 'no_member', why: 'that conversation is not of this team' };
     const parts = [], rest = [], away = [];   // (`away`: whoever is archived is asked for last. What it and the person said is a part of the talk as anybody's)
@@ -66,7 +66,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
       const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && blind ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
       parts.push({ key: r.key, room: r.id, turns, more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }
-    return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away } : {}) };
+    return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away: away.reverse() } : {}) };
   }
 
   // ── a new word ──
