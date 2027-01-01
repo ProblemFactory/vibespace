@@ -310,7 +310,7 @@ export const EXCUSE_BY_FILE = {
   'usage-window': 'needs the usage window', 'user-todos-panel': 'needs a For-you row',
   'gear-menu': 'a submenu of the ⚙ popover — needs a press on its row',
   'terminal': 'needs a terminal window', 'desktop-picker': 'needs the desktop picker (a desktop machine to pick from)',
-  'new-session-form': 'the new-conversation dialog\'s Task Group picker — needs a press on its button with Task Groups to pick',
+  'group-picker': 'the Task Group picker of the new-conversation dialog and of a team\'s settings — needs a press on its button with Task Groups to pick',
 };
 /** Keys whose words are their own (more precise than their file's). */
 export const EXCUSES = {
@@ -576,7 +576,7 @@ export const EXCUSED_BY_FILE_WORDS = Object.freeze([
   "popover:hand:feedback-sheet:openFeedbackSheet",
   "popover:hand:file-explorer-ops:installExplorerOps>_buildMenu",
   "popover:hand:gear-menu:buildGearMenu>renderHead",
-  "popover:hand:new-session-form:installNewSessionForm>prototype._nsGroupMenu",
+  "popover:hand:group-picker:groupMenu",
   "popover:hand:terminal:_showSettings",
   "popover:open-with:officeOfferAt",
   "popover:principal-picker:principalPicker>trigger.onclick",

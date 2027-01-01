@@ -201,4 +201,11 @@ function groupRightsCount({ to = [], except = [], codes = [], above = null, chil
   return { kinds, leftOut: places([...except, ...(above ? above.except : [])]), ...(up ? { above: up } : {}), ...(children ? { childGroups: children } : {}) };
 }
 
-module.exports = { KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold, GROUP_KINDS, GROUP_DOOR_KIND, KIND_NAME, placeOf, groupRightsCount };
+/** WHAT A GROUP HAS NO MORE, of what reached it `was` and is `now` (src/task-groups.js reachOf, before and behind a change of the groups above it), as kinds and counts → { rows, rules, kinds, letIn }: lines of material and groups' rules
+ *  it is not told any more, places it is not given any more, and the places that left one of those groups out and may let it in now | { rows, rules, unknown: true }: what was given could not be read */
+function reachLost(was, now) {
+  const rows = [...was.rows].filter((k) => !now.rows.has(k)).length, rules = [...was.rules].filter((k) => !now.rules.has(k)).length; if (was.unknown || now.unknown) return { rows, rules, unknown: true };
+  const gone = (a, b) => [...a].filter(([k]) => !b.has(k)).map(([, x]) => x), n = groupRightsCount({ to: gone(was.given, now.given), except: gone(was.out, now.out) }); return { rows, rules, kinds: n.kinds, letIn: n.leftOut };
+}
+
+module.exports = { reachLost, KINDS, DOOR_KIND, NOT_SHOWN, NAMED_MAX, UNCUT, VIA, LISTED_REFUSALS, rowOf, byRank, bounded, viewOf, browserSignInFold, GROUP_KINDS, GROUP_DOOR_KIND, KIND_NAME, placeOf, groupRightsCount };

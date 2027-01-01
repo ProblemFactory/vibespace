@@ -8,12 +8,15 @@ import { GROUP_KINDS } from '../may-use-model.js';
 /** the kinds under the names their own windows carry */
 const KIND_WORD = { channels: () => t('Channels'), storage: () => t('Storage'), browser: () => t('Browser'), vault: () => t('Vault'), keys: () => t('Automation keys'), connections: () => t('Connections'), exits: () => t('Machines'), windows: () => t('Shared windows') };
 
+/** what is counted by kind, each under its name */
+export const kindsLine = (kinds) => GROUP_KINDS.filter((k) => (kinds || {})[k] > 0).map((k) => `${KIND_WORD[k]()} ${kinds[k]}`).join(' · ');
+
 /** the confirm's sentences, one line each: the one it always was, then only what applies. `team`: what stays of a team, and where (the Usage window goes on with its row, src/task-groups.js _keepsGone). `rights` = the hub's answer (src/may-use-model.js
  *  groupRightsCount), or null (not reached) */
 export function deleteLines(title, rights, { team = false } = {}) {
   const lines = [t('Delete "{title}"? Sessions will not be deleted.', { title }), ...(team ? [t('Its name and what it used stay in the Usage window. The name can be taken away there.')] : [])];
   if (!rights || rights.unknown || !rights.kinds) return [...lines, t('What this group was allowed goes with it. A place that leaves the group out may let its sessions in again.')];
-  const list = GROUP_KINDS.filter((k) => rights.kinds[k] > 0).map((k) => `${KIND_WORD[k]()} ${rights.kinds[k]}`).join(' · '), n = Number(rights.leftOut) || 0;
+  const list = kindsLine(rights.kinds), n = Number(rights.leftOut) || 0;
   if (list) lines.push(t('What this group was allowed goes with it: {list}. A new group starts with nothing, also under the same name.', { list }));
   if (rights.above > 0) lines.push(t('What its parent groups are allowed may no longer reach its sessions.'));
   if (n > 0) lines.push(n === 1 ? t('One place keeps its sessions out because of this group. They may be let in there again.') : t('{n} places keep its sessions out because of this group. They may be let in there again.', { n }));

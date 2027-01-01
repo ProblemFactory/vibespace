@@ -9,20 +9,24 @@ export { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, ACTS, TO_NOBODY, isTeam
 
 /** one that is still being made has no lead and nothing to show: no list draws it */
 export const isMaking = (g) => isTeam(g) && !!g.led.making;
-/** WHERE EACH GROUP IS DRAWN, of the list as it is ordered → { blocks: the groups with a block of their own, inside: Map(a group's id → the teams drawn in its block) }. A team at work stands inside the first
- *  group above it that is at work and on this list; one that is put away stands by itself, as every group that is */
+/** WHERE EACH GROUP IS DRAWN, of the list as it is ordered → { blocks: the groups with a block of their own, inside: Map(a group's id → the teams drawn in its block) }. A team at work stands, whole, inside EVERY
+ *  group above it that is at work and on this list, as a conversation of several groups does; one that is put away stands by itself, as every group that is */
 export function blocksOf(tasks) {
   const at = new Map(tasks.map((g) => [g.id, g])), blocks = [], inside = new Map();
   for (const g of tasks) {
     if (isMaking(g)) continue;
-    const home = isTeam(g) && !g.archived ? (Array.isArray(g.parents) ? g.parents : []).find((p) => { const up = at.get(p); return up && !up.archived && !isTeam(up); }) : null;
-    if (home) { if (!inside.has(home)) inside.set(home, []); inside.get(home).push(g); } else blocks.push(g);
+    const homes = isTeam(g) && !g.archived ? parentsStand(g, (p) => at.get(p)).filter((p) => { const up = at.get(p); return !up.archived && !isTeam(up); }) : [];
+    for (const home of homes) { if (!inside.has(home)) inside.set(home, []); inside.get(home).push(g); } if (!homes.length) blocks.push(g);
   }
   return { blocks, inside };
 }
 /** WHERE A CONVERSATION OF THE PAGE'S LIST STANDS NOW. `w`: what the hub says of it among those that it runs, or null → 'live' in a chat of this hub's · 'terminal' · 'stopped'. The list is a moment older than that: one that it calls this hub's own and
  *  the hub runs no more has just ended, and no terminal holds it */
 export const placeNow = (s, w) => (!['live', 'tmux', 'external'].includes(s.status) || (s.status === 'live' && !w && !s.runsIn) ? 'stopped' : s.status === 'live' && (w ? w.mode : s.webuiMode) === 'chat' ? 'live' : 'terminal');
+/** the groups above `g` that this page has, each once, in their order. `byId`: one of its list, or nothing */
+export const parentsStand = (g, byId) => [...new Set(g && Array.isArray(g.parents) ? g.parents : [])].filter((p) => !!byId(p));
+/** THE SWITCH OF A FORM TAKES THE GROUPS ALONG, both ways. `had`: as they were ticked for the conversation, `aside`: the teams among them, which a team is not put under → what is ticked as it is one again: `now`, and each of those where it stood */
+export function groupsBack(now, had, aside) { const out = [...now]; had.forEach((id, i) => { if (aside.includes(id) && !out.includes(id)) out.splice(Math.min(i, out.length), 0, id); }); return out; }
 /** the groups a new team may belong to: at work, and no team themselves (there is no team in a team) */
 export const parentsFor = (tasks) => tasks.filter((g) => !g.archived && !isTeam(g));
 /** A CONVERSATION IS OF ONE TEAM ALONE (the hub refuses a start that names two): of the groups `ids`, where `picked` is a team, the other teams go; and where the form's conversation is to lead `leads`, that one stays

@@ -15,6 +15,7 @@ import { boundLine, cutWords } from './too-long.js'; // r19123: words past their
 import { KEY_FILES, ridesDown, sanitizeRow } from '../task-context.js'; // PURE: the Context table's default key files (the store's rules); which rows ride to a group below
 import { principalPicker, rosterFromApp } from './principal-picker.js'; // lane grants-unify: the «除了» row of the visibility
 import { goneGroupWords } from './task-delete-words.js'; // row B-96a4: an archived or a deleted group in a grant
+import { lostLine } from './group-picker.js'; // row B-5418: what a group has no more, with «Undo»
 import { rowToPick, pickToRow, exceptSaved } from './principal-picker-model.js';
 import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 
@@ -80,6 +81,9 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
   // THE ONE WRITE of the group's own fields: refused here while the groups cannot be read — a box taken away with its words, a menu or a picker still open commit then too, over lists this page has emptied
   const patch = async (p) => { if (held) { showToast(t("Task Groups cannot be read right now — nothing was recorded. For you says why and what to do."), { type: 'error' }); return null; } return sidebar._taskUpdate(taskId, p); };
   const home = () => app._localHome || null;   // the local home (app.js reads it once at boot) — paths show as ~/…
+
+  // what the group has no more, once a group above it was taken away on this page (row B-5418): ids and counts, over the paints
+  let undoParents = null; const lostParents = lostLine({ groupNow: (id) => (sidebar._tasks || []).find((g) => g && g.id === id) || null, undo: (was) => undoParents?.(was) });
 
   // ── tabs ──
   let viewer = null;          // the mounted Backlog / Activity viewer (it repaints itself on tasks-updated)
@@ -710,7 +714,8 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
     // the chain's cure (A): the copy the next edit reads is the store's ANSWER at once — an answer without the list is the empty
     // list, never the old one (the last parent removed then a parent added before the broadcast put the removed one back)
     // the cure's cure (2): the list the copy holds (the store's last answer) rides as the base — a stale one is refused parents_stale
-    const setParents = async (next) => { if (parentsBusy) return; parentsBusy = true; parSec.classList.add('busy'); try { const was = (sidebar._tasks || []).find((g) => g.id === task.id) || task; const r = await patch({ parents: next, parentsBase: (Array.isArray(was.parents) ? was.parents : []).join(',') }); const m = r && r.task ? (sidebar._tasks || []).find((g) => g.id === task.id) : null; if (m) m.parents = Array.isArray(r.task.parents) ? [...r.task.parents] : []; if (!r) render(); } finally { parentsBusy = false; parSec.classList.remove('busy'); } };   // cure 3 (a): a refusal redraws from the copy (a stale one: the store's list)
+    const setParents = async (next) => { if (parentsBusy) return; parentsBusy = true; parSec.classList.add('busy'); try { const was = (sidebar._tasks || []).find((g) => g.id === task.id) || task; const r = await patch({ parents: next, parentsBase: (Array.isArray(was.parents) ? was.parents : []).join(',') }); const m = r && r.task ? (sidebar._tasks || []).find((g) => g.id === task.id) : null; if (m) m.parents = Array.isArray(r.task.parents) ? [...r.task.parents] : []; if (m) { lostParents.saw((Array.isArray(was.parents) ? was.parents : []).filter((id) => !!groupNow(id)), m.parents, r.lost); lostParents.follow(m.parents); } if (!r) render(); } finally { parentsBusy = false; parSec.classList.remove('busy'); } };   // cure 3 (a): a refusal redraws from the copy (a stale one: the store's list)
+    undoParents = setParents;
     const parList = document.createElement('div'); parList.className = 'task-parents-list';
     if (!parents.length) parList.innerHTML = `<span class="task-detail-hint">${escHtml(t('No parent group'))}</span>`;
     for (const pid of parents) {
@@ -737,7 +742,7 @@ export function openTaskDetail(app, taskId, { syncId, tab, full } = {}) {
       const rect = addPar.getBoundingClientRect();
       showContextMenu(e.clientX || rect.left, e.clientY || rect.bottom, items);
     };
-    parSec.appendChild(addPar);
+    parSec.append(addPar, lostParents.el); lostParents.follow(parentsNow());
 
     // 说明 / 常驻指令 — the ONE home of the group's rules
     const objSec = section(host, t('Description / standing instructions'), t("told word for word to every member conversation — the one home of this group's rules"));

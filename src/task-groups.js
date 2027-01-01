@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftNamesOf, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, PARENTS_MOST: PARENTS_MAX, leftKey, leftMarks, leftNamesOf, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const PEOPLE = require('./team-people.js'); // PURE: who is of a team, and from when to when
@@ -487,7 +487,6 @@ function slugify(title) {
 // (bp-<8 hex>) or null — a label would drift with a rename, so the picker
 // sends the id; anything else is null (never a throw out of a patch).
 // lane lg-group-parents (B-91a7): at most this many parents a group names (the owner's rule ①: several = the union)
-const PARENTS_MAX = 8;
 // lane lg-group-parents U4: the parents' standing rules a child's injection tells — each at most, and in all at most (bytes)
 const INHERITED_RULE_MAX = 1500, INHERITED_RULES_MAX = 3000;
 // the U2 read (7): a parent WIDENS what a child may use — a bearer (an agent, a job, an automation key) never sets one, sign-in on or off
@@ -4048,6 +4047,21 @@ class TaskGroupManager {
     }
     const leaves = above.except.length || mine.except.length, gives = above.to.length || (t && !t.archived && mine.to.some((x) => !x.only));   // what an archived group was given reaches nobody under it
     return { ...mine, above, children: leaves ? under.length : gives ? kids : 0 };
+  }
+  /** WHAT REACHES THIS GROUP, as keys: `rows` (a line of the Context tables it is told, its own and those of the groups above it, each once), `rules` (a group above it whose standing rules it is told), `given` (a place that it, or
+   *  one above it, was given, not «this group only») and `out` (a place that leaves out it or one above it, an archived one too: _above). `unknown`: what was given cannot be read now. An archived group is told and given nothing.
+   *  Asked before and behind a change of the groups above it (PATCH /api/tasks/:id): the difference is what it has no more (src/may-use-model.js reachLost) */
+  reachOf(id) {
+    const t = this.get(id), g = this._grants(), up = this.ancestorsOf([id]), out = { rows: new Set(), rules: new Set(), given: new Map(), out: new Map(), unknown: false }; if (t.archived) return out;
+    for (const it of this._tableRows(t)) if (!it.head && !it.gone && it.row && it.row.path) out.rows.add(it.x && it.x.abs ? 'abs:' + it.x.abs : 'path:' + it.row.path);
+    for (const a of up) if (String(this._state.tasks[a].objective || '').trim()) out.rules.add(a);
+    const living = new Set([id, ...up]);
+    for (const a of g ? [id, ...this._above([id])] : []) {
+      const r = g.groupHolds(a); if (!r.ok) { out.unknown = true; break; }
+      if (living.has(a)) for (const x of r.to) if (a === id || !x.only) out.given.set(`${x.door}|${x.resource}`, { door: x.door, resource: x.resource });
+      for (const x of r.except) out.out.set(`${x.door}|${x.resource}`, { door: x.door, resource: x.resource });
+    }
+    return out;
   }
   /** steps 1 and 2 of a delete: what it was given goes, one write a store. A refusal keeps the group and says what it lost. */
   _takeRights(id, mine, by = {}) {

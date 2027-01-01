@@ -11,7 +11,8 @@ import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsFor, placeNow, turnOf, waitsFirst } from './team-model.js';
+import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsStand, placeNow, turnOf, waitsFirst } from './team-model.js';
+import { groupsNamed, parentsField } from './group-picker.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
@@ -176,10 +177,10 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   /** the settings: built once, and then each part follows what is known, never under a hand that writes there */
   function settings() {
     const el = document.createElement('div'), kept = (k) => `<div class="team-w-f team-w-kept" data-of="${k}" role="status" hidden><span>${escHtml(t('Not saved'))}</span>${press('resend', t('Try again'))}</div>`; el.className = 'team-w-set';
-    el.innerHTML = `<label class="team-w-f"><span>${escHtml(t('Team name'))}</span><input type="text" data-f="title" autocomplete="off"></label>${kept('title')}<label class="team-w-f"><span>${escHtml(t('Which Task Group it belongs to'))}</span><select data-f="parent"></select></label>
+    el.innerHTML = `<label class="team-w-f"><span>${escHtml(t('Team name'))}</span><input type="text" data-f="title" autocomplete="off"></label>${kept('title')}<div class="team-w-f" data-f="parents"><span>${escHtml(t('Which Task Groups it belongs to'))} <span class="team-w-also">${escHtml(t('several allowed'))}</span></span></div>
       <label class="team-w-f"><span>${escHtml(t('Roughly what it does'))}</span><textarea data-f="about" rows="2"></textarea></label>${kept('about')}<div class="team-w-f"><span>${escHtml(t('Lead'))}</span><div data-f="lead" class="team-w-led"></div></div><div class="team-w-f"><span>${escHtml(t('Who speaks to you first'))}</span><div data-f="first" class="team-w-chips"></div><p class="team-w-hint">${escHtml(t('The others tell the lead. Whoever you write to can answer you.'))}</p></div>
       <div class="team-w-f"><span>${escHtml(t('Advanced options'))}</span><div data-f="limits"></div></div><div class="team-w-f" data-f="allowed-row"><span>${escHtml(t('What you allowed this team'))}</span><ul data-f="allowed" class="team-w-allowed"></ul></div><p class="team-w-hint">${escHtml(t('Changes take effect at once.'))}</p>`;
-    const f = (k) => el.querySelector(`[data-f="${k}"]`), title = f('title'), about = f('about'), parent = f('parent'); let form = null, stamp = null, busy = false, again = false, ed = null;
+    const f = (k) => el.querySelector(`[data-f="${k}"]`), title = f('title'), about = f('about'), parents = parentsField({ sidebar, id, drawn: () => { if (!closed) draw(); } }); f('parents').appendChild(parents.el); let form = null, stamp = null, busy = false, again = false, ed = null;
     // WHAT WAS TYPED IS NEVER WRITTEN OVER: `_stood` is what the hub was last known to hold. Another text in the box is the person's until the hub has it, by this page's save or by any other, and where its save failed the line under it
     // says so and sends it again. While nobody can say what the hub holds (the Task Groups are not read) nothing is taken for held
     const fill = (box, v) => {
@@ -189,8 +190,6 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     const send = async (box, field, v) => { const typed = box.value; box._goes = (box._goes || 0) + 1; const r = await sidebar._taskUpdate(id, { [field]: v }); box._goes -= 1; if (r) box._stood = typed; if (!closed) draw(); };
     const SEND = { title: () => { const v = title.value.trim(), g = task(); if (!g) return undefined; if (v && v !== g.title) return send(title, 'title', v); title._stood = title.value; return follow(); }, about: () => { const v = about.value, g = task(); if (!g) return undefined; if (v !== (g.objective || '')) return send(about, 'objective', v); about._stood = v; return follow(); } };
     for (const box of [title, about]) { box.onchange = personChange(box, SEND[box.dataset.f], PROSE); box.addEventListener('blur', () => { if (!closed) follow(); }); }
-    // (a place that was refused: the list says again where the team stands)
-    parent.onchange = async () => { const g = task(), had = (g && g.parents) || []; if (!g || parent.value === '*') return; await sidebar._taskUpdate(id, { parents: parent.value ? [parent.value] : [], parentsBase: had.join(',') }); parent._html = null; if (!closed) draw(); };
     const same = (a, b) => JSON.stringify(limitsFrom(a)) === JSON.stringify(limitsFrom(b)), stands = () => formOf(facts.limits, agents());
     async function save() {
       if (mostFrom(ed.most()) === null) showToast(mostWords(), { type: 'error' }); if (busy) { again = true; return; } if (same(form, stands())) return; busy = true;
@@ -203,10 +202,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
       } finally { busy = false; } if (!closed) read();   // (who may do more than its lead, now)
     }
     function follow() {
-      const g = task(); if (!g || !facts) return; fill(title, g.title); fill(about, g.objective || '');
-      const had = Array.isArray(g.parents) ? g.parents : [], groups = parentsFor(sidebar._taskBoardOrder()), one = had.length === 1 ? had[0] : '', named = (x) => sidebar._taskById(x)?.title || x;
-      const list = [option('', t('None: the team is a Task Group by itself'), { on: !had.length }), ...(had.length > 1 || (one && !groups.some((x) => x.id === one)) ? [option('*', had.map(named).join(t(', ')), { on: true })] : []), ...groups.map((x) => option(x.id, t('{group} (its rights and context reach the team)', { group: x.title }), { on: x.id === one }))].join('');
-      if (parent._html !== list) { parent._html = list; parent.innerHTML = list; }
+      const g = task(); if (!g || !facts) return; fill(title, g.title); fill(about, g.objective || ''); parents.follow();
       const lead = facts.members.find((m) => m.lead); put(f('lead'), `<b>${escHtml(lead ? nameOf(app, lead) : t('Nobody leads this team'))}</b>${press('swap', lead ? t('Change the lead…') : t('Choose a lead…'))}`);
       put(f('first'), facts.members.filter((m) => m.lead || (lead && speaksFirst(m))).map((m) => `<span class="team-w-chip">${escHtml(nameOf(app, m))}</span>`).join('') || `<span>${escHtml(t('Nobody does now'))}</span>`);
       if (!ed) { form = stands(); stamp = facts.stamp; ed = limitsEditor({ form, agents: agents(), modelsOf: models, accountOf: (a) => (facts.accounts || {})[a], changed: save }); f('limits').appendChild(ed.el); ed.el.addEventListener('focusout', () => { if (!closed) follow(); }); } else if (!busy && !ed.typing() && stamp !== facts.stamp) { stamp = facts.stamp; if (!same(form, stands())) ed.set(form = stands()); } ed.notes();
@@ -220,8 +216,8 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (closed) return; const g = task(), v = windowVerdict(g, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread }); known = known || !!g; if (v === 'gone' && known) { app.wm.closeWindow(win.id); return; }
     const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); body.hidden = said; talk.el.hidden = !said;
     if (g) {
-      app.wm.setTitle(win.id, g.title); const up = (g.parents || []).map((p) => sidebar._taskById(p)?.title).filter(Boolean);
-      put(head, `${up.length ? `<span class="team-w-of">${escHtml(t('belongs to “{groups}”', { groups: up.join(t(', ')) }))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
+      app.wm.setTitle(win.id, g.title); const up = parentsStand(g, (p) => sidebar._taskById(p)).map((p) => sidebar._taskById(p));
+      put(head, `${up.length ? `<span class="team-w-of">${escHtml(t('belongs to {groups}', { groups: groupsNamed(up) }))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
     }
     const n = facts ? facts.members.filter((m) => !m.lead).length : 0; was = seen();
     put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));

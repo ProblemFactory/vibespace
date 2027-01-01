@@ -300,6 +300,13 @@ function followGroupDeletes({ store, vault = null, bcast = () => { }, doors = ()
   });
 }
 
+/** WHAT A GROUP HAS NO MORE as the groups above it change (row B-5418): asked before the write, and what this answers is asked behind it → () => { lost } (src/may-use-model.js reachLost), or {} where the write names no groups
+ *  above it, or what reached it could not be read: the page that pressed says it there */
+function lostAbove(tasks, id, body) {
+  const reach = () => { try { return body && body.parents !== undefined ? tasks.reachOf(id) : null; } catch { return null; } }, was = reach();
+  return () => { const now = was && reach(); return now ? { lost: require('../may-use-model.js').reachLost(was, now) } : {}; };
+}
+
 /** the Task Groups' routes, mounted where server.js mounted them → { convOps } (server.js reads it later: the session list's notify
  *  point settles birth groups through it) */
 function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, serverSetting, sessionStatusKey, spendGuard }) {
@@ -329,7 +336,8 @@ function mountRoutes({ app, tasks, taskFanout, activeSessions, sameToken, server
     // a row write's answer says the hub TOOK it as one row (`backlogRows`): a page newer than its hub (an older hub ignores the row keys
     // and answers 200) tells the person so and keeps what was typed
     const rowWrite = !!(req.body && (req.body.backlogRow !== undefined || req.body.backlogAdd !== undefined));
-    try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}), ...(req.body && (req.body.ctxRow !== undefined || req.body.ctxAdd !== undefined) ? { ctxRows: 1 } : {}) }); }   // (ctxRows: the same for a row of the Context table, r19123)
+    const lost = lostAbove(tasks, req.params.id, req.body);
+    try { onDisk(res, { success: true, task: tasks.update(req.params.id, req.body || {}, { bearer: !!require('../write-origin.js').pressBearer(req.headers) }), ...(rowWrite ? { backlogRows: 1 } : {}), ...(req.body && (req.body.ctxRow !== undefined || req.body.ctxAdd !== undefined) ? { ctxRows: 1 } : {}), ...lost() }); }   // (ctxRows: the same for a row of the Context table, r19123)
     catch (e) { if (teamRefused(res, e)) return; res.status(e.message === 'task not found' ? 404 : e.code === 'except_unnamed' || e.code === 'parents_stale' || e.code === 'backlog_row_gone' || e.code === 'backlog_row_moved' || e.code === 'ctx_row_gone' || e.code === 'ctx_row_there' || e.code === 'ctx_row_moved' ? 409 : e.code === 'taken_out' ? 409 : e.code === 'parents_owner_only' ? 403 : 400).json({ error: e.message, ...(e.code === 'except_unnamed' || e.code === 'taken_out' || require('../task-groups.js').PARENT_REFUSALS.includes(e.code) || require('../task-groups.js').BACKLOG_REFUSALS.includes(e.code) ? { code: e.code } : {}), ...tooLongOf(e), ...(require('../task-context.js').ROW_REFUSALS.includes(e.code) ? { code: e.code, ...(e.max ? { max: e.max } : {}) } : {}), ...(e.code === 'parents_stale' && Array.isArray(e.parents) ? { parents: e.parents } : {}) }); }   // lane held-except-doors: a 除了 left out unnamed · the chain's cure (E): + the parent refusals' code
   });
   // row B-96a4: what a delete would take with it — read at the press of «Delete Task Group», since the codes' list is on no page. Kinds and

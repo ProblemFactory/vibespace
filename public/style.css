@@ -3726,10 +3726,13 @@ html[data-sidecol] #global-toasts > .global-toast { max-width: min(560px, calc(v
 .ns-kind-ic { display: inline-grid; place-items: center; } .ns-kind-ic svg { width: 13px; height: 13px; }
 .ns-card.hidden, .ns-card-h.hidden, .ns-tg-row.hidden { display: none; }
 .ns-be-phone { display: none; }
-.ns-tg-row .ns-tg-box { padding: 5px 6px; gap: 5px; border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--bg-input)); }
-.ns-tg-row .ns-tg-chip { font-size: 12px; padding: 2px 5px 2px 8px; }
+.ns-tg-row .ns-tg-box, .team-w-parents .ns-tg-box { padding: 5px 6px; gap: 5px; border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: color-mix(in srgb, var(--accent) 4%, var(--bg-input)); }
+.ns-tg-row .ns-tg-chip, .team-w-parents .ns-tg-chip { font-size: 12px; padding: 2px 5px 2px 8px; }
 .ns-tg-chip .tvg-dot { flex: none; }
-.ns-tg-row .ns-tg-add { font-size: 11.5px; padding: 2px 10px; }
+.ns-tg-row .ns-tg-add, .team-w-parents .ns-tg-add { font-size: 11.5px; padding: 2px 10px; }
+.ns-tg-item[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.ns-tg-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ns-tg-full { padding: 4px 8px 6px; font-size: 11px; color: var(--attn-text); }
 .ns-tg-reason { font-size: 10.5px; font-weight: 400; color: var(--attn-text); line-height: 1.5; }
 .ns-tg-reason.dim { color: var(--text-dim); }
 .ns-tg-it { display: flex; flex-direction: column; min-width: 0; text-align: left; }
@@ -5939,7 +5942,7 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 #row-team { display: flex; flex-direction: column; gap: 9px; }
 .ns-dialog:not(.ns-team) #row-team, .ns-dialog:not(.ns-team) #ns-team-limits { display: none; }
 .ns-dialog.ns-leads-team #row-host, .ns-dialog.ns-leads-team #row-tui { display: none; }
-.ns-dialog.ns-team #ns-right, .ns-dialog.ns-team #row-task-groups, .ns-dialog.ns-team #row-host, .ns-dialog.ns-team #row-tui, .ns-dialog.ns-team .ns-left > .ns-col-h, .ns-dialog.ns-team .ns-left > .ns-col-h + .ns-card-h, .ns-dialog.ns-team #row-session-name .ns-lab-hint { display: none; }
+.ns-dialog.ns-team #ns-right, .ns-dialog.ns-team #row-host, .ns-dialog.ns-team #row-tui, .ns-dialog.ns-team .ns-left > .ns-col-h, .ns-dialog.ns-team .ns-left > .ns-col-h + .ns-card-h, .ns-dialog.ns-team #row-session-name .ns-lab-hint { display: none; }
 .ns-dialog.ns-team { width: min(600px, 95vw); }
 .ns-dialog.ns-team .ns-cols { display: flex; align-items: stretch; } /* one column, as wide as the form: the two of a conversation stand at the start of theirs, and there a line that is cut at the edge would make it as wide as itself */
 .ns-dialog.ns-team .ns-col.ns-left { padding-right: 0; }
@@ -6052,6 +6055,15 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-w-f.team-w-kept[hidden] { display: none; }
 .team-w-f.team-w-kept > span { color: var(--yellow, #e5c07b); }
 .team-w-f > span { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+.team-w-f > span > .team-w-also { margin-left: 8px; font-weight: 400; color: var(--text-dim); }
+.team-w-parents { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.team-w-parents .ns-tg-reason { margin: 0; font-size: 11px; }
+/* what a group has no more, once one above it was taken away, with its «Undo»: in a team's settings and on the page of any Task Group (src/lib/group-picker.js lostLine) */
+.tg-lost { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--yellow, #e5c07b) 40%, transparent); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--yellow, #e5c07b) 8%, transparent); color: var(--text); font-size: 11.5px; line-height: 1.5; }
+.tg-lost[hidden], .ns-tg-reason[hidden] { display: none; }
+.tg-lost > span { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.tg-lost button { flex: none; }
+.task-parents .tg-lost { margin-top: 6px; }
 .team-w-allowed li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; overflow-wrap: anywhere; }
 .team-w-body input[type="text"], .team-w-body input[type="number"], .team-w-body select, .team-w-body textarea, .team-w-ask select { width: 100%; min-width: 0; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font: inherit; font-size: 12px; }
 .team-w-body textarea { resize: vertical; line-height: 1.5; }
@@ -6154,6 +6166,10 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
   .team-r-row .ns-seg button, .team-r-tick, .team-r-by .agent-btn, .team-l-pick, .team-r .dialog-buttons button { min-height: 44px; font-size: 14px; }
   .dialog-body .team-r-tick, .dialog-body .team-l-pick { font-size: 14px; }
   .team-l-rows .team-r-tick { align-items: center; }
+  .team-w-parents .ns-tg-chip { min-height: 32px; font-size: 13px; }
+  .team-w-parents .ns-tg-chip button { min-width: 30px; min-height: 30px; font-size: 15px; }
+  .team-w-parents .ns-tg-add { min-width: 44px; min-height: 32px; }
+  .task-parents .tg-lost button { min-height: 32px; }
   .team-w .agent-btn, .team-places .agent-btn, .team-w-name, .team-w-ask select, .team-w-body input[type="text"], .team-w-body input[type="number"], .team-w-body select, .team-lim-chip, .team-lim .ns-seg button, .team-lim-on, #ns-what button, .ns-team-led .agent-btn { min-height: 44px; font-size: 14px; }
 }
 /* A team's talk window (src/lib/team-talk.js): the rooms at the left, the open one at the right; in a narrow window one of the two at a time. A room that is not open keeps its place and its size, out of sight and out of reach */

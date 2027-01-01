@@ -1,5 +1,5 @@
 // A NEW TEAM, IN THE FORM OF A NEW SESSION (row B-5418; 主开发 r18278 / r18288 after the owner's picture «一个对话 | 一个小组», lane bl-design). The switch at the head of the form turns it: the name is the team's,
-// it belongs to one Task Group or stands by itself, and the rest of the form is its LEAD's, chosen as any new conversation is, or one that runs already. The limits stand under a fold (./team-limits.js).
+// it belongs to the Task Groups that are ticked (as many as a conversation's: ./group-picker.js) or stands by itself, and the rest of the form is its LEAD's, chosen as any new conversation is, or one that runs already. The limits stand under a fold (./team-limits.js).
 //
 // WHAT CREATE DOES. A lead that runs: the team is made with it, in one step of the hub. A new one: the team is made first and waits for its lead (GET lists do not draw it), the start goes the way of every start with
 // `leads`, and the moment its window stands it leads. A start that is refused takes the team away again (src/server/team-press.js),
@@ -10,11 +10,11 @@
 import { escHtml, fetchJson, showToast } from './utils.js';
 import { t } from './i18n.js';
 import { terminalOnly } from './agent-meta.js';
-import { formOf, isTeam, limitsFrom, missing, mostFrom, oneTeam, parentsFor } from './team-model.js';
+import { formOf, groupsBack, isTeam, limitsFrom, missing, mostFrom, oneTeam } from './team-model.js';
 import { folderFollows } from './new-session-model.js';
 import { limitsEditor, limitsLine, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
-import { sameConversation } from '../task-membership.js';
+import { PARENTS_MOST, sameConversation } from '../task-membership.js';
 
 const $ = (id) => document.getElementById(id);
 const option = (value, words, { on = false, off = false } = {}) => `<option value="${escHtml(value)}"${on ? ' selected' : ''}${off ? ' disabled' : ''}>${escHtml(words)}</option>`;
@@ -69,20 +69,20 @@ export function installNewSessionTeam(App) {
   };
   /** the agent programs of the form, in its order */
   App.prototype._nsAgents = function () { return [...($('input-backend')?.options || [])].filter((o) => !o.hidden && !terminalOnly(o.value)).map((o) => o.value); };
-  /** THE SWITCH. What each side held stays with it: the groups picked for a conversation, what a team was to be about. While teams are not open (src/team-record.js) there is no such side: whatever door asks for it, a form that was kept too, the form stays a conversation's */
+  /** THE SWITCH. The groups that are ticked go along both ways, all of them; only a team that was ticked for the conversation stays behind while the form is a team's (`aside`), for there is no team in a team, and the form says so. What a team was to be about stays with it. While teams are not open (src/team-record.js) there is no such side: whatever door asks for it, a form that was kept too, the form stays a conversation's */
   App.prototype._nsWhat = function (what) {
     const ns = this._ns; if (!ns || (what === 'team') === !!ns.team || (what === 'team' && !this.sidebar?._teamsOpen)) return;
     if (what === 'team') {
-      const may = parentsFor(this.sidebar?._taskBoardOrder?.() || []).map((g) => g.id), first = ns.taskIds.find((id) => may.includes(id)); ns.convIds = ns.taskIds;
-      ns.team = ns.teamKept || { about: '', lead: null, form: formOf(null, this._nsAgents()), open: false, who: null, parent: first ? [first] : [] };
+      const ids = ns.taskIds, aside = ids.filter((id) => isTeam(this.sidebar?._taskById?.(id))); ns.convIds = ids;
+      ns.team = { ...(ns.teamKept || { about: '', lead: null, form: formOf(null, this._nsAgents()), open: false, who: null }), aside };
       this._nsHostAway();   // (a team works on this machine)
-      this._nsLoadLeaders(); this._nsSetGroups(ns.team.parent, { why: 'team' });
-    } else { ns.teamKept = { ...ns.team, parent: ns.taskIds }; ns.team = null; this._nsHostBack(); this._nsSetGroups(ns.convIds || [], { why: 'team' }); this._nsCwdState(ns.cwd); }
+      this._nsLoadLeaders(); this._nsSetGroups(ids.filter((id) => !aside.includes(id)), { why: 'team' });
+    } else { const { aside } = ns.team; ns.teamKept = ns.team; ns.team = null; this._nsHostBack(); this._nsSetGroups(groupsBack(ns.taskIds, ns.convIds || [], aside || []), { why: 'team' }); this._nsCwdState(ns.cwd); }
     try { window.__vsOp?.('ns-what', { what }); } catch { }
   };
-  /** …for a new team in one of these groups, whatever the form held (one that was kept). `lead`: the conversation that shall lead it, by its key */
+  /** …for a new team in these groups, whatever the form held (one that was kept). `lead`: the conversation that shall lead it, by its key */
   App.prototype._nsTeamFor = function (ids, lead = null) {
-    this._nsAgentOn(); this._nsWhat('team'); const up = parentsFor(this.sidebar?._taskBoardOrder?.() || []).find((g) => ids.includes(g.id)); if (up && this._nsTeam() && this._nsTaskIds()[0] !== up.id) this._nsSetGroups([up.id], { why: 'team' });
+    this._nsAgentOn(); this._nsWhat('team'); const up = (ids || []).filter((id) => { const g = this.sidebar?._taskById?.(id); return g && !g.archived && !isTeam(g); }); if (up.length && this._nsTeam()) { this._nsTeam().aside = []; if (this._nsTaskIds().join(',') !== up.join(',')) this._nsSetGroups(up, { why: 'team' }); }
     const team = this._nsTeam(); if (lead && team) { team.lead = lead; this._nsRender(); if (team.who) this._nsLoadLeaders(); }
   };
   App.prototype._nsLoadLeaders = async function () {
@@ -97,15 +97,13 @@ export function installNewSessionTeam(App) {
   App.prototype._nsTeamSetup = function () {
     const what = $('ns-what'), row = $('row-team'), lim = $('ns-team-limits'); if (!what || !row || !lim || row.firstChild) return;
     what.addEventListener('click', (e) => { const b = e.target.closest('button[data-what]'); if (b) this._nsWhat(b.dataset.what); });
-    row.innerHTML = `<label class="ns-row"><span class="ns-lab">${escHtml(t('Which Task Group it belongs to'))}</span><select id="ns-team-parent"></select></label>
-      <label class="ns-row"><span class="ns-lab"><span>${escHtml(t('Roughly what it does'))}</span><span class="ns-lab-hint">${escHtml(t('optional, you can change it any time'))}</span></span><input type="text" id="ns-team-about" autocomplete="off"></label>
+    row.innerHTML = `<label class="ns-row"><span class="ns-lab"><span>${escHtml(t('Roughly what it does'))}</span><span class="ns-lab-hint">${escHtml(t('optional, you can change it any time'))}</span></span><input type="text" id="ns-team-about" autocomplete="off"></label>
       <div class="ns-row"><span class="ns-lab"><span>${escHtml(t('Lead'))}</span><span class="ns-lab-hint" id="ns-team-how"></span></span><div class="ns-team-led" id="ns-team-led"><b></b><button type="button" class="agent-btn" data-team-new>${escHtml(t('Start a new one instead'))}</button></div>
         <select id="ns-team-pick" aria-label="${escHtml(t('Use a conversation that runs as the lead'))}"></select><span class="ns-lab-hint">${escHtml(t('The lead opens the members and splits the work among them. You can change the lead any time.'))}</span></div>`;
     row.addEventListener('input', (e) => { if (e.target.id === 'ns-team-about' && this._nsTeam()) this._nsTeam().about = e.target.value; });
     row.addEventListener('change', (e) => {
       const team = this._nsTeam(); if (!team) return;
-      if (e.target.id === 'ns-team-parent') this._nsSetGroups(e.target.value ? [e.target.value] : [], { why: 'team' });
-      else if (e.target.id === 'ns-team-pick' && e.target.value) { team.lead = e.target.value; this._nsRender(); row.querySelector('[data-team-new]')?.focus(); }
+      if (e.target.id === 'ns-team-pick' && e.target.value) { team.lead = e.target.value; this._nsRender(); row.querySelector('[data-team-new]')?.focus(); }
     });
     row.addEventListener('click', (e) => { if (!e.target.closest('[data-team-new]') || !this._nsTeam()) return; e.preventDefault(); this._nsTeam().lead = null; this._nsRender(); $('ns-team-pick')?.focus(); });
     lim.innerHTML = `<button type="button" class="ns-more-toggle" aria-expanded="false"><span class="ns-chev" aria-hidden="true">›</span><b>${escHtml(t('Advanced options'))}</b><span class="ns-more-names"></span></button><div class="ns-more-body"></div>`;
@@ -122,8 +120,6 @@ export function installNewSessionTeam(App) {
     const label = document.querySelector('#row-session-name .ns-lab > span'); if (label) label.textContent = team ? t('Team name') : t('Session Name');
     const go = dlg.querySelector('.btn-create'); if (go) go.textContent = team ? t('Create') : t('Create Session');
     if (!team) return; if (name) name.placeholder = t('e.g. Website relaunch');
-    const groups = parentsFor(this.sidebar?._taskBoardOrder?.() || []), here = this._nsTaskIds()[0] || '';
-    fill($('ns-team-parent'), option('', t('None: the team is a Task Group by itself')) + groups.map((g) => option(g.id, t('{group} (its rights and context reach the team)', { group: g.title }))).join(''), here);
     const about = $('ns-team-about'); if (about && about.value !== team.about) about.value = team.about;
     const who = team.who, rows = (who && who.leaders) || [], led = team.lead && rows.find((l) => l.key === team.lead);
     $('ns-team-how').textContent = team.lead ? t('a conversation that runs') : t('chosen like a new conversation'); $('ns-team-led').querySelector('b').textContent = team.lead ? (led && led.name) || team.lead : '';
@@ -140,7 +136,7 @@ export function installNewSessionTeam(App) {
   App.prototype._nsTeamHolds = function () {
     const team = this._nsTeam(), agent = $('input-backend')?.value || 'claude', leads = this._nsLeads(), cannot = (why) => ({ row: 'backend', key: null, text: t('{agent} cannot lead: {why}', { agent: uiName(agent), why: cannotLead({ reason: why }) || why }) });
     if (leads) { const no = terminalOnly(agent) ? 'not_told' : missing({ title: '-', agent, agents: leads.who && leads.who.agents })?.why; return no ? cannot(no) : undefined; }
-    if (!team || terminalOnly(agent)) return undefined;
+    if (!team || terminalOnly(agent)) return undefined; if (this._nsGroups().length > PARENTS_MOST) return { row: 'groups', key: null, text: t('A team belongs to at most {n} Task Groups: take some away.', { n: PARENTS_MOST }) };
     const no = missing({ title: $('input-session-name')?.value || '', most: this._nsTeamEd ? this._nsTeamEd.most() : team.form.most, lead: team.lead, agent, agents: team.who && team.who.agents });
     if (!no) return team.lead ? null : undefined;
     return no.why === 'name' || no.why === 'most' ? { row: no.row, key: null, text: no.why === 'name' ? t('Give the team a name first') : mostWords() } : cannot(no.why);
@@ -160,7 +156,7 @@ export function installNewSessionTeam(App) {
   App.prototype._nsTeamMake = async function (lead) {
     const team = this._nsTeam(), ns = this._ns, turn = this._nsTurn || 0, press = `form ${turn}`; if (!team || (ns.teamBusy && (lead || ns.teamBusy === press))) { if (team && ns.teamBusy !== press) showToast(t('This team is being made already')); return null; }
     const most = mostFrom(this._nsTeamEd ? this._nsTeamEd.most() : team.form.most); if (most !== null) team.form.most = most; ns.teamBusy = press;
-    const body = { title: ($('input-session-name')?.value || '').trim(), ...(team.about.trim() ? { objective: team.about.trim() } : {}), parents: this._nsTaskIds(), limits: limitsFrom(team.form), ...(lead ? { lead } : {}) };
+    const body = { title: ($('input-session-name')?.value || '').trim(), ...(team.about.trim() ? { objective: team.about.trim() } : {}), parents: this._nsGroups().map((g) => g.id), limits: limitsFrom(team.form), ...(lead ? { lead } : {}) };
     let r = null; try { r = await fetchJson('/api/teams', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } finally { if (ns.teamBusy === press) ns.teamBusy = null; }
     if (!r || !r.ok) { showToast(teamNo(r), { type: 'error' }); if (this._nsTeam() === team) this._nsLoadLeaders(); return null; }
     if (turn !== (this._nsTurn || 0) && !lead) {   // (the form was closed meanwhile: nobody is to be started. Closed by the person that is no news; closed and kept it is, unless Create was pressed again since: app.js `over`)

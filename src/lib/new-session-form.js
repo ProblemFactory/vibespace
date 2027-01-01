@@ -32,7 +32,7 @@
 // conversation, authority: draft}, a key ONE grant. The profile list is the server's mayAttach (GET /api/browser/admits).
 import { escHtml, fetchJson, showToast, getStateSync, readAnswer } from './utils.js';
 import { metaChanged } from '../task-delta.js'; // B-a858: a Task Group delta that moves only an Activity line re-reads nothing
-import { t, tc, resolveLang } from './i18n.js';
+import { t, resolveLang } from './i18n.js';
 import { sessionDisplayName } from '../session-name.js';
 import { UI_ICONS } from './icons.js';
 import { terminalOnly, billingRow, toolAllowlistFor, toolAllowlistArgs, worktreeCapsFor } from './agent-meta.js';
@@ -52,7 +52,9 @@ import { formArgsSay } from './mode-args-said.js'; // row B-4492: the additional
 
 import { defaultOnHost, machineLoginWords, machineLoginKey } from '../resume-account.js'; // PURE (B-a69b): what «Default» means on another machine, the start's own rule
 import { FOLD_ROWS, unfoldReasons, foldPlan, footerChips, createRefusal, toolCycle, toolPickOf, toolChipText, accountRows, unknownSplit, chanCardShape, keyRows, keyTicksToWrite, lineageOf, liveGroupIds, vanishedTicks, toggleGroup, groupReach, resourceSummary, nameHint, folderOnOpen, folderOnGroups, folderOnEdit, folderOnCommit, folderOnLeave, folderShows } from './new-session-model.js';
-import { isTeam, oneTeam } from './team-model.js'; // PURE (row B-5418): a conversation is of one team alone
+import { isTeam, oneTeam, parentsFor } from './team-model.js'; // PURE (row B-5418): a conversation is of one team alone
+import { drawChips, groupMenu, groupName, parentsSay } from './group-picker.js'; // the chooser of the Task Groups, a team's settings have the same
+import { PARENTS_MOST } from '../task-membership.js';
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 
 const FOLD_KEY = 'vs.newSession.moreOpen';   // a per-device UI pref: '1' = the fold is open
@@ -61,7 +63,6 @@ const FOLD_NAMES = { host: 'Machine', account: 'Account', args: 'Additional Argu
 const $ = (id) => document.getElementById(id);
 const ic = (k) => UI_ICONS[k] || '';
 /** A Task Group's own name (the store always holds a title; the id is its last word) — never a channel conversation. */
-const groupName = (g) => String(g.title || g.id);
 /** The phone sheet — the stylesheet's own breakpoint, asked live (app.isMobile is read once, at boot). */
 const narrow = () => !!(window.matchMedia && window.matchMedia(VC_PHONE_MEDIA).matches);
 /** Names in quotes, the language's way (「X」「Y」 · “X”, “Y”). */
@@ -640,36 +641,18 @@ export function installNewSessionForm(App) {
    *  sentence, never a warning). No Task Group exists at all ⇒ no row (nothing to pick). */
   App.prototype._nsPaintGroups = function () {
     const row = $('row-task-groups'); if (!row || !this._ns) return;
-    const all = this.sidebar?._taskBoardOrder?.() || [];
-    row.classList.toggle('hidden', !all.length);
+    const team = this._nsTeam?.() || null, all = this.sidebar?._taskBoardOrder?.() || [];
+    row.classList.toggle('hidden', !(team ? parentsFor(all) : all).length);
     if (!row.querySelector('.ns-tg-box')) {
       row.innerHTML = `<span class="ns-lab"><span class="ns-tg-lab"></span><span class="ns-lab-hint ns-tg-hint"></span></span><div class="ns-tg-box" id="ns-tg-box" role="group"><button type="button" class="ns-tg-add" data-tg-add></button></div><div class="ns-tg-reason" aria-live="polite"></div>`;
     }
-    row.querySelector('.ns-tg-lab').textContent = t('Task Groups');
-    row.querySelector('.ns-tg-hint').textContent = t('several allowed · decides where it is listed, what context it gets, who can see it');
-    const box = row.querySelector('.ns-tg-box'); const add = box.querySelector('[data-tg-add]');
+    row.querySelector('.ns-tg-lab').textContent = team ? t('Which Task Groups it belongs to') : t('Task Groups');
+    row.querySelector('.ns-tg-hint').textContent = team ? t('several allowed') : t('several allowed · decides where it is listed, what context it gets, who can see it');
+    const box = row.querySelector('.ns-tg-box'), groups = this._nsGroups();
     box.setAttribute('aria-label', t('Task Groups (several allowed)'));
-    const groups = this._nsGroups();
-    const want = new Set(groups.map((g) => g.id));
-    for (const c of [...box.querySelectorAll('.ns-tg-chip')]) if (!want.has(c.dataset.tgChip)) c.remove();
-    groups.forEach((g, i) => {
-      let c = [...box.querySelectorAll('.ns-tg-chip')].find((x) => x.dataset.tgChip === g.id);
-      if (!c) {
-        c = document.createElement('span'); c.className = 'ns-tg-chip'; c.dataset.tgChip = g.id;
-        c.innerHTML = '<span class="ns-tg-n"></span><span class="tvg-dot"></span><span class="ns-tg-name"></span><button type="button" class="ns-tg-x">×</button>';
-      }
-      const color = this.sidebar?.getTaskColor?.(g) || g.color || '';
-      c.style.setProperty('--g-color', color);
-      c.querySelector('.tvg-dot').style.setProperty('--g-color', color);
-      c.title = groupName(g) + ' · ' + g.id;
-      c.querySelector('.ns-tg-n').textContent = String(i + 1);
-      c.querySelector('.ns-tg-name').textContent = groupName(g);
-      const x = c.querySelector('.ns-tg-x'); x.dataset.tgX = g.id; x.setAttribute('aria-label', t('Remove “{name}”', { name: groupName(g) }));
-      if (box.children[i] !== c) box.insertBefore(c, box.children[i] || add);
-    });
-    add.textContent = groups.length ? '+' : t('+ Pick Task Groups');
-    add.setAttribute('aria-label', t('+ Pick Task Groups'));
+    drawChips(box, groups, this.sidebar);
     const why = row.querySelector('.ns-tg-reason');
+    if (team) { const aside = (team.aside || []).map((id) => this.sidebar?._taskById?.(id)).filter(Boolean); why.classList.toggle('dim', groups.length <= PARENTS_MOST); why.textContent = parentsSay(groups, aside); return; }
     why.classList.toggle('dim', !groups.length);
     why.textContent = !groups.length ? t('No Task Group: listed only under «Sessions», with its own folder and context')
       : groups.length === 1 ? t('It will be listed in this group and get its context; the folder below is suggested from its folders ↓')
@@ -679,7 +662,7 @@ export function installNewSessionForm(App) {
     const x = e.target.closest('[data-tg-x]');
     if (x) { e.preventDefault(); this._nsSetGroups(this._nsTaskIds().filter((id) => id !== x.dataset.tgX), { why: 'remove' }); return; }
     const add = e.target.closest('[data-tg-add]');
-    if (add) { e.preventDefault(); this._nsGroupMenu(add); }
+    if (add) { e.preventDefault(); this._nsGroupMenu(add, e.detail === 0); }
   };
 
   App.prototype._nsRightClick = function (e) {
@@ -711,47 +694,13 @@ export function installNewSessionForm(App) {
     else if (door === 'integrations') this.openIntegration?.();
     else if (door === 'group' && ds.tid) this.openTaskDetail?.(ds.tid);
   };
-  /** The 任务组 picker: every group, a tick and its order for the picked ones; a press picks / unpicks. A popover at the
-   *  «+» on the desktop; on the phone a BOTTOM SHEET (full-width 50 px rows under the thumb, ✓, 完成). */
-  App.prototype._nsGroupMenu = function (anchor) {
-    document.querySelectorAll('.ns-tg-menu, .ns-tg-scrim').forEach((m) => m.remove());
-    const sheet = narrow();
-    const menu = document.createElement('div');
-    menu.className = 'ns-tg-menu' + (sheet ? ' ns-tg-sheet' : ''); menu.setAttribute('role', 'listbox'); menu.setAttribute('aria-multiselectable', 'true'); menu.setAttribute('data-popover', '');
-    menu.setAttribute('aria-label', t('Task Groups'));
-    const all = this.sidebar?._allSessions || [];
-    const members = (g) => { try { return this.sidebar?._getTaskSessionKeys?.(g, all)?.size || 0; } catch { return 0; } };
-    let scrim = null;
-    const off = (e) => { if (!menu.contains(e.target) && e.target !== anchor && e.target !== scrim) close(); };
-    const close = () => { menu.remove(); scrim?.remove(); document.removeEventListener('pointerdown', off, true); };
-    const draw = () => {
-      const picked = this._nsTaskIds();
-      const items = (this.sidebar?._taskBoardOrder?.() || []).filter((g) => !g.archived || picked.includes(g.id)).map((g) => {
-        const i = picked.indexOf(g.id);
-        const folder = this.sidebar?._folderLabel ? this.sidebar._folderLabel((this.sidebar?._folderPaths?.(g) || [])[0] || '') : ((this.sidebar?._folderPaths?.(g) || [])[0] || '');   // B-06de: another machine's row by its name
-        const small = sheet ? `<small>${escHtml([folder, t('{n} session(s)', { n: members(g) })].filter(Boolean).join(' · '))}</small>` : '';
-        return `<button type="button" class="ns-tg-item${i >= 0 ? ' on' : ''}" role="option" aria-selected="${i >= 0}" data-tg="${escHtml(g.id)}"><span class="ns-tg-ord">${i >= 0 ? i + 1 : ''}</span><span class="tvg-dot" style="--g-color:${escHtml(this.sidebar?.getTaskColor?.(g) || g.color || '')}"></span><span class="ns-tg-it"><span>${escHtml(groupName(g))}</span>${small}</span>${sheet ? `<span class="ns-tg-tick" aria-hidden="true">${i >= 0 ? '✓' : ''}</span>` : ''}</button>`;
-      }).join('') || `<div class="ns-pv-via dim">${escHtml(window.app?.sidebar?._tasksUnread ? t("Task Groups cannot be read right now — For you says why") : t('No Task Groups yet'))}</div>`;   // THE STORE HELD UNREAD: the hold, never «none»
-      menu.innerHTML = (sheet ? `<div class="ns-sheet-h"><span><b>${escHtml(t('Task Groups'))}</b> · ${escHtml(t('several, in the order tapped'))}</span><button type="button" data-tg-done>${escHtml(tc('sheet', 'Done'))}</button></div>` : '') + items;
-    };
-    draw();
-    menu.addEventListener('click', (e) => {
-      if (e.target.closest('[data-tg-done]')) { close(); return; }
-      const b = e.target.closest('[data-tg]'); if (!b) return;
-      const next = oneTeam(toggleGroup(this._nsTaskIds(), b.dataset.tg), b.dataset.tg, (id) => isTeam(this.sidebar?._taskById?.(id)), this._nsLeads?.()?.id); this._nsSetGroups(next.ids, { why: 'pick' }); draw();
-      if (next.out) showToast(t('A conversation is of one team alone, so “{team}” is not picked', { team: groupName(this.sidebar._taskById(next.out)) }));   // row B-5418
-    });
-    if (sheet) {
-      scrim = document.createElement('div'); scrim.className = 'ns-tg-scrim';
-      scrim.addEventListener('click', close);
-      document.body.append(scrim, menu);
-    } else {
-      document.body.appendChild(menu);
-      const r = anchor.getBoundingClientRect();
-      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
-      menu.style.top = (r.bottom + 4 + menu.offsetHeight > innerHeight ? Math.max(8, r.top - menu.offsetHeight - 4) : r.bottom + 4) + 'px';
-    }
-    setTimeout(() => document.addEventListener('pointerdown', off, true), 0);
+  /** The 任务组 picker (./group-picker.js groupMenu): for a conversation every group that is at work, for a new team the ones a team may belong to, and the ones picked already */
+  App.prototype._nsGroupMenu = function (anchor, byKey = false) {
+    const team = this._nsTeam?.() || null, byId = (id) => this.sidebar?._taskById?.(id), choices = () => { const picked = this._nsTaskIds(); return (this.sidebar?._taskBoardOrder?.() || []).filter((g) => (!g.archived && !(team && isTeam(g))) || picked.includes(g.id)); };
+    groupMenu(anchor, this.sidebar, { picked: () => this._nsTaskIds(), choices, most: team ? PARENTS_MOST : Infinity, byKey, press: (id) => {
+      const next = oneTeam(toggleGroup(this._nsTaskIds(), id), id, (x) => isTeam(byId(x)), this._nsLeads?.()?.id); this._nsSetGroups(next.ids, { why: 'pick' });
+      if (next.out) showToast(t('A conversation is of one team alone, so “{team}” is not picked', { team: groupName(byId(next.out)) }));   // row B-5418
+    } });
   };
 
   // ── RIGHT: 能用什么 — what the session may use, READ from the left; cards on the desktop, an accordion on the phone ──

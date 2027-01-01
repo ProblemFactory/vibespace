@@ -1,5 +1,6 @@
 // A TEAM IN THE LIST OF TASK GROUPS (row B-5418; 主开发 r18278 / r18288 after the owner's picture, lane bl-design). Its lead's card stands for it: who leads, how many it has and how many of them work, and the press that
-// unfolds them below it. A team that belongs to a group is drawn in that group's block, before the group's own conversations; one that belongs to none is a block of its own (./team-model.js blocksOf says which).
+// unfolds them below it. A team that belongs to a group is drawn in that group's block, before the group's own conversations, and where it belongs to several, whole in the block of each; one that belongs to none is a block of its own (./team-model.js blocksOf says which).
+// Folded or not is one state of the team, for all its places.
 // The cards are the list's own cards: what a conversation shows and does there, it shows and does here. A member that waits for the person is said on the lead's card while the team is folded. A turn that begins or a question
 // that is left redraws no list: what the lead's card says of its members is written anew by itself (_teamsNow).
 // A PRESS ON SUCH A CARD IS ANY CARD'S PRESS, and by the one rule it leads into the team's window, with that one's talk open (./team-talk.js seatFor). How much is new there stands on the lead's card.
@@ -14,6 +15,8 @@ import { busy, convNow, doesOf, notReached, waits } from './conv-now.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
+/** the group in whose block a team's stands: a team may stand in several */
+const placeOf = (el) => el.closest('.folder-group')?._collapseKey || '';
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
 const nameOfRow = (s) => (s.early?.fork ? `webui:${s.webuiId}` : s.sessionId);
 const div = (cls, text = '') => { const el = document.createElement('div'); el.className = cls; if (text) el.textContent = text; return el; };
@@ -28,9 +31,11 @@ export function installSidebarTeam(Sidebar) {
   proto._teamIsOpen = function (id) { return this._expandedFolders.has(foldKey(id)); };
   proto._teamFold = function (id, open = !this._teamIsOpen(id)) {
     if (open) this._expandedFolders.add(foldKey(id)); else this._expandedFolders.delete(foldKey(id));
-    const at = document.activeElement, held = !!at && at.classList.contains('team-fold') && at.closest('.team-block')?._teamOf === id;
-    this._render(); this._keepFolds();
-    if (held) [...this.listEl.querySelectorAll('.team-block')].find((el) => el._teamOf === id)?.querySelector('.team-fold')?.focus({ preventScroll: true });   // (the list was written anew: the hand stays on the button it pressed)
+    const at = document.activeElement, block = at && at.classList.contains('team-fold') ? at.closest('.team-block') : null, held = block && block._teamOf === id ? block : null, where = held && placeOf(held), top = held && held.getBoundingClientRect().top;
+    this._render(); this._keepFolds(); if (!held) return;
+    // (the list was written anew: the hand stays on the button it pressed, in the group where it pressed, and that button stays under it though the team unfolds further up too)
+    const all = [...this.listEl.querySelectorAll('.team-block')].filter((el) => el._teamOf === id), now = all.find((el) => placeOf(el) === where) || all[0]; if (!now) return;
+    now.querySelector('.team-fold')?.focus({ preventScroll: true }); const by = now.getBoundingClientRect().top - top; if (all.length > 1 && Math.abs(by) > 1) for (const el of [this.listEl, this.listEl.closest('.sidebar-section')]) if (el && el.scrollHeight > el.clientHeight) { el.scrollTop += by; break; }
   };
 
   /** WHO OF IT IS ON THIS LIST → { team, lead: its row or null, members: the others' rows as they are drawn, all, hidden: the rows of the others that the list leaves out (a search, a filter; one that is archived is no member that was hidden), names: under which each is counted as drawn } */

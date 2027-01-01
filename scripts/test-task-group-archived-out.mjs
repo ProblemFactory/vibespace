@@ -17,13 +17,15 @@
 //   ⑦ the three ways to be of a group (listed, started there, its folder) all leave out once it is archived
 //   ⑧ a start changes nothing: the stores read again from the disk answer the same; and the DELETE of an archived group lets its conversations in,
 //     as the delete of a living one does (主开发 r15860 (1)): that is the one road out beside «Except» and the membership
+//   ⑨ what a group has no more as a group above it is taken away: only what nobody else gives it (row B-5418)
 // Run: node scripts/test-task-group-archived-out.mjs
 import './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { scratchDir } from './scratch.mjs';
+import { anchored, scratchDir } from './scratch.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -154,6 +156,22 @@ for (const [no, out, archive, what] of [['①', 'C', 'C', 'its own group left ou
   const G = tg.create({ title: 'Given crew' }).id; tg.create({ title: 'Under it', parents: [G] }); const put = grants.set('exit', 'host-3:run', { to: [{ kind: 'group', id: G }], except: [] }); if (!put.ok) throw new Error(`NOT FORMED: the group is given something: ${put.code}`);
   const lives = tg.deleteFactsOf(G); tg.update(G, { archived: true }); const shelved = tg.deleteFactsOf(G);
   ok(lives.ok && lives.children === 1 && shelved.ok && shelved.children === 0 && shelved.to.length === 1, '⑧ the question before a delete: the child group loses what a living group was given, and nothing of an archived one\'s', { lives: lives.children, shelved: shelved.children });
+}
+// ⑨ WHAT A GROUP HAS NO MORE, as one above it is taken away (row B-5418: the count behind the one line the page says, src/task-groups.js reachOf, src/may-use-model.js reachLost)
+{
+  const MU = require(path.join(REPO, 'src/may-use-model.js')), MK = mutantCopies('grouparchivedout', REPO), dir = path.join(ROOT, 'above'); fs.mkdirSync(dir, { recursive: true });
+  const grants = GS.create({ dataDir: dir }), tg = new TG.TaskGroupManager({ dataDir: dir, homeDir: path.join(ROOT, 'home'), grants }); tg._syncTaskMd = () => { };
+  const file = (name) => { const f = path.join(dir, name); fs.writeFileSync(f, 'x'); return f; }, f1 = file('one.md'), f2 = file('two.md'), row = (p) => ({ path: p, children: true });
+  const G0 = tg.create({ title: 'Above' }).id, A = tg.create({ title: 'Harbour', objective: 'Say it plainly.', parents: [G0] }).id, B = tg.create({ title: 'Quay' }).id, C = tg.create({ title: 'Crew', parents: [A, B] }).id;
+  tg.update(A, { ctx: [row(f1), row(f2)] }); tg.update(B, { ctx: [row(f2)] });
+  const give = (door, res, ids, except = []) => { const r = grants.set(door, res, { to: ids.length ? ids.map((id) => ({ kind: 'group', id })) : [{ kind: 'everyone' }], except: except.map((id) => ({ kind: 'group', id })) }); if (!r.ok) throw new Error(`NOT FORMED: ${door} ${res}: ${r.code} ${r.error || ''}`); };
+  give('exit', 'host-1:run', [A, B]); give('exit', 'host-2:run', [A]); give('exit', 'host-3:run', [A, C]); give('browser-profile', 'pr-top', [G0]); give('exit', 'host-4:run', [], [A]);
+  const both = tg.reachOf(C); tg.update(C, { parents: [B] }); const one = tg.reachOf(C), lost = MU.reachLost(both, one); tg.update(C, { parents: [A, B] }); const again = MU.reachLost(one, tg.reachOf(C)); tg.update(A, { archived: true }); const away = tg.reachOf(C); tg.update(C, { parents: [B] }); const awayLost = MU.reachLost(away, tg.reachOf(C));
+  const J = JSON.stringify, want = { rows: 1, rules: 1, kinds: { exits: 1, browser: 1 }, letIn: 1 }, eq = (x, y) => J(Object.entries(x.kinds || {}).sort()) === J(Object.entries(y.kinds || {}).sort()) && ['rows', 'rules', 'letIn'].every((k) => x[k] === y[k]);
+  ok(eq(lost, want), '⑨ taken away, a group above takes along what it alone gave: its own rights and those of the group above it, its rules, one line of material; what the other group gives too, and what the group has by itself, stays and is not counted; and one place that left that group out may let its conversations in', { lost, want });
+  ok(eq(again, { rows: 0, rules: 0, kinds: {}, letIn: 0 }), '⑨ put back, nothing is missing', again);
+  ok(eq(awayLost, { rows: 0, rules: 0, kinds: { browser: 1 }, letIn: 1 }), '⑨ an archived one gives nothing itself: what goes with it is what came through it, and the place that left it out', awayLost);
+  const RED = require(MK.write('src/may-use-model.js', anchored(anchored(fs.readFileSync(path.join(REPO, 'src/may-use-model.js'), 'utf8'), '.filter(([k]) => !b.has(k))', '', 'all-it-ever-gave'), '.filter((k) => !now.rows.has(k))', '', 'all-it-ever-gave'), 'all-it-ever-gave')).reachLost(both, one); ok(RED.rows === 2 && RED.kinds.exits === 3, '⑨ RED (what it still has is counted too): three machines are said to be lost, and two of them are not', RED);
 }
 
 report();
