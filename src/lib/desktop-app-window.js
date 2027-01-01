@@ -532,7 +532,10 @@ export function openDesktopApp(app, id, { syncId, wid = 0, title = '', intoChain
   // the FIRST event that carries the successor's record plans it (planRelaunch: the answer, or the record's door), and ENDED by its
   // answer whatever it is (r5011 (a): never left to shape a later relaunch); null otherwise
   let relaunchPress = null;
+  /** how large the picture is in a window that was put down before it was ever laid out (a page loaded so): laid out for the length of one look, which nothing draws. In a tab behind another, or on a phone, it is nobody's to say yet → null */
+  const unseenPane = () => { const el = winInfo.element, p = view && view.pane; if (!p || el.style.display !== 'none') return null; el.style.display = ''; const size = { width: p.clientWidth, height: p.clientHeight }; el.style.display = 'none'; return size.width > 0 && size.height > 0 ? size : null; };
   const viewOpts = () => ({
+    unseenPane,
     firstPane: () => { const p = relaunchPlanned; relaunchPlanned = null; if (!p || p.id !== id) return null; const el = winInfo.element; return relaunchPlanHolds({ at: p.at, fit: p.fitCss, now: { w: el.style.width, h: el.style.height }, refused: !app.wm.fitSizeFor(winInfo.id, p.ask), landed: !!p.landed }) ? { width: p.width, height: p.height } : null; },
     url: () => { viewerId = newViewerId(); winInfo._windowViewerId = viewerId; return streamUrl(`/api/desktop/${encodeURIComponent(id)}/stream`) + `?viewer=${encodeURIComponent(viewerId)}&pane=${encodeURIComponent(paneKey)}` + (prevPane ? `&prev=${encodeURIComponent(prevPane)}` : ''); }, // the ONE bridge path (test-vnc-view's census) + a fresh per-socket viewer id + the stable pane key (x5) + its predecessor (the grace)
     labels: { starting: t('Starting application…'), unavailable: t('Desktop app unavailable') },

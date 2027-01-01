@@ -1197,6 +1197,26 @@ console.log('§5 x5 — ONE active viewer (docs/design-desktop-apps §7 P8-2): W
   view.dispose();
 }
 
+console.log('§5b A PANE NOBODY SEES MEASURES NOTHING: the program behind it keeps its size (a window put down, a tab behind another, a phone)');
+{
+  const scene = async (Mod, { w = 800, h = 500, opts = {} } = {}) => {
+    FakeWorker.instances.length = 0; const host = new El('div'), view = Mod.createXpraView(host, { url: () => 'ws://x/stream', workerUrl: '/w.js', Worker: FakeWorker, decode: async () => ({ close() {} }), pixelRatio: () => 1, dpi: 96, ...opts });
+    const S = { view, wk: null, sizes: (n) => (S.wk ? S.wk.sent(n).map((p) => `${p[4]}x${p[5]}`) : []) };
+    S.lay = async (x, y) => { view.pane.clientWidth = x; view.pane.clientHeight = y; for (const o of observers) if (o.el === view.pane && !o.off) o.cb(); await sleep(230); };   // (the view waits 150 ms for a pane to come to rest)
+    S.begun = async () => { await until(() => FakeWorker.instances[0], 400, 10); S.wk = FakeWorker.instances[0] || null; if (!S.wk) return false; await until(() => S.wk.sent('hello').length); S.wk.feed(['hello', { 'packet-types': ['keyboard-config', 'display-configure'] }]); S.wk.feed(['new-window', 1, 0, 0, 400, 300, { title: 'Painter', 'size-constraints': { 'minimum-size': [1, 1] }, 'window-type': ['NORMAL'] }]); await sleep(20); return true; };
+    view.pane.clientWidth = w; view.pane.clientHeight = h; await view.connect(); S.at = await S.begun(); return S;
+  };
+  const put = async (Mod) => { const S = await scene(Mod), map = S.sizes('map-window').pop(); await S.lay(0, 0); S.view.setMode('watch'); S.view.setMode('active'); const away = S.sizes('configure-window'); await S.lay(800, 500); const back = S.sizes('configure-window').length - away.length; await S.lay(640, 420); const other = S.sizes('configure-window').pop(); S.view.dispose(); return { map, away, back, other }; };
+  const now = await put(V); ok(now.map === '800x500' && now.away.length === 0 && now.back === 0 && now.other === '640x420', 'put down and taken up again the program hears nothing of it; a pane of another size is followed as before', now);
+  const load = async (Mod, opts) => { const S = await scene(Mod, { w: 0, h: 0, opts }), at = S.at, first = S.sizes('map-window').pop() || null, n = S.sizes('configure-window').length; await S.lay(780, 510); if (!at) await S.begun(); const shown = S.sizes('map-window').pop(), told = S.sizes('configure-window').slice(n); S.view.dispose(); return { at, first, shown, told }; };
+  const measured = { unseenPane: () => ({ width: 780, height: 510 }) }, a = await load(V, measured), b = await load(V, { unseenPane: () => null }), c = await load(V, {});
+  ok(a.at && a.first === '780x510' && a.told.length === 0, 'a page that is loaded with the window put down: the program has the size that its window was measured to have, and hears no other as it is shown', a);
+  ok([b, c].every((x) => !x.at && x.first === null && x.shown === '780x510' && x.told.length === 0), '…and where nobody can say one (a tab behind another, a phone) nothing is told at all: the stream begins as the picture is first shown, with the size it has', { b, c });
+  const gone = await scene(V, { w: 0, h: 0 }); gone.view.disconnect(); await gone.lay(780, 510); ok(!(await gone.begun()), 'a view that was given up meanwhile begins no stream as its place is shown'); gone.view.dispose();
+  const file = MUTXC.write('src/lib/xpra-view.js', editAnchor(editAnchor(read('src/lib/xpra-view.js'), 'const paneSize = () => { sized(); return lastPane; };', 'const paneSize = () => ({ width: Math.max(1, pane.clientWidth || 1), height: Math.max(1, pane.clientHeight || 1) });', 'src/lib/xpra-view.js'), 'unseen = !sized(); if (unseen) return;', '', 'src/lib/xpra-view.js'), 'hidden-is-one'), W1 = await import(pathToFileURL(file).href);
+  const red = await put(W1), red2 = await load(W1, measured), red3 = await load(W1, {}); ok(red.away.includes('1x1') && red.back > 0 && red2.first === '1x1' && red3.first === '1x1', 'RED (as it was): put down, the program is squeezed to 1 × 1 and laid out anew on the way back; a page loaded so opens it at 1 × 1', { red, red2, red3 });
+}
+
 console.log('§6 HiDPI + THE APP\'S MINIMUM (2.369.158, docs/design-desktop-apps.zh.md §7.6): device px end to end, the min pane from size-constraints, the scaled-to-fit picture');
 {
   // ── the PURE words ──

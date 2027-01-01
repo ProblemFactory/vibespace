@@ -172,6 +172,19 @@ try {
   const st = await p1.evalJs(WIN(appId));
   check(`the VibeSpace title bar shows the app window's own title ("${st.title}") and it equals the X window's ("${xw.windows && xw.windows[0] && xw.windows[0].title}")`, st.title === 'vs-xpra-title' && xw.windows && xw.windows[0] && xw.windows[0].title === st.title, { title: st.title, x: xw.windows });
 
+  // ── the window put down and taken up again, also over a page that is loaded anew: the program keeps its size, and the hub its name (until 2027-01-01 a pane nobody sees told it 1 × 1) ──
+  {
+    const own = `[...app.wm.windows.values()].find((w) => w._desktopAppId === ${JSON.stringify(appId)})`, wm = (act) => p1.evalJs(`(() => { const w = ${own}; app.wm.${act}(w.id); return [!!w.isMinimized, !!w.isMaximized].join(); })()`);
+    const rowOf = async () => { const x = ((await p1.evalJs(`fetch('/api/desktop/apps/${appId}/windows').then((r) => r.json())`)).windows || []).find((w) => w.title === 'vs-xpra-title'); return x ? `${x.w}×${x.h}` : 'not in the list'; };
+    const up = await rowOf(), a = await wm('minimize'); await sleep(1200); const down = await rowOf(), b = await wm('restore'); await sleep(1200); const again = await rowOf();
+    check(`put down in the task bar the program stays as large as it was (${up} → ${down} → ${again})`, a === 'true,false' && b === 'false,false' && /^\d+×\d+$/.test(up) && down === up && again === up, { up, down, again, a, b });
+    await wm('toggleMaximize'); await sleep(1500); const large = await rowOf(); await wm('minimize'); await sleep(3000);   // (the layout's own save carries it)
+    await openPage(p1, `http://127.0.0.1:${PORT}`); const put = await until(() => p1.evalJs(`(() => { const w = window.app && app.wm && ${own}; return w && w._desktopAppView ? [!!w.isMinimized, !!w.isMaximized].join() : ''; })()`), 30000, 300);
+    await sleep(4000); const loaded = await rowOf(); await wm('restore'); await until(() => p1.evalJs(`${own}._desktopAppView.state === 'connected'`), 20000, 200); await sleep(1500); const shown = await rowOf();
+    check(`maximised, put down and the page loaded anew: the program's size never moved (${large} → ${loaded} → ${shown})`, put === 'true,true' && large !== up && /^\d+×\d+$/.test(large) && loaded === large && shown === large, { put, large, loaded, shown });
+    await wm('toggleMaximize'); await sleep(1500); const last = await rowOf(); check(`…and made small again it has the size it had before (${last})`, last === up, { up, last });
+  }
+
   // ── typed text, read back from the app's own state ──
   const s1 = await p1.evalJs(WIN(appId));
   await trustedClickAt(p1, s1.pane.x + s1.pane.w / 2, s1.pane.y + s1.pane.h / 2);

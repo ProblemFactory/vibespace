@@ -166,7 +166,7 @@ export function startingText(ms) {
  * Returns { container, bar, mount, pane, status, connect, disconnect, setStatus, addControl,
  *           focus, dispose, setViewOnly, get client, get state, get wanted, windows() }.
  */
-export function createXpraView(host, { url, workerUrl, before = null, labels = {}, autoReconnect = false, admit = null, onStatus = null, onTitle = null, onIcon = null, onMinSize = null, onMain = null, firstPane = null, onState = null, onMoveResize = null, onFixedSize = null, onFront = null, onSatellite = null, onSeat = null, onRefused = null, mayFocus = () => true, fixedFollows = () => true, dpi = 96, pixelRatio = () => (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1), pictureScale = () => 1, viewerPlatform = navigatorPlatform, hostPlatform = null, Worker: WorkerCtor = undefined, decode = defaultDecode, now = undefined, secure = null, clipboardApi = null, log = console } = {}) {
+export function createXpraView(host, { url, workerUrl, before = null, labels = {}, autoReconnect = false, admit = null, onStatus = null, onTitle = null, onIcon = null, onMinSize = null, onMain = null, firstPane = null, unseenPane = null, onState = null, onMoveResize = null, onFixedSize = null, onFront = null, onSatellite = null, onSeat = null, onRefused = null, mayFocus = () => true, fixedFollows = () => true, dpi = 96, pixelRatio = () => (typeof devicePixelRatio === 'number' ? devicePixelRatio : 1), pictureScale = () => 1, viewerPlatform = navigatorPlatform, hostPlatform = null, Worker: WorkerCtor = undefined, decode = defaultDecode, now = undefined, secure = null, clipboardApi = null, log = console } = {}) {
   const shell = createPictureShell(host, { labels: { starting: t('Starting application…'), unavailable: t('Desktop app unavailable'), ...labels }, autoReconnect, onStatus, background: 'var(--bg-primary)', focus: () => focus() });
   const { container, bar, mount, status, pasteBtn, reBtn, labels: L, setStatus, addControl, emit } = shell;
   /** lane xpra-mac-modifiers: the primary-modifier map of THIS viewer and THIS app's machine, asked per event (the one table). */
@@ -302,7 +302,13 @@ export function createXpraView(host, { url, workerUrl, before = null, labels = {
   const home = (win, w) => { const target = stageFor(win); if (w.home !== target) { w.el.remove(); target.appendChild(w.el); w.home = target; } };
   const rehome = () => { if (!client) return; for (const win of client.windows.values()) { const w = wins.get(win.wid); if (w) home(win, w); } fitStage(); for (const sat of sats.values()) sat.refresh(); };
 
-  const paneSize = () => ({ width: Math.max(1, pane.clientWidth || 1), height: Math.max(1, pane.clientHeight || 1) });
+  /** THE PANE'S SIZE. One that is not laid out (its window put down in the task bar, behind another tab; on a phone, every window but the one that is shown) measures nothing: it counts as large as it last was, so the
+   *  program keeps its size. Told 1 × 1, as it was until 2027-01-01, the program was squeezed to the least it takes each time and laid out anew on the way back; and a window of 1 × 1 is none to the hub, where the
+   *  program lost its name and its picture. One that never was laid out is measured by whoever made it (`unseenPane`); where nobody can say, nothing is told: the stream begins as the picture is first shown */
+  let lastPane = null, unseen = false;
+  const keep = (w, h) => { if (w > 0 && h > 0) lastPane = { width: w, height: h }; return !!lastPane; };
+  const sized = () => { if (keep(pane.clientWidth, pane.clientHeight)) return true; const p = typeof unseenPane === 'function' ? unseenPane() : null; return !!p && keep(p.width, p.height); };
+  const paneSize = () => { sized(); return lastPane; };   // (asked of a stream that runs: it has begun with a size)
 
   // ── the windows ──────────────────────────────────────────────────────────
   // HiDPI: a window's box is its DEVICE geometry ÷ the ratio (CSS px); its canvas keeps the device pixels (1:1 on screen)
@@ -541,7 +547,7 @@ export function createXpraView(host, { url, workerUrl, before = null, labels = {
     planned = null; // B-92aa (r2217): the pane moved under a live client — the pane rules from here, never an older plan at the first main
     const s = paneSize(); client.resize(s.width, s.height); fitStage();
   };
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(relayout, RESIZE_DEBOUNCE_MS); }) : null;
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (unseen) { if (shell.wanted && sized()) connect(); return; } clearTimeout(resizeTimer); resizeTimer = setTimeout(relayout, RESIZE_DEBOUNCE_MS); }) : null;
   ro?.observe(pane);
   // a devicePixelRatio change fires no resize — a resolution media query does (re-armed at each new ratio)
   let dprMq = null;
@@ -572,6 +578,7 @@ export function createXpraView(host, { url, workerUrl, before = null, labels = {
   const connect = async () => {
     if (shell.closed) return;
     shell.want();
+    unseen = !sized(); if (unseen) return;   // (no size to tell: the observer below goes on as the picture is first shown)
     waitWords(L.starting);
     emit('starting');
     if (before) {
