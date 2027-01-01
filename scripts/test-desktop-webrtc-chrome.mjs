@@ -404,8 +404,9 @@ async function page(w, h, winCss, { at = '/', mac = false, touch = false, hdr = 
   const cdp = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
-  // ⑰: every getUserMedia the page makes is counted and its tracks kept (were they asked? are they stopped?)
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "(() => { const md = navigator.mediaDevices; window.__gum = 0; window.__micTracks = []; if (!md || !md.getUserMedia) return; const g = md.getUserMedia.bind(md); md.getUserMedia = async (c) => { window.__gum++; const s = await g(c); for (const t of s.getAudioTracks()) window.__micTracks.push(t); return s; }; })();" });
+  // ⑰: every getUserMedia the page makes is counted and its tracks kept (were they asked? are they stopped?); `__ended` = the ms at
+  // which the BROWSER ended one by itself (its `ended` event, which a page's own stop() never fires) — ⑳ reads it
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "(() => { const md = navigator.mediaDevices; window.__gum = 0; window.__micTracks = []; if (!md || !md.getUserMedia) return; const g = md.getUserMedia.bind(md); md.getUserMedia = async (c) => { window.__gum++; const s = await g(c); const at = performance.now(); for (const t of s.getAudioTracks()) { window.__micTracks.push(t); t.addEventListener('ended', () => { t.__ended = Math.round(performance.now() - at); }); } return s; }; })();" });
   if (hdr) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HDR_MOCK(hdr.screen, hdr.decoder) });
   if (pcs) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: PC_HOOK });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); } catch {} window.__winCss = ${JSON.stringify(winCss)};${mac ? " Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'macOS' }, configurable: true });" : ''}` });
@@ -1830,16 +1831,29 @@ snd: {
   const grant = (q) => q.cdp('Browser.grantPermissions', { origin: `http://127.0.0.1:${PORT}`, permissions: ['audioCapture'] });
   const nR = MIC.renders().length;
   const granted = await grant(p); // its own answer is read: a grant Chrome did not take is a press it refuses (the toggle's «refused»)
-  await pressAt(p, `${WIN} .desktop-strip-mic`);
   const MIC_OF = `(() => { const w = [...window.__app.wm.windows.values()].find((x) => x._streamView); const a = w && w._streamView.agent(); return a && a.mic ? a.mic : null; })()`;
-  const both = await p.until(`document.querySelector('${WIN} .desktop-strip-mic').getAttribute('aria-pressed') === 'true'`, 15000); // the browser gave the microphone: the toggle is live
-  const sent = both && await p.until(`(async () => { const pc = (window.__pcs || []).slice(-1)[0]; if (!pc) return false; const r = await pc.getStats(); let n = 0; r.forEach((x) => { if (x.type === 'outbound-rtp' && x.kind === 'audio') n = x.packetsSent || 0; }); return n > 0; })()`, 15000); // the voice leaves Chrome
+  // THE MICROPHONE'S GROUND AT THIS PRESS: a microphone that gives no sound for 15 s is ended by Chrome itself, and the toggle goes
+  // off with it (`track_ended`) — «Chrome sent no voice», the first-try red of 2.369.469's public run; forced with that browser's own
+  // sound process held still from the press on (given at 32 ms, ended at 15 032 ms, no packet). Only the BROWSER's end is read
+  // (`__ended`): a product that stops the track, or never sends it, is judged as before. Ended so, the toggle must be off, and the
+  // scene is made ONCE more; ended again, or asked for and not given, the row says the ground did not form.
+  const MIC_ON = `document.querySelector('${WIN} .desktop-strip-mic').getAttribute('aria-pressed')`, MIC_ENDED = `((window.__micTracks || []).slice(-1)[0] || {}).__ended`;
+  const speak = async () => {
+    const asks = await p.ev('window.__gum'); await pressAt(p, `${WIN} .desktop-strip-mic`);
+    const both = await p.until(`${MIC_ON} === 'true'`, 15000); // the browser gave the microphone: the toggle is live
+    const sent = both && await p.until(`(async () => { const pc = (window.__pcs || []).slice(-1)[0]; if (!pc) return false; const r = await pc.getStats(); let n = 0; r.forEach((x) => { if (x.type === 'outbound-rtp' && x.kind === 'audio') n = x.packetsSent || 0; }); return n > 0; })()`, 15000); // the voice leaves Chrome
+    const ended = both && !sent && await p.until(`${MIC_ENDED} != null`, 5000) ? await p.ev(MIC_ENDED) : null; // …or Chrome ended its own microphone
+    return { both, sent, ended, asked: (await p.ev('window.__gum')) > asks, off: ended != null && await p.until(`${MIC_ON} === 'false'`, 5000) };
+  };
+  const first = await speak(); let said = first;
+  if (said.ended != null && said.off) { console.log(`  · ⑳ Chrome ended its own microphone ${said.ended} ms after giving it, and the toggle went off with it: no voice to judge — the scene is made once more`); said = await speak(); }
+  const { both, sent } = said, noGround = said !== first && (both ? said.off : said.asked) ? `the microphone's ground did not form: Chrome ended its own microphone ${first.ended} ms after giving it, and at the second press ${both ? `again, after ${said.ended} ms` : 'gave none'}` : null;
   const got = sent && await p.until(`(() => { const m = ${MIC_OF}; return !!m && m.packets > 0; })()`, 15000); // the machine receives it (its stats push)
   const voice = got && await nodeUntil(() => MIC.renders().length === nR + 1, 15000); // and plays it: a render started
   const pkA = ((await audioRx(p)) || {}).n || 0;
   const keeps = await nodeUntil(async () => (((await audioRx(p)) || {}).n || 0) > pkA + 30, 10000); // the machine's sound keeps arriving
   const s2 = await soundState(p), pkB = ((await audioRx(p)) || {}).n || 0;
-  const step = granted && granted.error ? `the permission grant failed (${JSON.stringify(granted.error).slice(0, 120)})` : !both ? 'the toggle never went live (the browser\'s microphone)' : !sent ? 'Chrome sent no voice' : !got ? 'the machine received no voice' : !voice ? 'no render started' : !keeps ? 'the sound stopped arriving' : null;
+  const step = granted && granted.error ? `the permission grant failed (${JSON.stringify(granted.error).slice(0, 120)})` : noGround || (!both ? 'the toggle never went live (the browser\'s microphone)' : !sent ? (said.ended != null && !said.off ? 'Chrome ended its own microphone and the toggle stayed on' : 'Chrome sent no voice') : !got ? 'the machine received no voice' : !voice ? 'no render started' : !keeps ? 'the sound stopped arriving' : null);
   ok(gateOf(granted) && !granted.error && gateOf(both) && gateOf(sent) && gateOf(got) && gateOf(voice) && gateOf(keeps) && gateOf(s2.dirs) && s2.dirs.offer === 'sendrecv' && s2.dirs.answer === 'sendrecv' && s2.pressed === 'true', `⑳ 「麦克风」 + 「声音」 together: ONE audio m-line, sendrecv both ways — the viewer's voice reaches the machine (a render started) while the machine's sound keeps arriving${step ? ` — STUCK AT: ${step}` : ''}`, { dirs: s2.dirs, both, sent, got, voice, keeps, packets: [pkA, pkB], mic: await p.ev(MIC_OF), btn: await p.ev(`(() => { const b = document.querySelector('${WIN} .desktop-strip-mic'); return b ? { cls: b.className, pressed: b.getAttribute('aria-pressed'), title: b.title } : null; })()`) });
   await pressAt(p, `${WIN} .desktop-strip-mic`);
   await p.cdp('Browser.resetPermissions', {});
