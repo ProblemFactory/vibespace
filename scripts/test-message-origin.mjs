@@ -28,6 +28,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs';   // (mutant-copy.mjs loads scratch.mjs already)
 import { AsyncLocalStorage } from 'node:async_hooks';   // B-9a2e: the stand-in device's op scope, as the agent's
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { OTHERS_MARK } from './lib/nobody-typed.mjs';
 const T0 = process.hrtime.bigint();
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -87,11 +88,13 @@ RECS.push(...SHELL_RECS, ...SHELL_ODD);
 // WHAT CLAUDE CODE WRITES IN A PERSON'S PLACE, known by its beginning (B-2cab): a compaction's summary behind the mark that the newer one puts before it where words of others are in the
 // conversation (as its file has it, on its stream, with the stamp of a sent message, and by its words alone), and the line of the size of a picture its agent read (in the file, on the stream, with its flag
 // dropped). And a person's words nearest to each: both pasted into a message, and the line quoted behind words of their own
-const MARK = '<artifact-content-authored-by-others>\n', SUMMED = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. The crane was oiled.';
+const MARK = OTHERS_MARK, NEAR = '<artifact-content-authored-by-others>\n', SUMMED = 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. The crane was oiled.';
 const SIZED = '[Image: original 2200x1480, displayed at 2000x1345. Multiply coordinates by 1.10 to map to original image.]', OF_FILE = { isCompactSummary: true, isVisibleInTranscriptOnly: true };
 const OWN_RECS = [cmdRec('mo-compact-marked', MARK + SUMMED, OF_FILE), cmdRec('mo-compact-markedlive', MARK + SUMMED, { isCompactSummary: true, isSynthetic: true }), cmdRec('mo-compact-markedstamped', MARK + SUMMED, { ...OF_FILE, promptSource: 'sdk' }), cmdRec('mo-compact-markedbare', MARK + SUMMED),
+  cmdRec('mo-compact-markednear', NEAR + SUMMED), cmdRec('mo-compact-streamed', MARK + SUMMED, { isSynthetic: true }),
   cmdRec('mo-noturn-picturesize', [{ type: 'text', text: SIZED }], { isMeta: true, turnCompanion: true }), cmdRec('mo-noturn-picturesizelive', [{ type: 'text', text: SIZED }], { isSynthetic: true }), cmdRec('mo-notification-picturesizebare', [{ type: 'text', text: SIZED }]),
-  cmdRec('mo-notification-othersmark', MARK + 'Notes of somebody else.'),
+  // (…and what stands behind the mark and is no summary: other words, long ones that come to the sentence far down, and some that say it in the middle of a line)
+  cmdRec('mo-notification-othersmark', MARK + 'Notes of somebody else.'), cmdRec('mo-notification-othersfar', NEAR + 'A page of somebody else.\n'.repeat(40) + SUMMED), cmdRec('mo-notification-othersinline', `${NEAR}They wrote: ${SUMMED}`),
   cmdRec('mo-typed-markedpaste', [{ type: 'text', text: MARK + SUMMED + '\n\nis this the summary you meant?' }], { promptSource: 'sdk' }), cmdRec('mo-typed-picturepaste', [{ type: 'text', text: SIZED + '\nwhat does this line say?' }], { promptSource: 'sdk' }), cmdRec('mo-typed-picturequote', 'what does ' + SIZED + ' say?')];
 RECS.push(...OWN_RECS);
 const MUTC = mutantCopies('message-origin', REPO);
@@ -541,20 +544,24 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
     ok(`of a message of ${long.length} characters no more than ${most[0]} are rewritten for its preview; RED (its line as before; an answer's marker looked for behind its first line's end): ${most[1]} and ${most[2]}`, most[0] > 0 && most[0] <= 480 && most[1] >= long.trim().length && most[2] === long.length, most);
   }
   // r2: the typed guard — the compaction rule read for a TYPED record again (r1's place) ⇒ the typed paste goes red, by name
-  const GUARD = "    if (isCompactSummaryText(s)) return other('compact');\n    if (isClaudesOwnText(s)) return other('notification');\n  }\n";
-  const unguarded = src.includes(GUARD) ? loadPatched(src.replace(GUARD, "  }\n  if (isCompactSummaryText(s)) return other('compact');\n  if (isClaudesOwnText(s)) return other('notification');\n")) : null;
+  const GUARD = ["    if (isCompactSummaryText(s)) return other('compact');\n", "    if (isClaudesOwnText(s)) return other('notification');\n  }\n"];
+  const unguarded = GUARD.every((g) => src.includes(g)) ? loadPatched(src.replace(GUARD[1], GUARD[1] + "  if (isCompactSummaryText(s)) return other('compact');\n  if (isClaudesOwnText(s)) return other('notification');\n")) : null;
   const guardRed = unguarded ? judged.filter((j) => { const v = unguarded.personRow(j.rec); return v.why !== j.want || v.person !== PERSON.has(j.want); }).map((j) => j.name) : [];
   ok(`mutant «what is known by its beginning, outside the typed guard»: RED on exactly the typed pastes (${guardRed.join(', ') || 'none'})`, !!unguarded && guardRed.join() === 'mo-typed-compactpaste,mo-typed-markedpaste,mo-typed-picturepaste', guardRed);
   // B-2cab: the two that passed for the person's own words, as the release judged them: by the sentence at the very beginning, by the record's words alone, and the line of a picture's size not known
   {
     const as = (from, to) => (src.includes(from) ? loadPatched(src.replace(from, to)) : null), redIn = (X) => (X ? judged.filter((j) => { const v = X.personRow(j.rec); return v.why !== j.want || v.person !== PERSON.has(j.want); }).map((j) => j.name) : ['no anchor']);
-    const noMark = redIn(as('const mark = OTHERS_MARK_RE.exec(s);', 'const mark = null;')), noOwn = redIn(as("    if (isClaudesOwnText(s)) return other('notification');\n", ''));
-    ok(`mutant «the summary's mark not known»: RED on exactly the one that nothing but its words tells (${noMark.join(', ')})`, noMark.join() === 'mo-compact-markedbare', noMark);
-    ok(`mutant «a line of Claude Code's own not known by its beginning»: RED on exactly those whose record does not say it (${noOwn.join(', ')})`, noOwn.join() === 'mo-notification-picturesizebare,mo-notification-othersmark', noOwn);
+    const ASKED = "    if (isCompactSummaryText(s)) return other('compact');\n", BEHIND = "    if (INTERRUPT_RE.test(s)) return other('interrupt');\n", late = redIn(src.includes(ASKED) && src.includes(BEHIND) ? loadPatched(src.replace(ASKED, '').replace(BEHIND, BEHIND + ASKED)) : null);
+    const noMark = redIn(as('const mark = OTHERS_MARK_RE.exec(s);', 'const mark = null;')), close = redIn(as('HEAD_LINE_RE.test(s.slice(mark[0].length, mark[0].length + MARK_ROOM + COMPACT_HEAD.length))', 's.startsWith(COMPACT_HEAD, mark[0].length)')), far = redIn(as('MARK_ROOM = 600', 'MARK_ROOM = 1e9')), inline = redIn(as('(?:^|\\\\n)[ \\\\t]*', '')), noOwn = redIn(as("    if (isClaudesOwnText(s)) return other('notification');\n", ''));
+    ok(`mutant «the summary's mark not known»: RED on exactly those that nothing but their words tells (${noMark.join(', ')})`, noMark.join() === 'mo-compact-markedbare,mo-compact-markednear,mo-compact-streamed', noMark);
+    ok(`mutant «the sentence right behind the mark, or not at all»: RED on the real shape, with its line between (${close.join(', ')})`, close.join() === 'mo-compact-markedbare,mo-compact-streamed', close);
+    ok(`mutants «however far down» and «in the middle of a line»: RED on the words of others that come to the sentence (${far.join(', ')}; ${inline.join(', ')})`, far.join() === 'mo-notification-othersfar' && inline.join() === 'mo-notification-othersinline', { far, inline });
+    ok(`mutant «the stream's word first»: RED on the summary that comes live with no word of its own (${late.join(', ')})`, late.join() === 'mo-compact-streamed', late);
+    ok(`mutant «a line of Claude Code's own not known by its beginning»: RED on exactly those whose record does not say it (${noOwn.join(', ')})`, noOwn.join() === 'mo-notification-picturesizebare,mo-notification-othersmark,mo-notification-othersfar,mo-notification-othersinline', noOwn);
     const mmText = fs.readFileSync(MM_PATH, 'utf8'), by = (from, to) => { if (!mmText.includes(from)) return ['no anchor']; const mx = new (loadPatchedAt(MM_PATH, mmText.replace(from, to)).MessageManager)('mo-own'); for (const r of RECS) mx.processLive(r); const at = new Map(mx.messages.filter((m) => m.role === 'user').map((m) => [m.uuid, m])), turns = mx.turnMap().filter((e) => e.role === 'user').map((e) => mx.messages[e.startIdx].uuid);
       return OWN_RECS.filter((r) => { const m = at.get(r.uuid), want = expectOf(r.uuid); return want === 'noturn' ? turns.includes(r.uuid) : personRow(m).why !== want; }).map((r) => r.uuid); };
     const unread = by("    : raw.isCompactSummary === true ? { summary: true }", "    : false ? { summary: true }"), turned = by('(META_NOTE_RE.test(text) || isPictureLine(text))', 'META_NOTE_RE.test(text)');
-    ok(`mutant «the record's own word not read»: RED on the summary that is stamped as sent, and on the one on the stream (${unread.join(', ')})`, unread.join() === 'mo-compact-markedlive,mo-compact-markedstamped', unread);
+    ok(`mutant «the record's own word not read»: RED on the summary that is stamped as sent (${unread.join(', ')})`, unread.join() === 'mo-compact-markedstamped', unread);
     ok(`mutant «the line of a picture's size is no companion»: it opens a turn of its own (${turned.join(', ')})`, turned.join() === 'mo-noturn-picturesize,mo-noturn-picturesizelive', turned);
     // the third road: an older page of the conversation, which begins at any record: each of them read as the first of its page, by the same converter
     const older = OWN_RECS.map((r) => { const m = new MessageManager('mo-page'); m.convertHistory([r]); const one = m.messages.find((x) => x.role === 'user'), t = m.turnMap().filter((e) => e.role === 'user')[0]; return [r.uuid, expectOf(r.uuid), one ? personRow(one) : null, t || null]; });

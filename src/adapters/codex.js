@@ -16,7 +16,7 @@ const { isMainThread } = require('worker_threads');   // B-a60e: the finder walk
 // S3: the codex naming rule + zstd rollout readers live in discovery-facts
 // (the tiny module the daemon bundle and every discovery collector share)
 const { deriveCodexSessionName, classifyCodexThread, deriveCodexAgentName, isZstPath, readHeadText, CODEX_ROLLOUT_RE, codexThreadIdOf, codexTakenBack, codexFileIdOf, isCodexId, codexLaterFile } = require('../discovery-facts');
-const { turnPreviewOf, personRow } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
+const { turnPreviewOf, personRow, isClaudesOwnText } = require('../assistant-note.js'); // PURE (B-40f8): THE preview of a user turn — the huge-session minimap too
 const { userRecordOf, pageImagesOf, queuedRecordOf, applyPeerOrigin } = require('../message-manager.js'); // lane minimap-person-rows r2 (LAW A′): THE message a claude user record makes — the scan never keeps a ladder of its own
 const { userItemOf } = require('../codex-message-manager.js'); // …and THE message a codex user item makes
 const { capsOf, toolAllowlistArgs } = require('../backend-caps');   // responseStyle enum — the ONE list, never a second copy here; the 「可用工具」 pick's PURE rule
@@ -2274,7 +2274,7 @@ function scanJsonlUserTurns(fp, backend, sent = null, { talk = false } = {}) {
 // slab's turnMap reads; a peer / the auto-resume continue are cards, never notes)
 function _turnOf(line, ts, msg) {
   const p = turnPreviewOf(msg);
-  return p ? { line, ts, preview: p.preview, isCompact: !!p.isCompact, ...(p.note ? { note: p.note } : {}), ...(p.other ? { other: p.other } : {}) } : null; // lane minimap-person-rows: `other` = nobody typed it (personRow) — the list folds it
+  return p ? { line, ts, preview: p.preview, isCompact: !!p.isCompact, ...(p.note ? { note: p.note } : {}), ...(p.other ? { other: p.other } : {}), ...(!p.other && isClaudesOwnText(p.preview) ? { said: true } : {}) } : null; // `said` (B-2cab): a person's own, though it begins as a line of Claude Code's does; lane minimap-person-rows: `other` = nobody typed it (personRow) — the list folds it
 }
 
 // E3: THE RECORD TEST BEFORE PROVENANCE — the turn fold keeps the lines that pass it (a new `sent` signature re-judges those alone)

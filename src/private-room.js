@@ -93,8 +93,8 @@ function lastMarked(cards, { until = Infinity, most = 4000 } = {}) {
 /** …the last words among some cards alone (a stretch of a file) */
 function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], w = c && c.role === 'assistant' && isTextCard(c) ? wordsOn(c) : null; if (w && w.text) return { ...w, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
-/** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn) */
-const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || ((!r.other || r.other === 'notification') && (isClaudesOwnText(r.preview) || LOCAL_RE.test(r.preview || ''))) ? 'no' : r.other ? endsBy(r.other) : 'typed');
+/** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn. A machine whose device program is older than B-2cab says of such a line neither that it is the program's nor that a person pasted it, `said`: it is the program's, as nearly every one is) */
+const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || ((!r.other || r.other === 'notification') && ((isClaudesOwnText(r.preview) && !r.said) || LOCAL_RE.test(r.preview || ''))) ? 'no' : r.other ? endsBy(r.other) : 'typed');
 /** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap, with what was typed into a running turn: [{ line, ts, note?, other?, isCompact?, mid?, picture? }]) → the turns a person may have typed, the newest first, between `since` and `before`: [{ line, at, until, stopped?,
  *  ends: [the lines at which words may end, in the order they are looked for] }]. `total`: the file's lines */
 function stretches(rows, { total, since = 0, before = Infinity } = {}) {

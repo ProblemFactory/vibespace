@@ -69,9 +69,13 @@ const COMPACT_PREVIEW = 'Context compacted';
 const COMPACT_HEAD = 'This session is being continued from a previous conversation';
 // THE compaction-summary rule: the chat draws such a user record as a system card (chat-renderers re-exports it) and
 // the voice context's never-list drops it (voice-model, voice-verify F1) — one definition, never a copy
-// (the newer Claude Code puts a mark before the sentence where words of others are in the conversation, on a line of its own: B-2cab)
-const OTHERS_MARK_RE = /^\W{0,5}artifact-content-authored-by-others\b[^>\n]*>?\s*/;
-const isCompactSummaryText = (text) => { const s = String(text || '').trimStart(); const mark = OTHERS_MARK_RE.exec(s); return s.startsWith(COMPACT_HEAD, mark ? mark[0].length : 0); };
+// (where words of others are in the conversation the newer Claude Code puts a mark before it, on a line of its own, and a line that says what the mark is for, in words that may change: B-2cab. So behind
+// the mark the sentence has to begin a line that is not far down)
+const OTHERS_MARK_RE = /^\W{0,5}artifact-content-authored-by-others\b[^>\n]*>?\s*/, MARK_ROOM = 600, HEAD_LINE_RE = new RegExp(`(?:^|\\n)[ \\t]*${COMPACT_HEAD}`);
+const isCompactSummaryText = (text) => {
+  const s = String(text || '').trimStart(); if (s.startsWith(COMPACT_HEAD)) return true;
+  const mark = OTHERS_MARK_RE.exec(s); return !!mark && HEAD_LINE_RE.test(s.slice(mark[0].length, mark[0].length + MARK_ROOM + COMPACT_HEAD.length));
+};
 // TWO THINGS THAT CLAUDE CODE WRITES IN A PERSON'S PLACE, known by their beginning alone: the line beside a picture its agent read, of its size, and whatever
 // that mark stands before. ONE definition (B-2cab): the record's stamps (message-manager userRecordOf, the picture's line), the verdict below and a team's talk
 // (private-room.js) ask it, and each of them only of a record that nobody typed
@@ -166,10 +170,11 @@ function personRow(m) {
   if (r.summary === true) return other('compact');   // (its record says so: src/message-manager.js userRecordOf)
   const s = text.trim();
   if (!r.typed) {
+    // (before the stream's own word for «nobody typed it», `synthetic`: the same card live as when it is read again)
+    if (isCompactSummaryText(s)) return other('compact');
     if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };
     if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');
     if (INTERRUPT_RE.test(s)) return other('interrupt');
-    if (isCompactSummaryText(s)) return other('compact');
     if (isClaudesOwnText(s)) return other('notification');
   }
   if (parseReply(text)) return { person: true, why: 'tray-answer' };
