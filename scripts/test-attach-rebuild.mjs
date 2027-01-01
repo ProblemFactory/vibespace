@@ -3093,7 +3093,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
 
           // R7 A SESSION's LIFE ENDS AT ITS END — endLife takes it out of the lives' map: the stop hands nothing for it. RED: an endLife that does
           // nothing — the stop hands its ring. THE END ROADS' CENSUS: every line that drops a session from the hub's live sessions
-          // (activeSessions.delete) in the files that do it has endLife within the three lines before it; its control: one end line cut is named
+          // (activeSessions.delete) in the files that do it has endLife within the five lines before it (what else ends with a session stands between the two); its control: one end line cut is named
           const NO_END = anchA(hdSrc, 'function endLife(session) { try { if (!session) return; session._headEnded = true; for (const [f, L] of LIVES) if (L.session === session) LIVES.delete(f); session._headHoles = null; session._headHoleGap = 0; } catch { } }', 'function endLife(session) { }   // B-54e3 RED: the life never ends', 'b54e3-r7-red');
           const endedLife = async (src, tag) => {
             const dir = dirOf(tag), sid = `sess-r7-${tag}`, M = freshHD(tag, src);
@@ -3102,7 +3102,7 @@ console.log('— ⑤ row B-422c: a rebuild of a history the reader refused (notL
             return { handed: M.handAtStop({ log: () => { } }).handed, head: sizeOf(dir, sid) };
           };
           const E7 = await endedLife(hdSrc, 'r7'), E7R = await endedLife(NO_END, 'r7-red');
-          const endRoads = (files) => { const out = []; for (const [f, src] of files) { const L = src.split('\n'); L.forEach((l, i) => { if (/\bactiveSessions\.delete\(/.test(l) && !L.slice(Math.max(0, i - 3), i).some((x) => x.includes("journal-head.js').endLife("))) out.push(`${f}:${i + 1}`); }); } return out; };
+          const endRoads = (files) => { const out = []; for (const [f, src] of files) { const L = src.split('\n'); L.forEach((l, i) => { if (/\bactiveSessions\.delete\(/.test(l) && !L.slice(Math.max(0, i - 5), i).some((x) => x.includes("journal-head.js').endLife("))) out.push(`${f}:${i + 1}`); }); } return out; };
           const ROAD_FILES = ['server.js', 'src/server/session-stdout.js', 'src/ws-handler.js', 'src/server/boot-restore.js'].map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]);
           const missing = endRoads(ROAD_FILES), sites = ROAD_FILES.reduce((n, [, t]) => n + (t.match(/\bactiveSessions\.delete\(/g) || []).length, 0);
           const cutOne = endRoads(ROAD_FILES.map(([f, t]) => [f, f === 'src/ws-handler.js' ? t.replace("try { require('./server/journal-head.js').endLife(session); } catch { }", '') : t]));
