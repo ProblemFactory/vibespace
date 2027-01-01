@@ -8,6 +8,7 @@ import { escHtml, createPopover, showContextMenu, heldWordsOf } from './utils.js
 import { t } from './i18n.js';
 import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
+import { folderFit } from './usage-projects.js'; // PURE: a folder's name where there is little room
 import { addFigures, firstThree, goneName, memberName, memberNote, teamLines, teamName, teamNote, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf, reckoned } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 
@@ -207,6 +208,24 @@ function teamTips(opts, rows, { go, metric, of = (i) => (rows[i] && rows[i].raw 
   opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && teamAt(els[0].index) ? 'pointer' : ''; };
 }
 
+/** A FOLDER IN A CHART (the person's question of 2027-01-01): the tip of it names the three conversations that used most there, its press opens the menu of them. `keys[i]`: the folder behind category i · `folders` { said(key, metric, again), press(key, metric, at) }: the window's (./usage-window.js), which asks who they are at the first look */
+function folderTips(opts, keys, { folders, metric, side = null, rows = [] }) {
+  if (side) opts.scales.y.ticks.callback = (i) => (rows[i] ? folderFit(rows[i], (side.clientWidth || 800) / 2 - 20) : '');   // (half of the chart is the most that it gives to the names; the tip has each whole)
+  if (!folders) return;
+  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { const key = keys[ctx.dataIndex]; return key === undefined ? [] : folders.said(key, metric(ctx).key, () => { try { ctx.chart.update('none'); } catch { /* drawn anew meanwhile */ } }); };
+  opts.onClick = (e, els, chart) => { const key = els && els[0] ? keys[els[0].index] : undefined; if (key === undefined) return; if (chart && chart.tooltip) setTimeout(() => { try { chart.tooltip.setActiveElements([], { x: 0, y: 0 }); chart.update('none'); } catch { /* drawn anew meanwhile */ } }, 0);   /* (the tip says the same three: it gives way to the menu, once the chart is through with this press) */ folders.press(key, metric({ datasetIndex: els[0].datasetIndex }).key, { x: e.native?.clientX || 0, y: e.native?.clientY || 0 }); };
+  opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && keys[els[0].index] !== undefined ? 'pointer' : ''; };
+}
+/** …and where a folder is a row: the whole row, by a mouse, a finger or a key */
+export function folderRow(el, key, metric, folders) {
+  const face = el.tagName === 'TR' ? el.firstElementChild : el, name = el.querySelector('.usage-bar-label, .udash-td-key') || el, first = name.title; el.classList.add('usage-folder');   // (the name has a hover of its own, and the hand stands there: it says both)
+  face.tabIndex = 0; face.setAttribute('role', 'button'); face.setAttribute('aria-haspopup', 'menu');   // (a table's line stays a line to who hears it)
+  const say = () => { el.title = name.title = [first, ...folders.said(key, metric, say)].filter(Boolean).join('\n'); }, press = (at) => folders.press(key, metric, at);
+  el.addEventListener('mouseenter', say); face.addEventListener('focus', say);
+  el.addEventListener('click', (e) => { if (!String(window.getSelection?.() || '')) press({ x: e.clientX, y: e.clientY }); });   // (words being marked with the mouse are no press)
+  el.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); const b = el.getBoundingClientRect(); press({ x: b.left + 24, y: b.bottom }); });
+}
+
 function metricOf(key) { return METRICS().find((m) => m.key === key) || METRICS()[0]; }
 
 // Rows for a panel: dimension group rows sorted by the metric (sequential
@@ -265,7 +284,7 @@ function sortRowsBy(rows, mode, val) {
   else rows.sort((a, b) => val(b) - val(a));
 }
 
-function valueOf(r, metric) {
+export function valueOf(r, metric) {
   if (metric === 'cacheHitRatio') {
     const denom = (r.cacheRead || 0) + (r.input || 0) + (r.cacheWrite || 0);
     return denom ? (r.cacheRead || 0) / denom : (r.cacheHitRatio || 0);
@@ -386,6 +405,7 @@ function chartBars(body, rows, mlist, panel, data, teams = {}) {
   const colors = themeColors(canvas);
   const { idOf } = axisAssign(mlist), opts = commonOpts(mlist, colors, { horizontal, showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) });
   teamTips(opts, rows, { go: teams.go, metric: (ctx) => mlist[ctx.datasetIndex] || mlist[0] });
+  if (panel.dim === 'project') folderTips(opts, rows.map((r) => r.raw.key), { folders: teams.folders, metric: (ctx) => mlist[ctx.datasetIndex] || mlist[0], side: canvas, rows: rows.map((r) => r.raw) });
   new Chart(canvas, {
     type: 'bar',
     data: {
@@ -446,6 +466,7 @@ function chartPie(body, rows, mlist, panel, data, teams = {}) {
       },
     };
   teamTips(opts, parts, { go: teams.go, metric: () => m });
+  if (panel.dim === 'project') folderTips(opts, top.map((r) => r.raw.key), { folders: teams.folders, metric: () => m });   // («Other» is no folder)
   new Chart(canvas, {
     type: 'doughnut',
     data: {
@@ -531,6 +552,7 @@ function chartSplit(body, data, panel, mlist, teams = {}) {
   // (a team in a cross: each part of its bar has its own three. Where the conversations are the series there is no figure of a member, and none is told)
   const nameOf = (r, k) => { const g = (rowBy.get(r.key) || {}).members || []; return (g.find((x) => x.key === k) || {}).name || null; }, partOf = (r, j) => r.members.map((x) => ({ key: x.key, name: nameOf(r, x.key), ...(j < kept.length ? x.cells[kept[j]] || {} : addFigures(rest.map((k) => x.cells[k]))) }));
   teamTips(opts, rows.map((r) => ({ raw: r })), { go: teams.go, metric: () => m, of: (i, j) => partOf(rows[i], j) });
+  if (panel.dim === 'project') folderTips(opts, rows.map((r) => r.key), { folders: teams.folders, metric: () => m, side: horizontal ? canvas : null, rows: rows.map((r) => rowBy.get(r.key) || r) });
   if (stacked) {
     const catAxis = horizontal ? 'y' : 'x';
     opts.scales[catAxis].stacked = true;
@@ -549,7 +571,7 @@ function chartTable(body, rows, mlist, panel, data, teams = {}) {
   tbl.innerHTML = `<tr><th></th>${cols.map((c) => `<th>${escHtml(metricOf(c).label)}</th>`).join('')}</tr>`;
   const rowOf = (raw, value, words) => { const tr = document.createElement('tr'); tr.innerHTML = `<td class="udash-td-key" title="${escHtml(words)}">${escHtml(words)}</td>` + cols.map((c) => `<td class="udash-td-num">${escHtml(c === 'cost' && raw ? rowCost(raw) : metricOf(c).fmt(raw ? valueOf(raw, c) : value))}</td>`).join(''); return tr; };
   for (const r of rows) {
-    const tr = rowOf(r.raw, r.value, String(r.key)); tbl.appendChild(tr); if (!(r.raw && r.raw.team)) continue;
+    const tr = rowOf(r.raw, r.value, String(r.key)); tbl.appendChild(tr); if (panel.dim === 'project' && teams.folders) folderRow(tr, r.raw.key, keys[0], teams.folders); if (!(r.raw && r.raw.team)) continue;
     teamCell(tr.firstElementChild, r.raw);
     const lines = () => teamLines(r.raw, (x) => valueOf(x, keys[0])).map((l) => { const el = l.member ? rowOf(l.member, 0, memberName(l.member, t)) : rowOf(l.figures, 0, goneName(l, t)); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); const add = (html) => el.firstElementChild.insertAdjacentHTML('beforeend', html); if (l.member && l.member.lead) add(` <span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>`); if (l.by) add(`<span class="usage-sess-proj">${escHtml(memberNote(l, t))}</span>`); return el; });
     teamPress(tr, r.raw, { open: teams.open || new Set(), lines, unname: teams.unname });

@@ -46,6 +46,15 @@ const { isThirdPartyAccount } = require('./provider-ids.js'); // PURE (B-d578 P1
 // (B-360d unit 1: the cells must give the row fold's labels; test-architecture §78 counts the harness branches)
 const billingKeyOf = (x) => (isThirdPartyAccount(x.acct) ? 'provider' /* B-d578 P1-b: a provider's record — its own billing row, whatever the row stored */ : x.atype === 'api' ? 'api-key' : x.atype === 'subscription' ? 'subscription' : x.atype === 'codex-subscription' ? 'chatgpt' : x.atype === 'host' ? 'remote-host' : (x.acct ? 'unknown-account' : (x.be === 'codex' ? 'codex-cli-login' : 'cli-global-login')));
 const loginNameOf = (x) => (x.be === 'codex' ? 'Codex CLI login' : 'Claude CLI login');
+/** WHOSE FOLDER a row (or a cell) was done in (the person's question of 2027-01-01 at «By project»: what is this?): a path alone names a folder of this machine; of another one it goes with that one's id, for one path on two machines is two folders */
+const elsewhere = (x) => !!x.host && x.host !== 'local';
+const projectKeyOf = (x) => (x.cwd ? (elsewhere(x) ? `${x.host}:${x.cwd}` : x.cwd) : 'unknown');
+/** …and what another machine is called NOW (`nameOf(id)`: the hub's own list of them; one that is not in it any more keeps what its rows say), laid on an answer: on its own row, and before each folder that is on it. The answer may be kept by somebody: a new one */
+function machinesSaid(answer, nameOf) {
+  const g = answer && answer.groups; if (!g || !(g.host || []).some((r) => r.key !== 'local')) return answer;
+  const was = new Map(g.host.map((r) => [r.key, r.name])), called = (id) => { let n = null; try { n = nameOf(id); } catch { /* the list cannot be read now */ } return n || was.get(id) || id; };
+  return { ...answer, groups: { ...g, host: g.host.map((r) => (r.key === 'local' ? r : { ...r, name: called(r.key) })), project: (g.project || []).map((r) => (r.host ? { ...r, name: `${called(r.host)} · ${r.path}` } : r)) } };
+}
 // (two programs' own sign-ins on one paired machine are two rows of the ledger, row B-6631: the second one's name says the program)
 const ownThere = (x, name) => (ledgerKeyOf(x) === x.acct ? name : `${name} (${x.be[0].toUpperCase()}${x.be.slice(1)})`);
 const CELLS_MAX_BYTES = 160 * 1048576, REMOTE_ID_BYTES = 72, REMOTE_IDS_MAX_BYTES = 360 * 1048576;   // B-360d unit 1 (law 11): the census ceilings of the cells and the remote id sets
@@ -3055,7 +3064,7 @@ class UsageHistory {
         account: acctKey,
         // billing = the coarse category, so subscription $ and API $ never merge
         billing: billingKeyOf(ev),
-        project: ev.cwd || 'unknown',
+        project: projectKeyOf(ev),
         mode: ev.mode || 'unknown',
         host: ev.host || 'local',
         hour: d.hour,
@@ -3101,7 +3110,9 @@ class UsageHistory {
       // name so the window's Device chips need no extra lookup
       if (!dimMeta.host) dimMeta.host = { local: { name: 'local' } };
       const hostKey = ev.host || 'local';
-      if (!dimMeta.host[hostKey]) dimMeta.host[hostKey] = { name: ev.aname || hostKey };
+      // (a row that an ACCOUNT paid for is called by the account, `aname`: only what that machine's own sign-in paid for says the machine's name)
+      if (!dimMeta.host[hostKey] || (ev.atype === 'host' && dimMeta.host[hostKey].name === hostKey)) dimMeta.host[hostKey] = { name: (ev.atype === 'host' && ev.aname) || hostKey };
+      if (elsewhere(ev) && ev.cwd) { if (!dimMeta.project) dimMeta.project = {}; dimMeta.project[keyOf.project] = dimMeta.project[keyOf.project] || { host: ev.host, path: ev.cwd }; }
       if (!dimMeta.model) dimMeta.model = {};
       if (!dimMeta.model[keyOf.model]) dimMeta.model[keyOf.model] = { be: ev.be || 'claude' };
       // B-d578 P1-b follow (r1131 item 2): WHICH provider accounts ran this model at an unknown price — the «Add a price»
@@ -3443,7 +3454,7 @@ class UsageHistory {
     const keyOf = {
       day: d.day, model: cv.model || 'unknown', backend: cv.be || 'claude', account: acctKey,
       billing: billingKeyOf(cv),
-      project: cv.cwd || 'unknown', mode: cv.mode || 'unknown', host: cv.host || 'local', hour: d.hour, weekday: d.weekday,
+      project: projectKeyOf(cv), mode: cv.mode || 'unknown', host: cv.host || 'local', hour: d.hour, weekday: d.weekday,
       session: own ? own.row : cv.sid, pool: cv.pool || null, origin: cv.origin || 'unknown',
     };
     for (const dim of Object.keys(dims)) {
@@ -3468,7 +3479,8 @@ class UsageHistory {
     }
     if (!dimMeta.host) dimMeta.host = { local: { name: 'local' } };
     const hostKey = cv.host || 'local';
-    if (hostKey !== 'local' && earliest('h\x1f' + hostKey)) dimMeta.host[hostKey] = { name: cv.aname || hostKey };
+    if (hostKey !== 'local') { if (cv.atype === 'host' && cv.aname && earliest('h\x1f' + hostKey)) dimMeta.host[hostKey] = { name: cv.aname }; else if (!dimMeta.host[hostKey]) dimMeta.host[hostKey] = { name: hostKey }; }   // (as _aggRow: an account's name is no machine's)
+    if (elsewhere(cv) && cv.cwd) { if (!dimMeta.project) dimMeta.project = {}; dimMeta.project[keyOf.project] = dimMeta.project[keyOf.project] || { host: cv.host, path: cv.cwd }; }
     if (!dimMeta.model) dimMeta.model = {};
     if (earliest('m\x1f' + keyOf.model)) dimMeta.model[keyOf.model] = { be: cv.be || 'claude' };
     if (unpriced) { const at = st.unpricedAt || (st.unpricedAt = new Map()), by = at.get(keyOf.model) || at.set(keyOf.model, new Map()).get(keyOf.model); if (!(by.get(cv.acct) <= cv.first)) by.set(cv.acct, cv.first); }
@@ -3550,6 +3562,7 @@ function holdRoadInstall() {
 
 
 module.exports = { UsageHistory, DEFAULT_PRICING, PRICE_ROW_FIELDS, SUPERSEDED_DEFAULTS, priceAt, REMEDY_STATES, ackOf };
+module.exports.machinesSaid = machinesSaid; // the usage route: what another machine is called now
 module.exports.setCatalogPricing = setCatalogPricing; // lane cli-update-needs-nothing: the installed Claude Code's price layer
 module.exports.onPriceDisagreements = onPriceDisagreements;
 /** B-574d (主开发 r5013 (b)): the prices save's answer — a save the DISK refused (an fs error: its syscall) is the SERVER's failure (500), its

@@ -52,14 +52,16 @@ const all = await ask({});
 const dist = (dim) => (all.body.groups?.[dim] || []).length;
 /** the days its rows lie on by one zone's clock (none: UTC, the fixture's own) — the answer's days are this instance's (row B-6631 unit 4) */
 const daysIn = (zone) => { const Z = require(path.join(REPO, 'src/zone-days.js')).daysOf(zone), hist = path.join(dataDir, 'usage-history'), out = new Set(); for (const f of fs.readdirSync(hist)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(hist, f), 'utf8').split('\n')) if (l) out.add(Z.at(JSON.parse(l).ts).day); return out.size; };
+/** the folders its rows were done in, and their crosses with an origin: one path on two machines is two (the fixture lays each of its 940 paths on up to four) */
+const FOLDERS = (() => { const hist = path.join(dataDir, 'usage-history'), own = new Set(), cross = new Set(), paths = new Set(); for (const f of fs.readdirSync(hist)) if (/^events-.*\.ndjson$/.test(f)) for (const l of fs.readFileSync(path.join(hist, f), 'utf8').split('\n')) if (l) { const e = JSON.parse(l), k = JSON.stringify([e.host || null, e.cwd]); paths.add(e.cwd); own.add(k); cross.add(k + e.origin); } return { paths: paths.size, n: own.size, cells: cross.size }; })();
 const both = await ask({ pivot: 'session:origin,project:origin' });
-ok(all.code === 200 && all.body.totals.requests === rows && dist('session') === SHAPE.sessions && dist('project') === SHAPE.projects && dist('day') === daysIn(all.body.clock.zone) && daysIn(null) === SHAPE.days
+ok(all.code === 200 && all.body.totals.requests === rows && dist('session') === SHAPE.sessions && FOLDERS.paths === SHAPE.projects && FOLDERS.n > SHAPE.projects && dist('project') === FOLDERS.n && dist('day') === daysIn(all.body.clock.zone) && daysIn(null) === SHAPE.days
   && dist('model') === SHAPE.models && dist('account') === SHAPE.accounts && dist('host') === SHAPE.hosts && dist('mode') === SHAPE.modes && dist('pool') === SHAPE.pools,
   `the distinct keys are the real ones (sessions ${dist('session')}, projects ${dist('project')}, days ${dist('day')}, models ${dist('model')}, accounts ${dist('account')}, hosts ${dist('host')})`,
   { requests: all.body.totals.requests, rows, session: dist('session'), project: dist('project'), day: dist('day'), model: dist('model'), account: dist('account'), host: dist('host'), mode: dist('mode'), pool: dist('pool') });
 const so = both.body.pivots?.['session:origin'] || [], po = both.body.pivots?.['project:origin'] || [];
 const cells = (p) => p.reduce((s, r) => s + Object.keys(r.cells).length, 0);
-ok(so.length === SHAPE.sessions && cells(so) === SHAPE.sessions + SHAPE.multiOriginSessions && po.length === SHAPE.projects && cells(po) === SHAPE.projectOrigins,
+ok(so.length === SHAPE.sessions && cells(so) === SHAPE.sessions + SHAPE.multiOriginSessions && po.length === FOLDERS.n && cells(po) === FOLDERS.cells,
   `the crosses too: session×origin ${cells(so)} cells over ${so.length} sessions, project×origin ${cells(po)} over ${po.length} projects`, { so: so.length, soCells: cells(so), po: po.length, poCells: cells(po) });
 
 console.log('② no pivot asked ⇒ none answered (the first paint)');
@@ -102,8 +104,10 @@ const judge = (w, d) => {
   const load = w.slice(w.indexOf('  const load = async () => {'), w.indexOf('  const fill = async (gen, fq) => {'));
   if (!/const eager = state\.view === 'dash' \? panelPivots\(currentPanels\(\)\)\.filter\(\(k\) => !unboundedPivot\(k\)\) : \[\];\n\s*const pivots = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.eager\]\)\];/.test(load)) bad.push('the load does not ask for held + BOUNDED crosses only');
   if ((load.match(/qs\.set\('pivot'/g) || []).length !== 1) bad.push('the load sets `pivot` other than once');
+  // (the fourth: who used most in a folder, asked when a person looks at one — scripts/test-usage-folders.mjs ③)
+  const look = w.slice(w.indexOf('  const lookInto = '), w.indexOf('  const program = ')); if (!look.includes("qs.set('pivot', FOLDER_CROSSES); qs.set('only', 'pivots');") || (w.match(/FOLDER_CROSSES/g) || []).length !== 2) bad.push('the crosses of a folder are asked for elsewhere than at a look');
   // B-54e3: the ask the window makes by itself while a walk stands: what it holds and what is drawn, never a cross nobody has looked at
-  if (!/keys = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.Object\.keys\(state\.data\.pivots \|\| \{\}\)\]\)\]\.slice\(0, 8\);\s*if \(keys\.length\) qs\.set\('pivot', keys\.join\(','\)\);/.test(w) || (w.match(/qs\.set\('pivot'/g) || []).length !== 3) bad.push('the window\'s own ask asks for other splits than those held and drawn');
+  if (!/keys = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.Object\.keys\(state\.data\.pivots \|\| \{\}\)\]\)\]\.slice\(0, 8\);\s*if \(keys\.length\) qs\.set\('pivot', keys\.join\(','\)\);/.test(w) || (w.match(/qs\.set\('pivot'/g) || []).length !== 4) bad.push('the window\'s own ask asks for other splits than those held and drawn');
   if (!/const unboundedPivot = \(key\) => key\.split\(':'\)\.some\(\(dim\) => dim === 'session' \|\| dim === 'project'\);/.test(w)) bad.push('the unbounded rule moved');
   const askP = w.slice(w.indexOf('  const askPivots = async () => {'), w.indexOf('  const onScreen = '));
   if (!/qs\.set\('only', 'pivots'\);/.test(askP) || !/if \(gen !== state\.gen\) return;/.test(askP) || !/missing\.map\(\(k\) => \[k, got\.pivots\[k\] \|\| \[\]\]\)/.test(askP)) bad.push('the ask is not only=pivots / not dropped when a load overtook it / can re-ask an unanswered key');

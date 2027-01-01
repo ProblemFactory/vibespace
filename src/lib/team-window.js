@@ -54,10 +54,12 @@ export function stands(app, key) {
   const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), at = placeNow(s, w), asks = app.sessionAsks?.count?.(s) || 0;
   const now = sidebar._nowOf(s); return { does: kindOfNow(now.does), now, turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at, webuiId: id || null };
 }
+/** …or of what another computer's list, where this page has read it, says of it (the row of its card there) */
+export const listedRow = (sidebar, key) => { if (!sidebar) return null; const own = rowOf(sidebar, key); if (own) return own; for (const st of sidebar._wbRemoteHosts?.values() || []) for (const r of (st && st.sessions) || []) { const s = sidebar._remoteToCardSession(r); if (sameConversation(sidebar._memberKey(s), key)) return s; } return null; };
 /** its own window, as its card opens it */
 const openRow = (app, s) => { const c = rowContext(app, s); return s.status === 'stopped' ? runCommand('session.viewHistory', c) : s.status === 'tmux' ? runCommand('session.viewTmux', c) : s.webuiId && !s.runsIn ? runCommand('session.focusWindow', c) : enterRow(app, s, c.displayName); };
 /** …of the conversation `key`, or it is said that this page does not have it */
-export function openChatOf(app, key, name = '') { const s = rowOf(app.sidebar, key); if (s) return openRow(app, s); showToast(t('“{name}” is not on this page’s list of conversations now', { name: name || key }), { type: 'error' }); return undefined; }
+export function openChatOf(app, key, name = '') { const s = listedRow(app.sidebar, key); if (s) return openRow(app, s); showToast(t('“{name}” is not on this page’s list of conversations now', { name: name || key }), { type: 'error' }); return undefined; }
 
 /**
  * WHO LEADS IT, ASKED AND CHANGED. `facts`: the team as GET /api/teams/:id gave it; `pick`: the key that is chosen as the question opens. A new conversation is started in the form of every start and leads once it runs;

@@ -67,6 +67,9 @@ surviving transcript rotation/deletion.
 - **Daily trend** chart (at API prices, or tokens).
 - Breakdowns **by billing type, account, model, project, mode, cache
   efficiency, hour-of-day, weekday, and top sessions**.
+- A **project** on another computer has that computer's name before its path. Point
+  at a project to see the three conversations that used most in it; press it to open
+  one of them.
 - **Range** (7d / 30d / 90d / all / **custom from→to dates**), **backend** and
   **account** filters (the whole dashboard follows the selected account; a CLI
   login that IS a named account appears as one chip), and **CSV export**.

@@ -46,7 +46,7 @@ function keysOf(r) {
     backend: r.be || 'claude',
     account: ledgerKeyOf(r),
     billing: isThirdPartyAccount(r.acct) ? 'provider' : r.atype === 'api' ? 'api-key' : r.atype === 'subscription' ? 'subscription' : r.atype === 'codex-subscription' ? 'chatgpt' : r.atype === 'host' ? 'remote-host' : (r.acct ? 'unknown-account' : (r.be === 'codex' ? 'codex-cli-login' : 'cli-global-login')),
-    project: r.cwd || 'unknown',
+    project: !r.cwd ? 'unknown' : r.host && r.host !== 'local' ? r.host + ':' + r.cwd : r.cwd, // one path on two machines is two folders
     mode: r.mode || 'unknown',
     host: r.host || 'local',
     hour: String(r.hour),

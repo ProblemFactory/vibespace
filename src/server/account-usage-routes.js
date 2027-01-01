@@ -336,6 +336,7 @@ app.get('/api/usage-stats', async (req, res) => {
     // r3145 unit 2: the prices' state rides the answer — held: every cost reads «prices not known» on the page (they were priced at the
     // defaults for the estimate, never shown as the person's); torn / lifted: said once in place
     { const pf = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null; if (pf) answer = { ...answer, prices: pf }; }
+    if (!onlyPivots) answer = require('../usage-history.js').machinesSaid(answer, (id) => hosts.get(id)?.name);   // a machine by the name it has now, before each folder on it too
     res.json(onlyPivots ? pivotsOnly(answer, range.zone) : { ...answer, clock: clockOf(range, answer.range) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

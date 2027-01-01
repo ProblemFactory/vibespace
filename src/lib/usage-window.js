@@ -5,6 +5,9 @@
 import { t } from './i18n.js';
 import { num, stampAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { renderDashboard, PRESETS, destroyCharts, panelPivots, teamCell, teamPress, memberCells, ORIGIN_COLS, ORIGIN_ORDER, ORIGIN_META } from './usage-dashboard.js';
+import { folderRow, valueOf } from './usage-dashboard.js';
+import { FOLDER_CROSSES, folderShort, topIn, usedWords } from './usage-projects.js'; // PURE: who used most in a folder, and its row in words
+import { listedRow, openChatOf } from './team-window.js'; // THE door of a conversation by its key
 import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
@@ -186,6 +189,27 @@ export function openUsageWindow(app, opts = {}) {
     if (!r || !r.success) { showToast(t('The name was not taken away: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
     load();
   }; state.unname = unname;
+  /** WHO USED MOST IN A FOLDER (./usage-projects.js): the two crosses that say it are asked for when somebody first looks at one, and kept for as long as the figures they are of. An ask that failed is said, and a press asks again */
+  let looked = null;
+  const lookInto = (again, press = false) => {
+    const of = state.data && state.data.totals; if (looked && looked.of === of && !(press && looked.error)) { if (!looked.pivots && !looked.error) looked.wait.add(again); return looked; }
+    const mine = looked = { of, pivots: null, error: null, wait: new Set([again]) }, qs = filterQuery(); qs.set('pivot', FOLDER_CROSSES); qs.set('only', 'pivots');
+    fetchJson('/api/usage-stats?' + qs.toString()).then((got) => { if (!alive() || looked !== mine) return; if (!got || got.error || !got.pivots) mine.error = got?.error || t('the server did not answer'); else mine.pivots = got.pivots; for (const w of mine.wait) w(); });
+    return mine;
+  };
+  const program = (be) => getBackendMeta(be).label, partBy = { cacheHitRatio: 'totalTokens', sessions: 'requests' };   // (of a ratio, or of how many conversations, one conversation has no part)
+  const three = (key, metric, its) => topIn(key, { pivots: its.pivots, sessions: state.data?.groups?.session }, (c) => (metric === 'cost' ? barVal(c, metric) : valueOf(c, partBy[metric] || metric)));
+  const convOf = (x) => `${x.be}:${x.key}`, opens = (x) => !!listedRow(app.sidebar, convOf(x));
+  const folders = {
+    said(key, metric, again) { const its = lookInto(again); if (its.error) return [t('Could not load usage: {msg}', { msg: its.error })]; if (!its.pivots) return [t('Loading…')]; const most = three(key, metric, its); return [t('Used most in it:'), ...most.map((x) => usedWords(x, t, program)), ...(most.some(opens) ? [t('Press to open one of them')] : [])]; },
+    press(key, metric, at, second = false) {
+      if (second && !document.querySelector('.usage-folder-menu')) return;   // (put away while the answer was on its way)
+      const its = lookInto(() => folders.press(key, metric, at, true), !second), r = (state.data?.groups?.project || []).find((x) => x.key === key) || { key };
+      const most = its.pivots ? three(key, metric, its) : [], line = (x) => { const label = usedWords(x, t, program); return opens(x) ? { label, action: () => openChatOf(app, convOf(x), x.name || '') } : { label, off: t('not on this page’s list of conversations now') }; };
+      const lines = its.error ? [{ caption: t('Could not load usage: {msg}', { msg: its.error }) }] : !its.pivots ? [{ caption: t('Loading…') }] : [{ caption: most.some(opens) ? t('Used most in it, press one to open it:') : t('Used most in it:') }, ...most.map(line)];
+      showContextMenu(at.x, at.y, [{ caption: r.name || r.key }, ...lines], 'context-menu', { extraClass: 'usage-folder-menu' });
+    },
+  };
   const currentPanels = () => {
     const saved = app.settings.get('usage.dashboard');
     return Array.isArray(saved) && saved.length ? saved : PRESETS().overview.panels;
@@ -458,7 +482,7 @@ export function openUsageWindow(app, opts = {}) {
         // The parent project's cwd since 2026-09-10 (an agent's own worktree is
         // no longer its own project row); the origin split rides the tooltip.
         // (the split joins the hover once the section has been on screen — B-f95d ②)
-        withPivot('project:origin', renderGroup(t('By project'), d.groups.project, state, { path: true, originSplit: pivotMap(d, 'project:origin') })),
+        withPivot('project:origin', renderGroup(t('By project'), d.groups.project, state, { path: true, folders, originSplit: pivotMap(d, 'project:origin') })),
         renderGroup(t('By mode'), d.groups.mode, state, { small: true }),
         renderHours(d, state.metric),
         renderWeekdays(d, state.metric),
@@ -477,7 +501,7 @@ export function openUsageWindow(app, opts = {}) {
           render();
         },
         partial: isEarlyPartial(d),   // B-cdad: «so far» on every panel of an early answer
-        teams: { open: state.open, asked: state.asked, go: toTeam, unname },
+        teams: { open: state.open, asked: state.asked, go: toTeam, unname, folders },
         pivotHere,
       });
     }
@@ -974,17 +998,17 @@ function renderGroup(title, rows, state, opts = {}) {
   for (const r of list) {
     let label = r.key;
     if (opts.badge && r.name) label = r.name;
-    if (opts.path && r.key !== 'unknown') label = r.key.split('/').slice(-2).join('/');
+    if (opts.path) label = folderShort(r);
     if (opts.session) label = r.name || r.key.slice(0, 8); // name from session-meta (VibeSpace sessions)
     let badge = opts.badge && r.type ? typeBadge(r.type, r.deleted) : '';
     if (opts.beIcon || opts.badge || opts.session) badge = beIc(r.be || (opts.badge ? bucketBe(r) : null)) + badge;
-    let title2 = opts.path ? r.key : (opts.session ? r.key : label);
+    let title2 = opts.path ? r.name || r.key : (opts.session ? r.key : label);
     // Origin split on hover: a project row is the sum of the conversation's own
     // requests and everything its agents ran FOR it — the row itself cannot say
     // which, so the tooltip does.
     const split = opts.originSplit ? originSplitText(opts.originSplit[r.key], metric) : '';
     if (split) title2 += '\n' + split;
-    sec.appendChild(barRow(label, r, max, metric, { badge, title: title2 }));
+    const row = barRow(label, r, max, metric, { badge, title: title2 }); sec.appendChild(row); if (opts.folders) folderRow(row, r.key, metric, opts.folders);
   }
   return sec;
 }
