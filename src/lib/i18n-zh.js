@@ -615,8 +615,8 @@ export default {
   "Auto-allowed (bypass): {tool} — {head}": "自动放行（bypass）：{tool} — {head}",
   "Auto-allowed (bypass), but the CLI did not run it: {tool} — {why}": "已自动放行（bypass），但 CLI 没有执行：{tool} — {why}",
   "VibeSpace answered this permission prompt because the conversation runs in bypass mode. Asked: {reason}": "此对话以 bypass 模式运行，VibeSpace 已代为放行这次权限询问。询问原因：{reason}",
-  "Answer Claude Code’s own safety prompts in bypass mode": "在 bypass 模式下代答 Claude Code 自身的安全确认",
-  "In bypassPermissions conversations VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.": "在 bypassPermissions 对话中，VibeSpace 也会代答 CLI 自身的安全检查确认——不会再有东西等你点；每次自动放行都会在对话里记一行。关闭：这些确认照旧显示权限卡片。其他权限模式下从不生效。",
+  "Where everything is allowed, answer Claude Code’s own safety prompts too": "全部放行时，Claude Code 自身的安全确认也代你答",
+  "In conversations with “Allow everything, never ask”, VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.": "在「全部放行，不问」的对话中，VibeSpace 也会代答 CLI 自身的安全检查确认——不会再有东西等你点；每次自动放行都会在对话里记一行。关闭：这些确认照旧显示权限卡片。其他权限模式下从不生效。",
   "Auto-allowed under bypass": "bypass 下自动放行",
   "{n} this run": "本次运行 {n} 次",
   "Harness message · {level}": "Harness 消息 · {level}",
@@ -900,9 +900,7 @@ export default {
   "Publish (HTTPS backend → https://host:port passthrough)": "发布（HTTPS 后端 → https://host:port 直通）",
   "Publish (raw TCP → tcp://host:port)": "发布（原始 TCP → tcp://host:port）",
   "resumed after an interruption": "中断后已续跑",
-  "Bypass": "跳过确认",
   "Plan": "规划模式",
-  "Accept Edits": "自动接受编辑",
   "Auto (model default)": "自动（模型默认）",
   "Low": "低",
   "Medium": "中",
@@ -935,9 +933,6 @@ export default {
   "one of the CLI's own names": "这是 CLI 自己的名称之一",
   "a name may not start with remote": "名称不能以 remote 开头",
   "a reserved name": "保留名称",
-  "Read Only": "只读",
-  "Safe Yolo": "安全 Yolo",
-  "Yolo": "Yolo",
   "Folders (sessions by directory)": "文件夹（按目录分组会话）",
   "Task Groups": "任务组",
   "Task Groups cannot be read right now, so this backup leaves them out — For you says why": "任务组暂时无法读取，这次备份不包含它们——原因见「待你处理」",
@@ -4927,7 +4922,6 @@ export default {
   "The plugin list could not be saved on the server — nothing changed. Try again in a minute.": "服务器上的插件列表没能保存——什么都没有改变。请过一分钟再试。",   // B-574d: a write that failed
   "Plugin enabled": "插件已启用",
   "OpenCode": "OpenCode",
-  "Build": "构建",
   "A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it a chat takes this default, as the server log says, and a terminal is given no model).": "agent 提供的模型 id（provider/model，如 opencode/big-pickle）——列表在第一个会话启动后由 agent 填充；留空则使用 agent 默认值。适用于新建会话：恢复的对话保留 OpenCode 自己会话记录里的模型（需要 OpenCode 后台服务；没有它时，聊天采用此默认值，服务器日志会说明，终端则不指定模型）。",
   "Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them).": "新 OpenCode 会话的默认模式：build 按其权限规则执行工具，plan 只提方案、不编辑项目文件（它运行的命令仍可能改动文件）。",
   "Extra OpenCode CLI args appended when starting an OpenCode session.": "启动 OpenCode 会话时追加的额外 CLI 参数。",
@@ -7518,18 +7512,18 @@ export default {
   "Default — work in the folder, ask for more": "默认——在文件夹内工作，超出时询问",
   "Read only — change nothing": "只读——不做任何修改",
   "Work freely, ask only when something fails": "自由工作，只在出错时询问",
-  "Never ask (full access)": "从不询问（完全访问）",
+  "Allow everything, never ask": "全部放行，不问",
   "Build — make changes": "构建——进行修改",
   "Plan only — proposes before it edits; a command can still change files": "仅规划——先提方案再改文件；它运行的命令仍可能改动文件",
   "Default (Claude Code’s own setting)": "默认（Claude Code 自己的设置）",
   "Ask before acting": "操作前询问",
   "Edit files freely, ask before commands": "自由编辑文件，运行命令前询问",
   "Auto — a safety check decides": "自动——由安全检查决定",
-  "Never ask — refuse what is not pre-approved": "从不询问——拒绝未预先批准的操作",
+  "Only what was allowed beforehand, never ask": "只做提前允许过的，别的都拒绝，不问",
   "also runs: {cmds}": "还会运行：{cmds}",
   "Always allow: {rules}": "始终允许：{rules}",
   "Let the agent use VibeSpace's own tools without asking": "让 agent 无需询问即可使用 VibeSpace 自带的工具",
-  "VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (Never ask), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.": "VibeSpace 自带的 agent 工具——它的浏览器（vibespace-browser）、状态、任务、收件箱、消息、桌面窗口、频道、手册，以及它已发布页面的列表——在任何权限模式下运行时都不再每一步弹出权限卡片。仅限这些工具：其他命令仍会询问，一条命令行中运行其他东西的部分也会询问。启动后台 shell 命令（vibespace-job run）仍会询问，因为它可以运行任何东西；发布页面（vibespace-page publish）每次都会询问，除非会话以完全访问（从不询问）模式运行——那时它照旧直接运行。代价是：agent 能读到的任何内容，都可以不经询问输入或上传到网页中——但从 ~/.claude、~/.ssh、~/.vibespace、~/.codex 或 VibeSpace 的账号存储上传文件会被浏览器工具拒绝。浏览器工具写文件（截图、PDF、下载）也只写到项目目录、/tmp 或 ~/Downloads——绝不覆盖你的密钥、登录凭据或配置。关闭 = 每一步都重新询问。对新启动和恢复的会话生效；不会写入你的 Claude 设置文件。",
+  "VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (“Allow everything, never ask”), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.": "VibeSpace 自带的 agent 工具——它的浏览器（vibespace-browser）、状态、任务、收件箱、消息、桌面窗口、频道、手册，以及它已发布页面的列表——在任何权限模式下运行时都不再每一步弹出权限卡片。仅限这些工具：其他命令仍会询问，一条命令行中运行其他东西的部分也会询问。启动后台 shell 命令（vibespace-job run）仍会询问，因为它可以运行任何东西；发布页面（vibespace-page publish）每次都会询问，除非会话以完全访问（「全部放行，不问」）运行——那时它照旧直接运行。代价是：agent 能读到的任何内容，都可以不经询问输入或上传到网页中——但从 ~/.claude、~/.ssh、~/.vibespace、~/.codex 或 VibeSpace 的账号存储上传文件会被浏览器工具拒绝。浏览器工具写文件（截图、PDF、下载）也只写到项目目录、/tmp 或 ~/Downloads——绝不覆盖你的密钥、登录凭据或配置。关闭 = 每一步都重新询问。对新启动和恢复的会话生效；不会写入你的 Claude 设置文件。",
   "also used by {n} other conversation(s) — detach it instead": "另有 {n} 个会话也在用它 — 请改为解除附着",
   "Browsers at once": "浏览器上限",
   "Browsers one conversation may run at once": "一个会话可同时运行的浏览器数",
@@ -14108,7 +14102,7 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新的 Antigravity 会话起步用的模型 slug（留空 = 沿用 Antigravity 自己的选择）。「agy models」 会列出你的登录可用的模型；未知的 slug 会被点名拒绝。",
   "Default effort": "默认推理强度",
   "Reasoning effort for new Antigravity sessions (--effort).": "新 Antigravity 会话的推理强度（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；“从不询问”则全部执行。",
+  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；「全部放行，不问」则全部执行。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "启动 Antigravity 会话时追加的 Antigravity CLI 参数。",
   "Default (your saved Antigravity mode, else Auto where available)": "默认（用你在 Antigravity 里保存的模式；没保存过就用自动，前提是能用）",
   "{who} wants to run a command with a stored secret": "{who} 想用保险库里的密钥运行一条命令", // lane vault-run-door
@@ -14880,7 +14874,7 @@ export default {
   "allowed, asks no more": "允许，不再询问",
   "default": "默认",
   "Click: default → ✓ allow (asks no more) → ✗ remove → default": "点一下：默认 → ✓ 允许（不再询问）→ ✗ 拿掉 → 默认",
-  "Permission mode is bypass: a ✓ changes nothing (nothing asks anyway); a ✗ still removes the tool": "权限模式是 bypass：✓ 没有区别（本来就不问）；✗ 仍然把工具拿掉",
+  "With “Allow everything, never ask”, a ✓ changes nothing; a ✗ still removes the tool": "选了「全部放行，不问」：✓ 没有区别；✗ 仍然把工具拿掉",
   "Available tools": "可用工具",
   "Claude Code’s own switch — not a VibeSpace rule": "Claude Code 自己的开关 —— 不是 VibeSpace 的规则",
   "Adds to the command line:": "命令行加上",
@@ -17669,7 +17663,7 @@ export default {
   "perm::Accept edits": "自动接受编辑",
   "perm::Plan only": "只做计划",
   "perm::Auto": "自动判断",
-  "perm::Pre-approved only": "仅限预先批准",
+  "perm::Allowed beforehand only": "只做提前允许过的",
   "perm::Read only": "只读",
   "perm::Ask on failure": "失败时询问",
   "No context reading yet — it is said after the first reply": "还没有上下文读数——第一次回复后显示",
@@ -19064,7 +19058,7 @@ export default {
   "Antigravity could not run that command: its command sandbox failed on this machine («{words}»).": "Antigravity 无法运行该命令：它的命令沙盒在这台机器上失败了（「{words}」）。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "What is known: the CLI's Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.": "已知情况：该 CLI 的设置页面写明其自动模式「默认在终端沙盒内运行终端命令」，但没有说明其他模式的行为。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "In a measured run on a machine like this one, the CLI's default mode failed the first command, and the agent's own second ask ran.": "在一台同类机器上的实测中，CLI 的默认模式下第一条命令失败了，代理自己再次请求后命令得以运行。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
-  "In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account's rights.": "在同类机器上的实测中，「从不询问」模式立即运行了该命令——此时所有工具都会不经询问直接获准，并以此账号的权限运行。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
+  "In a measured run on such a machine, the mode “Allow everything, never ask” ran the command at once — every tool is then approved without asking, with this account's rights.": "在同类机器上的实测中，「全部放行，不问」立即运行了该命令——此时所有工具都会不经询问直接获准，并以此账号的权限运行。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "Another harness can do the command work here.": "可以改用其他 harness 在这里执行命令。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "For whoever runs this machine:": "致这台机器的维护者：",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "account name": "账户名",   // B-47aa U1: the window fill panel

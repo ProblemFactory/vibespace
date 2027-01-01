@@ -259,6 +259,7 @@ export const FENCE_EXEMPT = Object.freeze([
   { file: 'src/artifacts.js', needle: 'AGENT_CONFIG_DIR', ids: ['antigravity', 'shell'], why: "keyed by the agent's config DOTDIR, not its id: antigravity's is .gemini (listed); a terminal has none" },
   { file: 'src/harness-settings.js', needle: 'HARNESS_SETTINGS', ids: ['shell'], why: 'shell declares no settings table (the contract allows none)' },
   { file: 'src/harness-settings-words.js', needle: 'HARNESS_SETTINGS_WORDS', ids: ['shell'], why: 'B-82b8: the words of the declared settings tables — shell declares no settings table, so it has no words' },
+  { file: 'src/harness-settings-words.js', needle: 'PERMISSION_MODE_WORDS', ids: ['shell'], why: 'the words of each agent program\'s permission modes: a terminal is no agent and has none' },
   { file: 'src/harnesses/predict-adapters.js', needle: "claude: () => require('./claude-predict.js')", ids: ['opencode', 'shell'], why: 'the prediction adapters BY SOURCE (usage-predict pick 3): a harness that states no quota (NULL_QUOTA: predict { none }) has no row, and a missing row reads no prior — the safe default; a new harness WITH a quota is flagged here until it names its adapter' },
   { file: 'src/lib/app.js', needle: 'BACKEND_SESSION_OPTIONS', ids: ['shell'], why: 'a terminal has no model / effort options' },
   { file: 'src/lib/manage-agents.js', needle: 'BACKENDS', ids: ['shell'], why: "the Agents panel's CLI rows (a login / update / install command each, OpenCode's from the hub: src/server/harness-setup.js): a terminal is no CLI" },

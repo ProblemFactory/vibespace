@@ -305,7 +305,7 @@ let listedAsSent = '';
 // a command that RAN: never a card. The card says ONLY what is known, each with where it comes from (r6248): the CLI's Settings page's own sentence on its
 // automatic mode (docs/kb-features.md quotes it, with the page's title and the day it was read) and that the page does not say what
 // the other modes do; the coordinator's measured runs on such a machine (r6378 / r6384: the default mode failed the first command and
-// the agent's own second ask ran; «Never ask» ran it at once, its plain cost said beside it); another harness;
+// the agent's own second ask ran; «Allow everything, never ask» ran it at once, its plain cost said beside it); another harness;
 // and, for whoever runs the machine, the machine check's answer (AGY_WEBUI_SANDBOX_FACT: the hub's src/machine-probes.js
 // nestedProcFact for the machine this runs on — none yet ⇒ «no answer yet»; a refused FIRST step, «userns-closed», is said as the
 // step refused, never as the machine's fault nor the CLI's own).
@@ -327,7 +327,7 @@ function sandboxCardWords(fact) {
   return [`Antigravity could not run that command: its command sandbox failed on this machine («${SANDBOX_WORDS.slice(0, 200)}»).`,
     'What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.',
     'In a measured run on a machine like this one, the CLI\'s default mode failed the first command, and the agent\'s own second ask ran.',
-    'In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account\'s rights.',
+    'In a measured run on such a machine, the mode “Allow everything, never ask” ran the command at once — every tool is then approved without asking, with this account\'s rights.',
     'Another harness can do the command work here.',
     'For whoever runs this machine:',
     sandboxCheckWords(fact)].join(' ');
@@ -1217,7 +1217,7 @@ function resolveSoftDeny(msg) {
   const later = !!(activePrompt || promptQueue.length), then = later ? ' It begins once what runs or waits now is done.' : '', tool = d.tool === 'a tool' ? '' : d.tool;   // (it goes behind what waits)
   if (pick === 'rule') {
     const w = addAllowRule(d.rule);
-    if (!w.ok) { notice('error', `${d.rule} was NOT added: ${w.why}. Nothing was retried — send the turn again, or switch this conversation to “Never ask”.`, 'soft-deny-rule-failed'); return; }
+    if (!w.ok) { notice('error', `${d.rule} was NOT added: ${w.why}. Nothing was retried — send the turn again, or switch this conversation to “Allow everything, never ask”.`, 'soft-deny-rule-failed'); return; }
     notice('info', `Allowed ${d.rule} for this Google account (its own Antigravity settings) — Antigravity restarts on this conversation and retries ${d.tool}.${then}`, 'soft-deny-rule', { says: { code: 'agy-rule', rule: d.rule, tool, later } });
     // agy reads its settings when it starts: the retry runs on a restarted process (queued behind the restart)
     if (activePrompt) pendingRestart = pendingRestart || `rule ${d.rule}`; else restartChild(`rule ${d.rule}`);

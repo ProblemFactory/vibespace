@@ -466,7 +466,7 @@ try {
     const nonEmpty = opts.filter((o) => o.v);
     check('the options come from the CLI\'s modes (dontAsk / bypassPermissions / plan among them)', verdictOf(['dontAsk', 'bypassPermissions', 'plan'].every((v) => opts.some((o) => o.v === v))), opts);
     check('no option reads as a bare protocol value — each is words, then its raw value as a hint', nonEmpty.length >= 5 && verdictOf(nonEmpty.every((o) => o.t !== o.v && o.t.endsWith(' · ' + o.v))), nonEmpty);
-    check('bypassPermissions reads "Never ask (full access) · bypassPermissions"', opts.find((o) => o.v === 'bypassPermissions')?.t === 'Never ask (full access) · bypassPermissions');
+    check('bypassPermissions reads "Allow everything, never ask · bypassPermissions"', opts.find((o) => o.v === 'bypassPermissions')?.t === 'Allow everything, never ask · bypassPermissions');
     check('the values stay the protocol strings (what --permission-mode takes)', verdictOf(opts.every((o) => o.v === '' || /^[a-zA-Z]+$/.test(o.v))));
     await escape();
     await evalJs(`localStorage.setItem('vibespace.lang', 'zh'); true`);
@@ -477,7 +477,7 @@ try {
     await waitFor(dialogVisible, 5000);
     await waitFor(`[...document.querySelectorAll('#input-permission option')].some((o) => o.value === 'dontAsk')`, 8000);
     const zh = await evalJs(`[...document.querySelectorAll('#input-permission option')].find((o) => o.value === 'bypassPermissions')?.textContent`);
-    check('zh: the same option reads "从不询问（完全访问） · bypassPermissions"', zh === '从不询问（完全访问） · bypassPermissions', zh);
+    check('zh: the same option reads "全部放行，不问 · bypassPermissions"', zh === '全部放行，不问 · bypassPermissions', zh);
     await escape();
     await evalJs(`localStorage.setItem('vibespace.lang', 'en'); true`);
     await cdp('Page.reload', {});

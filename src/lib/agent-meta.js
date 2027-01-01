@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 // against the server row) and never a hand-copied boolean that disagrees with
 // the list next to it.
 import { statusBarOf } from '../status-bar-facts.js'; // PURE (lane agy-status-bar-facts): the status-bar facts row
+import { modeFacesOf } from '../harness-settings-words.js'; // PURE: the words of a permission mode, one table for every door
 import { effortVerdict, effortDoorView } from '../effort-verdict.js'; // PURE (lane lg-providers, 主开发 r5749): THE model / effort verdict every door reads
 import { SEND_DOOR_TABLE as SHARED_SEND_DOOR_TABLE, sendDoors, deriveInputModes, notificationDelivery, worktreeCaps as serverWorktreeCaps, NO_WORKTREE, NO_CHECKPOINTS, worktreePick, worktreeLatchWrite, capsOf as serverCapsOf, subagentView as serverSubagentView, toolAllowlistArgs, forkMinterOf } from '../backend-caps.js';
 
@@ -66,9 +67,9 @@ export const BACKEND_META = {
     // Offline seed for the permission-mode dropdown before the first status
     // (the live list comes from the session's chatStatus.permissionModes).
     permissionModes: ['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto'],
-    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
-    // bar for THIS harness (its own meaning of a value; no file branches on the harness)
-    permissionModeFaces: { default: 'Ask each time', manual: 'Ask each time', acceptEdits: 'Accept edits', bypassPermissions: 'Allow all', plan: 'Plan only', auto: 'Auto', dontAsk: 'Pre-approved only' },
+    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, for THIS harness, beside
+    // the mode's sentence in the one table of both (src/harness-settings-words.js PERMISSION_MODE_WORDS)
+    permissionModeFaces: modeFacesOf('claude'),
     // THE DECLARED UI ROW (lane dc-client-billing, 2026-10-04): billing words, the accounts-store default field,
     // the usage bucket, effort/lock facts and the legacy id forms — the chrome reads THESE, never an id. The
     // client META mirrors it key for key (test-harness-contract deep-compares). effortExtras (lane effort-ultracode): the effort
@@ -131,9 +132,9 @@ export const BACKEND_META = {
     hostSignIn: { folder: 'codex-subs', envVar: 'CODEX_HOME', command: 'codex login --device-auth' },
     settingsPrefix: 'codex',
     permissionModes: ['default', 'read-only', 'safe-yolo', 'yolo'],
-    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
-    // bar for THIS harness (its own meaning of a value; no file branches on the harness)
-    permissionModeFaces: { default: 'Default', 'read-only': 'Read only', 'safe-yolo': 'Ask on failure', yolo: 'Allow all' },
+    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, for THIS harness, beside
+    // the mode's sentence in the one table of both (src/harness-settings-words.js PERMISSION_MODE_WORDS)
+    permissionModeFaces: modeFacesOf('codex'),
     // Effort rows that deserve a one-line hint (B-21e4 item 3): 'ultra' is
     // codex 0.153's multi-agent delegation level — the model spawns sub-agent
     // threads, which burn extra usage. Offered only when the served model's
@@ -173,9 +174,9 @@ export const BACKEND_META = {
     caps: { fork: !!serverCapsOf('opencode').fork, forkAtMessage: false, checkpoints: serverCapsOf('opencode').checkpoints, review: false, renameWriteback: false, autoResume: { signal: false, resume: 'prompt', supported: false }, accounts: false, peerDelivery: 'stash-only', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'reorder', 'edit'] }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: false, closed: true, values: [] }, worktree: NO_WORKTREE, permissionRules: { source: 'serve-config', session: false, instance: true, liveVerb: false }, toolAllowlist: null },
     settingsPrefix: 'opencode',
     permissionModes: ['build', 'plan'],
-    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
-    // bar for THIS harness (its own meaning of a value; no file branches on the harness)
-    permissionModeFaces: { build: 'Make changes', plan: 'Plan only' },
+    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, for THIS harness, beside
+    // the mode's sentence in the one table of both (src/harness-settings-words.js PERMISSION_MODE_WORDS)
+    permissionModeFaces: modeFacesOf('opencode'),
     // The STORE (stopped conversations: list/open/resume/fork) runs behind a
     // built-in plugin that is OFF by default (2026-09-07 owner decision) —
     // the id is the mirror of the harness descriptor's store.servicePlugin,
@@ -210,10 +211,10 @@ export const BACKEND_META = {
     caps: { fork: !!serverCapsOf('antigravity').fork, forkAtMessage: false, checkpoints: serverCapsOf('antigravity').checkpoints, review: false, renameWriteback: false, autoResume: { signal: true, resume: 'prompt', supported: true, only: 'bound-move' }, accounts: true, peerDelivery: 'rpc-queue', inputModes: deriveInputModes({ queue: true, queueVerbs: ['remove', 'steer', 'reorder', 'edit'], steerJoinsTurn: false, queuedAtEnd: 'not-delivered', frameRemove: 'handed-back' }), turnState: 'authoritative', inProgressTools: false, responseStyle: { live: false, closed: true, values: [] }, worktree: NO_WORKTREE, permissionRules: { source: null, session: false, instance: false, liveVerb: false }, toolAllowlist: null },
     settingsPrefix: 'antigravity',
     permissionModes: ['accept-edits', 'auto', 'plan', 'bypassPermissions'],
-    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, read by the
-    // bar for THIS harness (its own meaning of a value; no file branches on the harness). The last three are no pick (B-2063 A): the two
-    // names its init says at a start with none picked, each by the CLI's own word, and `default` = it named none yet
-    permissionModeFaces: { 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypassPermissions: 'Allow all', 'request-review': 'Request review', 'always-proceed': 'Allow all', default: 'Default' },
+    // the strip's FACE per mode (lane mask-value-shape — page §4's «全部放行»): a word of strip-faces.js PERM_FACES, for THIS harness, beside
+    // the mode's sentence in the one table of both (src/harness-settings-words.js PERMISSION_MODE_WORDS). Three are no pick (B-2063 A): the
+    // two names its init says at a start with none picked, each by the CLI's own word, and `default` = it named none yet
+    permissionModeFaces: modeFacesOf('antigravity'),
     // THE DECLARED UI ROW — mirrors src/harnesses/antigravity.js key for key (test-harness-contract deep-compares).
     ui: { billing: { globalLogin: 'Google login', cliLogin: 'Google login', pickLogin: 'Google login (Antigravity CLI)', pickLoginHost: 'Google login (on the host)', planSuffix: '', switchLogin: 'Google login', accountLogin: 'Google', defaultIdField: 'defaultAntigravityAccountId', apiKeys: false, longLivedToken: false, hostLogin: false, machineUsage: false, usage: null, globalUsageKey: null, estimates: false }, effortReport: null, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], modelEffort: 'slug-suffix', modelLock: true, legacyIds: false, resumeResend: false, subagents: 'cards', statusBar: { context: 'table', cache: true, odometer: true, model: true, duration: true, windows: [{ prefix: 'gemini-4-carbon', tokens: 1048576 }, { prefix: 'gemini-4-argon', tokens: 1048576 }, { prefix: 'gemini-3.8-flash', tokens: 1048576 }, { prefix: 'gemini-3.7-flash', tokens: 1048576 }, { prefix: 'gemini-3.6-flash', tokens: 1048576 }, { prefix: 'gemini-3.1-pro', tokens: 1048576 }] } },
   },

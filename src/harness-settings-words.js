@@ -15,6 +15,40 @@
 // applyHead: t(how)), a flag, an env name or a file's name has none and stays literal.
 const t = (s) => s;
 
+// THE WORDS OF A PERMISSION MODE, ONE PLACE FOR EVERY DOOR (主开发 r19954). Two modes were both called «Never ask»: the one lets everything through, the other refuses what nobody allowed beforehand, and three people who had never seen
+// the page took them for one another. program → the value its CLI takes → [the sentence a person reads where a mode is picked, the badge's short word]. Read by the chat's menu, the New Session form, the cards and the notices
+// (src/lib/permission-mode-labels.js), by the badge (src/lib/agent-meta.js permissionModeFaces) and by the options of the settings below; a limit of an automation key reads those. A value with no sentence is no pick: a name that the
+// program says of itself. Plain ESM cannot be required by the hub, so the table stands here and not beside its page.
+// PLAN, SAID TRULY (row B-11ef, by the vendors' own pages, read 2026-12-28): Claude Code holds back the edits of its file tools until a person approves, but a command that runs meanwhile, let through by its own check, can change files;
+// OpenCode's plan edits no project file, and its commands go by their own rules; Antigravity's is an instruction put before the message, and the rules of its tools stay as they are. None of them «changes nothing». Codex has no such mode
+// here: «Read only» is a sandbox, which does
+const EDITS = [t("Edit files freely, ask before commands"), 'Accept edits'], AUTO = [t("Auto — a safety check decides"), 'Auto'];
+const ASK = [t("Ask before acting"), 'Ask each time'], PLAN = [t("Plan only — proposes before it edits; a command can still change files"), 'Plan only'];
+const ALL = [t("Allow everything, never ask"), 'Allow all'];
+const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand only'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
+const PERMISSION_MODE_WORDS = {
+  claude: {
+    '': [t("Default (Claude Code’s own setting)")], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
+    acceptEdits: EDITS, auto: AUTO, bypassPermissions: ALL, dontAsk: BEFOREHAND, plan: PLAN,
+  },
+  codex: {
+    '': [t("Default — work in the folder, ask for more")], default: [t("Default — work in the folder, ask for more"), 'Default'],   // `default` = the program's own word for none picked (harness-settings `builtIn`)
+    'read-only': [t("Read only — change nothing"), 'Read only'], 'safe-yolo': [t("Work freely, ask only when something fails"), 'Ask on failure'], yolo: ALL,
+  },
+  opencode: { '': [t("Default")], build: [t("Build — make changes"), 'Make changes'], plan: PLAN },
+  antigravity: {   // agy 1.4.3: --mode accept-edits|auto|plan, bypass = --dangerously-skip-permissions
+    // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for
+    // this row. `default` = the bar's word for none picked, none named yet
+    '': [t("Default (your saved Antigravity mode, else Auto where available)")], default: [t("Default (your saved Antigravity mode, else Auto where available)"), 'Default'],
+    'accept-edits': EDITS, auto: AUTO, plan: PLAN, bypassPermissions: ALL,
+    'request-review': [null, 'Request review'], 'always-proceed': [null, 'Allow all'],   // (the two names that its init says at a start with none picked, B-2063 A)
+  },
+};
+/** the badge's short word per mode of one program (agent-meta's row) */
+const modeFacesOf = (id) => Object.fromEntries(Object.entries(PERMISSION_MODE_WORDS[id]).filter(([, w]) => w[1]).map(([mode, w]) => [mode, w[1]]));
+/** the options of a program's own setting, by the same sentences */
+const modeOptions = (id, modes) => Object.fromEntries(modes.map((m) => [m, PERMISSION_MODE_WORDS[id][m][0]]));
+
 const HARNESS_SETTINGS_WORDS = {
   claude: {
     category: t('Claude'),
@@ -36,7 +70,7 @@ const HARNESS_SETTINGS_WORDS = {
         label: t("Default permission mode"),
         description: t("Default Claude permission mode for new or resumed Claude sessions."),
         how: '--permission-mode',
-        options: { [""]: t("Default"), ["auto"]: t("Auto"), ["bypassPermissions"]: t("Bypass"), ["plan"]: t("Plan"), ["acceptEdits"]: t("Accept Edits") },
+        options: modeOptions('claude', ['', 'auto', 'bypassPermissions', 'plan', 'acceptEdits']),
       },
       defaultEffort: {
         label: t("Default effort level"),
@@ -64,7 +98,7 @@ const HARNESS_SETTINGS_WORDS = {
         label: t("Let the agent use VibeSpace's own tools without asking"),
         description: t("On: the agent uses VibeSpace’s own tools (its browser, status, inbox and the like) without asking at each step; publishing a page and starting a background command still ask."),
         how: t("VibeSpace's own agent tools run without asking; publishing a page still asks in a mode that asks anyway"),
-        details: [t("VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (Never ask), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.")], // lane ui-plain-words settings-9: the whole rule, under «详情»
+        details: [t("VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (“Allow everything, never ask”), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.")], // lane ui-plain-words settings-9: the whole rule, under «详情»
       },
       transcriptRetentionDays: {
         label: t("Keep Claude Code conversations for (days)"),
@@ -159,7 +193,7 @@ const HARNESS_SETTINGS_WORDS = {
         label: t("Default permission mode"),
         description: t("Default Codex permission mode for new or resumed Codex sessions."),
         how: '--permission-mode',
-        options: { [""]: t("Default"), ["read-only"]: t("Read Only"), ["safe-yolo"]: t("Safe Yolo"), ["yolo"]: t("Yolo") },
+        options: modeOptions('codex', ['', 'read-only', 'safe-yolo', 'yolo']),
       },
       defaultEffort: {
         label: t("Default effort level"),
@@ -209,7 +243,7 @@ const HARNESS_SETTINGS_WORDS = {
         label: t("Default permission mode"),
         description: t("Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them)."),
         how: '--permission-mode',
-        options: { [""]: t("Default"), ["build"]: t("Build"), ["plan"]: t("Plan") },
+        options: modeOptions('opencode', ['', 'build', 'plan']),
       },
       defaultExtraArgs: {
         label: t("Default extra args"),
@@ -242,9 +276,9 @@ const HARNESS_SETTINGS_WORDS = {
       },
       defaultPermissionMode: {
         label: t("Default permission mode"),
-        description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything."),
+        description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything."),
         how: '--mode · --dangerously-skip-permissions',
-        options: { [""]: t("Default"), ["accept-edits"]: t("Edit files freely, ask before commands"), ["auto"]: t("Auto — a safety check decides"), ["plan"]: t("Plan only — proposes before it edits; a command can still change files"), ["bypassPermissions"]: t("Never ask (full access)") },
+        options: modeOptions('antigravity', ['', 'accept-edits', 'auto', 'plan', 'bypassPermissions']),
       },
       defaultExtraArgs: {
         label: t("Default extra args"),
@@ -305,4 +339,4 @@ function wordsCensus(tables, words = HARNESS_SETTINGS_WORDS) {
   return out;
 }
 
-module.exports = { HARNESS_SETTINGS_WORDS, withWords, wordsCensus };
+module.exports = { HARNESS_SETTINGS_WORDS, PERMISSION_MODE_WORDS, modeFacesOf, withWords, wordsCensus };

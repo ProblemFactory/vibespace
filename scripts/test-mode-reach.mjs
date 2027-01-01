@@ -103,8 +103,7 @@ console.log('③ the census: every mode listed or shown elsewhere has an answer'
   const quoted = (src, re) => { const m = re.exec(src); return m ? [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]) : []; };
   const flag = quoted(text('src/server/cli-env.js'), /let PERMISSION_MODES = \[([^\]]+)\]/), agy = quoted(text('data/bin/agy-wrapper.js'), /const MODES = Object\.freeze\(\[([^\]]+)\]\)/);
   add('claude', 'flag', flag); add('antigravity', 'wrapper', agy); add('codex', 'table', Object.keys(CP.CODEX_MODES));
-  const words = text('src/lib/permission-mode-labels.js');
-  for (const b of Object.keys(lists)) { const at = words.indexOf(b === 'claude' ? 'switch (v) { // claude' : `backend === '${b}'`), cut = words.slice(at, words.indexOf('default: return null', at)); add(b, 'words', [...cut.matchAll(/case '([^']*)'/g)].map((x) => x[1])); }
+  for (const [b, rows] of Object.entries(require(path.join(REPO, 'src/harness-settings-words.js')).PERMISSION_MODE_WORDS)) add(b, 'words', Object.keys(rows).filter((m) => W.permissionModeWords(b, m, (s) => s)));
   const seen = Object.fromEntries(Object.entries(lists).map(([b, m]) => [b, m.size])), from = Object.fromEntries(Object.entries(lists).map(([b, m]) => [b, [...new Set([...m.values()].flat())].length]));
   const stated = Object.keys(BACKEND_CAPS).filter((b) => capsOf(b).modeReach).sort(), byRows = stated.filter((b) => capsOf(b).modeReach.kind === 'modes');
   ok(same(Object.keys(lists).sort(), stated) && flag.length >= 6 && agy.length >= 5 && from.claude === 5 && from.codex === 5 && from.antigravity === 5 && from.opencode === 4, 'the lists were read, each of them, and the programs they name are the ones whose row states what their modes promise', { seen, from, stated });

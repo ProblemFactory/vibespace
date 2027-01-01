@@ -199,7 +199,7 @@ console.log('§6 wiring + words: the door sits on the claude stdout path before 
   const row = schema && schema[D.SETTING];
   ok('settings row permissions.bypassAnswersAsks: boolean, default ON, liveApply, the plain words', gateOf(row) && row.type === 'boolean' && row.default === true && row.liveApply === true && gateOf(/safety-check prompts/.test(String(row.description))) && verdictOf(/every auto-allow is logged in the chat/.test(String(row.description))), row && { type: row.type, default: row.default });
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  for (const k of ['Auto-allowed (bypass): {tool} — {head}', 'Auto-allowed (bypass), but the CLI did not run it: {tool} — {why}', 'Answer Claude Code’s own safety prompts in bypass mode', 'Auto-allowed under bypass', '{n} this run']) {
+  for (const k of ['Auto-allowed (bypass): {tool} — {head}', 'Auto-allowed (bypass), but the CLI did not run it: {tool} — {why}', 'Where everything is allowed, answer Claude Code’s own safety prompts too', 'Auto-allowed under bypass', '{n} this run']) {
     ok(`zh + ja carry "${k.slice(0, 44)}"`, gateOf(zh.includes(JSON.stringify(k) + ':')) && verdictOf(ja.includes(JSON.stringify(k) + ':')));
   }
   ok('zh says 自动放行（bypass）', verdictOf(zh.includes('"自动放行（bypass）：{tool} — {head}"')));

@@ -615,8 +615,8 @@ export default {
   "Auto-allowed (bypass): {tool} — {head}": "自動許可（bypass）：{tool} — {head}",
   "Auto-allowed (bypass), but the CLI did not run it: {tool} — {why}": "自動許可（bypass）しましたが、CLI は実行しませんでした：{tool} — {why}",
   "VibeSpace answered this permission prompt because the conversation runs in bypass mode. Asked: {reason}": "この会話は bypass モードのため、VibeSpace がこの許可の確認に代わりに応答しました。理由：{reason}",
-  "Answer Claude Code’s own safety prompts in bypass mode": "bypass モードでは Claude Code 自身の安全確認に代わりに応答する",
-  "In bypassPermissions conversations VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.": "bypassPermissions の会話では、CLI 自身の安全チェックの確認にも VibeSpace が応答します。あなたを待つものはありません。自動許可はすべて会話に 1 行記録されます。オフ：これまでどおり許可カードが表示されます。ほかの許可モードでは適用されません。",
+  "Where everything is allowed, answer Claude Code’s own safety prompts too": "すべて許可のときは、Claude Code 自身の安全確認にも代わりに応答する",
+  "In conversations with “Allow everything, never ask”, VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.": "「すべて許可、確認しない」の会話では、CLI 自身の安全チェックの確認にも VibeSpace が応答します。あなたを待つものはありません。自動許可はすべて会話に 1 行記録されます。オフ：これまでどおり許可カードが表示されます。ほかの許可モードでは適用されません。",
   "Auto-allowed under bypass": "bypass で自動許可",
   "{n} this run": "今回の実行で {n} 回",
   "Harness message · {level}": "ハーネスのメッセージ · {level}",
@@ -899,9 +899,7 @@ export default {
   "Publish (HTTPS backend → https://host:port passthrough)": "公開（HTTPS バックエンド → https://host:port パススルー）",
   "Publish (raw TCP → tcp://host:port)": "公開（生 TCP → tcp://host:port）",
   "resumed after an interruption": "中断後に再開済み",
-  "Bypass": "確認スキップ",
   "Plan": "プランモード",
-  "Accept Edits": "編集を自動承認",
   "Auto (model default)": "自動（モデル既定）",
   "Low": "低",
   "Medium": "中",
@@ -934,9 +932,6 @@ export default {
   "one of the CLI's own names": "CLI 自身の名前のひとつです",
   "a name may not start with remote": "remote で始まる名前は使えません",
   "a reserved name": "予約済みの名前",
-  "Read Only": "読み取り専用",
-  "Safe Yolo": "セーフ Yolo",
-  "Yolo": "Yolo",
   "Folders (sessions by directory)": "フォルダ（ディレクトリ別セッション）",
   "Task Groups": "タスクグループ",
   "Task Groups cannot be read right now, so this backup leaves them out — For you says why": "タスクグループを今は読み込めないため、このバックアップには含まれません——理由は「あなた宛て」にあります",
@@ -4927,7 +4922,6 @@ export default {
   "The plugin list could not be saved on the server — nothing changed. Try again in a minute.": "サーバー上のプラグイン一覧を保存できませんでした——何も変わっていません。1分ほどしてからもう一度お試しください。",   // B-574d: a write that failed
   "Plugin enabled": "プラグインを有効にしました",
   "OpenCode": "OpenCode",
-  "Build": "ビルド",
   "A model id the agent offers (provider/model, e.g. opencode/big-pickle) — the list fills from the agent once a session has started; empty keeps the agent default. Applies to NEW sessions: a resumed conversation keeps the model OpenCode’s own session record names (that needs the OpenCode background service; without it a chat takes this default, as the server log says, and a terminal is given no model).": "エージェントが提供するモデル id（provider/model、例: opencode/big-pickle）。リストは最初のセッション開始後にエージェントから取得されます。空欄ならエージェントの既定値。新規セッションに適用されます：再開した会話は OpenCode 自身のセッション記録が示すモデルを保持します（OpenCode バックグラウンドサービスが必要。なければ、チャットにはこの既定値が適用されてサーバーログにその旨が出て、ターミナルにはモデルを指定しません）。",
   "Default OpenCode session mode for new sessions: build executes tools per its permission rules, plan proposes without editing the project’s files (a command can still change them).": "新しい OpenCode セッションの既定モード: build は権限ルールに従ってツールを実行し、plan はプロジェクトのファイルを編集せずに提案します（実行するコマンドがファイルを変えることはあります）。",
   "Extra OpenCode CLI args appended when starting an OpenCode session.": "OpenCode セッション起動時に追加する CLI 引数。",
@@ -7517,18 +7511,18 @@ export default {
   "Default — work in the folder, ask for more": "既定 — フォルダ内で作業し、それ以上は確認",
   "Read only — change nothing": "読み取り専用 — 何も変更しない",
   "Work freely, ask only when something fails": "自由に作業し、失敗したときだけ確認",
-  "Never ask (full access)": "確認しない（フルアクセス）",
+  "Allow everything, never ask": "すべて許可、確認しない",
   "Build — make changes": "ビルド — 変更を行う",
   "Plan only — proposes before it edits; a command can still change files": "計画のみ — 編集の前に提案するが、実行するコマンドはファイルを変えうる",
   "Default (Claude Code’s own setting)": "既定（Claude Code 自体の設定）",
   "Ask before acting": "操作の前に確認",
   "Edit files freely, ask before commands": "ファイルは自由に編集、コマンドの前に確認",
   "Auto — a safety check decides": "自動 — 安全チェックが判断",
-  "Never ask — refuse what is not pre-approved": "確認しない — 事前承認のない操作は拒否",
+  "Only what was allowed beforehand, never ask": "事前に許可したものだけ実行し、ほかは確認せず拒否",
   "also runs: {cmds}": "ほかに実行: {cmds}",
   "Always allow: {rules}": "常に許可: {rules}",
   "Let the agent use VibeSpace's own tools without asking": "エージェントが VibeSpace 自体のツールを確認なしで使えるようにする",
-  "VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (Never ask), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.": "VibeSpace 自体のエージェントツール — ブラウザ（vibespace-browser）、状態、タスク、受信箱、メッセージ、デスクトップウィンドウ、チャンネル、マニュアル、公開済みページの一覧 — は、どの権限モードでも一歩ごとに権限カードを出さずに実行されます。対象はこれらのツールだけです。ほかのコマンドは引き続き確認され、コマンドラインの中でほかのものを実行する部分も確認されます。バックグラウンドのシェルコマンドの開始（vibespace-job run）は何でも実行できるため引き続き確認され、ページの公開（vibespace-page publish）は毎回確認されます。ただしセッションがフルアクセス（確認しない）で動いている場合は、これまでどおり確認なしで実行されます。トレードオフ：エージェントが読めるものは、確認なしで Web ページに入力またはアップロードできます — ただし ~/.claude、~/.ssh、~/.vibespace、~/.codex、VibeSpace のアカウントストアからのアップロードはブラウザツールが拒否します。ブラウザツールがファイルを書き込む（スクリーンショット、PDF、ダウンロード）先もプロジェクトディレクトリ、/tmp、~/Downloads のみで、鍵・ログイン・設定を上書きすることはありません。オフ = 毎回また確認します。新しく開始・再開したセッションに適用され、Claude の設定ファイルには何も書き込みません。",
+  "VibeSpace's own agent tools — its browser (vibespace-browser), status, task, inbox, messages, desktop windows, channels, manuals, and the list of its published pages — run without a permission card for every step, in every permission mode. Only these tools: any other command still asks, and so does the part of a command line that runs something else. Starting a background shell command (vibespace-job run) still asks, because it can run anything, and publishing a page (vibespace-page publish) asks every time, unless the session runs with full access (“Allow everything, never ask”), where it runs as it always did. The trade-off: anything the agent can read, it can type or upload into a web page without asking — except an upload from ~/.claude, ~/.ssh, ~/.vibespace, ~/.codex or VibeSpace's account stores, which the browser tool refuses. The browser tool also writes files (a screenshot, a PDF, a download) only under the project directory, /tmp or ~/Downloads — never over your keys, logins or config. Off = every step asks again. Applies to newly started and resumed sessions; nothing is written to your Claude settings file.": "VibeSpace 自体のエージェントツール — ブラウザ（vibespace-browser）、状態、タスク、受信箱、メッセージ、デスクトップウィンドウ、チャンネル、マニュアル、公開済みページの一覧 — は、どの権限モードでも一歩ごとに権限カードを出さずに実行されます。対象はこれらのツールだけです。ほかのコマンドは引き続き確認され、コマンドラインの中でほかのものを実行する部分も確認されます。バックグラウンドのシェルコマンドの開始（vibespace-job run）は何でも実行できるため引き続き確認され、ページの公開（vibespace-page publish）は毎回確認されます。ただしセッションがフルアクセス（「すべて許可、確認しない」）で動いている場合は、これまでどおり確認なしで実行されます。トレードオフ：エージェントが読めるものは、確認なしで Web ページに入力またはアップロードできます — ただし ~/.claude、~/.ssh、~/.vibespace、~/.codex、VibeSpace のアカウントストアからのアップロードはブラウザツールが拒否します。ブラウザツールがファイルを書き込む（スクリーンショット、PDF、ダウンロード）先もプロジェクトディレクトリ、/tmp、~/Downloads のみで、鍵・ログイン・設定を上書きすることはありません。オフ = 毎回また確認します。新しく開始・再開したセッションに適用され、Claude の設定ファイルには何も書き込みません。",
   "also used by {n} other conversation(s) — detach it instead": "他の {n} 件の会話も使っています — 代わりに切り離してください",
   "Browsers at once": "同時に動かせるブラウザ数",
   "Browsers one conversation may run at once": "1 つの会話が同時に動かせるブラウザ数",
@@ -14107,7 +14101,7 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新しい Antigravity セッションが最初に使うモデルの slug（空欄 = Antigravity 自身の選択）。「agy models」 でログインが使えるモデルを一覧できます。不明な slug は名前を挙げて拒否されます。",
   "Default effort": "既定の推論レベル",
   "Reasoning effort for new Antigravity sessions (--effort).": "新しい Antigravity セッションの推論レベル（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Never ask” runs everything.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「確認しない」はすべて実行します。",
+  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「すべて許可、確認しない」はすべて実行します。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "Antigravity セッションの起動時に追加する Antigravity CLI 引数。",
   "Default (your saved Antigravity mode, else Auto where available)": "既定（Antigravity に保存したモード。なければ、使える環境では自動）",
   "{who} wants to run a command with a stored secret": "{who} が保管庫のシークレットを使ってコマンドを実行しようとしています", // lane vault-run-door
@@ -14879,7 +14873,7 @@ export default {
   "allowed, asks no more": "許可・もう確認しない",
   "default": "既定",
   "Click: default → ✓ allow (asks no more) → ✗ remove → default": "クリック：既定 → ✓ 許可（もう確認しない）→ ✗ 外す → 既定",
-  "Permission mode is bypass: a ✓ changes nothing (nothing asks anyway); a ✗ still removes the tool": "権限モードが bypass です：✓ は何も変えません（もともと確認しない）。✗ はツールを外します",
+  "With “Allow everything, never ask”, a ✓ changes nothing; a ✗ still removes the tool": "「すべて許可、確認しない」では、✓ は何も変えません。✗ はツールを外します",
   "Available tools": "使えるツール",
   "Claude Code’s own switch — not a VibeSpace rule": "Claude Code 自身のスイッチ — VibeSpace のルールではありません",
   "Adds to the command line:": "コマンドラインに追加：",
@@ -17668,7 +17662,7 @@ export default {
   "perm::Accept edits": "編集を自動承認",
   "perm::Plan only": "計画のみ",
   "perm::Auto": "自動判断",
-  "perm::Pre-approved only": "事前承認のみ",
+  "perm::Allowed beforehand only": "事前に許可したものだけ",
   "perm::Read only": "読み取り専用",
   "perm::Ask on failure": "失敗時に確認",
   "No context reading yet — it is said after the first reply": "まだコンテキストの読み取りがありません — 最初の返信のあとに表示されます",
@@ -19063,7 +19057,7 @@ export default {
   "Antigravity could not run that command: its command sandbox failed on this machine («{words}»).": "Antigravity はそのコマンドを実行できませんでした：このマシンでコマンドサンドボックスが失敗しました（「{words}」）。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "What is known: the CLI's Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do.": "分かっていること：CLI の設定ページには、自動モードは「既定でターミナルコマンドをターミナルサンドボックス内で実行する」とあり、他のモードの動作は書かれていません。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "In a measured run on a machine like this one, the CLI's default mode failed the first command, and the agent's own second ask ran.": "同種のマシンでの実測では、CLI の既定モードで最初のコマンドが失敗し、エージェント自身の再依頼で実行されました。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
-  "In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account's rights.": "同種のマシンでの実測では、「確認しない」モードでコマンドがすぐに実行されました——その場合、すべてのツールが確認なしで許可され、このアカウントの権限で動きます。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
+  "In a measured run on such a machine, the mode “Allow everything, never ask” ran the command at once — every tool is then approved without asking, with this account's rights.": "同種のマシンでの実測では、「すべて許可、確認しない」でコマンドがすぐに実行されました——その場合、すべてのツールが確認なしで許可され、このアカウントの権限で動きます。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "Another harness can do the command work here.": "コマンドの作業は別のハーネスで行えます。",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "For whoever runs this machine:": "このマシンの管理者へ：",   // lane lg-providers (主开发 r6384): the command sandbox card (src/lib/notice-words.js)
   "account name": "アカウント名",   // B-47aa U1: the window fill panel

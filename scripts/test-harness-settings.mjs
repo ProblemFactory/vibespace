@@ -112,8 +112,8 @@ console.log('§2 derived schema rows vs the 2.369.120 snapshot');
     // row B-8a5c (the owner, 2026-12-22): two more sizes, and the words in plain language without the flag's name
     'claude.autocompact': ['options', 'label', 'description'],
     'opencode.defaultModel': ['description'],   // 主开发 r19504: a terminal's Resume is given no model where none is known
-    // row B-11ef: what its plan does, by the vendor's page: it edits no project file itself, its commands go by their own rules
-    'opencode.defaultPermissionMode': ['description'],
+    // row B-11ef: what its plan does, by the vendor's page: it edits no project file itself, its commands go by their own rules · and 主开发 r19954, for each of the three: a mode is said in the words of the form and the menu, out of one table
+    'opencode.defaultPermissionMode': ['description', 'options'], 'claude.defaultPermissionMode': ['options'], 'codex.defaultPermissionMode': ['options'],
   };
   let diffs = [];
   for (const [k, v] of Object.entries(fx)) {

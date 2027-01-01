@@ -54,7 +54,7 @@ console.log('— ① THE READER: which arguments of a start name a mode, by the 
 }
 
 console.log('— ② THE SENTENCE: by place, and in three languages');
-const FULL = '“Never ask (full access)”', EN = { start: `A start with the default extra args runs in the permission mode ${FULL}, not in the one picked here.`, bare: `A start with the default extra args runs in the permission mode ${FULL}.`, running: 'A start with the default extra args runs in the permission mode “Plan only — proposes before it edits; a command can still change files”, unless a stricter one is picked here.', over: `A start with the default extra args runs in the permission mode ${FULL}, unless a stricter one is picked here.`,
+const FULL = '“Allow everything, never ask”', EN = { start: `A start with the default extra args runs in the permission mode ${FULL}, not in the one picked here.`, bare: `A start with the default extra args runs in the permission mode ${FULL}.`, running: 'A start with the default extra args runs in the permission mode “Plan only — proposes before it edits; a command can still change files”, unless a stricter one is picked here.', over: `A start with the default extra args runs in the permission mode ${FULL}, unless a stricter one is picked here.`,
   form: `With these additional arguments it starts in the permission mode ${FULL}, not in the one picked here.`, formBare: `With these additional arguments it starts in the permission mode ${FULL}.`, later: `A later start, with the default extra args, runs in the permission mode ${FULL}.`,
   plain: (w) => `Default extra args name a permission mode (${w}).`, unsure: (w) => `Default extra args name a permission mode too (${w}): a start may not run in the one picked here.`, laterUnsure: (w) => `Default extra args name a permission mode too (${w}): a later start may not run in the one picked here.` };
 EN.asks = (w) => `“Default” was picked here by hand: this start asks first, and the additional arguments that name a permission mode (${w}) are left out of it.`; EN.leaves = (w) => `“Default” was picked here by hand: the additional arguments that name a permission mode (${w}) are left out of this start.`;
@@ -145,9 +145,9 @@ console.log('— ⑤ SETTINGS: under each program\'s default mode');
 console.log('— ⑥ A FORK: its line says why');
 {
   const F = await page('src/lib/fork-dialog.js'), w = (from) => F.forkStartWords({ mode: 'bypassPermissions', from }, 'claude');
-  ok(w('args') === 'Permission mode of the fork: Never ask (full access), set by the default extra args.' && w('today') === 'Permission mode of the fork: Never ask (full access).', 'a mode the arguments lay is named with where it comes from; the default alone is not', [w('args'), w('today')]);
+  ok(w('args') === 'Permission mode of the fork: Allow everything, never ask, set by the default extra args.' && w('today') === 'Permission mode of the fork: Allow everything, never ask.', 'a mode the arguments lay is named with where it comes from; the default alone is not', [w('args'), w('today')]);
   const MUTE = await import(pathToFileURL(M.write('src/lib/fork-dialog.js', anchored(read('src/lib/fork-dialog.js'), "v.from === 'args' ? t(", 'false ? t(', 'the arguments are not named'), 'args-unnamed', { esm: true })).href), m = MUTE.forkStartWords({ mode: 'bypassPermissions', from: 'args' }, 'claude');
-  ok(m === 'Permission mode of the fork: Never ask (full access).', 'RED, not said where it comes from: the dialog names a mode nobody picked', m);
+  ok(m === 'Permission mode of the fork: Allow everything, never ask.', 'RED, not said where it comes from: the dialog names a mode nobody picked', m);
 }
 
 console.log('— ⑦ THE QUESTION BEFORE A RESTART INTO «bypassPermissions»');

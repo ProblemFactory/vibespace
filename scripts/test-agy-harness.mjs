@@ -391,7 +391,7 @@ console.log('— ㉗ B-f3d9\'s last piece (主开发 r10886): the steer notice s
 
 console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s condition in three languages, and a start with none picked still carries no --mode');
 {
-  const labelFile = path.join(REPO, 'src/lib/permission-mode-labels.js'), labelSrc = fs.readFileSync(labelFile, 'utf8'), adSrc = fs.readFileSync(path.join(REPO, 'src/adapters/agy.js'), 'utf8');
+  const WORDS_REL = 'src/harness-settings-words.js', labelFile = path.join(REPO, 'src/lib/permission-mode-labels.js'), labelSrc = fs.readFileSync(labelFile, 'utf8'), wordsSrc = fs.readFileSync(path.join(REPO, WORDS_REL), 'utf8'), adSrc = fs.readFileSync(path.join(REPO, 'src/adapters/agy.js'), 'utf8');
   const [L, ZH, JA] = await Promise.all([labelFile, path.join(REPO, 'src/lib/i18n-zh.js'), path.join(REPO, 'src/lib/i18n-ja.js')].map((f) => import(pathToFileURL(f).href)));
   // what the words must say, in this order: the SAVED mode first, then Auto by the name the menu gives it, where it is available (the
   // version it began at, 1.5.7, stands in the fixture and the kb, never in the sentence — 主开发 r15087)
@@ -401,8 +401,8 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
   const said = saidBy(L), since = CHANGES.unpickedMode;
   ok(`the unpicked mode's words say the saved mode first, then Auto where available, in en / zh / ja, as the vendor's ${since.since} line has it («${said.zh}»)`,
     lacks(said).length === 0 && since.since === '1.5.7' && since.lines[0].version === since.since && since.lines[0].text.includes('sessions with no saved mode') && since.lines[0].text.includes('now start in Auto wherever Auto mode is available'), { said, lacks: lacks(said) });
-  const MW = mutantCopies('agy-unpicked', REPO), LINE = `return t('${said.en}');`;
-  const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, LINE, `return t('${to}');`, tag), tag, { esm: true })).href));
+  const MW = mutantCopies('agy-unpicked', REPO), LINE = `'': [t("${said.en}")]`, FROM = "from '../harness-settings-words.js'";   // (the words stand in the one table of every door; the page's copy reads the edited one)
+  const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, FROM, `from ${JSON.stringify(pathToFileURL(MW.write(WORDS_REL, anchored(wordsSrc, LINE, `'': [t("${to}")]`, tag), tag)).href)}`, tag), tag, { esm: true })).href));
   const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else Auto where available)', 'auto-with-no-saved-mode');   // stale-pins: kept — the release's words, planted as the RED
   ok('RED (the release\'s words; and words that promise Auto and leave the saved mode out): both read false', lacks(old).includes('en: else Auto') && JSON.stringify(lacks(bold).filter((x) => x.startsWith('en'))) === JSON.stringify(['en: your saved Antigravity mode']), { old: lacks(old), bold: lacks(bold) });
   const startsOf = (A) => { const ad = new A.AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' }));

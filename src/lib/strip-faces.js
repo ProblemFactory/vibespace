@@ -36,12 +36,12 @@ export function effortFace(value, tc) {
   }
 }
 
-/** The permission mode's SHORT faces (the artboard's «全部放行»; the mode's sentence stays permission-mode-labels.js's, in the
- *  title). WHICH face a value wears is the harness's own declared row (agent-meta BACKEND_META[…].permissionModeFaces — a
+/** The permission mode's SHORT faces (the artboard's «全部放行»; the mode's sentence is permission-mode-labels.js's, in the
+ *  title, out of the same table). WHICH face a value wears is the harness's own declared row (agent-meta BACKEND_META[…].permissionModeFaces — a
  *  value means what ITS harness says: codex «default» is not claude's «ask each time»); this table only words the face. */
 const PERM_FACES = (tc, t) => ({
   'Ask each time': tc('perm', 'Ask each time'), 'Accept edits': tc('perm', 'Accept edits'), 'Allow all': tc('perm', 'All allowed'),
-  'Plan only': tc('perm', 'Plan only'), Auto: tc('perm', 'Auto'), 'Pre-approved only': tc('perm', 'Pre-approved only'),
+  'Plan only': tc('perm', 'Plan only'), Auto: tc('perm', 'Auto'), 'Allowed beforehand only': tc('perm', 'Allowed beforehand only'),
   'Read only': tc('perm', 'Read only'), 'Ask on failure': tc('perm', 'Ask on failure'), 'Make changes': tc('perm', 'Make changes'), Default: t('Default'),
   'Request review': tc('perm', 'Request review'),
 });

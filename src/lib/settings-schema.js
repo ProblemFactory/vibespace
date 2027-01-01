@@ -637,8 +637,8 @@ const SETTINGS_SCHEMA = {
   // lane bypass-no-prompts (owner 2026-10-10): read SERVER-side at every ask (src/server/bypass-auto-allow.js)
   'permissions.bypassAnswersAsks': {
     type: 'boolean', default: true,
-    label: t('Answer Claude Code’s own safety prompts in bypass mode'),
-    description: t('In bypassPermissions conversations VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.'),
+    label: t('Where everything is allowed, answer Claude Code’s own safety prompts too'),
+    description: t('In conversations with “Allow everything, never ask”, VibeSpace also answers the CLI’s own safety-check prompts — nothing waits on you; every auto-allow is logged in the chat. OFF: those prompts show a permission card, as before. Never applies to any other permission mode.'),
     category: t('Chat'), liveApply: true,
   },
   'agents.vibespaceIntegration': {

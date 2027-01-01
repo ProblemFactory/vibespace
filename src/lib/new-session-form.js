@@ -416,7 +416,7 @@ export function installNewSessionForm(App) {
         return `<button type="button" class="ns-tool-chip${s ? ' ' + s : ''}" data-tool="${escHtml(x)}" aria-label="${escHtml(x + ': ' + words)}" title="${escHtml(tip)}">${s === 'allow' ? '<b>✓</b>' : s === 'deny' ? '<b>✗</b>' : ''}${escHtml(x)}${keep ? `<span class="ns-keep" aria-hidden="true">${ic('lock')}</span>` : ''}</button>`;
       }).join('');
       const warn = [];
-      if (pick && pick.allow.length && perm === 'bypassPermissions') warn.push(t('Permission mode is bypass: a ✓ changes nothing (nothing asks anyway); a ✗ still removes the tool'));
+      if (pick && pick.allow.length && perm === 'bypassPermissions') warn.push(t('With “Allow everything, never ask”, a ✓ changes nothing; a ✗ still removes the tool'));
       box.innerHTML = `<span class="ns-lab">${escHtml(t('Available tools'))} <span class="ns-lab-hint">${escHtml(t('Claude Code’s own switch — not a VibeSpace rule'))}</span>${reset}</span>
         <div class="ns-tool-chips" role="group" aria-label="${escHtml(t('Available tools'))}">${chips}</div>
         <div class="ns-tool-flags" id="ns-tool-flags">${ans.dirty ? `${escHtml(t('Adds to the command line:'))} <code>${escHtml(cmd(ans.args))}</code>` : escHtml(t('Default: which tools ask and which just run is Claude Code’s own settings plus the permission mode above'))}</div>

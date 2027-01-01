@@ -31,9 +31,9 @@ vibespace-page visibility <page> public|private
 - **Same file path again = same URL, new snapshot.** Iterate freely; the
   link the user already shared keeps working and shows the latest publish.
 - **Every publish asks the user** (a permission card in their chat) — unless
-  the session runs with full access ("Never ask", bypassPermissions), where
-  nothing asks and publish runs directly; in the "refuse what is not
-  pre-approved" mode (dontAsk) publish is refused. A page goes out under the
+  the session runs with full access ("Allow everything, never ask", bypassPermissions), where
+  nothing asks and publish runs directly; with "Only what was allowed
+  beforehand, never ask" (dontAsk) publish is refused. A page goes out under the
   user's name, `--public` as a link anyone can open, so even with full access
   publish only what they asked for. `vibespace-page list` runs without asking
   in every mode. If the user denies (or the mode refuses) a publish, say

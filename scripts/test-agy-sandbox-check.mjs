@@ -356,11 +356,11 @@ console.log('⑦ the card: the CLI\'s own words on a FAILED command, once a conv
   const t0 = (c[0] && c[0].text) || '';
   ok(/^Antigravity could not run that command: its command sandbox failed on this machine \(«connecting to sandbox server»\)\./.test(t0)
     && t0.includes('What is known: the CLI\'s Settings page says its automatic mode «runs terminal commands inside the terminal sandbox by default», and does not say what its other modes do. In a measured run on a machine like this one, the CLI\'s default mode failed the first command, and the agent\'s own second ask ran.')
-    && t0.includes('In a measured run on such a machine, the mode «Never ask» ran the command at once — every tool is then approved without asking, with this account\'s rights.')
+    && t0.includes('In a measured run on such a machine, the mode “Allow everything, never ask” ran the command at once — every tool is then approved without asking, with this account\'s rights.')
     && t0.includes('Another harness can do the command work here.')
     && t0.endsWith('For whoever runs this machine: The machine check: a user namespace is granted here, but a nested process namespace cannot mount its own /proc (mount: /proc: permission denied.).')
     && !/Accept edits|Plan —|enableTerminalSandbox|Sandbox Mode/.test(t0) && c[0].sandbox && c[0].sandbox.fact && c[0].sandbox.fact.state === 'refused',
-    '…the card says ONLY what is known, each with where it comes from (r6248 / r6384): the page\'s own sentence; the measured runs — the default mode failed the first command and the agent\'s own second ask ran; «Never ask» ran it at once, its plain cost in the same sentence; another harness; the check\'s answer — never a mode switched or offered as a default, never a setting the page does not explain', t0);
+    '…the card says ONLY what is known, each with where it comes from (r6248 / r6384): the page\'s own sentence; the measured runs — the default mode failed the first command and the agent\'s own second ask ran; «Allow everything, never ask» ran it at once, its plain cost in the same sentence; another harness; the check\'s answer — never a mode switched or offered as a default, never a setting the page does not explain', t0);
   const conv = (w1.records.find((r) => r.type === 'acp' && r.kind === 'session_created') || w1.records.find((r) => r.sessionId) || {}).sessionId || null;
   await w1.stop();
   const MODES = path.join(D1, 'agy-conversation-modes'), marks = (() => { try { return fs.readdirSync(MODES); } catch { return []; } })();
