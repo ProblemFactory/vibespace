@@ -5013,6 +5013,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsCannotServe: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: {target} cannot take a turn now.'),
   waitsPool: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).'),
   waitsHeld: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.'),
+  waitsHoldUnread: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: who is on hold in a team cannot be read right now.'),
   waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.'),
   waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.'),
   waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: another restart is in line.'),
@@ -5073,8 +5074,8 @@ function pinLands(poolId, t, s, now = Date.now()) {
 }
 const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
-const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead', 'on-hold': 'waitsHeld' });
-const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && av.why !== 'on-hold' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's, nor of the conversation's own hold in its team
+const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead', 'on-hold': 'waitsHeld', 'hold-unread': 'waitsHoldUnread' });
+const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && av.why !== 'on-hold' && av.why !== 'hold-unread' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's, nor of the conversation's own hold in its team
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
@@ -6859,7 +6860,7 @@ function markTryGoes(key, sid, s, mp, { pressed, title, pool, pay }) {
   return { code: 'moved', title, pool, ...(pay ? { payingUnknown: true } : {}) };
 }
 // the batch's own reasons for not taking the try's one id → the row's «not tried» reason (src/lib/account-wall-words.js MARK_TRY_NOT_RUN)
-const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'on-hold': 'spend', 'moved-refused': 'spend', 'payer-unknown': 'payer-unknown', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
+const MARK_TRY_SKIP = Object.freeze({ walled: 'other-limit', running: 'typed', resumed: 'typed', pending: 'typed', gone: 'gone', 'no-verb': 'gone', quarantined: 'breaker', 'account-refused': 'spend', refused: 'spend', 'on-hold': 'spend', 'hold-unread': 'spend', 'moved-refused': 'spend', 'payer-unknown': 'payer-unknown', 'no-member': 'gone', 'no-slot': 'gone', 'in-flight': 'hold', held: 'hold', 'no-answer': 'hold', stopped: 'hold', lost: 'hold', 'storage-busy': 'not-durable', 'not-delivered': 'not-delivered' });
 /** (主开发 r8829 (6) / r8830 A) THE BATCH HANDS THE TRY's CONTINUE NOW: the try is SENT — its record says so and every part it carries is
  *  SPENT, one act ON DISK BEFORE THE CONTINUE LEAVES (this answers once the store's write is durable). false: the try ended meanwhile (an undo,
  *  its hold) or the sending could not reach the disk (then it ends here, not sent) — the batch hands nothing */
@@ -12958,7 +12959,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
       return d && d.by === 'pool' ? d.done : null;
     }
   }
-  if (av && !av.ok && av.why === 'on-hold') { console.log(`[pool] bound-move ${b.pid}/${sid}: it is on hold in its team — it stays where it is, and nobody is asked; its next turn decides`); return null; }   // (its lead put it off: a question about where it goes on is none now)
+  if (av && !av.ok && (av.why === 'on-hold' || av.why === 'hold-unread')) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'on-hold' ? 'it is on hold in its team' : 'who is on hold cannot be read'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }   // (its lead put it off: a question about where it goes on is none now)
   if (!av || !av.ok) {
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);

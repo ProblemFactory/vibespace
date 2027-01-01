@@ -1003,7 +1003,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
     // overage, a credential that cannot serve, the spend control) — its conversations leave the eligible set for the skipped
     // one, BY NAME, so the dialog's N, its cost and its list are what the press will do; the press asks the guard again
     // ON HOLD IN ITS TEAM: a press for all of them goes on without it, and says so before it: its hold is ended by its lead, its hour, or a word to it alone (src/server/member-holds.js)
-    for (const e of plan.eligible) { const h = onHold(e.id); if (h) { e.onHold = true; plan.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: 'on-hold', until: h.until || null }); } }
+    for (const e of plan.eligible) { const h = onHold(e.id); if (h) { e.onHold = true; plan.skipped.push({ id: e.id, name: e.name, kind: e.kind, at: e.at, why: h.how === 'unread' ? 'hold-unread' : 'on-hold', until: h.until || null }); } }
     plan.eligible = plan.eligible.filter((e) => !e.onHold);
     // a conversation with no billing slot is said BEFORE the press too (the cure's should): skipped by name, never the press
     if (plan.eligible.some((e) => !(e.identity && e.identity.key))) {
@@ -1160,7 +1160,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
         // continued it) is not continued a second time — its new turn may be the person's own instruction
         const stillSame = () => { const sb = normalizeStoppedBy(session._stoppedBy); return !!sb && sb.at === e.at; };
         if (!stillSame()) { skip('resumed'); continue; }
-        { const h = onHold(e.id); if (h) { skip('on-hold', h.until || null); continue; } }   // put off since the plan
+        { const h = onHold(e.id); if (h) { skip(h.how === 'unread' ? 'hold-unread' : 'on-hold', h.until || null); continue; } }   // put off since the plan
         const ident = identityFor(e.id, session);
         const fh = fireHoldOf(e.id, ident ? ident.key : null, Date.now());
         if (fh) { skip(fh.why, fh.until); continue; }
@@ -1826,7 +1826,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
    *  the account of ('payer-unknown', cause 'held', 主开发 r18187): nothing changes while that program runs, so the clock's asks said the same every half minute. So does one whose conversation is on hold in its team ('on-hold'), which may be for days */
   const ledgerWaits = new Map();   // id → { a: the arm, kind, why, cause, origin, whyJournal, requeue, lift: the hold it waits for, places }
   function waitForLedger(id, asked, fire) {
-    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift) || lift === 'on-hold' || (lift === 'payer-unknown' && asked.unsaid === 'held'), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
+    const lift = asked && asked.refusedFor, picture = require('../spend-authorizer.js').isPictureWhy(lift) || require('../spend-authorizer.js').isHoldWhy(lift) || (lift === 'payer-unknown' && asked.unsaid === 'held'), a = lift === 'ledger-unwritten' || picture ? armed.get(id) : null; if (!a) return;
     fire = { ...fire, lift, places: (asked && asked.places) || null }; ledgerWaits.set(id, { a, ...fire });
     if (picture) require('./spend-guard.js').noteGateWait(lift, fire.places);   // it is kept for that lift, and says so: a place in the account's line that nobody keeps goes to the next one
   }
@@ -1876,7 +1876,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
   const endsUnsent = (id, f) => log(`[auto-resume] ${id}: the conversation ended while its continue was held (${f.lift}): the continue ends with it, nothing was sent`);
   const owedToLanding = (id) => { const w = ledgerWaits.get(id); return !!w && w.a === armed.get(id) && { why: w.lift, places: w.places }; };   // → false, or the hold it waits for
   function ledgerLanded({ whys = [], places = null } = {}) {
-    const its = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)), held = its.filter(([, f]) => f.lift === 'on-hold'); askHeld(its.filter(([, f]) => f.lift !== 'on-hold'));
+    const its = [...ledgerWaits].filter(([, f]) => whys.includes(f.lift) && require('../spend-authorizer.js').liftCovers(places, f.places)), byHold = ([, f]) => require('../spend-authorizer.js').isHoldWhy(f.lift), held = its.filter(byHold); askHeld(its.filter((x) => !byHold(x)));
     // THE END OF A HOLD brings what waited for that conversation in ONE turn: a continue asks behind it, for a turn that runs by then has taken the stop up, and two asks in one moment are two turns
     for (const [id, f] of held) { const t = setTimeout(() => { if (ledgerWaits.get(id) === f) askHeld([[id, f]]); }, behindHoldMs); if (t.unref) t.unref(); }
   }

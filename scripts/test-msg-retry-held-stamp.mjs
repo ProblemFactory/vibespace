@@ -300,14 +300,14 @@ console.log('⑯ B-574d (主开发 r15177), THE LOOP TURNS WHILE A STAMP IS WAIT
   const restart = async ({ inbox }) => { inbox.n = 2; };
   const n = await run16(DELIVER0, restart);
   judge(n, n.at.length === 1 && n.at[0].inbox === 2, `⑯d a new inbox during the wait: the post goes to it (inbox ${n.at[0] && n.at[0].inbox})`);
-  const nx = await run16(cut(DSRC, '    const to = back ? null : peerMsg.findPeer(cid);', '    const to = back ? null : peer;', 'the inbox read before the wait', 'mr-stamp-old-inbox'), restart);
+  const nx = await run16(cut(DSRC, '    const to = back || picked ? null : peerMsg.findPeer(cid);', '    const to = back ? null : peer;', 'the inbox read before the wait', 'mr-stamp-old-inbox'), restart);
   judge(nx, nx.at.length === 1 && nx.at[0].inbox === 1, `⑯d RED CONTROL (the inbox read before the wait): the post goes to the one that is gone (inbox ${nx.at[0] && nx.at[0].inbox})`);
   // (e) THE CONVERSATION ENDS while the stamp is waited for (its inbox gone, 主开发 r15230): no post at all, nothing charged, and its letter is kept
   // by today's own road — the attempt that follows at once finds no inbox, and the words go to the list its next turn reads
   const ends = async ({ dead }) => { dead.push(A); };
   const e1 = await run16(DELIVER0, ends, { after: again, plain: true });
   judge(e1, e1.posts.length === 0 && e1.charged === 0 && e1.left === 0 && e1.list.length === 1 && e1.list[0].includes(OLD), `⑯e the conversation ended during the wait: no post (${e1.posts.length}), nothing charged (${e1.charged}), its letter in the list (${e1.list.length})`);
-  const ex = await run16(cut(DSRC, '    const to = back ? null : peerMsg.findPeer(cid);', '    const to = back ? null : peerMsg.findPeer(cid) || peer;', 'the inbox of before when there is none now', 'mr-stamp-dead-inbox'), ends, { after: again, plain: true });
+  const ex = await run16(cut(DSRC, '    const to = back || picked ? null : peerMsg.findPeer(cid);', '    const to = back ? null : peerMsg.findPeer(cid) || peer;', 'the inbox of before when there is none now', 'mr-stamp-dead-inbox'), ends, { after: again, plain: true });
   judge(ex, ex.posts.length === 1, `⑯e RED CONTROL (the inbox of before the wait when there is none now): a post goes to a conversation that ended (${ex.posts.length})`);
   // (f) A HAND-OVER asks how long ago the last post went: while a stamp is waited for the answer is «just now», else both go at the one landing
   const ask = async ({ w }) => w.d.sincePost(A);

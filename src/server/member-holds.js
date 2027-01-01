@@ -26,11 +26,11 @@ const newId = () => `hold-${crypto.randomBytes(8).toString('hex')}`;
  * @param {object|null} o.kept   who was on hold as that store was read last (src/server/holds-kept.js)
  * @param {(s: object) => string|null} o.keyOf   a live session's conversation, as the store writes it; null: it has none yet
  */
-function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now(), log = (m) => console.log(m), setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t), gateFree = (id, at) => require('./spend-guard.js').noteGateFree(['on-hold'], at, [`hold:${id}`]) } = {}) {
+function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now(), log = (m) => console.log(m), setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t), gateFree = (id, at) => require('./spend-guard.js').noteGateFree([id === NOT_KNOWN ? 'hold-unread' : 'on-hold'], at, [`hold:${id}`]) } = {}) {
   const timers = new Map(), ending = new Map(), hears = new Set(), sees = new Set(), changed = (T) => { for (const fn of sees) { try { fn(T); } catch (e) { log(`[hold] ${T}: who is on hold could not be shown (${(e && (e.code || e.name)) || 'an error'})`); } } }; let closed = false;   // hold id → its clock · the ones that are ending: the gate stays shut for each until its program was told, and has said what it stopped · who hears of an end
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };   // (null: nobody can put a hold or end one now)
   /** THE STORE CANNOT BE READ: who is on hold is not known from it. Then the copy says it, and what a program has in its own hands stays as it is (src/server/hold-wrappers.js) */
-  const unread = () => { const tk = tasks(); return !!tk && tk.isHeldUnread(); }, wrote = new Map();   // …those whose hold the person's own words ended meanwhile: hold id → who
+  const unread = () => { const tk = tasks(); return !!tk && tk.isHeldUnread(); }, wrote = new Set(), asides = new Map();   // …to whom the person wrote meanwhile, by every name each goes by: whatever holds it is over · what the wrappers said of a goal meanwhile: hold id → goal
   /** every hold of the living teams, its hour passed or not → [{ T, key, …the hold }] */
   const all = () => { const tk = store(); return tk ? tk.teams().flatMap((T) => TR.holds((tk.get(T) || {}).led).map((h) => ({ T, ...h }))) : []; };
   const names = (session, cid) => [cid, session && keyOf(session), session && session._webuiId ? `webui:${session._webuiId}` : null].filter(Boolean).map(String);
@@ -43,13 +43,14 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
     return null;
   }
   /** …out of the copy. One that cannot be read either says nothing of anybody: then no turn starts that nobody typed, until one of the two reads (what waits so waits as for any hold that cannot be looked up: `stands`). What a person types or presses never comes by here */
-  const copied = () => { const rows = kept ? kept.rows() : []; return rows && rows.filter((h) => !wrote.has(h.id) && !(h.until !== null && now() >= h.until)); };
+  const spokenTo = (k) => [...wrote].some((w) => sameConversation(w, k)), endingNow = (mine) => [...ending.values()].find((h) => mine.some((k) => sameConversation(k, h.key))) || null;
+  const copied = () => { const rows = kept ? kept.rows() : []; return rows && rows.filter((h) => !spokenTo(h.key) && !(h.until !== null && now() >= h.until)); };
   function keptFor(mine) {
-    if (!mine.length) return null; const rows = copied(); if (!rows) return { T: null, key: mine[0], id: NOT_KNOWN, until: null, how: 'unread', by: null, why: '', at: now() };
+    if (!mine.length) return null; const over = endingNow(mine); if (over) return over; if (mine.some(spokenTo)) return null; const rows = copied(); if (!rows) return { T: null, key: mine[0], id: NOT_KNOWN, until: null, how: 'unread', by: null, why: '', at: now() };
     const h = rows.find((x) => mine.some((k) => sameConversation(k, x.key))); return h ? { ...h } : null;
   }
   /** whoever is held now, each by the name its team has for it: for whoever asks about many at once (the list of the groups) */
-  const heldKeys = () => (unread() ? (copied() || []).map((h) => h.key) : store() ? [...all().filter((h) => !(h.until !== null && now() >= h.until)), ...ending.values()].map((h) => h.key) : []);
+  const heldKeys = () => (unread() ? [...new Set([...(copied() || []), ...ending.values()].map((h) => h.key))] : store() ? [...all().filter((h) => !(h.until !== null && now() >= h.until)), ...ending.values()].map((h) => h.key) : []);
   /** does the hold `id` stand (its hour not passed), or is it ending still? What waits for its lift asks so, set behind its end or not */
   const stands = (id) => { if (!store() && !closed) { unsure.add(id); return true; } return standsNow(id); }, standsNow = (id) => ending.has(id) || all().some((h) => h.id === id && !(h.until !== null && now() >= h.until));
 
@@ -71,7 +72,7 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
     changed(T); return { ok: true, hold: { T, key, ...held }, was: stood };
   }
   /** THE GOAL OF ITS PROGRAM, set aside by the wrapper: its words stand with the hold (`goal` null: it is back) → was it written */
-  function goalAside(id, goal) { const h = all().find((x) => x.id === id), tk = store(); return !!h && !!tk && tk.writeLed(h.T, 'the goal of one that is on hold', (led) => { const { T: _, key: __, goal: ___, ...rest } = h; return TR.withHeld(led, h.key, goal ? { ...rest, goal } : rest, now()); }); }
+  function goalAside(id, goal) { if (unread()) { asides.set(id, goal); return true; } const h = all().find((x) => x.id === id), tk = store(); return !!h && !!tk && tk.writeLed(h.T, 'the goal of one that is on hold', (led) => { const { T: _, key: __, goal: ___, ...rest } = h; return TR.withHeld(led, h.key, goal ? { ...rest, goal } : rest, now()); }); }
 
   /** THE END OF A HOLD, the one place. `by`: 'clock' | 'lead' | 'person' | 'gone' (it is no member any more) → { ok, hold } | { ok: false, code }. Twice: the second one finds nothing and says so */
   async function ends(h, { by, who = null } = {}) {
@@ -93,7 +94,7 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
   /** `key`: the member, or the hold's own name, which stays where the conversation's id changes */
   const lift = (T, key, o) => { if (unread()) return Promise.resolve({ ok: false, code: 'not_ready' }); const h = all().find((x) => x.T === T && (x.id === key || sameConversation(x.key, key))); return h ? ends(h, o) : Promise.resolve({ ok: false, code: 'not_held' }); };
   /** the person wrote to it: whoever it is, held or not → the promise of its end | null: it is not held */
-  function personWrote(session, cid) { const h = heldNow(session, cid); if (h && unread()) { if (h.id !== NOT_KNOWN) wrote.set(h.id, 'person'); return null; } return h ? ends(h, { by: 'person' }) : null; }   // (the store cannot be read: it is over from here on, and written as the store reads again)
+  function personWrote(session, cid) { const h = heldNow(session, cid); if (unread()) { if (h && !ending.has(h.id)) for (const k of names(session, cid)) wrote.add(k); return null; } return h ? ends(h, { by: 'person' }) : null; }   // (the store cannot be read: it is over from here on, and written as the store reads again)
 
   /** WHO IS HELD CHANGED BY ANOTHER HAND (a member left, was put away, its team is gone; a copy of the store was put back): the clocks go by what stands, and what waited for a hold that is no more is asked again. `known`: the holds as this module last saw them */
   let known = new Map();
@@ -102,7 +103,8 @@ function create({ tasks, kept = null, keyOf = () => null, now = () => Date.now()
     known = is; for (const h of is.values()) if (!timers.has(h.id) && !ending.has(h.id)) arm(h);
     for (const h of gone) if (!spoken.delete(h.id)) { disarm(h.id); over(h, 'gone'); }
     for (const id of [...unsure]) { unsure.delete(id); if (!standsNow(id)) gateFree(id, now()); }
-    for (const [id, by] of [...wrote]) { wrote.delete(id); if (is.has(id)) ends(is.get(id), { by }).catch(() => { }); }
+    for (const h of is.values()) if (spokenTo(h.key) && !ending.has(h.id)) ends(h, { by: 'person' }).catch(() => { }); wrote.clear();
+    for (const [id, goal] of [...asides]) { asides.delete(id); if (is.has(id) && !ending.has(id)) goalAside(id, goal); }
     if (kept) kept.keep(all());
     // …and whoever shows them hears where one stands now that was not seen before (its team was put away and is back), or stands under another id of its conversation
     for (const T of new Set([...is.values()].filter((h) => { const x = was.get(h.id); return !x || x.key !== h.key || x.until !== h.until; }).map((h) => h.T))) changed(T);

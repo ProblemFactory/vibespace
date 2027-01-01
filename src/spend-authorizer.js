@@ -865,7 +865,7 @@ const isLineWhy = (why) => why === 'picture-next' || why === 'overage-unproven';
 const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
 /** PURE. The one sentence of a hold (its hour stands beside it, `retryAfter`: a reader says it in its own zone) */
-const onHoldDetail = (h) => `this conversation is on hold in its team ${Number(h && h.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
+const onHoldDetail = (h) => h && h.how === 'unread' ? 'who is on hold cannot be read right now: no turn that the user did not type or press starts anywhere until it can be, VibeSpace looks again by itself, and what comes meanwhile is kept and goes in then' : `this conversation is on hold in its team ${Number(h && h.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
 
 /** PURE. THE DECISION. Everything it needs is an argument; nothing is read.
  *  @param reason      one of SPEND_REASONS
@@ -937,7 +937,7 @@ function authorizeUnattendedSpend({
     return no('unknown-reason', `"${String(reason)}" is not a declared unattended-spend reason`);
   }
   // ON HOLD: nothing starts there that the person did not type, an urgent notice neither; a person's press goes. The first of all that refuses: it is no question of who pays or of the record, and whatever else would hold it is asked at its lift
-  if (onHold && !isAttended(reason)) return no('on-hold', onHoldDetail(onHold), Number(onHold.until) > 0 ? Number(onHold.until) : 0);
+  if (onHold && !isAttended(reason)) return no(onHold.how === 'unread' ? 'hold-unread' : 'on-hold', onHoldDetail(onHold), Number(onHold.until) > 0 ? Number(onHold.until) : 0);
   // B-54e3 c3a: what is not known is never an answer — «no member», «signed out» and «does not bill» of such a look are no facts, so it is refused
   // before any of them is read. Owed to the lift (HELD_WHYS): the keepers read again
   if (pictureOld) return no('picture-old', pictureOldDetail(pictureOld.lacks, pictureOld.waits), 0, null, { payerWaits: pictureOld.waits || 'lift' });
@@ -1501,12 +1501,13 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
 // 'overage-unproven' — …and the account's newest reading may be lost with the hub that was killed (B-574d U2b)
 // 'picture-next' — another turn nobody typed is out on the same account; its lift is that turn's word (its limits, its end) and a read of the account after it
 // 'on-hold' — its team holds the conversation (piece 3 of spending); its lift is that hold's own (`place`: hold:<its id>), said by whoever ends it and by nobody else: no landing and no clock of the guard's
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'on-hold', ...PICTURE_WHYS]);
+// 'hold-unread' — who is on hold cannot be read, neither in the Task Groups nor in the copy of it (src/server/member-holds.js): of nobody is it said that it is on hold; its lift is the keeper's too, as one of the two reads
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'on-hold', 'hold-unread', ...PICTURE_WHYS]);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 /** row B-8c64: a limit that is full. What waits for it goes in a packet (src/spend-packets.js), and the lift of its place says when: `cap:<conversation>`; one of 0 waits until a person changes it */
 const CAP_WHYS = Object.freeze(['hour-cap', 'day-cap', 'instance-cap']);
 const isCapWhy = (why) => CAP_WHYS.includes(String(why || ''));
-const isHoldWhy = (why) => String(why || '') === 'on-hold';   // its team holds the conversation (piece 3 of spending)
+const isHoldWhy = (why) => why === 'on-hold' || why === 'hold-unread';   // its team holds the conversation (piece 3 of spending), or nobody can say whether one does
 /** an entry of the list of waiting words that is filed for the end of such a hold (`owes`, conversation-deliver.js stashFor): kept beside the thirty, and all of it goes in then */
 const filedForHold = (entry) => !!(entry && entry.owes && isHoldWhy(entry.owes.why));
 /** what waited for this goes IN ONE PACKET at its lift: a full limit's (row B-8c64), and a hold's, which may have stood for days: one turn, whatever came meanwhile */

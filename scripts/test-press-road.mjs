@@ -172,7 +172,7 @@ console.log('— ⑩ the page\'s half of a lost Stop —');
 console.log('— ⑫ the wiring and the words —');
 {
   const ws = read('src/ws-handler.js'), readers = ['claude-stream-json', 'codex-events', 'acp-events'].map((r) => read(`src/server/stdout/${r}.js`));
-  ok(read('server.js').includes("require('./src/server/press-road.js').install({ road: { activeSessions, reattachLocalPty, ptyQuietSince }, broadcast: broadcastToSession, buffersDir: BUFFERS_DIR, heldBack: (id) => sendUserInput.heldBack(id) });"), 'server.js hands the road, the windows, the wrappers\' files and what the hub holds in');
+  ok(read('server.js').includes("require('./src/server/press-road.js').install({ road: { activeSessions, reattachLocalPty, ptyQuietSince }, patch: patchSessionMeta, adapterOf: (b) => adapterRegistry.get(b), broadcast: broadcastToSession, buffersDir: BUFFERS_DIR, heldBack: (id) => sendUserInput.heldBack(id) });"), 'server.js hands the road, the windows, the wrappers\' files and what the hub holds in');
   ok(/pressStop\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), \{ person: ws\._personPage === true, say \}\)/.test(ws) && /pressMode\(session, data\.sessionId, session && adapterRegistry\.get\(session\.backend\), data\.mode, data\.by, \{ person: ws\._personPage === true, nth \}\)/.test(ws) && !/formatInterrupt|formatSetPermissionMode/.test(ws), 'the two ws cases press by this road and write no line of their own');
   ok(readers.every((r) => r.includes("if (msg.type === '_stdin_ack' || msg.type === '_stdin_nack') { acked(session, msg); continue; }") && !/_stdinAckReceived/.test(r)), 'every reader hands the wrapper\'s word to the road');
   const pool = read('src/server/usage-pool-engine.js');

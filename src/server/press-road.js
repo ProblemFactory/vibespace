@@ -184,6 +184,7 @@ function pressMode(session, sessionId, adapter, mode, by, { person = false, nth 
 }
 
 // ── A PICK THAT NO PROGRAM HAS ANSWERED, OVER A START OF THE HUB (src/mode-asked.js) ──
+const ANSWER_LEAST_MS = 15000;   // …and never less than this behind the connection: what was said before it is still being read
 const askedSaid = new WeakMap(), askedDue = new WeakSet(), runsIn = new WeakMap();   // what the record was told last · whose record is written in a moment · the mode its wrapper named as this hub read its file
 const askedOf = (session, sessionId) => (session._pendingModeReqs ||= new MA.Asked(() => keepAsked(session, sessionId)));
 /** the record follows the list, once for all that changes in one step. The line does not wait for the disk: one that narrows would else run in more for as long as a slow drive takes */
@@ -204,7 +205,7 @@ function askedBack(session, sessionId, kept, runs = null) {
 }
 /**
  * …AND AS IT IS CONNECTED AGAIN each of them comes to its end. Answered meanwhile: as the reader has it, the mode is the run's and the person's pick, or it was refused. Not answered: whether the line ever arrived is not known. One that is narrower than what runs is
- * asked for once more, for the same word twice does no harm; any other is given up and said: a wider mode is not set by a hub's start.
+ * asked for once more, for the same word twice does no harm. A wider one is not set by a hub's start: it has its two minutes as while the hub runs, for its answer may be on its way, and is given up and said then.
  */
 function askedAgain(session, sessionId) {
   const all = session._pendingModeReqs; if (!runsIn.has(session)) return; const runs = runsIn.get(session); runsIn.delete(session); if (!all || !all.size || !deps) return;
@@ -225,7 +226,8 @@ function askedAgain(session, sessionId) {
     console.log(`[${sessionId}] a permission mode that was picked before this hub began had no answer: asked for once more`);
     pressMode(session, sessionId, adapter, last.mode, undefined, { person: last.person === true }); return;   // (the older notes end with its answer, or with its loss)
   }
-  off(); notReached(session, sessionId, last.mode, undefined, 'no answer before this hub began');
+  const late = () => { if (!left.some(([k]) => all.has(k)) || session._pendingModeReqs !== all) return; off(); notReached(session, sessionId, last.mode, undefined, 'no answer before this hub began'); };
+  const ms = MA.waitsStill(rows[rows.length - 1], now) ? Math.max(ANSWER_LEAST_MS, last.ts + MA.ANSWER_MS - now) : 0; if (!ms) { late(); return; } const t = setTimeout(late, ms); t?.unref?.();
 }
 
 /**

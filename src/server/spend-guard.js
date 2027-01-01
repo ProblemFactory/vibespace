@@ -1347,7 +1347,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       return { ...v, hold };
     }
     if (v.ok) { if (inPacket) heardOf(String(cid), now); return v; }   // (asked whether it would go: its place stands till it does)
-    if (v.why === 'on-hold') { hasAsked(whose); const place = onHoldPlace(onHold); Object.defineProperty(v, 'place', { value: place, configurable: true }); Object.defineProperty(v, 'places', { value: [place], configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (its card is the hold's own: no notice beside it)
+    if (A.isHoldWhy(v.why)) { hasAsked(whose); const place = onHoldPlace(onHold); Object.defineProperty(v, 'place', { value: place, configurable: true }); Object.defineProperty(v, 'places', { value: [place], configurable: true }); return sayRefusal({ reason, session, sessionId, sessionName, cid, identity, key, v, now, inbox: false }); }   // (its card is the hold's own: no notice beside it)
     hasAsked(whose);
     if (A.isHeldWhy(v.why) && v.why !== 'payer-unknown' && !A.isPictureWhy(v.why)) wanted = true;   // held by the lock or the read: the write that lifts it books for it
     if (v.why === 'ledger-unwritten') heldUnwritten({ v, sessionName: nameSaid(session, sessionName), n: 1, now });   // B-574d: asked again by the next landing, never by a timer
@@ -1450,7 +1450,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   function sayRefusal({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity = null, key = null, v, now = Date.now(), inbox = true }) {
     const place = v.why === 'payer-unknown' ? v.place || null : null;   // B-b189: a refusal with no identity, said by whose link it is
     const old = A.isPictureWhy(v.why);   // B-54e3 c3a: its notice is its watch's (sayPicture): a wait of a second is said to nobody
-    const sig = `${reason}|${((old || v.why === 'on-hold') && v.place) || key || place || '?'}|${v.why}`;
+    const sig = `${reason}|${((old || A.isHoldWhy(v.why)) && v.place) || key || place || '?'}|${v.why}`;
     const last = spoke.get(sig) || { at: 0, more: 0 };
     // r2: THE NOTICE NAMES THE CONVERSATION — the delivery ladder passes the session, not its name (its refusals said
     // «in» nothing); the name the session carries is the conversation the owner reads
@@ -1996,7 +1996,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
       if (A.isPictureWhy(why)) { if (!closing) pictureWaitedFor(places, inCall); return; }   // …nor these
       if (A.isCapWhy(why)) { capWaitedFor(why, places); return; }   // row B-8c64
       // no write of the ledger lifts a hold, and none may ask again for it: its keeper says its end. A mark that was set as it ended, or behind it, is told now
-      if (why === 'on-hold') { if (!closing) { const over = [].concat(places || []).filter((p) => { try { return !(holdStands || require('./member-holds.js').stands)(String(p).replace(/^hold:/, '')); } catch { return false; } }); if (over.length) noteGateFree([why], Date.now(), over); } return; }
+      if (A.isHoldWhy(why)) { if (!closing) { const over = [].concat(places || []).filter((p) => { try { return !(holdStands || require('./member-holds.js').stands)(String(p).replace(/^hold:/, '')); } catch { return false; } }); if (over.length) noteGateFree([why], Date.now(), over); } return; }
       if (closing || (why === 'settings-unread' && settingsHeld())) return;
       wanted = true; liftOwed.add(why);
       if (heldBy || unreadable) return;

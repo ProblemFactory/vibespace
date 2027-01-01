@@ -9,17 +9,18 @@ const SH = require('../store-hold.js');
 
 const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && Array.isArray(v.holds);
 function create({ dataDir, writer, log = console }) {
-  const hold = SH.create({ file: path.join(dataDir, 'member-holds.json'), valid, log, writer: writer === undefined ? (() => require('../store-writer.js').storeWriter()) : writer, onLift: (v) => { doc = v; said = JSON.stringify(v.holds); }, onSaid: () => { } });
-  let doc, said = null, read = false;
+  const hold = SH.create({ file: path.join(dataDir, 'member-holds.json'), valid, log, writer: writer === undefined ? (() => require('../store-writer.js').storeWriter()) : writer, onLift: (v) => { doc = v; said = JSON.stringify(v.holds); if (owed) keep(owed); }, onSaid: () => { } });
+  let doc, said = null, read = false, owed = null;   // owed: who is on hold now, while the file of before could not be read: written as it reads, never the other way round
   const now = () => { if (!read) { read = true; hold.readAtStart(); const v = hold.answer(); hold.takeText(); doc = v === undefined ? { v: 1, holds: [] } : v; said = v === undefined ? null : JSON.stringify(v.holds); } return doc; };
+  /** who is on hold now, out of a store that reads. Nobody, and never anybody: no file is made */
+  function keep(holds) {
+    const is = JSON.stringify(holds); try { now(); } catch { owed = JSON.parse(is); return; } owed = null; if (said === is || (said === null && !holds.length)) return;
+    const next = { v: 1, holds: JSON.parse(is) }; try { hold.owe(next, { name: 'member-holds.write', bytes: (v) => JSON.stringify(v) }); doc = next; said = is; } catch (e) { owed = next.holds; log.warn(`[hold] who is on hold was not copied (${(e && (e.code || e.name)) || 'an error'})`); }
+  }
   return {
+    keep,
     /** → the rows, or null: this file cannot be read either */
     rows() { try { const d = now(); return d ? d.holds.filter((h) => h && typeof h === 'object' && typeof h.key === 'string' && typeof h.id === 'string') : null; } catch { return null; } },
-    /** who is on hold now, out of a store that reads. Nobody, and never anybody: no file is made */
-    keep(holds) {
-      const is = JSON.stringify(holds); try { now(); } catch { return; } if (said === is || (said === null && !holds.length)) return;
-      const next = { v: 1, holds: JSON.parse(is) }; try { hold.owe(next, { name: 'member-holds.write', bytes: (v) => JSON.stringify(v) }); doc = next; said = is; } catch (e) { log.warn(`[hold] who is on hold was not copied (${(e && (e.code || e.name)) || 'an error'})`); }
-    },
     stop: () => { try { hold.stop(); } catch { } },
   };
 }

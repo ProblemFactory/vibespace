@@ -29,6 +29,7 @@ const WHY_WORDS = Object.freeze({
   unset: i18nKey('No limit is set for turns nobody typed: its row in the settings holds no number, and nothing goes until it does.'),
   full: i18nKey('The limit for turns nobody typed is used up: it waits for its place there.'),
   'on-hold': i18nKey('It is on hold in its team: nothing starts there by itself. It goes in when the hold ends, or as you write to it.'),   // piece 3 of spending
+  'hold-unread': i18nKey('Who is on hold in a team cannot be read right now, so nothing starts by itself. It goes in as soon as that can be read, or as you write to it.'),
   slow: i18nKey('Its program has not taken it yet; VibeSpace goes on trying.'),
   'behind-turn': i18nKey('Its program could only put it behind the turn that runs there: it is read when that turn ends.'),
   'machine-away': i18nKey('The machine it runs on cannot be reached right now: it goes in when that machine is back.'),
@@ -37,7 +38,7 @@ const WHY_WORDS = Object.freeze({
 const whyKey = (why) => (['hour-cap', 'day-cap', 'instance-cap'].includes(why) ? 'full' : ['payer-unknown', 'picture-old', 'identity-unknown'].includes(why) ? 'payer' : why === 'not-reachable' ? 'no-inbox' : why === 'reading-unread' ? 'reading' : why === 'settings-unread' ? 'settings'
   : Object.hasOwn(WHY_WORDS, why || '') ? why : 'slow');
 /** …known at once, that it cannot go in: a person sees it now. Any other wait has its minute (the turn before it on its account, a reading of who pays) */
-const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'machine-away', 'dropped', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap', 'zero', 'unset', 'on-hold']);
+const AT_ONCE = Object.freeze(['not-running', 'in-terminal', 'machine-away', 'dropped', 'no-inbox', 'not-reachable', 'identity-cannot-serve', 'spend-control-reached', 'overage-in-use', 'pool-waits', 'no-member', 'payer-unknown', 'identity-unknown', 'reading-unread', 'settings-unread', 'hour-cap', 'day-cap', 'instance-cap', 'zero', 'unset', 'on-hold', 'hold-unread']);
 const atOnce = (why) => AT_ONCE.includes(String(why || ''));
 
 /** one line in English, as an item keeps it beside its key (a page draws the key in its own language and in its reader's zone) */
@@ -68,7 +69,7 @@ function announceSaid(r, { urgent = false, off = null } = {}, now = Date.now()) 
   // (the one sentence about who sees it holds only where it is shown at once: atOnce; any other wait has its minute)
   if (urgent && !off) return `${first}NOT heard yet: ${r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why) ? G.capReason(r.why, null, now) : r.reason || 'it could not go in'}. ${r.seen === true ? 'The user sees it now, on every open page and in For you' : r.seen === false && atOnce(r.unheard || (r.notRunning ? 'not-running' : r.why)) ? 'It could not be shown to the user yet; that is tried again' : `${r.fell ? 'It waits for that conversation\'s next turn' : 'It is tried again by itself'}; if it is not heard within a minute, the user sees it`}`;
   if (r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why)) return `${first}not heard yet: ${G.capReason(r.why, r.packet || null, now)}`;
-  if (r.why === 'on-hold') return `${first}not heard yet: ${G.liftReason(r.why, r.retryAfter ? { at: r.retryAfter } : null, now)}`;
+  if (r.why === 'on-hold' || r.why === 'hold-unread') return `${first}not heard yet: ${G.liftReason(r.why, r.retryAfter ? { at: r.retryAfter } : null, now)}`;
   return plain;
 }
 module.exports = { english, MANY_AN_HOUR, UNHEARD_MS, WHY_WORDS, whyKey, atOnce, unheardWords, manyWords, announceSaid };
