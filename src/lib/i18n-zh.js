@@ -5752,12 +5752,16 @@ export default {
   "On hold: its program began a turn by itself, and it was stopped.": "暂停着：它的程序自己开了一轮，已经停住。",
   "On hold: its program began a turn by itself, and it was stopped. Its request had already gone to the model, so it may be billed.": "暂停着：它的程序自己开了一轮，已经停住。停住之前请求已经发给模型，可能会计费。",
   "As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.": "它的小组里同时在忙的已经到了上限：有一个做完就轮到它，你给它发消息也会马上开始。",
-  "It runs on an account billed by use, and what it may spend there is used up: it begins as you give more, or as you write to it.": "它用的是按量付费的账号，能花的已经用完：你再给一些它就开始，你给它发消息也会马上开始。",
+  "It runs on an account billed by use, and may not begin there by itself now. The page of its team says why. It begins once that is over, or as you write to it.": "它用的是按量付费的账号，现在不能自己开始，原因写在它小组的页面上。原因没有了它就开始，你给它发消息也会马上开始。",
   "{name} has used up the {sum} for the account billed by use": "{name} 能花在按量付费账号上的 {sum} 用完了",
   "The team {team} has used up the {sum} for accounts billed by use": "小组 {team} 能花在按量付费账号上的 {sum} 用完了",
   "What {name} spends by use cannot be counted now": "现在数不出 {name} 按量付费花了多少",
   "What the team {team} spends by use cannot be counted now": "现在数不出小组 {team} 按量付费花了多少",
   "You gave an amount, and for ten minutes nobody could read what was spent. Nothing begins there by itself on that account until it can be read again, or you set no limit. A message of yours still goes, and is paid.": "你给了上限，可十分钟都没能读到花了多少。读得到以前，或者你改成不限以前，那个账号上什么都不会自己开始。你自己发的消息照样会去，也照样算钱。",
+  "{name} uses a model of which nobody here knows the price": "{name} 用了一个这里没人知道价钱的型号",
+  "The team {team} uses a model of which nobody here knows the price": "小组 {team} 里有人用了一个这里没人知道价钱的型号",
+  "Who uses it: {names}": "用它的是：{names}",
+  "You gave an amount, and what such a model costs cannot be counted into it. Nothing begins there by itself on that account until you set no limit, or it is on another model and you say once more how much. A message of yours still goes, and is paid.": "你给了上限，可这种型号花了多少算不进去。你改成不限以前，或者它换了型号、你再说一次给多少以前，那个账号上什么都不会自己开始。你自己发的消息照样会去，也照样算钱。",
   "The time for which {name} may spend by use is over": "{name} 能用按量付费账号的时间到了",
   "The time for which the team {team} may spend by use is over": "小组 {team} 能用按量付费账号的时间到了",
   "Stopped, with what it was at as it stands: {names}": "停在这里，做了一半的都留着：{names}",
@@ -19089,7 +19093,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：这个池按它自己的设置等待（「当没有剩余额度的账号能接手工作时」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它在小组里被放下了，结束之前那里什么都不会开始。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它的小组里同时在忙的已经到了上限，它在排队。",
-  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what it may spend on an account billed by use is used up, and nothing begins there until you give more.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它能花在按量付费账号上的钱已经用完，你再给之前那里什么都不会自己开始。",
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it may not spend on an account billed by use by itself now. The page of its team says why.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它现在不能自己花按量付费账号的钱，原因写在它小组的页面上。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：它的小组今天能用的已经用完，到明天之前那里什么都不会自己开始。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：还读不到 {target} 的计费情况。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "池「{pool}」：对话「{title}」暂时留在 {from} — 没有移到 {target}：花费上限拒绝了它。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

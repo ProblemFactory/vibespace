@@ -32,7 +32,7 @@ const WHY_WORDS = Object.freeze({
   'hold-unread': i18nKey('Who is on hold in a team cannot be read right now, so nothing starts by itself. It goes in as soon as that can be read, or as you write to it.'),
   'team-busy': i18nKey('As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.'),
   'team-day': i18nKey('Its team has used what it may use a day: it begins with the next day, or as you write to it.'),
-  'team-pay': i18nKey('It runs on an account billed by use, and what it may spend there is used up: it begins as you give more, or as you write to it.'),
+  'team-pay': i18nKey('It runs on an account billed by use, and may not begin there by itself now. The page of its team says why. It begins once that is over, or as you write to it.'),
   slow: i18nKey('Its program has not taken it yet; VibeSpace goes on trying.'),
   'behind-turn': i18nKey('Its program could only put it behind the turn that runs there: it is read when that turn ends.'),
   'machine-away': i18nKey('The machine it runs on cannot be reached right now: it goes in when that machine is back.'),

@@ -90,7 +90,7 @@ function layerFits({ agent, model = null, effort = null, layer = {}, rows = null
 function accountFits(row, agent, { named = false, type = null, pool = false, pays = null } = {}) {
   if (pays && !pays.old && ['billed', 'beside'].includes(type)) {
     if (pays.is === 'open') return type === 'billed' || pays.most === 'none' ? { ok: true } : no('account_not_allowed', `a key or a cloud in the person's own settings of ${agent}, or where VibeSpace runs, pays for every start of it, and what is spent there cannot be counted: the amount that the person gave this team does not reach it. Name one of the accounts`);
-    return no('account_not_allowed', { used: 'what this team may spend on accounts billed by use is used up: the person gives more on the team\'s page', over: 'the time for which this team may use accounts billed by use is over: the person gives more on the team\'s page', unknown: 'what this team has spent on accounts billed by use is still being counted: ask again in a moment' }[pays.is]);
+    return no('account_not_allowed', { used: 'what this team may spend on accounts billed by use is used up: the person gives more on the team\'s page', none: 'the person lets you spend nothing on accounts billed by use, so you put nobody else on one: name a subscription', over: 'the time for which this team may use accounts billed by use is over: the person gives more on the team\'s page', unknown: 'what this team has spent on accounts billed by use is still being counted: ask again in a moment' }[pays.is]);
   }
   if (row.accounts === 'billed') return { ok: true };
   const open = 'The person allows it on the team\'s page, or sets another account in the settings';

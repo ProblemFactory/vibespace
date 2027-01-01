@@ -674,9 +674,9 @@ export function inboxModel(app) {
         if (r && r.ok) { showToast(r.already ? t('{name} was not put off any more', btn.params) : t('{name} goes on now', btn.params)); return true; }
         showToast((r && r.error) || t('server unreachable'), { type: 'error' }); return false;
       }
-      if (btn && btn.door === 'team-pay') {   // the money of a team for an account billed by use: more and where it went stand on the page of the team, and the item stays until it is given; taken back by the user's word (cookie route; an agent's bearer is refused)
+      if (btn && btn.door === 'team-pay') {   // the money of a team for an account billed by use: more and where it went stand on the page of the team, and the item stays until it is given; «that is all» is the user's word (cookie route; an agent's bearer is refused): the team's is taken back, and one of it spends nothing any more, for with its own taken back alone it would go on with the team's
         const a = rec.action, team = String(a.team || ''), to = String(a.to || ''); if (answer !== 'enough') { app.openTeam?.(team, answer === 'more' ? { pay: to } : { spent: to }); return false; }
-        const r = await fetchJson(`/api/teams/${encodeURIComponent(team)}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, off: true }) });
+        const r = await fetchJson(`/api/teams/${encodeURIComponent(team)}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(to === 'team' ? { to, off: true } : { to, none: true }) });
         if (r && r.ok) return true; showToast((r && r.error) || t('server unreachable'), { type: 'error' }); return false;
       }
       if (btn && btn.door === 'hub-mark') {   // row B-456e U1: the person's word on this data folder (cookie route; an agent's bearer is refused)

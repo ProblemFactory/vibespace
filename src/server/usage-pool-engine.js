@@ -5046,7 +5046,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsHoldUnread: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: who is on hold in a team cannot be read right now.'),
   waitsBusy: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.'),
   waitsTeamDay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.'),
-  waitsTeamPay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what it may spend on an account billed by use is used up, and nothing begins there until you give more.'),
+  waitsTeamPay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: it may not spend on an account billed by use by itself now. The page of its team says why.'),
   waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.'),
   waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.'),
   waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: another restart is in line.'),
@@ -12994,7 +12994,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
     }
   }
   if (av && !av.ok && (av.why === 'on-hold' || av.why === 'hold-unread')) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'on-hold' ? 'it is on hold in its team' : 'who is on hold cannot be read'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }   // (its lead put it off: a question about where it goes on is none now)
-  if (av && !av.ok && ['team-busy', 'team-day', 'team-pay'].includes(av.why)) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'team-pay' ? 'its money for an account billed by use is used up' : av.why === 'team-day' ? 'its team has used its share of the day' : 'as many of its team are at work as were set'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }
+  if (av && !av.ok && ['team-busy', 'team-day', 'team-pay'].includes(av.why)) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'team-pay' ? 'it may not spend on an account billed by use by itself now' : av.why === 'team-day' ? 'its team has used its share of the day' : 'as many of its team are at work as were set'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }
   if (!av || !av.ok) {
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);

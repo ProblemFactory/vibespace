@@ -5751,12 +5751,16 @@ export default {
   "On hold: its program began a turn by itself, and it was stopped.": "一時停止中：プログラムが自分でターンを始めたので、止めました。",
   "On hold: its program began a turn by itself, and it was stopped. Its request had already gone to the model, so it may be billed.": "一時停止中：プログラムが自分でターンを始めたので、止めました。止める前にリクエストがモデルに送られていたため、課金されることがあります。",
   "As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.": "チームで同時に作業できる数に達しています：誰かが終わると順番に始まります。あなたがメッセージを送ればすぐに始まります。",
-  "It runs on an account billed by use, and what it may spend there is used up: it begins as you give more, or as you write to it.": "従量課金のアカウントで動いていて、使える金額を使い切りました：金額を追加すると始まります。あなたがメッセージを送ればすぐに始まります。",
+  "It runs on an account billed by use, and may not begin there by itself now. The page of its team says why. It begins once that is over, or as you write to it.": "従量課金のアカウントで動いていて、いまは自動では始まりません。理由はそのチームのページにあります。理由がなくなると始まり、あなたがメッセージを送ればすぐに始まります。",
   "{name} has used up the {sum} for the account billed by use": "{name} は従量課金のアカウントで使える {sum} を使い切りました",
   "The team {team} has used up the {sum} for accounts billed by use": "チーム {team} は従量課金のアカウントで使える {sum} を使い切りました",
   "What {name} spends by use cannot be counted now": "{name} が従量課金でいくら使ったか、いまは数えられません",
   "What the team {team} spends by use cannot be counted now": "チーム {team} が従量課金でいくら使ったか、いまは数えられません",
   "You gave an amount, and for ten minutes nobody could read what was spent. Nothing begins there by itself on that account until it can be read again, or you set no limit. A message of yours still goes, and is paid.": "上限が決まっていますが、10 分間、使った額を読み取れませんでした。読み取れるようになるか、上限なしにするまで、そのアカウントでは何も自動では始まりません。あなたが送るメッセージは届き、料金もかかります。",
+  "{name} uses a model of which nobody here knows the price": "{name} が、ここでは料金のわからないモデルを使っています",
+  "The team {team} uses a model of which nobody here knows the price": "チーム {team} で、ここでは料金のわからないモデルが使われています",
+  "Who uses it: {names}": "使っているのは：{names}",
+  "You gave an amount, and what such a model costs cannot be counted into it. Nothing begins there by itself on that account until you set no limit, or it is on another model and you say once more how much. A message of yours still goes, and is paid.": "上限が決まっていますが、このモデルの料金は数えられません。上限なしにするか、別のモデルに替えてもう一度金額を決めるまで、そのアカウントでは何も自動では始まりません。あなたが送るメッセージは届き、料金もかかります。",
   "The time for which {name} may spend by use is over": "{name} が従量課金のアカウントを使える期間が終わりました",
   "The time for which the team {team} may spend by use is over": "チーム {team} が従量課金のアカウントを使える期間が終わりました",
   "Stopped, with what it was at as it stands: {names}": "作業の途中で止まりました。途中のものはそのまま残っています：{names}",
@@ -19088,7 +19092,7 @@ export default {
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the pool waits by its own setting («When no account with quota left can take the work»).": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：プールは自身の設定で待機しています（「残りの枠がある アカウントが作業を引き受けられないとき」）。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it is on hold in its team, and nothing starts there until that ends.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームで後回しにされていて、それが終わるまでは何も始まりません。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームで同時に作業できる数に達していて、順番を待っています。",
-  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what it may spend on an account billed by use is used up, and nothing begins there until you give more.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：従量課金のアカウントで使える金額を使い切ったため、追加されるまで何も始まりません。",
+  "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: it may not spend on an account billed by use by itself now. The page of its team says why.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：いまは従量課金のアカウントを自動では使えません。理由はそのチームのページにあります。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：チームが一日に使える分を使い切ったため、次の日まで何も始まりません。",
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：{target} の課金状況がまだ読めません。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)
   "Pool \"{pool}\": conversation \"{title}\" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.": "プール「{pool}」：会話「{title}」はしばらく {from} に留まります — {target} への移動は行われませんでした：支出の上限が拒否しました。",   // lane bl-accounts B-87fd: the restart door's own line (r5913)

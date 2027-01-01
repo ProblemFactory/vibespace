@@ -393,7 +393,8 @@ any more a hold frees nothing, so that line waits for your next turn.
 **An account billed by use costs the user real money, and only the user allows it**: for the whole team, and then you say who runs on
 it (`open … --account <id>`), or for one conversation, and then that one alone. They say how much at most and until when; each may be
 without a limit. `room` says what is left of it, and nobody passes it on. Used up, or over, the turn that runs there is stopped at once:
-what was done stands, whoever was stopped goes on by itself once the user gives more, and the user has it before them already. Do not ask
+what was done stands, whoever was stopped goes on by itself once the user gives more, and the user has it before them already. A member
+in a terminal is counted and not stopped: put none there on such an account. Out of the team and in again lifts no amount. Do not ask
 them a second time, and do not move the work to another account on your own: give out what runs on a subscription meanwhile.
 
 ```

@@ -56,7 +56,7 @@ function rowsOf(led, T) {
   for (const l of r.labels || []) { out.push([K.label(T, l.id), { name: l.name, up: l.up, ...(l.away ? { away: true } : {}) }, l.at, l.by === null ? 'user' : 'agent']); if (l.lead) out.push([K.labelLead(T, l.id, mid(l.lead)), true, 0, '']); }
   for (const m of r.members) if (m.lid) out.push([K.under(T, mid(m.key)), m.lid, 0, '']);
   for (const v of r.values || []) out.push([valueKey(T, v), Array.isArray(v.v) && v.k === 'told' ? { only: v.v.length, mark: markOf(v.v) } : v.v, v.set, v.place === 'you' || v.by === null ? 'user' : 'agent']);
-  for (const p of r.pays || []) if (!p.off) { out.push([K.teamPay(T, p.to === 'team' ? p.to : mid(p.to)), { most: p.most, till: p.till }, p.at, 'user']); for (const x of p.except || []) if (!x.till) out.push([K.teamPay(T, mid(x.key)), { none: true }, x.at, 'user']); }   // (who may spend by use: src/team-pay.js. What was spent, and who was stopped, is no decision)
+  for (const p of r.pays || []) if (p.off && p.shut === 'none' && !p.free) out.push([K.teamPay(T, mid(p.to)), { none: true }, p.off, 'user']); else if (!p.off) { out.push([K.teamPay(T, p.to === 'team' ? p.to : mid(p.to)), { most: p.most, till: p.till }, p.at, 'user']); for (const x of p.except || []) if (!x.till) out.push([K.teamPay(T, mid(x.key)), { none: true }, x.at, 'user']); }   // (who may spend by use: src/team-pay.js. What was spent, and who was stopped, is no decision)
   for (const f of r.folders) out.push([K.teamFolder(T, bare(f)), true, 0, 'user']);
   for (const s of r.seen) out.push([K.teamSettings(T, s.agent, bare(s.folder)), bare(s.is).slice(0, 80), s.at, 'user']);
   return out;

@@ -260,7 +260,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, pays = () => requir
     if (!account && (agentFacts(program) || G).accountId !== G.accountId) return no('not_ready', 'the account that the settings give was changed at this moment: nothing was opened, ask again');
     const place = labels.forNew(w.T, who(), under, true); if (!place.ok) return place; const lid = place.lid, L = values.layer(w.T, { lid });   // (behind every wait: that label may have gone, another one leads it, or it says less)
     const lay = L.models || L.effort ? OPENING.layerFits({ agent: program, model, effort, layer: L, rows: G.rows, takesOf: G.takesOf, fixedOf: G.fixedOf, runsOn: G.model || null }) : { ok: true, model, effort }; if (!lay.ok) return lay; model = lay.model || null; effort = lay.effort || null;
-    const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid, pool: !!G.isPool && G.isPool(account || G.accountId), pays: payOf(w.T, program) }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
+    const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid, pool: !!G.isPool && G.isPool(account || G.accountId), pays: payOf(w.T, program, you ? null : me1) }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
     if (!v.ok) return OPENING.withDoor(v, w.T, program);   // (…with the address of the setting that said no)
     const noLead = !!you && !w.team.lead && !leadsNear, c = noLead && w.team.limits.alone !== 'ask' && !L.mode ? { ok: true, word: null, mode: null, pick: null } : modeUnder({ agent: program, want: mode, bounds: noLead ? [L.mode ? CEILING.stepOf({ agent: MODES_OF, mode: L.mode.v, bound: true }) : CEILING.ASK] : bounds, alone: w.team.limits.alone, fence: fenced }, L); if (!c.ok) return c;   // (the person opens one in a team that nobody leads: in the mode that their settings give, or that its label lets it)
     // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
@@ -485,7 +485,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, pays = () => requir
   /** what is told of a task to an agent: its words by whoever wrote them, in their own lines */
   const taskSaid = (x) => ({ id: x.id, name: belt(x.name, 120), ...(x.state ? { state: x.state } : {}), ...(x.since ? { since: new Date(x.since).toISOString() } : {}), ...(x.by ? { by: belt(x.by, 80) } : {}), ...(x.till ? { till: belt(x.till, 80) } : {}) });
   /** the right of this team to spend by use, as it stands (src/server/team-pay.js) → null: nobody gave it, or nobody counts here */
-  const payOf = (T, agent) => { const P = pays(); return P ? P.mayOpen(T, agent) : null; };
+  const payOf = (T, agent, by) => { const P = pays(); return P ? P.mayOpen(T, agent, by) : null; };
   const noTasks = () => no('not_ready', 'the tasks of the teams are not up yet: nothing was done, ask again in a moment');
   /** `act`: what is done with them. A lead in a terminal may, for nothing of a mode hangs on it */
   async function task({ act = '', tasks: ids = '', to: word = null, text = '', why = '', till = '', row = null, wake = false } = {}, caller) {
