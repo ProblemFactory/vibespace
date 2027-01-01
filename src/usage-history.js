@@ -51,9 +51,11 @@ const ownThere = (x, name) => (ledgerKeyOf(x) === x.acct ? name : `${name} (${x.
 const CELLS_MAX_BYTES = 160 * 1048576, REMOTE_ID_BYTES = 72, REMOTE_IDS_MAX_BYTES = 360 * 1048576;   // B-360d unit 1 (law 11): the census ceilings of the cells and the remote id sets
 const CELL_UNPRICED = Object.freeze({ unpriced: true });
 const ATTRIB_AGAIN_MS = 5000;    // the attribution log after a read that failed: asked again at the first ask this much later
+const TEAM_SLOTS_MAX = 256, TEAM_SLOT_ROWS_MAX = 20000;   // the old quarter-hours that a team's coming in or going out cuts, kept once they were read
 const SLOT_ROWS_BATCH = 20000;   // B-cdad: the cold rows of straddling slots read in one pass (one open a shard), at most   // B-d578 P1-b in the cells: a cell whose model has NO price (priceUnknown) — counted apart, never $0
 const { UsageCells, SLOT_MS: CELL_SLOT_MS, KEYS: CELL_KEYS, VALS: CELL_VALS } = require('./usage-cells.js'); // PURE (B-360d unit 1): the Usage window's facts as packed counts, built where a row is taken
 const { timesOf, isFast } = require('./fast-mode.js'); // PURE: fast mode is part of the model's name in a row, and has its own price
+const TEAMS = require('./usage-teams.js'); // PURE: a team is one row where the usage is shown by conversation
 const { daysOf } = require('./zone-days.js'); // PURE (row B-6631 unit 4): the days, hours and weekdays of ONE zone
 const CP = require('./catalog-pricing.js'); // PURE: the price table's three sources — shipped, the installed Claude Code's catalog, the person (lane cli-update-needs-nothing)
 const EH = require('./server/exit-hook.js'); // THE exit hook: a fold worker asleep in a read is never joined (lane usage-fold-worker-exit-hook)
@@ -2481,7 +2483,7 @@ class UsageHistory {
   _fixLabels(ans) {
     for (const r of ans.groups.account || []) if (r.deleted) { const live = this._resolveAccount(r.key); if (live) { if (live.name) r.name = live.name; r.tail = null; r.deleted = false; } }
     for (const r of ans.groups.pool || []) if (r.deleted) { const p = this._resolveAccount(r.key); if (p) { r.name = p.name || r.key; r.deleted = false; } }
-    for (const r of ans.groups.session || []) { const sm = this._lastMetaMap ? this._lastMetaMap[r.key] : null; r.name = sm?.name || null; }
+    for (const r of ans.groups.session || []) if (r.team) { for (const m of r.members || []) if (!m.name) m.name = (this._lastMetaMap && this._lastMetaMap[m.key] && this._lastMetaMap[m.key].name) || null; } else { const sm = this._lastMetaMap ? this._lastMetaMap[r.key] : null; r.name = sm?.name || null; }
   }
 
   // Pre-load the event cache (called once at boot so the first Usage window
@@ -2933,7 +2935,7 @@ class UsageHistory {
     // On the row road a range reaching past the hot window answers the hot window's days NOW (memory, on the loop in slices) and says
     // the older days are still being read (early.olderBefore = the cutoff); the whole fold is the window's next ask.
     if (opts.early && !hotOnly) { const cut = c.cutoff; return this._hotFold({ ...opts, from: cut }).then((a) => Object.assign(a, { early: { olderBefore: cut } })); }
-    const key = JSON.stringify([opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
+    const key = JSON.stringify([opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null]);
     if (!this._aggFlights) { this._aggFlights = new Map(); this._queued = 0; }
     const hit = this._aggFlights.get(key);
     if (hit) { hit.job.waiters++; this._onAbort(signal, hit.job); return hit.p; }
@@ -3005,7 +3007,8 @@ class UsageHistory {
     return answer;
   }
   /** `zone` (row B-6631 unit 4): whose midnight cuts the days, and whose clock says the hour and the weekday — the instance's own, handed by the route; none: UTC (a migration, a test) */
-  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null, zone = null } = {}) {
+  /** `teams` (src/usage-teams.js): where it is given, what a conversation did in a team is the team's row of `session` (`team:<id>`), with its members on that row; none: a row a conversation, as every other reader of the ledger has it */
+  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null, zone = null, teams = null } = {}) {
     // `origin` (2026-09-10) = which KIND of transcript the request came from:
     // 'main' (the conversation itself), 'subagent', 'workflow', or 'unknown'
     // for a row nobody can name any more (the backfill migration's honest
@@ -3022,7 +3025,7 @@ class UsageHistory {
     const pivotPairs = (pivots || []).filter((p) => Array.isArray(p) && p.length === 2 && p[0] !== p[1] && p[0] in dims && p[1] in dims);
     const pivotAcc = pivotPairs.map(() => ({}));
     const totals = this._emptyBucket();
-    return { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs: null, lastTs: null, days: daysOf(zone) };
+    return { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs: null, lastTs: null, days: daysOf(zone), teams: teams && teams.length ? TEAMS.compile(teams) : null, kin: new Map() };
   }
   _aggRow(st, ev) {
     const { backend, accounts, hostFilter, dims, dimMeta, pivotPairs, pivotAcc, totals } = st;
@@ -3044,7 +3047,7 @@ class UsageHistory {
       this._add(totals, ev, priced);
       if (st.firstTs == null || ev.ts < st.firstTs) st.firstTs = ev.ts;
       if (st.lastTs == null || ev.ts > st.lastTs) st.lastTs = ev.ts;
-      const d = st.days.at(ev.ts);
+      const d = st.days.at(ev.ts), own = st.teams ? st.teams.at(ev.sid, ev.ts) : null, kin = own ? this._kinOf(st, own) : null;   // (`own`: it was done in a team, by that member of it)
       const keyOf = {
         day: d.day,
         model: ev.model || 'unknown',
@@ -3057,7 +3060,7 @@ class UsageHistory {
         host: ev.host || 'local',
         hour: d.hour,
         weekday: d.weekday,
-        session: ev.sid,
+        session: own ? own.row : ev.sid,
         pool: ev.pool || null, // only events billed THROUGH a pool have this
         origin: ev.origin || 'unknown', // absent = a row written before 2026-09-10 that the backfill could not name
       };
@@ -3069,6 +3072,7 @@ class UsageHistory {
         (dims[dim][k] = dims[dim][k] || this._emptyBucket());
         this._add(dims[dim][k], ev, priced);
       }
+      if (kin) this._add(kin.b, ev, priced);
       for (let i = 0; i < pivotPairs.length; i++) {
         const ka = keyOf[pivotPairs[i][0]], kb = keyOf[pivotPairs[i][1]];
         // Same sparse-pool guard as the 1-D dim loop: a null pool key on EITHER
@@ -3078,6 +3082,7 @@ class UsageHistory {
         if ((pivotPairs[i][0] === 'pool' && !ka) || (pivotPairs[i][1] === 'pool' && !kb)) continue;
         const row = (pivotAcc[i][ka] = pivotAcc[i][ka] || {});
         this._add(row[kb] = row[kb] || this._emptyBucket(), ev, priced);
+        if (kin && pivotPairs[i][0] === 'session') { const c = kin.cells[i] || (kin.cells[i] = {}); this._add(c[kb] = c[kb] || this._emptyBucket(), ev, priced); }
       }
       // Freeze human labels for the account dimension (name + billing type +
       // backend, so the UI can badge accounts/models with the vendor logo).
@@ -3114,7 +3119,8 @@ class UsageHistory {
       // Session names from session-meta (VibeSpace-created sessions carry one;
       // foreign sessions fall back to the id in the UI).
       if (!dimMeta.session) dimMeta.session = {};
-      if (!dimMeta.session[ev.sid]) {
+      if (kin) this._kinSaid(kin, ev, ev.ts);
+      else if (!dimMeta.session[ev.sid]) {
         const sm = this._lastMetaMap ? this._lastMetaMap[ev.sid] : null;
         // `project` = the conversation's own cwd, so the session table can say
         // WHERE a session worked without a second lookup. Agent events already
@@ -3124,7 +3130,7 @@ class UsageHistory {
       } else if (!dimMeta.session[ev.sid].project && ev.cwd) dimMeta.session[ev.sid].project = ev.cwd;
     }
   }
-  _aggEnd({ dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs, lastTs }) {
+  _aggEnd({ dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs, lastTs, teams, kin }) {
     const groupOut = {};
     // Sequential dims keep AXIS order (day = lexicographic/chronological,
     // hour/weekday = numeric) — cost-sorting them scrambled the hour axis in
@@ -3135,13 +3141,15 @@ class UsageHistory {
       hour: (a, b) => Number(a.key) - Number(b.key),
       weekday: (a, b) => Number(a.key) - Number(b.key),
     };
+    const dearest = (a, b) => (Math.abs(b.cost - a.cost) <= 1e-9 * Math.max(1, Math.abs(a.cost), Math.abs(b.cost)) ? 0 : b.cost - a.cost) || b.totalTokens - a.totalTokens || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);   // costs equal to 1e-9 tie (B-360d unit 1: the cells and the rows sum in another order), then tokens, then the key — one order for both folds
     for (const dim of Object.keys(dims)) {
       groupOut[dim] = Object.entries(dims[dim])
         .map(([key, b]) => ({ key, ...(dimMeta[dim]?.[key] || {}), ...this._finalize(b) }))
-        .sort(SEQ_SORT[dim] || ((a, b) => (Math.abs(b.cost - a.cost) <= 1e-9 * Math.max(1, Math.abs(a.cost), Math.abs(b.cost)) ? 0 : b.cost - a.cost) || b.totalTokens - a.totalTokens || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)));   // costs equal to 1e-9 tie (B-360d unit 1: the cells and the rows sum in another order), then tokens, then the key — one order for both folds
+        .sort(SEQ_SORT[dim] || dearest);
     }
+    if (kin.size) for (const r of groupOut.session) { const its = kin.get(r.key); if (its) { Object.assign(r, this._teamSaid(teams.of(r.key))); r.members = [...its.values()].map((m) => ({ ...this._memberSaid(teams.of(r.key), m), ...this._finalize(m.b) })).sort(dearest); } }
     const series = groupOut.day.slice().sort((a, b) => a.key < b.key ? -1 : 1);
-    const pivotOut = this._pivotsOut({ pivotPairs, pivotAcc });
+    const pivotOut = this._pivotsOut({ pivotPairs, pivotAcc, kin });
     return {
       totals: this._finalize(totals),
       range: { from: firstTs, to: lastTs },
@@ -3151,17 +3159,31 @@ class UsageHistory {
       ...(pivotPairs.length ? { pivots: pivotOut } : {}),
     };
   }
-  _pivotsOut({ pivotPairs, pivotAcc }) {
-    const pivotOut = {};
+  _pivotsOut({ pivotPairs, pivotAcc, kin = new Map() }) {
+    const pivotOut = {}, cellsOut = (cells) => Object.fromEntries(Object.entries(cells).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([k2, b]) => [k2, this._finalize(b)]));   // keys in ONE order (B-360d unit 1: the cells and the rows meet a cell's keys in another order)
     pivotPairs.forEach((pair, i) => {
       pivotOut[pair.join(':')] = Object.entries(pivotAcc[i])
         .map(([key, cells]) => ({
           key,
-          cells: Object.fromEntries(Object.entries(cells).sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([k2, b]) => [k2, this._finalize(b)])),   // keys in ONE order (B-360d unit 1: the cells and the rows meet a cell's keys in another order)
+          cells: cellsOut(cells),
+          ...(pair[0] === 'session' && kin.has(key) ? { members: [...kin.get(key).values()].map((m) => ({ key: m.key, cells: cellsOut(m.cells[i] || {}) })).sort((a, b) => (a.key < b.key ? -1 : 1)) } : {}),   // (a team's row has each of its members' beside it)
         }))
         .sort((a, b) => (a.key < b.key ? -1 : 1)); // lexicographic; client re-orders seq dims
     });
     return pivotOut;
+  }
+  /** what one member did in its team: a bucket of its own beside the team's row, and one for each cell of a cross that has the conversations down its side */
+  _kinOf(st, own) {
+    let its = st.kin.get(own.row); if (!its) st.kin.set(own.row, its = new Map());
+    let m = its.get(own.key); if (!m) its.set(own.key, m = { key: own.key, b: this._emptyBucket(), cells: [], at: Infinity, be: null, project: null, sids: new Set() });
+    return m;
+  }
+  /** …and what is said of it: its program and its folder by the earliest thing it did */
+  _kinSaid(m, x, at) { m.sids.add(x.sid); if (at < m.at) { m.at = at; m.be = x.be || 'claude'; m.project = x.cwd || m.project; } else if (!m.project && x.cwd) m.project = x.cwd; }
+  _teamSaid(team) { return { name: team.title || null, project: null, team: { id: team.id, ...(team.archived ? { archived: true } : {}), ...(team.deleted ? { deleted: true } : {}) } }; }
+  _memberSaid(team, m) {
+    const row = (team.members || []).find((x) => x.key === m.key) || {}, meta = this._lastMetaMap || {}, said = [m.key, ...m.sids].map((id) => meta[id] && meta[id].name).find(Boolean);
+    return { key: m.key, name: row.name || said || null, be: m.be || 'claude', project: m.project, ...(team.lead === m.key ? { lead: true } : {}), ...(row.by ? { by: row.by } : {}), ...(row.left ? { left: true } : {}) };
   }
 
   // ── THE CELLS' FOLD (row B-360d unit 1; the design read w0r2kz4cb, laws 2–4): aggregate()'s answer from the cells — every
@@ -3174,7 +3196,7 @@ class UsageHistory {
    *  signal) stops at its next slice — ABORTED. A place gone stale hands each asker to the ROW road once: its walk rebuilds the
    *  cache and re-runs (never the cells road again on the same stale place). */
   _cellsAsk(opts, signal, c, { retried = false } = {}) {
-    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null]);
+    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null]);
     if (!this._cellFlights) this._cellFlights = new Map();
     let f = this._cellFlights.get(key);
     if (f && f.c === c && f.pricing === this._pricing) { f.job.waiters++; this._onAbort(signal, f.job); }   // the same cache AND the same price table (an ask after a price change never takes the old table's fold)
@@ -3212,6 +3234,8 @@ class UsageHistory {
     const loSlot = from ? Math.floor(from / Q) : -Infinity, hiSlot = to ? Math.floor(to / Q) : Infinity;
     const spec = this._cellSpec();
     const rates = new Array(U.n);
+    const st = this._aggBegin(opts), SID = CELL_KEYS.indexOf('sid'), cut = new Set(), ends = new Map(); st.labelTs = new Map();   // `ends`: the conversations that are of a team at some time, by the cells' own number; `cut`: the quarter-hours in which one of them came in or went out
+    if (st.teams) for (const sid of st.teams.sids()) { const id = U.idOf(sid); if (id !== undefined) ends.set(id, sid); }
     let t0 = Date.now();
     const breathe = async () => {
       if (this.cellsHook) await this.cellsHook();   // a test's door into the fold's slices (the row walk's is walkHook)
@@ -3222,10 +3246,9 @@ class UsageHistory {
       if (slot < loSlot || slot > hiSlot || rowSlots.has(slot)) continue;
       const r = this._cellRate(U, i, spec);
       if (r === null) rowSlots.add(slot); else rates[i] = r;
+      if (ends.size) { const sid = ends.get(U.k[i * NKEY + SID]), v = i * CELL_VALS.length; if (sid !== undefined && st.teams.splits(sid, U.v[v + 6], U.v[v + 7])) { rowSlots.add(slot); cut.add(slot); } }   // (one cell of two rows: its quarter-hour is folded from its requests, as where a price changed in it)
       if ((i & 4095) === 0) await breathe();
     }
-    const st = this._aggBegin(opts);
-    st.labelTs = new Map();
     const n = U.n;   // the cells as they were when the read began (a row taken meanwhile is in the next answer)
     for (let i = 0; i < n; i++) {
       const slot = U.k[i * NKEY];
@@ -3241,11 +3264,12 @@ class UsageHistory {
     const spans = [];
     for (const sl of [...rowSlots].sort((x, y) => x - y)) { const a = Math.max(sl * Q, from || -Infinity), b = Math.min((sl + 1) * Q - 1, to || Infinity); if (a <= b) spans.push([a, b]); }
     for (let i0 = 0; i0 < spans.length;) {
-      const batch = this._slotBatch(spans, i0);
-      const cold = early ? null : await this._slotsColdRows(batch);
+      const batch = this._slotBatch(spans, i0), held = batch.spans.map(([a, b], j) => this._heldSlot(c, a, b, batch.cold[j], cut));
+      const cold = early ? null : await this._slotsColdRows(batch, held);
       for (let j = 0; j < batch.spans.length; j++) {
         const [a, b] = batch.spans[j], rows = this._slotHotRows(a, b);
-        if (early) { if (batch.cold[j]) { early.slotsUnread++; early.rowsUnread += batch.cold[j]; } } else for (const ev of cold[j]) rows.push(ev);
+        if (held[j].rows) for (const ev of held[j].rows) rows.push(ev);
+        else if (early) { if (batch.cold[j]) { early.slotsUnread++; early.rowsUnread += batch.cold[j]; } } else { for (const ev of cold[j]) rows.push(ev); this._holdSlot(c, held[j], cold[j]); }
         for (const ev of rows) { const cv = this._cellOfRow(ev); this._aggCell(st, cv, this.priceUnknown(ev.model, ev.acct) ? (this._sayUnpriced(ev.model, ev.acct), CELL_UNPRICED) : this._rateFor(ev.acct, this._tier(ev.model), cv.first, cv.pmin, ev.model)); }
         await breathe();
       }
@@ -3338,15 +3362,15 @@ class UsageHistory {
   /** B-cdad (主开发 r8851 (1)): the cold rows of a batch of slots — every place of every slot read BY SHARD AND RANGE, one open a shard
    *  (readPlacesAsync), each line verified at its place (its whole line's hash + its instant, else STALE, as the one-line road was) →
    *  [[ev] per slot], each slot's rows in its plan's order */
-  async _slotsColdRows(batch) {
+  async _slotsColdRows(batch, held = null) {   // `held`: what of them was read before (_heldSlot)
     const per = batch.spans.map(() => []);
     let n = 0;
-    for (const k of batch.cold) n += k;
+    batch.cold.forEach((k, j) => { if (!(held && held[j].rows)) n += k; });
     if (!n) return per;
     const sh = new Uint32Array(n), off = new Float64Array(n), ts = new Float64Array(n), rh = new Float64Array(n), slot = new Uint32Array(n);
     let dir = null, shards = null, i = 0;
     batch.plans.forEach((plan, j) => {
-      if (!plan) return;
+      if (!plan || (held && held[j].rows)) return;
       dir = plan.dir; shards = plan.shards;
       for (const g of plan.groups) for (let q = 0; q < g.off.length; q++) { sh[i] = g.sh[q]; off[i] = g.off[q]; ts[i] = g.ts[q]; rh[i] = g.rh[q]; slot[i] = j; i++; }
     });
@@ -3358,6 +3382,16 @@ class UsageHistory {
       if ((ev.ts || 0) >= a && (ev.ts || 0) <= b) per[slot[k]].push(ev);
     }
     return per;
+  }
+  /** AN OLD QUARTER-HOUR IN WHICH SOMEBODY CAME INTO A TEAM OR LEFT IT IS READ FROM THE DISK ONCE: its rows are kept beside the cells, while all of it lies behind the hot window and as many rows are in it as there were (one that comes
+   *  late makes it read again). → { slot: none to keep, n, rows: what was kept | null } */
+  _heldSlot(c, a, b, n, cut) {
+    const slot = Math.floor(a / CELL_SLOT_MS); if (!n || !cut.has(slot) || a !== slot * CELL_SLOT_MS || b !== a + CELL_SLOT_MS - 1 || !(b < c.cutoff)) return { slot: null, n, rows: null };
+    const had = c.teamSlots && c.teamSlots.get(slot); return { slot, n, rows: had && had.length === n ? had : null };
+  }
+  _holdSlot(c, { slot, n }, rows) {
+    if (slot === null || rows.length !== n) return; const all = c.teamSlots || (c.teamSlots = new Map()); all.delete(slot);
+    let sum = n; for (const l of all.values()) sum += l.length; if (all.size < TEAM_SLOTS_MAX && sum <= TEAM_SLOT_ROWS_MAX) all.set(slot, rows);
   }
   /** ONE ROW as a one-row cell (an edge slot's or a straddling slot's row): its own instant and whole prompt price it, exactly
    *  as _cost prices the row */
@@ -3404,23 +3438,26 @@ class UsageHistory {
     addTo(totals);
     if (st.firstTs == null || cv.first < st.firstTs) st.firstTs = cv.first;
     if (st.lastTs == null || cv.last > st.lastTs) st.lastTs = cv.last;
+    const own = st.teams ? st.teams.at(cv.sid, cv.first) : null, kin = own ? this._kinOf(st, own) : null;   // (as _aggRow: a cell that two rows share was cut into its requests before)
     const d = st.days.at(cv.slot * CELL_SLOT_MS);   // (each zone's distance from UTC is a multiple of the slot: its rows stand on one side of each midnight)
     const keyOf = {
       day: d.day, model: cv.model || 'unknown', backend: cv.be || 'claude', account: acctKey,
       billing: billingKeyOf(cv),
       project: cv.cwd || 'unknown', mode: cv.mode || 'unknown', host: cv.host || 'local', hour: d.hour, weekday: d.weekday,
-      session: cv.sid, pool: cv.pool || null, origin: cv.origin || 'unknown',
+      session: own ? own.row : cv.sid, pool: cv.pool || null, origin: cv.origin || 'unknown',
     };
     for (const dim of Object.keys(dims)) {
       const k = keyOf[dim];
       if (dim === 'pool' && !k) continue;
       addTo(dims[dim][k] = dims[dim][k] || this._emptyBucket());
     }
+    if (kin) addTo(kin.b);
     for (let i = 0; i < pivotPairs.length; i++) {
       const ka = keyOf[pivotPairs[i][0]], kb = keyOf[pivotPairs[i][1]];
       if ((pivotPairs[i][0] === 'pool' && !ka) || (pivotPairs[i][1] === 'pool' && !kb)) continue;
       const row = (pivotAcc[i][ka] = pivotAcc[i][ka] || {});
       addTo(row[kb] = row[kb] || this._emptyBucket());
+      if (kin && pivotPairs[i][0] === 'session') { const c = kin.cells[i] || (kin.cells[i] = {}); addTo(c[kb] = c[kb] || this._emptyBucket()); }
     }
     // the labels: the earliest row's (a later cell of the same key with an earlier first instant replaces it)
     const earliest = (k) => { const t = st.labelTs.get(k); if (t === undefined || cv.first < t) { st.labelTs.set(k, cv.first); return true; } return false; };
@@ -3437,7 +3474,8 @@ class UsageHistory {
     if (unpriced) { const at = st.unpricedAt || (st.unpricedAt = new Map()), by = at.get(keyOf.model) || at.set(keyOf.model, new Map()).get(keyOf.model); if (!(by.get(cv.acct) <= cv.first)) by.set(cv.acct, cv.first); }
     if (cv.pool) { if (!dimMeta.pool) dimMeta.pool = {}; if (earliest('p\x1f' + cv.pool)) { const pinfo = this._resolveAccount(cv.pool); dimMeta.pool[cv.pool] = { name: pinfo?.name || cv.pool, be: cv.be || 'claude', deleted: !pinfo }; } }   // the earliest row's backend, as the row fold's ts order gives
     if (!dimMeta.session) dimMeta.session = {};
-    if (earliest('s\x1f' + cv.sid)) { const prev = dimMeta.session[cv.sid]; const sm = this._lastMetaMap ? this._lastMetaMap[cv.sid] : null; dimMeta.session[cv.sid] = { name: sm?.name || null, be: cv.be || 'claude', project: cv.cwd || (prev && prev.project) || null }; }
+    if (kin) this._kinSaid(kin, cv, cv.first);
+    else if (earliest('s\x1f' + cv.sid)) { const prev = dimMeta.session[cv.sid]; const sm = this._lastMetaMap ? this._lastMetaMap[cv.sid] : null; dimMeta.session[cv.sid] = { name: sm?.name || null, be: cv.be || 'claude', project: cv.cwd || (prev && prev.project) || null }; }
     else if (!dimMeta.session[cv.sid].project && cv.cwd) dimMeta.session[cv.sid].project = cv.cwd;
   }
 

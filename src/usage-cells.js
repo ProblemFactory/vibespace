@@ -45,6 +45,8 @@ class UsageCells {
     if (i === undefined) { i = this.names.length; this.names.push(k); this._nameIx.set(k, i); }
     return i;
   }
+  /** …and the id of a string that is there already; none: undefined */
+  idOf(s) { return this._nameIx.get(String(s)); }
   name(i) { return this.names[i] === undefined ? null : this.names[i]; }
   /** the long-prompt class of a whole prompt: how many of the set's thresholds it is ABOVE (priceAt: strictly greater) */
   classOf(prompt) { let k = 0; for (const t of this.th) if (prompt > t) k++; return k; }

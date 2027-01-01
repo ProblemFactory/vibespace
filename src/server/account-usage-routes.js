@@ -74,7 +74,7 @@ function create({ app, rootDir, HOST, CLAUDE_CMD, cliCmds = null, NODE_CMD,
   CLAUDE_SUBSCRIPTION_LOGIN_HELPER, activeSessions, auth, engine,
   serverSetting, recordUsageAttribution, liveAccountIdSet, roadOf = null, openRoads = null, serverNotice = () => 0, openPages = () => 0, broadcastActiveSessions = () => { }, broadcastAll = () => { },
   buildClaudeSubscriptionLoginCommand, getAccounts, getHosts, getMounts, getModels = () => ({}), refreshModels = () => { }, getIntegrations = () => null,
-  getTelemetry, getUsageHistory, getLoginExpiryWatch, getCliCmds = () => null, harnessSetting = null }) {
+  getTelemetry, getUsageHistory, getLoginExpiryWatch, getCliCmds = () => null, harnessSetting = null, getTasks = () => null }) {
   const { clearSealedOrders } = engine;
   // r4: a conversation whose cold restart is already in flight is never handed to
   // a client again (a second request resumes it twice) — the engine's ONE rule
@@ -315,7 +315,9 @@ app.get('/api/usage-stats', async (req, res) => {
     req.on?.('close', () => { if (!res.writableEnded) ac.abort(); });
     let answer;
     const rows = req.query.road === 'rows';   // B-360d unit 1: ?road=rows folds the ROWS (the release's road — the same answer, read from the ledger: a check, and the suites that drive the cold worker)
-    try { answer = await usageHistory.aggregateAsync({ from, to, zone, backend, accounts, hostFilter, pivots, ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
+    // A TEAM IS ONE ROW of `groups.session` here (and of a cross that has the conversations on an axis), with its members on it: src/server/usage-teams.js. This route alone: every other reader of the ledger asks by conversation
+    const teams = require('./usage-teams.js').teamsNow({ tasks: getTasks(), nameOf: (key) => { const acts = require('./conversation-ops.js').provide({}).teamActs; return acts ? acts.nameOf(key) : null; } });
+    try { answer = await usageHistory.aggregateAsync({ from, to, zone, backend, accounts, hostFilter, pivots, ...(teams.length ? { teams } : {}), ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
       // ledger-boot-load follow-up: LOADING is a STATE — its words and the time to ask again (the window does, by itself)
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e) + (e && /ABORTED|FOLD_TOO_BIG|STUCK/.test(e.code || '') ? '' : '; retry'), code: (e && e.code) || null });

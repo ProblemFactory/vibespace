@@ -101,7 +101,7 @@ console.log('③ the ledger, by each road');
   const b1 = await both(uh, false), b2 = await both(uh, true);
   ok(b1.join() === '0,0' && b2.join() === '0,0', 'two zones asked at the same moment, by the cells and by the rows: each has its own answer', { b1, b2 });
   const SRC = read('src/usage-history.js');
-  const x = ledger(MUT.load('src/usage-history.js', anchored(SRC, 'days: daysOf(zone) };', "days: daysOf(globalThis.__udPlant && globalThis.__udPlant('utc') ? 'UTC' : zone) };", 'cut in UTC'), 'cut-in-utc').UsageHistory, 'utc');
+  const x = ledger(MUT.load('src/usage-history.js', anchored(SRC, 'days: daysOf(zone), teams:', "days: daysOf(globalThis.__udPlant && globalThis.__udPlant('utc') ? 'UTC' : zone), teams:", 'cut in UTC'), 'cut-in-utc').UsageHistory, 'utc');
   const xr = wrong(x.aggregate({ zone: LA }), LA), xc = wrong(await x.aggregateCells({ zone: LA }), LA);
   redIf('utc', xr.join() === 'day,hour,weekday' && xc.join() === 'day,hour,weekday', 'RED CONTROL (cut in UTC, as the days were): all three are another calendar\'s, on both roads', { xr, xc });
   const y = ledger(MUT.load('src/usage-history.js', anchored(SRC, "opts.early ? 'early' : null, opts.zone || null,", "opts.early ? 'early' : null, (globalThis.__udPlant('key'), null),", 'one flight for both'), 'one-flight').UsageHistory, 'flight');
