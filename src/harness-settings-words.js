@@ -19,13 +19,15 @@ const t = (s) => s;
 // the page took them for one another. program → the value its CLI takes → [the sentence a person reads where a mode is picked, the badge's short word]. Read by the chat's menu, the New Session form, the cards and the notices
 // (src/lib/permission-mode-labels.js), by the badge (src/lib/agent-meta.js permissionModeFaces) and by the options of the settings below; a limit of an automation key reads those. A value with no sentence is no pick: a name that the
 // program says of itself. Plain ESM cannot be required by the hub, so the table stands here and not beside its page.
+// A MODE HAS ONE NAME (主开发 r19980, by the team page that the owner said yes to on 2027-01-01): the sentence answers «does it ask before it acts», and the badge's short word is a piece of that sentence, in each language. «A safety check
+// decides» was understood by one reader of five: it does not ask, and what is risky is stopped.
 // PLAN, SAID TRULY (row B-11ef, by the vendors' own pages, read 2026-12-28): Claude Code holds back the edits of its file tools until a person approves, but a command that runs meanwhile, let through by its own check, can change files;
 // OpenCode's plan edits no project file, and its commands go by their own rules; Antigravity's is an instruction put before the message, and the rules of its tools stay as they are. None of them «changes nothing». Codex has no such mode
 // here: «Read only» is a sandbox, which does
-const EDITS = [t("Edit files freely, ask before commands"), 'Accept edits'], AUTO = [t("Auto — a safety check decides"), 'Auto'];
-const ASK = [t("Ask before acting"), 'Ask each time'], PLAN = [t("Plan only — proposes before it edits; a command can still change files"), 'Plan only'];
-const ALL = [t("Allow everything, never ask"), 'Allow all'];
-const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand only'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
+const EDITS = [t("Ask before a command, not before an edit"), 'Ask before a command'], AUTO = [t("Never ask, stop what is risky"), 'Stop what is risky'];
+const ASK = [t("Ask every time"), 'Ask every time'], PLAN = [t("Plan only — proposes before it edits; a command can still change files"), 'Plan only'];
+const ALL = [t("Allow everything, never ask"), 'All allowed'];   // (the one badge that is no piece of its sentence word for word: «Allow all» on the bar was read as a press, so it says a state)
+const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
 const PERMISSION_MODE_WORDS = {
   claude: {
     '': [t("Default (Claude Code’s own setting)")], default: ASK, manual: ASK,   // 2.1.281's --help lists `manual`, which the CLI maps to `default`
@@ -33,15 +35,15 @@ const PERMISSION_MODE_WORDS = {
   },
   codex: {
     '': [t("Default — work in the folder, ask for more")], default: [t("Default — work in the folder, ask for more"), 'Default'],   // `default` = the program's own word for none picked (harness-settings `builtIn`)
-    'read-only': [t("Read only — change nothing"), 'Read only'], 'safe-yolo': [t("Work freely, ask only when something fails"), 'Ask on failure'], yolo: ALL,
+    'read-only': [t("Read only — change nothing"), 'Read only'], 'safe-yolo': [t("Ask only after an error"), 'Only after an error'], yolo: ALL,
   },
   opencode: { '': [t("Default")], build: [t("Build — make changes"), 'Make changes'], plan: PLAN },
   antigravity: {   // agy 1.4.3: --mode accept-edits|auto|plan, bypass = --dangerously-skip-permissions
     // B-2063: the vendor's 1.5.7 made Auto the mode of a start with none SAVED in agy's own settings (a saved one wins), where Auto is available (scripts/fixtures/antigravity-changes-1.6.1.json `unpickedMode`). We still send no --mode for
     // this row. `default` = the bar's word for none picked, none named yet
-    '': [t("Default (your saved Antigravity mode, else Auto where available)")], default: [t("Default (your saved Antigravity mode, else Auto where available)"), 'Default'],
+    '': [t("Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)")], default: [t("Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available)"), 'Default'],
     'accept-edits': EDITS, auto: AUTO, plan: PLAN, bypassPermissions: ALL,
-    'request-review': [null, 'Request review'], 'always-proceed': [null, 'Allow all'],   // (the two names that its init says at a start with none picked, B-2063 A)
+    'request-review': [null, 'Request review'], 'always-proceed': [null, 'All allowed'],   // (the two names that its init says at a start with none picked, B-2063 A)
   },
 };
 /** the badge's short word per mode of one program (agent-meta's row) */

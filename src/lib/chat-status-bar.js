@@ -2712,13 +2712,13 @@ export class ChatStatusBar {
     for (const mode of modes) {
       const item = document.createElement('div');
       item.className = 'chat-status-dropdown-item chat-status-perm-item' + (mode === this._statusPermMode ? ' active' : '') + (permissionModeDanger(this._backend, mode) ? ' danger' : '');
-      // the value a person picks, VERBATIM (protocol values ruling, 主开发 2026-11-14); what it does is its hint, in the reader's words
+      // what it does, in the reader's words, and behind it the program's own word for it, VERBATIM and small (主开发 r19980; it stood first since 2026-11-14): «dontAsk» read alone sounds like «just do it». A mode this page has no words for is that word
+      const said = permissionModeWords(this._backend, mode, t);
+      if (said) { const words = document.createElement('span'); words.className = 'chat-status-perm-words'; words.textContent = said; item.appendChild(words); }
       const val = document.createElement('span');
       val.className = 'chat-status-perm-value';
       val.textContent = mode;
       item.appendChild(val);
-      const said = permissionModeWords(this._backend, mode, t);
-      if (said) { const words = document.createElement('span'); words.className = 'chat-status-perm-words'; words.textContent = said; item.appendChild(words); }
       item.onclick = (ev) => {
         ev.stopPropagation();
         dropdown.remove();

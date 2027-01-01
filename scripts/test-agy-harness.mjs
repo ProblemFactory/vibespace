@@ -395,7 +395,7 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
   const [L, ZH, JA] = await Promise.all([labelFile, path.join(REPO, 'src/lib/i18n-zh.js'), path.join(REPO, 'src/lib/i18n-ja.js')].map((f) => import(pathToFileURL(f).href)));
   // what the words must say, in this order: the SAVED mode first, then Auto by the name the menu gives it, where it is available (the
   // version it began at, 1.5.7, stands in the fixture and the kb, never in the sentence — 主开发 r15087)
-  const NEED = { en: ['your saved Antigravity mode', 'else Auto', 'where available'], zh: ['保存的模式', '没保存过就用自动', '前提是能用'], ja: ['保存したモード', 'なければ', '使える環境では自動'] };
+  const NEED = { en: ['your saved Antigravity mode', 'else “Never ask, stop what is risky”', 'where available'], zh: ['保存的模式', '没保存过就是「不问，危险的会拦下」', '前提是能用'], ja: ['保存したモード', 'なければ', '使える環境では「聞かない、危険なことは止める」'] };
   const saidBy = (M) => { const key = M.permissionModeWords('antigravity', '', (s) => s); return { en: key, zh: ZH.default[key], ja: JA.default[key] }; };
   const lacks = (said) => Object.entries(NEED).flatMap(([lang, parts]) => parts.filter((p, i) => { const s = String(said[lang] || ''), at = s.indexOf(p); return at < 0 || (i > 0 && at < s.indexOf(parts[i - 1])); }).map((p) => `${lang}: ${p}`));
   const said = saidBy(L), since = CHANGES.unpickedMode;
@@ -403,8 +403,8 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
     lacks(said).length === 0 && since.since === '1.5.7' && since.lines[0].version === since.since && since.lines[0].text.includes('sessions with no saved mode') && since.lines[0].text.includes('now start in Auto wherever Auto mode is available'), { said, lacks: lacks(said) });
   const MW = mutantCopies('agy-unpicked', REPO), LINE = `'': [t("${said.en}")]`, FROM = "from '../harness-settings-words.js'";   // (the words stand in the one table of every door; the page's copy reads the edited one)
   const word = async (to, tag) => saidBy(await import(pathToFileURL(MW.write('src/lib/permission-mode-labels.js', anchored(labelSrc, FROM, `from ${JSON.stringify(pathToFileURL(MW.write(WORDS_REL, anchored(wordsSrc, LINE, `'': [t("${to}")]`, tag), tag)).href)}`, tag), tag, { esm: true })).href));
-  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else Auto where available)', 'auto-with-no-saved-mode');   // stale-pins: kept — the release's words, planted as the RED
-  ok('RED (the release\'s words; and words that promise Auto and leave the saved mode out): both read false', lacks(old).includes('en: else Auto') && JSON.stringify(lacks(bold).filter((x) => x.startsWith('en'))) === JSON.stringify(['en: your saved Antigravity mode']), { old: lacks(old), bold: lacks(bold) });
+  const old = await word('Default (Antigravity’s own setting)', 'the-release-words'), bold = await word('Default (else “Never ask, stop what is risky” where available)', 'auto-with-no-saved-mode');   // stale-pins: kept — the release's words, planted as the RED
+  ok('RED (the release\'s words; and words that promise Auto and leave the saved mode out): both read false', lacks(old).includes('en: else “Never ask, stop what is risky”') && JSON.stringify(lacks(bold).filter((x) => x.startsWith('en'))) === JSON.stringify(['en: your saved Antigravity mode']), { old: lacks(old), bold: lacks(bold) });
   const startsOf = (A) => { const ad = new A.AgyAdapter(g.adapterConfig({ acpCommands: { antigravity: '/opt/agy' }, acpWrapper: '/w/acp-wrapper.js', ptyWrapper: '/w/pty' }));
     return ['', undefined, 'default'].flatMap((permissionMode) => [A.agyFlags({ permissionMode }).join(' '), ad.buildSessionArgs({ mode: 'terminal', permissionMode }).args.join(' '), ad.buildSessionArgs({ mode: 'chat', permissionMode }).env.AGY_WEBUI_MODE]); };
   const plain = startsOf({ AgyAdapter, agyFlags });

@@ -65,7 +65,7 @@ console.log('② an agent over the Agent Client Protocol');
 const applied = acp.scene(acp.REAL, {}, async (s) => { const said = () => s.said('command_applied'); for (const [i, f] of [acp.mode('plan'), acp.model('m-b'), acp.effort('max'), acp.effort('')].entries()) { await s.piece(f); await s.until(() => said().length > i, `the answer to pick ${i + 1}`); } return { notes: said() }; }), p = await applied;
 const b = judged('opencode', Object.fromEntries(['a mode', 'a model', 'an effort', 'no effort'].map((k, i) => [k, p.notes?.[i]])));
 ok(b.every((r) => !r.none && r.code && !r.bad.length && (r.what === 'a model' || !r.same)), `a pick that was taken, and an effort that is put back to none:\n    ${b.flatMap((r) => [r.e, r.z, r.j]).join('\n    ')}`, show({ b, threw: p.threw }));
-ok(is(b.map((r) => r.text), ['Mode → plan', 'Model → m-b', 'Effort → max', b[3].e]) && b[0].e === 'Mode: Plan only — proposes before it edits; a command can still change files.' && b[0].z.includes('仅规划') && b[2].z === '推理强度：最高。', 'the value in the words of its menu; the record beside it as before', show(b));
+ok(is(b.map((r) => r.text), ['Mode → plan', 'Model → m-b', 'Effort → max', b[3].e]) && b[0].e === 'Mode: Plan only — proposes before it edits; a command can still change files.' && b[0].z.includes('只做计划') && b[2].z === '推理强度：最高。', 'the value in the words of its menu; the record beside it as before', show(b));
 
 console.log('③ what stands in English');
 /** each call of `notice` in a source: its kind (or the name that holds it), and whether it names facts for the page */

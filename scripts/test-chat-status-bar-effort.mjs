@@ -200,12 +200,15 @@ console.log('— ④d THE PHONE PERMISSION MENU (the reader\'s F3): its decision
   // a row = the words + the protocol value as a dim hint: on a 390 px phone a hint that never shrank (flex 0 0 auto) left the
   // words a column one character wide. The law in the rule text: the row wraps, the words keep a min-width, the hint shrinks.
   const css = read('public/chat.css');
-  const rule = (sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
+  const rule = (sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.+]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(css); return m ? m[1] : ''; };
   const item = rule('.chat-status-perm-item'), value = rule('.chat-status-perm-value'), words = rule('.chat-status-perm-words');
   const bar = read('src/lib/chat-status-bar.js');
   ok(gateOf(/flex-wrap:\s*wrap/.test(item)) && gateOf(/min-width:\s*min\(\d+(\.\d+)?em,\s*100%\)/.test(words)) && gateOf(/flex:\s*1 1 auto/.test(words)) && gateOf(/flex:\s*0 1 auto/.test(value)) && gateOf(/min-width:\s*0/.test(value))
     && gateOf(/val\.className = 'chat-status-perm-value';/.test(bar)) && verdictOf(/words\.className = 'chat-status-perm-words';/.test(bar)),
-    'the permission menu row WRAPS: the mode VERBATIM shrinks, its words take the rest with a min-width and drop under it on a narrow menu (no one-character column on a phone)', { item, value, words });
+    'the permission menu row WRAPS: its words take the rest with a min-width, the mode VERBATIM shrinks and drops under them on a narrow menu (no one-character column on a phone)', { item, value, words });
+  // 主开发 r19980: our words first, in the row's own size and colour (a mode that asks nothing: red), the program's own word behind them, small and dim; alone it is the row's text
+  const small = rule('.chat-status-perm-words + .chat-status-perm-value'), first = (src) => { const i = src.indexOf("words.className = 'chat-status-perm-words'"), j = src.indexOf("val.className = 'chat-status-perm-value'"); return i > 0 && j > i; }, turned = bar.replace("words.className = 'chat-status-perm-words'", 'X').replace("val.className = 'chat-status-perm-value'", "words.className = 'chat-status-perm-words'").replace('X', "val.className = 'chat-status-perm-value'");
+  ok(first(bar) && !first(turned) && !/font-size|color/.test(words) && !/font-size|color/.test(value) && gateOf(/font-size:\s*10px/.test(small)) && gateOf(/color:\s*var\(--text-dim\)/.test(small)), 'our words stand first and large, the program\'s own word behind them, small and dim (RED, the two turned round as the release had them)', { words, value, small });
 }
 console.log('— ④a THE READER\'S MUST (pick 4): a POOL auto-continue wait with a cause is DRAWN — its lines name the reset in the page\'s one format');
 {
@@ -285,14 +288,14 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
     'antigravity, no mode picked, the program named «request-review» at its start: the chip says «Request review», its title that nothing is picked here and the program\'s own word; the menu still offers the four, none marked', asked);
   ok(all.label === 'All allowed' && all.danger === true && gateOf(all.title.includes(' · always-proceed — ')), '…«always-proceed» is said as «All allowed», in the warning colour: the program asks for nothing', all);
   ok(odd.label === 'mode-of-a-later-build' && gateOf(odd.title.includes(' · mode-of-a-later-build — ')) && odd.danger === false, '…a name this page does not know is said by the program\'s own word, never as one of the four', odd);
-  ok(none.label === 'Default' && none.raw === 'default' && gateOf(none.title.startsWith('Default (your saved Antigravity mode, else Auto where available) · default — ')), '…named nothing yet: «Default», its title the vendor\'s condition (the release drew the raw word with no sentence)', none);
+  ok(none.label === 'Default' && none.raw === 'default' && gateOf(none.title.startsWith('Default (your saved Antigravity mode, else “Never ask, stop what is risky” where available) · default — ')), '…named nothing yet: «Default», its title the vendor\'s condition (the release drew the raw word with no sentence)', none);
   ok(picked.label === 'Plan only' && picked.raw === 'plan' && J(picked.active) === J(['plan']), '…a mode PICKED here stands before the named one', picked);
   none.bar.setPermModeNamed('always-proceed'); const later = none.now(); none.bar.setPermModeNamed(''); const cleared = none.now();
   ok(later.label === 'All allowed' && later.danger === true && cleared.label === 'Default' && cleared.danger === false, 'live (`permission-mode-named`): the name said later is drawn at once, and a start that names none takes it back', { later, cleared });
   // A RUN GONE BACK INTO (B-a69b, 主开发 r16880): nobody has read its mode, so the chip names none, until the program says its own or a person picks one here
   const WORDS = 'This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one. — ';
   ok(TOLD.length > 0, 'setup: the view hands the hub\'s word to the bar at one line of its own');
-  for (const [be, plain, other, freest] of [['claude', 'Ask each time', 'plan', 'bypassPermissions'], ['codex', 'Default', 'read-only', 'yolo']]) {
+  for (const [be, plain, other, freest] of [['claude', 'Ask every time', 'plan', 'bypassPermissions'], ['codex', 'Default', 'read-only', 'yolo']]) {
     const own = await wentBack(mod, be, {}, {}), back = await wentBack(mod, be), first = back.face();
     ok(own.face().label === plain && own.face().raw === 'default' && first.label === 'Not known' && first.raw === '' && first.danger === false && gateOf(first.title.startsWith(WORDS)), `${be}, back in a program that ran already: the chip says «Not known», its title that nobody has read the mode and that it may ask for nothing; a start of its own with no mode told says «${plain}», as before`, { own: own.face(), first });
     back.bar.applyStatus({ model: 'm', permissionModes: [] }); const later = back.face(); back.pick(other);
@@ -494,7 +497,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   ok(bsrc.split(UNREAD).length === 2 && bsrc.split(FACE).length === 2, 'setup: the word for a mode nobody has read stands at ONE identifiable place each in src/lib/chat-status-bar.js');
   const defaultBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(editAnchor(bsrc, UNREAD, "|| 'default';", 'src/lib/chat-status-bar.js'), FACE, 'const permLabel = ', 'src/lib/chat-status-bar.js'), 'perm-unread-default', { esm: true })).href);
   const asDefault = [(await wentBack(defaultBar, 'claude')).face(), (await wentBack(defaultBar, 'codex')).face()].map((x) => `${x.label}/${x.raw}`);
-  ok(J(asDefault) === J(['Ask each time/default', 'Default/default']), 'MUTANT the bar that falls back to its default word (the release) ⇒ ④b RED: a run with full access, gone back into, is shown as «Ask each time» or «Default»', asDefault);
+  ok(J(asDefault) === J(['Ask every time/default', 'Default/default']), 'MUTANT the bar that falls back to its default word (the release) ⇒ ④b RED: a run with full access, gone back into, is shown as «Ask each time» or «Default»', asDefault);
   ok(un.label === 'Default' && un.raw === 'default' && un.danger === false, 'MUTANT the bar that never reads the named mode (the release) ⇒ ④b RED: the program runs with every tool allowed and the chip says «Default»', un);
 }
 {

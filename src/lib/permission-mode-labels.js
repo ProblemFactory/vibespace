@@ -17,7 +17,7 @@ export function permissionModeWords(backend, value, t) {
   return words ? t(words) : null;
 }
 
-/** The option text: the words, then the raw value as a hint ("Ask before acting · default");
+/** The option text: the words, then the raw value as a hint ("Ask every time · default");
  *  the empty value has no raw spelling; an unknown value is its raw spelling. */
 export function permissionModeLabel(backend, value, t) {
   const v = String(value == null ? '' : value);
