@@ -270,6 +270,8 @@ export const CENSUS = [
   ['team-panel.js', 'tabindex', 'control', 'row B-5418: the panel itself (-1, so that Escape closes it)'],
   ['team-values.js', 'input', 'text', 'row B-5418: how much a day, how many at once; and the ticks of the models'],
   ['team-values.js', 'inputmode', 'text', 'row B-5418: the two numbers'],
+  ['team-newcomer.js', 'input', 'text', 'row B-5418: the field that finds one that is there'],
+  ['team-newcomer.js', 'textarea', 'text', 'row B-5418: what a new member is to do'],
   ['team-intro.js', 'textarea', 'text', 'row B-5418: the person\'s own words for the leads of a team'],
   ['team-intro.js', 'tabindex', 'control', 'row B-5418: what the leads are told, a text that is longer than its box (0, so that the keys scroll it)'],
   ['team-tasks.js', 'input', 'text', 'row B-5418: the field that finds a task, and the one that finds a name'],

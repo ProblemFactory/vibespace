@@ -12,19 +12,20 @@ import { convHtml, membersWords, tagHtml, underWords } from './team-cast.js';
 import { givesOut, placesFor } from './team-labels-model.js';
 
 const FIND = 12;
-const send = async (c, tail, body, method = 'POST') => { const r = await fetchJson(`/api/teams/${encodeURIComponent(c.id)}${tail}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r && r.ok) return r; showToast(teamNo(r), { type: 'error' }); return null; };
+/** what a box asks of the hub → its answer, or null and why not is said */
+export const send = async (c, tail, body, method = 'POST') => { const r = await fetchJson(`/api/teams/${encodeURIComponent(c.id)}${tail}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r && r.ok) return r; showToast(teamNo(r), { type: 'error' }); return null; };
 const at = (lid) => `/labels/${encodeURIComponent(lid)}`, change = (c, lid, what) => send(c, at(lid), what, 'PATCH'), under = (c, keys, to) => send(c, '/label', { members: keys, to });
 /** it is done, and said with the press that takes it back: `steps`, one after the other, and none behind one that was refused */
-const done = (words, then, steps) => { then(); sayUndo(words, async () => { for (const s of steps) if (!(await s())) break; then(); }); };
+export const done = (words, then, steps) => { then(); sayUndo(words, async () => { for (const s of steps) if (!(await s())) break; then(); }); };
 const title = (html) => `<div class="tl-scope">${html}</div>`, word = (w) => `<span>${escHtml(w)}</span>`, note = (w) => `<p class="tw-note">${escHtml(w)}</p>`;
 /** the labels to choose among, each as the tag that it is, a step in below the one it stands below. `is`: where it is now (null: at the top, or under none), `top`: the word for that; `left(l)`: that one is not offered */
-const tags = (c, { is, top = '', left = () => false }) => { const line = (to, html, here, depth = 0) => `<button type="button" class="tl-pk1" data-to="${escHtml(to)}"${depth ? ` data-in="${Math.min(4, depth)}"` : ''}${here ? ' disabled' : ''}>${html}${here ? UI_ICONS.check : ''}</button>`; return `<div class="tl-tags">${c.labels.filter((l) => !left(l)).map((l) => line(l.id, tagHtml(l, { act: '' }), l.id === is, l.depth)).join('')}${top ? line('', `<span class="tw-dim">${escHtml(top)}</span>`, is === null) : ''}</div>`; };
+export const tags = (c, { is, top = '', left = () => false }) => { const line = (to, html, here, depth = 0) => `<button type="button" class="tl-pk1" data-to="${escHtml(to)}"${depth ? ` data-in="${Math.min(4, depth)}"` : ''}${here ? ' disabled' : ''}>${html}${here ? UI_ICONS.check : ''}</button>`; return `<div class="tl-tags">${c.labels.filter((l) => !left(l)).map((l) => line(l.id, tagHtml(l, { act: '' }), l.id === is, l.depth)).join('')}${top ? line('', `<span class="tw-dim">${escHtml(top)}</span>`, is === null) : ''}</div>`; };
 /** a box, once: a press that opened it shuts it again. `on(to)`: what a choice does; it goes as it is done */
-function box(btn, cls, html, on) {
+export function box(btn, cls, html, on) {
   const pop = createPopover(btn, `tw-pick tl-box ${cls}`); if (pop._closedByAnchor) return null; pop.innerHTML = html; let busy = false;
   if (on) pop.addEventListener('click', async (e) => { const b = e.target.closest('[data-to]'); if (!b || b.disabled || busy) return; busy = true; if (await on(b.dataset.to)) pop.remove(); busy = false; }); endAt(btn, pop); return pop;
 }
-const focus = (pop, el) => { if (!isTouchDevice()) requestAnimationFrame(() => requestAnimationFrame(() => { if (pop.isConnected) { el.focus({ preventScroll: true }); el.select?.(); } })); };
+export const focus = (pop, el) => { if (!isTouchDevice()) requestAnimationFrame(() => requestAnimationFrame(() => { if (pop.isConnected) { el.focus({ preventScroll: true }); el.select?.(); } })); };
 
 /** ANOTHER LABEL FOR ONE, or none, or a new one. Of one that is in charge of its label it is said first that it is so no more */
 export function askMove(btn, c, m, then) {
@@ -91,8 +92,8 @@ export async function takeAway(c, l, then) {
 
 /** a line of a menu with what then happens under it */
 const act = (label, hint, action) => ({ labelHtml: `<span class="tl-mi"><span>${escHtml(label)}</span>${hint ? `<i>${escHtml(hint)}</i>` : ''}</span>`, action });
-/** WHAT IS DONE WITH A LABEL, wherever it is asked for. `made(r)`: a new one is there, below it */
-export const labelMenu = (c, l, p, { btn, then, made }) => showContextMenu(p.x, p.y, [
-  act(t('Put members under it…'), underWords(l), () => askIn(btn, c, l, then)), act(tc('team', 'Who is in charge…'), '', () => askCharge(btn, c, l, then)), { separator: true },
+/** WHAT IS DONE WITH A LABEL, wherever it is asked for. `made(r)`: a new one is there, below it; `opens()`: a new member under it (./team-newcomer.js), null where the hub opens none */
+export const labelMenu = (c, l, p, { btn, then, made, opens = null }) => showContextMenu(p.x, p.y, [
+  ...(opens ? [act(t('A new member under it…'), '', opens)] : []), act(t('Put members under it…'), underWords(l), () => askIn(btn, c, l, then)), act(tc('team', 'Who is in charge…'), '', () => askCharge(btn, c, l, then)), { separator: true },
   act(t('Rename…'), '', () => askName(btn, c, l, then)), act(t('A new label below it…'), '', () => askName(btn, c, null, then, { up: l, made })), ...(placesFor(c.led, l).length ? [act(t('Put it below another…'), '', () => askUp(btn, c, l, then)), act(t('Join it to another…'), (l.kids.length ? t('Those under it and the labels below it go there, and this label ends. «Undo» comes up then') : t('Those under it go there, and this label ends. «Undo» comes up then')), () => askJoin(btn, c, l, then))] : l.up ? [act(t('Put it below another…'), '', () => askUp(btn, c, l, then))] : []),
   { separator: true }, act(l.here.length || c.loose(l.id) ? t('Take the label away…') : t('Take the label away'), (l.kids.length ? t('Those under it stay in the team, the labels below it stay. «Undo» comes up then') : t('Those under it stay in the team. «Undo» comes up then')), () => takeAway(c, l, then))]);

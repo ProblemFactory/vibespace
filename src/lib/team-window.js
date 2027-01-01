@@ -37,6 +37,7 @@ import { handOf, standing } from './team-tasks-model.js';
 import { lidIn, placeOf, tasksIn } from './team-labels-model.js';
 import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
 import { introOf } from './team-intro.js';
+import { askMember } from './team-newcomer.js';
 import { UI_ICONS } from './icons.js';
 import { askName } from './team-label-boxes.js';
 
@@ -310,7 +311,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (name.startsWith('tab-')) { setTab(name.slice(4)); return at === 'talk' ? talk.pressed() : undefined; } if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
-    if (name === 'works') { only = !only; body.scrollTop = 0; return draw(); } if (name === 'l-turn') { const k = el.dataset.lid; if (shut.has(k)) shut.delete(k); else shut.add(k); return draw(); } if (name === 'l-new') return askName(el, cast(), null, read, { made: panel.made }); if (el.closest('.team-w-set') && ruleAct(name, el, cast(), () => read())) return undefined; if (name.startsWith('more-')) return sheet.opens(name.slice(5)); if (name.startsWith('p-')) return panel.act(name, el); if (name === 'room') { accounts = roomBox(el, () => accountsNow(app, cast()), () => farNow(app, cast())); return undefined; }
+    if (name === 'works') { only = !only; body.scrollTop = 0; return draw(); } if (name === 'l-turn') { const k = el.dataset.lid; if (shut.has(k)) shut.delete(k); else shut.add(k); return draw(); } if (name === 'l-new') return askName(el, cast(), null, read, { made: panel.made }); if (name === 'm-new') return askMember(el, cast(), null, () => read()); if (el.closest('.team-w-set') && ruleAct(name, el, cast(), () => read())) return undefined; if (name.startsWith('more-')) return sheet.opens(name.slice(5)); if (name.startsWith('p-')) return panel.act(name, el); if (name === 'room') { accounts = roomBox(el, () => accountsNow(app, cast()), () => farNow(app, cast())); return undefined; }
     if (name === 'resume-lead') { const s = rowOf(sidebar, facts.lead), c = s && rowContext(app, s); return s ? app.resumeSession(s.sessionId, s.cwd, c.customName || s.name, { ...c.agentOpts }) : undefined; }
     if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
     if (['swap', 'lead', 'rights', 'told'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });

@@ -15,6 +15,7 @@ import { askedHtml, askOf, atIt, convHtml, fillNow, isOf, nextSlot, nowSlot, pat
 import { lidIn, placeOf } from './team-labels-model.js';
 import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
 import { oneAct, oneRows } from './team-own-values.js';
+import { askMember } from './team-newcomer.js';
 import { askCharge, askIn, askMove, askUp, labelMenu } from './team-label-boxes.js';
 import { rowHtml } from './team-members.js';
 
@@ -95,7 +96,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     }
   }
   /** a label that was made here or below another one stands open at once: who is to stand under it is the next thing one asks for */
-  const made = (r) => { if (r && r.id) open(placeOf(r.id), { fresh: true }); }, ofLabel = (c, l, at, btn) => labelMenu(c, l, at, { btn, then: changed, made });
+  const made = (r) => { if (r && r.id) open(placeOf(r.id), { fresh: true }); }, ofLabel = (c, l, at, btn) => labelMenu(c, l, at, { btn, then: changed, made, opens: c.opens ? () => askMember(btn || el, c, l, () => changed()) : null });
   const menuOf = (m, at) => menuFor(m, at, { asks, does: (x) => does(m, x), card: m.s ? () => card(m, at) : null });
   /** the right button, or a finger that rests, on a name or its line, or on a label's tag or its head → was it one of these */
   function menu(e) { const c = cast(), g = c && c.tags && e.target.closest('.tw-tag[data-lid], .tw-head [data-lid]'), l = g && c.of(g.dataset.lid); if (l) { e.preventDefault(); e.stopPropagation(); ofLabel(c, l, { x: e.clientX, y: e.clientY }, g); return true; } const n = e.target.closest('.tw-row[data-key], .tw-conv[data-key]'), m = n && c && c.who(n.dataset.key); if (!m) return false; e.preventDefault(); e.stopPropagation(); menuOf(m, { x: e.clientX, y: e.clientY }); return true; }

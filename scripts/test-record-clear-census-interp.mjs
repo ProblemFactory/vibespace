@@ -420,6 +420,7 @@ const I_RECV = {
   'src/server/channels-wiring.js|e': ['error', 'row B-5418: the teams\' rooms that were not settled, in the journal by the error\'s CODE, else its NAME; never its message'],
   'src/server/room-starts.js|r': ['error', 'row B-5418: why a member was not started by what the person wrote to it, as the start itself answered it (src/server/inbox-reopen.js, the ladder): a refusal\'s own sentence, no word of any message'],
   'src/lib/team-archive.js|m': ['session', 'row B-5418: a conversation\'s name'],
+  'src/lib/team-newcomer.js|r': ['session', 'row B-5418: the name of the conversation that was put into a team and is taken out again'],
   'src/lib/team-tasks.js|m': ['session', 'row B-5418: the name of the conversation that a task was given to'],
   'src/lib/team-tasks.js|c1.lead': ['session', 'row B-5418: a conversation\'s name, of whoever leads'],
   'src/lib/team-label-boxes.js|l': ['setting', 'row B-5418: the name of a team\'s label, as the person or an agent gave it'],
