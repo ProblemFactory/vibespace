@@ -40,6 +40,7 @@ export function stripHtml(lines, { name = '', asks = 0, out = 0 } = {}) {
   const ran = lines.filter((l) => l.state === 'signin' && l.code === 'lapsed').length;   // (a subscription that has run out is no sign-in that is over)
   const tip = [name, blind ? t('{ok} of {n} subscriptions can serve now, {none} of them not read yet', { ok, n, none: blind }) : t('{ok} of {n} subscriptions can serve now', { ok, n }), full ? t('{n} used up', { n: full }) : '', gone - ran ? t('{n} to sign in', { n: gone - ran }) : '', ran ? t('{n} not active', { n: ran }) : '', none - blind ? t('{n} of doubtful usage', { n: none - blind }) : '', !asks ? '' : !out ? t('a press shows the next of these lines ({n})', { n: asks }) : asks > out ? t('a press goes from one to the next: the {n} that cannot, then the {m} that wait for you', { n: out, m: asks - out }) : t('a press goes from one to the next of the {n} that cannot', { n: out })].filter(Boolean).join(' · ');
   const said = escHtml(t('{ok} of {n} subscriptions can be used', { ok: '\u0001', n })).replace('\u0001', `<b>${ok}</b>`), tag = asks ? 'button' : 'span';
+  // ui-words: an attribute of the button, no words
   return `<div class="figs">${n ? `<${tag} class="fig"${asks ? ' data-need type="button"' : ''} title="${escHtml(tip)}" aria-label="${escHtml(tip)}">${said}</${tag}>` : ''}<button type="button" class="figs-door" title="${escHtml(t('All usage…'))}">${escHtml(t('Usage'))}${UI_ICONS.chevronRight}</button></div>`;
 }
 

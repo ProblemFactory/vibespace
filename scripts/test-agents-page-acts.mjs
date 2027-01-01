@@ -8,6 +8,7 @@
 //   ⑥ THE USAGE WINDOW: «Today» and «7 days» are the hub's own days in the Usage window too; a default that is a key has nothing to refresh
 //   ⑦ TWO REFUSALS name what failed; «Cancel» in the second question of a new key stores nothing
 //   ⑧ NOT KNOWN IS NOT «NOT INSTALLED»: no «Install» where a machine's login shell gave no answer
+//   ⑨ THE «…» OF A PROGRAM OPENS: every name that its press reads is there
 // No hub, no vendor, no agent program. Run: node scripts/test-agents-page-acts.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,6 +122,20 @@ console.log('⑧ not known is not «not installed»');
   ok(!!none.install && !none.unsure && !mute.install && /not known whether it is installed/.test(mute.unsure) && !hub.install && !!hub.unsure && !old.unsure && /seen 5 min ago/.test(old.seen) && !old.install, '«Install» stands only where the login shell has said that there is none; one that was seen before is there, with the time', { none: Object.keys(none), mute: mute.unsure, old: old.seen });
   const red = of({ answer: 'unanswered' }, anchored(acts, "if (!info.installed && !own && (info.installed === undefined || info.answer === 'unanswered'))", 'if (false)', 'no answer is none')); ok(!!red.install, 'RED (no answer taken for none): an install is offered over what may stand there', red.install && red.install.tip);
   const C = await import(url(CARDS)), box = C.machineChips([{ m: { id: 'h1', name: 'gpu' }, ver: '', say: 'not known' }, { m: { id: 'h2', name: 'mini' }, ver: '2.1', say: 'seen 5 min ago' }], { open() { }, label: 'Claude Code' }), chips = box.querySelectorAll('.prog-chip'); ok(/gpu · not known/.test(chips[0].title) && chips[0].querySelector('small').textContent === '?' && /mini · 2\.1 · seen 5 min ago/.test(chips[1].title), 'its chip says so too', chips.map((c) => c.title));
+}
+console.log('⑨ the «…» of a program');
+{
+  // pressed with what the page hands it, and nothing else: a name that is declared nowhere throws at the press, and no menu opens
+  const menu = cut(src, "        const more = iconButton({ icon: ROSTER_ICONS.DOTS, tip: t('{name}: more actions'", '        // ONE ⟳');
+  const press = (text, over = {}) => {
+    let items = null; const it = { m: { id: '', name: 'hub' }, info: { installed: true }, ver: '2.1.341' }, env = { iconButton: (o) => o, ROSTER_ICONS: {}, t: (x, v = {}) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), escHtml: (x) => String(x), b: { key: 'claude', label: 'Claude Code', cliName: 'claude' }, solo: it, on: [it], own: null, card: {}, folded: false, add: null, absent: false, withHub: false, programs: [], view: [], SETTINGS_SCHEMA: {},
+      thereOf: () => ({ head: ['<i>there</i>'], items: [{ label: 'Update…' }] }), ownActs: () => [], openAll() { }, signInOn: () => false, allLinesItems: () => [{ label: 'Open all' }], notOffered: () => [], askAnew() { }, refresh() { }, done() { }, pageMenu: (at, its) => { items = its; }, ...over };
+    try { new Function('env', `with (env) { ${text} return more; }`).call({}, env).act({ getBoundingClientRect: () => ({}) }); } catch (e) { return `${e.name}: ${e.message}`; }
+    return items.map((x) => x.captionHtml || x.label || '—');
+  };
+  const one = press(menu), two = { m: { id: 'h1', name: 'gpu' }, info: { installed: true }, ver: '2.1.335', update: true }, many = press(menu, { solo: null, on: [two, { ...two, update: false }], own: { lines: ['signed in as somebody'], recheck: 'Look again' } });
+  ok(J(one) === J(['<span class="row-head-line">2.1.341</span><i>there</i>', '—', 'Open all', 'Update…', 'Re-check']) && J(many) === J(['<span class="row-head-line">signed in as somebody</span>', '—', 'Open all', 'Update…', 'Look again']), 'it opens, on one machine and on several: what stands there, then what can be done', { one, many });
+  const red = press(anchored(menu, '[...(own ? own.lines : []).filter(Boolean)', '[...[money.title, ...(own ? own.lines : [])].filter(Boolean)', 'a name that went')); ok(/^ReferenceError: money/.test(red), 'RED (it reads the strip\'s money, which went with the dollars): the press throws, and nothing opens', red);
 }
 await sleep(80); dom.restore();
 report();
