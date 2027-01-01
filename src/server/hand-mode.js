@@ -65,7 +65,7 @@ const ownModeInFiles = (program) => (capsOf(program).permissionRules || {}).sour
 /** …so while nobody can read what a person set for it, a new start of it that names no mode names the one that asks (src/ws-create.js) → that mode, '' = of a program whose strict word stands in src/settings-held-strict.js, or that is handed its own */
 const asksByName = (program) => { if (!ownModeInFiles(program)) return ''; try { return require('../harnesses').harnessOf(program).spawn.strictestPermission || ''; } catch { return ''; } };
 /** …said once of that conversation, for what stands over the page then is gone by the time the settings read again */
-const MODE_HELD = i18nKey('“{name}” asks every time: VibeSpace could not read your settings when it started. You can pick another permission mode for it.');
+const MODE_HELD = i18nKey('The conversation “{name}” asks every time: VibeSpace could not read your settings as it was opened. You can pick another permission mode in it.');
 /** WHICH OF TWO MODES OF ONE PROGRAM IS THE STRICTER, by its own order → below 0: `a` is; 0: they are one; NaN: nobody can say. None named is weighed as the one that asks, the program's own default (rows B-f2a0, B-4e07: a run's note, and the one writer of the saved mode, src/routes/persistence.js).
  *  But beside that very one NAMED it is the wider of the two (主开发 r20030): somebody picked «Ask every time», and a start that names none goes by the program's own setting. Beside any other mode it stays where it was: no wider one is put down to the one that asks because a page has not heard of it */
 const inOrder = (program, a, b) => {

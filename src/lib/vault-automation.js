@@ -82,18 +82,18 @@ function choiceRows(rows, held) {
   for (const v of Array.isArray(held) ? held : []) if (!out.some((x) => x.value === v)) out.push({ value: v, label: v, backends: [] });
   return out;
 }
-const choiceWord = (r) => (r.value === 'default' ? t("The CLI's own setting") : t(r.label));   // q-049 M2: `default` = the mode the CLI's own settings give in that folder: the hub reads it, judges it, and starts the conversation in it by name
+const choiceWord = (r) => (r.value === 'default' ? t("The program's own setting") : t(r.label));   // q-049 M2: `default` = the mode the CLI's own settings give in that folder: the hub reads it, judges it, and starts the conversation in it by name
 // lane automation-open-permission-resolve (q-049 M2): the PICKER's `default` row says what the CLI's own setting IS right now —
-// the hub resolves it for the key's first folder (the hub's own folder for a fresh key): 「CLI 自己的设置（现在是 X）」; X = the
+// the hub resolves it for the key's first folder (the hub's own folder for a fresh key): 「照程序自己的设置（现在是：X）」; X = the
 // harness table's word for the resolved mode. Where no settings file picks one, an opening that names none is started in the one that asks, by name, in a chat and in a terminal alike (src/server/automation-engine.js: what is judged is what runs), and the row says that.
 const modeWord = (mode, ch) => { if (mode === 'default') return t('Ask every time'); const r = choiceRows((ch && ch.permissionModes) || [], []).find((x) => x.value === mode); return r ? t(r.label) : mode; };
-const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && now.mode ? t(now.layer ? "The CLI's own setting (now {mode})" : "The CLI's own setting (none is picked there: opened in “{mode}”)", { mode: modeWord(now.mode, ch) }) : t("The CLI's own setting"));
-const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('No settings file picks a permission mode: a conversation that names none is opened in “{mode}”', { mode: t('Ask every time') }));
+const pickWord = (r, now, ch) => (r.value !== 'default' ? t(r.label) : now && now.mode ? t(now.layer ? "The program's own setting (now {mode})" : "The program's own setting (it has none, so: {mode})", { mode: modeWord(now.mode, ch) }) : t("The program's own setting"));
+const nowTitle = (now) => (now.layer && now.layer.file ? t('Set in {file}', { file: now.layer.file }) : t('None of its settings files sets a permission mode. A conversation that is opened with this key and names none asks every time.'));
 /** one value of a limit, in words: the row's line and a form's «Now» line */
 const limitWords = (ch) => ({
   accounts: (id) => (id === SUBSCRIPTION ? t("The program’s own sign-in") : ((ch.accounts || []).find((a) => a.id === id) || {}).name || id),
   permissionModes: (v) => { const r = choiceRows(ch.permissionModes, [v]).find((x) => x.value === v); return r ? choiceWord(r) : v; },
-  models: (x) => (x === 'default' ? t("The CLI's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'), asks: () => t('Yes'),
+  models: (x) => (x === 'default' ? t("The program's own setting") : x), modes: (m) => (MODE_WORDS[m] ? MODE_WORDS[m]() : m), scopes: verbWord, brings: () => t('not allowed'), asks: () => t('Yes'),
 });
 /** …and several of them side by side. A mode's name may hold a comma («Allow everything, never ask»), so those stand apart by a stroke */
 const sideBySide = (field, names) => names.join(field === 'permissionModes' ? ' / ' : ', ');
@@ -223,7 +223,7 @@ function limitsEditor(initial, data, now = null, beside = {}) {   // beside: a f
   const modelAny = limitPick('any', t('Any model'), L.models === 'any', 'vw-ak-pick vw-ak-model-any');
   const modelList = el('div', 'vw-ak-models');
   const modelBoxes = [];
-  const addModel = (r, checked) => { const p = limitPick(r.value, r.value === 'default' ? t("The CLI's own setting") : r.value, checked, 'vw-ak-pick vw-ak-model'); p.node.title = r.named ? modelLabelWords({ id: r.value, label: r.label, named: r.named }, t) : t(r.label); modelList.insertBefore(p.node, modelMore); modelBoxes.push(p.cb); return p.cb; };
+  const addModel = (r, checked) => { const p = limitPick(r.value, r.value === 'default' ? t("The program's own setting") : r.value, checked, 'vw-ak-pick vw-ak-model'); p.node.title = r.named ? modelLabelWords({ id: r.value, label: r.label, named: r.named }, t) : t(r.label); modelList.insertBefore(p.node, modelMore); modelBoxes.push(p.cb); return p.cb; };
   const modelMore = el('div', 'vw-ak-here');
   const modelIn = el('input', 'vw-ak-path vw-ak-model-in');
   modelIn.type = 'text'; notSignIn(modelIn); modelIn.spellcheck = false; modelIn.placeholder = t('Another model id'); modelIn.setAttribute('aria-label', modelIn.placeholder);

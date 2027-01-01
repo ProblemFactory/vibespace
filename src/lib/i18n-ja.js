@@ -7532,7 +7532,7 @@ export default {
   "Ask before a command, not before an edit": "コマンドの前だけ聞く、編集は聞かない",
   "Never ask, stop what is risky": "聞かない、危険なことは止める",
   "See what was allowed beforehand…": "事前に許可したものを見る…",
-  "To add one, press “Always Allow” on a permission card: it says there what is added.": "追加するには、許可カードの「常に許可」を押します。何が追加されるかはカードに書いてあります。",
+  "To add one: the next time the agent asks you, press “Always Allow”. The card says which rule that adds.": "追加するには：次にエージェントが聞いてきたとき、「常に許可」を押します。どのルールが追加されるかはそのカードに書いてあります。",
   "Another model looks at what the agent is about to do, and stops what it judges risky.": "実行の前に別のモデルが内容を見て、危険と判断したものを止めます。",
   "Edit files without asking; a command needs your yes": "編集は聞かない、コマンドは許可が必要",
   "Only what was allowed beforehand, never ask": "事前に許可したことだけ、ほかは断る、聞かない",
@@ -13643,11 +13643,11 @@ export default {
   "Audit of \"{name}\"": "「{name}」の監査ログ", // lane automation-open-limits
   "No audit line for this key yet": "このキーの監査ログはまだありません", // lane automation-open-limits
   "Limits not set": "制限未設定", // lane automation-open-limits (q-049 M1)
-  "The CLI's own setting": "CLI 自身の設定", // lane automation-open-limits (q-049 M2)
-  "The CLI's own setting (now {mode})": "CLI 自身の設定（現在は {mode}）", // lane automation-open-permission-resolve (q-049 M2)
-  "The CLI's own setting (none is picked there: opened in “{mode}”)": "CLI 自身の設定（そちらでは未選択：「{mode}」で開く）",
+  "The program's own setting": "プログラム自体の設定に従う", // lane automation-open-limits (q-049 M2)
+  "The program's own setting (now {mode})": "プログラム自体の設定に従う（現在：{mode}）", // lane automation-open-permission-resolve (q-049 M2)
+  "The program's own setting (it has none, so: {mode})": "プログラム自体の設定に従う（そちらに設定がないため：{mode}）",
   "Set in {file}": "{file} で設定",
-  "No settings file picks a permission mode: a conversation that names none is opened in “{mode}”": "権限モードを選んだ設定ファイルはありません。指定のない会話は「{mode}」で開きます",
+  "None of its settings files sets a permission mode. A conversation that is opened with this key and names none asks every time.": "どの設定ファイルにも権限モードの設定がありません。このキーで開き、モードを指定しない会話は毎回聞きます。",
   "This call would open \"{name}\" in {cwd}.": "この呼び出しは {cwd} に「{name}」という対話を開きます。",
   "This call would open a conversation in {cwd}.": "この呼び出しは {cwd} に対話を開きます。",
   "All paths": "すべてのパス", // lane key-folder-picker-all
@@ -14118,7 +14118,8 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新しい Antigravity セッションが最初に使うモデルの slug（空欄 = Antigravity 自身の選択）。「agy models」 でログインが使えるモデルを一覧できます。不明な slug は名前を挙げて拒否されます。",
   "Default effort": "既定の推論レベル",
   "Reasoning effort for new Antigravity sessions (--effort).": "新しい Antigravity セッションの推論レベル（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not.": "新しい Antigravity セッションが承認の必要なツールをどう扱うか。チャットでは Antigravity は確認できないため、確認が必要なツールはスキップされ、チャットにその旨が表示されます。「すべて許可、聞かない」はすべて実行します。ここで選んでいないときは Antigravity に保存したモードに従います。そちらにも保存がなければ、「聞かない、危険なことは止める」が使えればそれで始まり、使えなければ毎回聞きます。",
+  "What a new Antigravity session does when a step needs your approval. In a chat Antigravity cannot ask you: it skips that step and says so in the chat. With “Allow everything, never ask” it does every step.": "新しい Antigravity の会話で、あなたの承認が必要な手順が来たときの動き。チャットでは Antigravity はあなたに聞けません：その手順を飛ばし、チャットでそう知らせます。「すべて許可、聞かない」を選ぶと、すべての手順を行います。",
+  "With no mode picked here, the one saved in Antigravity counts. With none saved there either, it starts in “Never ask, stop what is risky” where Antigravity offers that mode, and in “Ask every time” where it does not.": "ここで選んでいなければ、Antigravity に保存したモードに従います。そちらにも保存がなければ、Antigravity に「聞かない、危険なことは止める」があればそれで始まり、なければ「毎回聞く」になります。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "Antigravity セッションの起動時に追加する Antigravity CLI 引数。",
   "Antigravity’s own setting": "Antigravity 自体の設定に従う",
   "Default: Antigravity’s own setting": "既定：Antigravity 自体の設定に従う",
@@ -17680,8 +17681,8 @@ export default {
   "perm::Ask every time": "毎回聞く",
   "perm::Command needs your yes": "コマンドは許可が必要",
   "perm::Own setting": "自体の設定",
-  "Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.": "読めるようになるまで、権限モードを選んでいない新しい会話は慎重に始まります：Claude Code は毎回聞き、Antigravity は計画だけを立てます。",
-  "“{name}” asks every time: VibeSpace could not read your settings when it started. You can pick another permission mode for it.": "「{name}」は毎回聞きます：始まったとき、VibeSpace はあなたの設定を読めませんでした。別の権限モードを選べます。",
+  "Until they can be read, a new conversation with no permission mode picked is more careful: Claude Code asks every time, and Antigravity makes a plan only. What is open already goes on as it was.": "読めるようになるまで、権限モードを選んでいない新しい会話はより慎重になります：Claude Code は毎回聞き、Antigravity は計画だけを立てます。すでに開いている会話はそのままです。",
+  "The conversation “{name}” asks every time: VibeSpace could not read your settings as it was opened. You can pick another permission mode in it.": "会話「{name}」は毎回聞きます：開いたとき、VibeSpace はあなたの設定を読めませんでした。この会話で別の権限モードを選べます。",
   "perm::Ask before a command": "コマンドの前だけ聞く",
   "perm::Plan only": "計画だけ",
   "perm::Stop what is risky": "危険なことは止める",

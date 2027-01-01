@@ -139,7 +139,7 @@ class FakeEl {
   removeAttribute(k) { this.attrs.delete(k); }
   get className() { return this.getAttribute('class') || ''; }
   set className(v) { this.setAttribute('class', v); }
-  get title() { return this.getAttribute('title') || ''; }
+  get title() { return this.getAttribute('title') || ''; } set title(v) { this.setAttribute('title', v); }
   get innerHTML() { return this._html; }
   set innerHTML(h) { this._html = String(h); }
   get textContent() { return this._html.replace(/<[^>]*>/g, ''); }

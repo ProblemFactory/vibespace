@@ -900,7 +900,7 @@ openedNamesNow.first(() => { const tk = getTasks(); if (tk && tk.oldTeamsStand()
 require('../routes/automation.js').registerAutomationRoutes(app, { engine: automation, who: (req) => require('../auth.js').Auth.signInHandle(req),
   itself: () => asksSaid.ofPrograms(),   // row B-36ef: what a program says of its own asking, beside the pickers
   limitChoices: () => require('./conversation-ops.js').limitChoices({ accounts: getAccounts() }),   // lane automation-open-limits: the limit pickers
-  permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd(), version: require('./permission-rules.js').versionHere(getAccounts()) }),   // q-049 M2: the picker's 「CLI 自己的设置（现在是 X）」 — the key's first folder, else the hub's own
+  permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd(), version: require('./permission-rules.js').versionHere(getAccounts()) }),   // q-049 M2: the picker's 「照程序自己的设置（现在是：X）」 — the key's first folder, else the hub's own
   callerOf: sessionCallerOf, subjects: conversationSubjects,
   // lane vault-key-row-compact: an ended grant's words — the names the sidebar kept (user-state customNames, keyed <backend>:<id>)
   conversationNames: () => { let st = {}; try { st = (persistenceRouter && persistenceRouter.readUserState && persistenceRouter.readUserState()) || {}; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; } const out = {}; for (const [k, v] of Object.entries(st.customNames || {})) if (k.includes(':') && v) out[k.slice(k.indexOf(':') + 1)] = String(v); return out; } });

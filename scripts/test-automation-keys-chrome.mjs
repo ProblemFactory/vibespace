@@ -15,11 +15,11 @@
 //   ⑨ 撤销 ⇒ the row goes, the CLI's `keys` says nothing is granted · ⑩ the words in Japanese (自動化キー / 発行…)
 //   ⑨b THE LIMITS (lane automation-open-limits — the q-048 verify's M2): 铸造… with 开一个对话 ticked shows the limits (absent
 //      until then): a folder picked in the hub's file tree (type a path, open a subfolder, ↑, 加入这个文件夹), the CLI's own
-//      login, 全部放行，不问 beside CLI 自己的设置 ⇒ the row's limits line and the hub's record; 编辑… edits them (another folder, 终端);
+//      login, 全部放行，不问 beside 照程序自己的设置 ⇒ the row's limits line and the hub's record; 编辑… edits them (another folder, 终端);
 //      a key minted before limits reads as folderless 「未设边界」 (refuses every open) and its first 编辑… sets them; the CLI's open outside ⇒ refused naming the
 //   ⑨b2 WHAT ANSWERS IN THE PERSON'S PLACE (row B-36ef, lane bl-tests-chrome): a rule over every command and a hook in the key's folder: the row, its page, the answer of a start, the card in the chat it opens
-//      — q-049 M2 (lane automation-open-permission-resolve): the picker's `default` row says 「CLI 自己的设置（现在是 X）」 — 铸造… resolved for the
-//      hub's own folder (那里没选过：用「每次都问」打开), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 跑命令前问，改文件不问, the file as its title)
+//      — q-049 M2 (lane automation-open-permission-resolve): the picker's `default` row says 「照程序自己的设置（现在是：X）」 — 铸造… resolved for the
+//      hub's own folder (那里没设过，所以是：每次都问), 编辑… for the key's first folder (its project settings say acceptEdits ⇒ 跑命令前问，改文件不问, the file as its title)
 //      limits; 审计… lists that refused open with its code
 //   THE GRANT'S REACH (lane key-instance-scope — the owner 2026-10-20 「key 应该可以被授权在整个 vibe space 上工作」): ④ the card offers
 //      作用范围 beside its answers — 只有它开的会话 (checked) · 整个 VibeSpace (red, its title says it reaches your own conversations
@@ -388,7 +388,7 @@ try {
   check('铸造…: under the permission modes the programs that cannot ask, or ask by their own setting alone, say so (row B-36ef)', Array.isArray(itself) && itself.length === 2 && itself[0] === 'opencode: OpenCode 按它自己的设置运行：只有它自己的配置要求问的时候才会问你。' && itself[1] === 'antigravity: 没有指定权限模式时，Antigravity CLI 按它自己的设置运行，不问你就做的事可能更多。在聊天里 Antigravity CLI 没有办法问你：本来要问你的步骤会被跳过。', itself);
   await evalJs(`(() => { const e = document.querySelector('#vault-ak-mint .vw-ak-itself'); if (e) e.scrollIntoView({ block: 'center' }); return true; })()`); await shot('ak-9b-mint-itself.png');
   const mintDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-mint .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
-  check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「CLI 自己的设置（那里没选过：用「每次都问」打开）」', gateOf(mintDefaultRow) && mintDefaultRow.words === 'CLI 自己的设置（那里没选过：用「每次都问」打开）' && mintDefaultRow.now === 'default' && verdictOf(/没有设置文件/.test(mintDefaultRow.title)), mintDefaultRow);
+  check('铸造…: the `default` row says what the CLI\'s own setting is NOW for the hub\'s own folder — no settings file there ⇒ 「照程序自己的设置（那里没设过，所以是：每次都问）」', gateOf(mintDefaultRow) && mintDefaultRow.words === '照程序自己的设置（那里没设过，所以是：每次都问）' && mintDefaultRow.now === 'default' && verdictOf(/^它的设置文件里都没设过权限模式。/.test(mintDefaultRow.title)), mintDefaultRow);
   check('ticking 开一个对话 shows the limits (folders · accounts · permission modes · models · modes · what a folder nobody knows brings, row B-d4c0; which agents and how many at a time have no field before the team\'s page, row B-5418) — absent before',
     !!(await until(visible('#vault-ak-mint .vw-ak-limwrap'), 3000)) && gateOf((await textOf('#vault-ak-mint .vw-ak-limwrap')).includes('它开的对话能用什么')) && (await evalJs(`[...document.querySelectorAll('#vault-ak-mint .vw-ak-limits .vw-ak-sec')].map((e) => e.textContent).join('|')`)) === '文件夹|账号|权限模式|模型|模式|这里还没有人用过的文件夹');
   // lane key-folder-picker-all: two choices above the browser — 所有路径 (red, its title) / 只有这些文件夹（含子文件夹） (checked: a fresh key picks)
@@ -418,7 +418,7 @@ try {
   await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const OPENER = `${ROW}:has(.vw-ak-limits-line)`;   // the one live key that opens (Lane dispatch was revoked in ⑨)
   const line = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); return r && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-  check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, CLI 自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: CLI 自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
+  check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, 照程序自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: 照程序自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
   const keysNow = async () => ((await api('GET', '/api/automation/keys')).json || {}).keys || [];
   const opener = (await keysNow()).find((k) => k.name === 'Opener');
   check('…and the hub\'s record holds exactly that pick', gateOf(opener) && JSON.stringify(opener.limits) === JSON.stringify({ cwdRoots: [CWD], accounts: ['subscription'], permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] }), opener && opener.limits);
@@ -432,7 +432,7 @@ try {
   await click(OPENER + ' .vw-ak-edit');
   check('编辑… opens on the key\'s own limits (its folder chip, its checks)', !!(await until(`!!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]') && document.querySelector('#vault-ak-edit .vw-ak-perms input[value="bypassPermissions"]').checked`, 5000)));
   const editDefaultRow = await until(`(() => { const i = document.querySelector('#vault-ak-edit .vw-ak-perms input[value="default"]'); return i ? { words: i.parentNode.textContent, title: i.parentNode.title, now: i.parentNode.dataset.now } : null; })()`, 5000);
-  check('编辑…: the `default` row is resolved for the key\'s FIRST folder — its project settings say acceptEdits ⇒ 「CLI 自己的设置（现在是 跑命令前问，改文件不问）」, the file as its title', gateOf(editDefaultRow) && editDefaultRow.words === 'CLI 自己的设置（现在是 跑命令前问，改文件不问）' && editDefaultRow.now === 'acceptEdits' && editDefaultRow.title === `设在 ${CWD}/.claude/settings.json`, editDefaultRow);
+  check('编辑…: the `default` row is resolved for the key\'s FIRST folder — its project settings say acceptEdits ⇒ 「照程序自己的设置（现在是：跑命令前问，改文件不问）」, the file as its title', gateOf(editDefaultRow) && editDefaultRow.words === '照程序自己的设置（现在是：跑命令前问，改文件不问）' && editDefaultRow.now === 'acceptEdits' && editDefaultRow.title === `设在 ${CWD}/.claude/settings.json`, editDefaultRow);
   await clickWait(`#vault-ak-edit .vw-ak-root[data-root="${CWD}"] .vw-ak-x`); await until(`!document.querySelector('#vault-ak-edit .vw-ak-root[data-root="${CWD}"]')`);
   await addFolder('#vault-ak-edit', SUB, '编辑… another folder');
   await clickWait('#vault-ak-edit .vw-ak-modes input[value="terminal"]');
@@ -638,7 +638,7 @@ try {
   check('…and it never enumerates the permission modes (every mode allowed ⇒ 任何; the names only in the title)', !!m0 && m0.enumerated.length === 0, m0 && m0.enumerated);
   const head = await evalJs(`(() => { const r = ${FROW}; if (!r) return null; const l = r.querySelector('.vw-ak-limits-line'); const perm = l && l.querySelector('[data-field="permissionModes"]'); return { verbs: (r.querySelector('.vw-ak-verbs-chip') || {}).textContent || null, grants: (r.querySelector('.vw-ak-grants-chip') || {}).textContent || null, line: l ? l.innerText.replace(/\\s+/g, ' ').trim() : null, lineH: l ? Math.round(l.getBoundingClientRect().height) : 0, permTitle: perm ? perm.title : null, meta: !!r.querySelector('.vw-meta'), used: (r.querySelector('.vw-used') || {}).textContent, scopesLine: !!r.querySelector('.vw-ak-scopes') }; })()`);
   check('THE HEAD counts: 「12 个动作」 · 「授权给 12 个」 · 从未使用 — no run-on verbs line, no meta line (the kind is the chip)', !!head && head.verbs === '12 个动作' && head.grants === '授权给 12 个' && head.used === '从未使用' && !head.meta && !head.scopesLine, head);
-  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/CLI 自己的设置/.test(head.permTitle || '')) && verdictOf(/ \/ 全部放行，不问/.test(head.permTitle || '')), head);
+  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/照程序自己的设置/.test(head.permTitle || '')) && verdictOf(/ \/ 全部放行，不问/.test(head.permTitle || '')), head);
   // the head in lines: the distinct rows the name, the chips, the last use and the doors sit on (the default 980-px window: two — name · chips · last use, then the doors; maximized: ONE)
   const headLines = `(() => { const r = ${FROW}; const items = [r.querySelector('.vw-label'), ...r.querySelectorAll('.vw-chips > *'), r.querySelector('.vw-used'), ...r.querySelectorAll('.vw-act .vw-btn:not([hidden])')].filter(Boolean); const mids = items.map((e) => { const q = e.getBoundingClientRect(); return Math.round(q.top + q.height / 2); }).sort((a, b) => a - b); return { lines: mids.filter((m, i) => i === 0 || m - mids[i - 1] > 12).length, h: Math.round(r.getBoundingClientRect().height), w: Math.round(r.getBoundingClientRect().width) }; })()`;
   const hl980 = await evalJs(headLines);
@@ -944,13 +944,13 @@ try {
     await clickWait('#vault-ak-edit .vw-ak-acct-any input');
     await saveEdit();
     const firstSet = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Legacy'); return r && !r.querySelector('.vw-ak-unbounded') && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-    check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: CLI 自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
+    check('…its first 保存 sets them: the chip gives way to the limits line', firstSet === `文件夹: ${CWD} 及子文件夹 · 账号: 任何 · 权限模式: 照程序自己的设置 · 模型: 任何 · 模式: 聊天`, firstSet);
   }
 
   // round 567 (1): a key that resumes and does not open is judged by its permission modes alone, so its row says them and nothing else of the limits
   const resumer = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [], accounts: [], permissionModes: ['default', 'plan'], models: 'any', modes: ['chat'] } });
   const resumerLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); return r && r.querySelector('.vw-ak-limits-line') ? { fields: [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.dataset.field).join(), text: r.querySelector('.vw-ak-limits-line').textContent } : null; })()`, 10000);
-  check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: CLI 自己的设置 / '), { status: resumer && resumer.status, resumerLine });
+  check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: 照程序自己的设置 / '), { status: resumer && resumer.status, resumerLine });
 
   console.log('⑨e a form left open while its key is changed on another device (row B-acf4)');
   {
@@ -969,7 +969,7 @@ try {
     const said = await until(`(() => { const e = document.querySelector('#vault-ak-edit .vw-ak-changed'); return e && !e.hidden ? e.textContent : null; })()`, 10000), mid = await now();
     const after = await form('(d, on, said) => ({ focus: document.activeElement === said, end: on(\'input[value="conversations.end"]\'), rename: on(\'input[value="conversations.rename"]\'), bypass: on(\'.vw-ak-perms input[value="bypassPermissions"]\'), plan: on(\'.vw-ak-perms input[value="plan"]\'), beside: [...d.querySelectorAll(".vw-ak-nowline")].map((e) => [e.previousElementSibling.textContent, e.textContent]) })');
     check('its Save is refused and says so at the head of the form, in the person\'s language; the hub holds what stood', !!said && said.startsWith('这个窗口打开期间，这项内容在别处被改动过，所以刚才没有保存。') && !!mid && mid.scopes.join() === 'conversations.open,conversations.rename' && mid.limits.permissionModes.join() === 'default', { said, mid: mid && [mid.scopes, mid.limits.permissionModes] });
-    check('the form shows what stands: the verb and the mode taken away are not ticked, the mode ticked here is, and what stands now is said beside that one alone; the sentence has the focus, not Save', gateOf(after) && after.focus === true && after.end === false && after.rename === true && after.bypass === false && after.plan === true && after.beside.length === 1 && after.beside[0][0] === '权限模式' && after.beside[0][1] === '现在：CLI 自己的设置', after);
+    check('the form shows what stands: the verb and the mode taken away are not ticked, the mode ticked here is, and what stands now is said beside that one alone; the sentence has the focus, not Save', gateOf(after) && after.focus === true && after.end === false && after.rename === true && after.bypass === false && after.plan === true && after.beside.length === 1 && after.beside[0][0] === '权限模式' && after.beside[0][1] === '现在：照程序自己的设置', after);
     await shot('ak-13-changed-elsewhere.png');
     await clickWait('.vw-ak-edit-save');
     const closed = await until(`!document.querySelector('#vault-ak-edit')`, 10000), end = await now();

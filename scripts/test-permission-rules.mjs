@@ -1256,7 +1256,7 @@ if (!CHROME) {
       return out;
     })()`);
     check('375×667 from a chat\'s permission menu: Properties opens at its rules, they are read by that one press and stand in sight, and a second press raises the same window and reads nothing anew',
-      !fromMenu.error && fromMenu.layers >= 1 && fromMenu.inSight === true && fromMenu.sameWindow === true && fromMenu.readsAgain === 1 && gateOf(/^To add one, press/.test(fromMenu.added)), JSON.stringify(fromMenu));
+      !fromMenu.error && fromMenu.layers >= 1 && fromMenu.inSight === true && fromMenu.sameWindow === true && fromMenu.readsAgain === 1 && gateOf(/^To add one: the next time the agent asks you, press/.test(fromMenu.added)), JSON.stringify(fromMenu));
 
     // r11183 — THE PIN'S RED: the same real redraw (a shown field moved) WITHOUT the held record loses the tree — the survival above is
     // the held record's (winInfo._permRulesLoaded), never the luck of a draw that did not happen

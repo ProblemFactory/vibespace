@@ -116,7 +116,7 @@ function registerAutomationRoutes(app, { engine, callerOf, subjects = () => ({ s
   // ── people ──
   // lane automation-open-permission-resolve (q-049 M2): what a key's `default` IS right now — the CLI's own permission mode
   // resolved for the key's first folder (the hub's own folder for the mint dialog), so the picker's row can say
-  // 「CLI 自己的设置（现在是 X）」; null when the hub cannot say (no resolver, another harness) — the row then says no more than before
+  // 「照程序自己的设置（现在是：X）」; null when the hub cannot say (no resolver, another harness) — the row then says no more than before
   const nowOf = async (cwd) => { if (typeof permissionNow !== 'function') return null; try { const r = await permissionNow(cwd || null); return r && r.ok ? { mode: String(r.mode || 'default'), layer: r.layer ? { short: r.layer.short, file: r.layer.file } : null, disabledBy: r.disabledBy ? { short: r.disabledBy.short, file: r.disabledBy.file } : null, cwd: r.cwd || cwd || null } : null; } catch { return null; } };
   // lane vault-key-row-compact: the running conversations' subjects — a `session:` grant outside them is ENDED (PURE grantEnded)
   const liveOf = (subj) => new Set([...((subj || {}).sessions || []), ...((subj || {}).pages || [])].map((x) => x && x.subject).filter(Boolean));   // (`pages`, row B-f7b2: a copy that goes by its page's name)

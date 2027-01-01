@@ -63,7 +63,7 @@ const OWN_MODE_WORDS = {
 // (code.claude.com/docs/en/permission-modes, read 2027-01-01). Antigravity's page (antigravity.google/docs/cli/settings, the same day) says what its Auto does and not who judges: nothing is said of it
 const MODE_NOTES = { claude: { auto: t("Another model looks at what the agent is about to do, and stops what it judges risky.") } };
 // HOW A RULE COMES TO STAND AMONG THE RULES (the panel «Permission rules»), for a program where a press on its card adds one to its files. Codex's «always» holds for its conversation and is written nowhere, and what OpenCode's comes to is not known here: nothing is said of them
-const RULE_ADDED_BY = { claude: t("To add one, press “Always Allow” on a permission card: it says there what is added.") };
+const RULE_ADDED_BY = { claude: t("To add one: the next time the agent asks you, press “Always Allow”. The card says which rule that adds.") };
 /** the badge's short word per mode of one program (agent-meta's row) */
 const modeFacesOf = (id) => Object.fromEntries(Object.entries(PERMISSION_MODE_WORDS[id]).filter(([, w]) => w[1]).map(([mode, w]) => [mode, w[1]]));
 /** the options of a program's own setting, by the same sentences */
@@ -296,7 +296,8 @@ const HARNESS_SETTINGS_WORDS = {
       },
       defaultPermissionMode: {
         label: t("Default permission mode"),
-        description: t("How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not."),
+        description: t("What a new Antigravity session does when a step needs your approval. In a chat Antigravity cannot ask you: it skips that step and says so in the chat. With “Allow everything, never ask” it does every step."),
+        details: [t("With no mode picked here, the one saved in Antigravity counts. With none saved there either, it starts in “Never ask, stop what is risky” where Antigravity offers that mode, and in “Ask every time” where it does not.")],
         how: '--mode · --dangerously-skip-permissions',
         options: modeOptions('antigravity', ['', 'accept-edits', 'auto', 'plan', 'bypassPermissions']),
       },

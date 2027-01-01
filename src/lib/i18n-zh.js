@@ -3369,9 +3369,9 @@ export default {
   "your custom themes": "你的自定义主题",
   "your settings": "你的设置",
   "a saved list": "一份保存的列表",
-  "VibeSpace could not read {what}: the file is not what it should be. Nothing is written over it — replace it from a backup, or start it empty.": "VibeSpace 读不出{what}：文件内容不对。不会有任何东西写覆盖它——可以从备份替换，或让它从空开始。",
-  "VibeSpace is not allowed to read {what} — nothing is written over it. Check the permissions of the data folder.": "VibeSpace 没有权限读取{what}——不会有任何东西写覆盖它。请检查数据文件夹的权限。",
-  "VibeSpace cannot read {what} right now — nothing was changed and nothing is written over it. It reads it again by itself.": "VibeSpace 现在读不出{what}——什么都没有改，也不会有任何东西写覆盖它。它会自己再读。",
+  "VibeSpace could not read {what}: the file is not what it should be. Nothing is written over it — replace it from a backup, or start it empty.": "VibeSpace 读不出{what}：文件内容不对。原来的内容不会被盖掉——可以从备份替换，或让它从空开始。",
+  "VibeSpace is not allowed to read {what} — nothing is written over it. Check the permissions of the data folder.": "VibeSpace 没有权限读取{what}——原来的内容不会被盖掉。请检查数据文件夹的权限。",
+  "VibeSpace cannot read {what} right now — nothing was changed and nothing is written over it. It reads it again by itself.": "VibeSpace 现在读不出{what}——什么都没有改，原来的内容也不会被盖掉。VibeSpace 会自己再读。",
   "A saved file appeared since VibeSpace started — it was read and kept; this change was not made. Make it again.": "VibeSpace 启动后出现了一份保存的文件——它已被读取并保留；这次修改没有做。请再做一次。",
   "Bookmark change not saved: the bookmarks have not been read yet — try again in a moment": "书签修改未保存：书签还没有读到——请稍后再试",
   "Import a backup…": "导入备份…",
@@ -3411,7 +3411,7 @@ export default {
   "Started empty — the damaged file {file} was set aside.": "已从空开始——损坏的文件 {file} 已被移到一旁。",
   "The damaged file ({file}) is set aside under a dated name — nothing is deleted. VibeSpace then starts this file empty; a backup can still be imported later.": "损坏的文件（{file}）会以带日期的名字移到一旁——不删除任何东西。之后 VibeSpace 让这个文件从空开始；以后仍可导入备份。",
   "This page is a scratch surface: windows opened here are not saved.": "这个页面是一块草稿面：在这里打开的窗口不会被保存。",
-  "VibeSpace cannot read {n} of its saved files right now — nothing is written over them (Details names them).": "VibeSpace 现在读不出 {n} 份保存的文件——不会有任何东西写覆盖它们（详情里列出）。",
+  "VibeSpace cannot read {n} of its saved files right now — nothing is written over them (Details names them).": "VibeSpace 现在读不出 {n} 份保存的文件——原来的内容不会被盖掉（详情里列出）。",
   "Your desktops can be read again — load them (the page reloads; windows opened here are not kept).": "你的桌面又能读到了——加载它们（页面会重新加载；在这里打开的窗口不会保留）。",
   "damaged — not what it should be": "已损坏——内容不对",
   "not allowed to read it": "没有读取权限",
@@ -7533,7 +7533,7 @@ export default {
   "Ask before a command, not before an edit": "跑命令前问，改文件不问",
   "Never ask, stop what is risky": "不问，危险的会拦下",
   "See what was allowed beforehand…": "看看提前允许了哪些…",
-  "To add one, press “Always Allow” on a permission card: it says there what is added.": "想加一条：在权限卡片上点「始终允许」，卡片上写着加的是哪一条。",
+  "To add one: the next time the agent asks you, press “Always Allow”. The card says which rule that adds.": "想加一条：下次它来问你时，点「始终允许」。那张卡片上写着会加哪一条。",
   "Another model looks at what the agent is about to do, and stops what it judges risky.": "动手前由另一个模型先看一遍，它觉得危险的就拦下。",
   "Edit files without asking; a command needs your yes": "改文件不问，跑命令要你点头",
   "Only what was allowed beforehand, never ask": "只做提前允许过的，别的都拒绝，不问",
@@ -13644,11 +13644,11 @@ export default {
   "Audit of \"{name}\"": "「{name}」的审计记录", // lane automation-open-limits
   "No audit line for this key yet": "这把 key 还没有审计记录", // lane automation-open-limits
   "Limits not set": "未设边界", // lane automation-open-limits (q-049 M1)
-  "The CLI's own setting": "CLI 自己的设置", // lane automation-open-limits (q-049 M2)
-  "The CLI's own setting (now {mode})": "CLI 自己的设置（现在是 {mode}）", // lane automation-open-permission-resolve (q-049 M2)
-  "The CLI's own setting (none is picked there: opened in “{mode}”)": "CLI 自己的设置（那里没选过：用「{mode}」打开）",
+  "The program's own setting": "照程序自己的设置", // lane automation-open-limits (q-049 M2)
+  "The program's own setting (now {mode})": "照程序自己的设置（现在是：{mode}）", // lane automation-open-permission-resolve (q-049 M2)
+  "The program's own setting (it has none, so: {mode})": "照程序自己的设置（那里没设过，所以是：{mode}）",
   "Set in {file}": "设在 {file}",
-  "No settings file picks a permission mode: a conversation that names none is opened in “{mode}”": "没有设置文件选过权限方式：没点名的对话会用「{mode}」打开",
+  "None of its settings files sets a permission mode. A conversation that is opened with this key and names none asks every time.": "它的设置文件里都没设过权限模式。用这把 key 打开、又没指定模式的对话，每次都问。",
   "This call would open \"{name}\" in {cwd}.": "这次调用会在 {cwd} 开一个叫「{name}」的对话。",
   "This call would open a conversation in {cwd}.": "这次调用会在 {cwd} 开一个对话。",
   "All paths": "所有路径", // lane key-folder-picker-all
@@ -14119,7 +14119,8 @@ export default {
   "The model slug new Antigravity sessions start on (empty keeps Antigravity's own choice). “agy models” lists what your login may use; an unknown slug is refused by name.": "新的 Antigravity 会话起步用的模型 slug（留空 = 沿用 Antigravity 自己的选择）。「agy models」 会列出你的登录可用的模型；未知的 slug 会被点名拒绝。",
   "Default effort": "默认推理强度",
   "Reasoning effort for new Antigravity sessions (--effort).": "新 Antigravity 会话的推理强度（--effort）。",
-  "How a new Antigravity session handles tools that need approval. In a chat, Antigravity cannot ask — a tool it would ask about is skipped and said in the chat; “Allow everything, never ask” runs everything. With no mode picked here, the one saved in Antigravity counts; with none saved there either, it starts in “Never ask, stop what is risky” where that is available, and asks every time where it is not.": "新的 Antigravity 会话如何处理需要批准的工具。聊天里 Antigravity 无法询问——它本要询问的工具会被跳过，并在聊天里说明；「全部放行，不问」则全部执行。这里没选时，用在 Antigravity 里保存的那一种；那里也没保存过，能用「不问，危险的会拦下」就用它，不能用时每次都问。",
+  "What a new Antigravity session does when a step needs your approval. In a chat Antigravity cannot ask you: it skips that step and says so in the chat. With “Allow everything, never ask” it does every step.": "新的 Antigravity 对话遇到要你批准的一步时怎么办。在聊天里它没法问你：会跳过那一步，并在聊天里说一声。选「全部放行，不问」，就每一步都做。",
+  "With no mode picked here, the one saved in Antigravity counts. With none saved there either, it starts in “Never ask, stop what is risky” where Antigravity offers that mode, and in “Ask every time” where it does not.": "这里没选，就用 Antigravity 里保存的那一种。那里也没保存过，就用「不问，危险的会拦下」；要是 Antigravity 没有给你这一种，就「每次都问」。",
   "Extra Antigravity CLI args appended when starting an Antigravity session.": "启动 Antigravity 会话时追加的 Antigravity CLI 参数。",
   "Antigravity’s own setting": "照 Antigravity 自己的设置",
   "Default: Antigravity’s own setting": "默认：照 Antigravity 自己的设置",
@@ -17681,8 +17682,8 @@ export default {
   "perm::Ask every time": "每次都问",
   "perm::Command needs your yes": "命令要你点头",
   "perm::Own setting": "自己的设置",
-  "Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.": "在能读出来之前，没选权限方式的新对话都从严开：Claude Code 每次都问，Antigravity 只做计划。",
-  "“{name}” asks every time: VibeSpace could not read your settings when it started. You can pick another permission mode for it.": "“{name}”每次都会问你：它开始的时候，VibeSpace 读不出你的设置。你可以给它换一个权限方式。",
+  "Until they can be read, a new conversation with no permission mode picked is more careful: Claude Code asks every time, and Antigravity makes a plan only. What is open already goes on as it was.": "在能读出来之前，没选权限模式的新对话会更小心：Claude Code 每次都问，Antigravity 只做计划。已经开着的不受影响。",
+  "The conversation “{name}” asks every time: VibeSpace could not read your settings as it was opened. You can pick another permission mode in it.": "“{name}”这个对话每次都会问你：打开它的时候，VibeSpace 读不出你的设置。你可以在这个对话里换一个权限模式。",
   "perm::Ask before a command": "跑命令前问",
   "perm::Plan only": "只做计划",
   "perm::Stop what is risky": "危险的会拦下",

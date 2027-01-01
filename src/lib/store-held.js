@@ -131,7 +131,7 @@ export function stripModel(list, { scratch: sc = null, unsaved: unsavedList = []
     : held.length > 1 ? t('VibeSpace cannot read {n} of its saved files right now — nothing is written over them (Details names them).', { n: held.length })
       : '';
   // (主开发 r20030: the settings are among them: how a new conversation starts meanwhile, src/settings-held-strict.js)
-  const carefulText = held.some((h) => h.file === 'settings.json') ? t('Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.') : '';
+  const carefulText = held.some((h) => h.file === 'settings.json') ? t('Until they can be read, a new conversation with no permission mode picked is more careful: Claude Code asks every time, and Antigravity makes a plan only. What is open already goes on as it was.') : '';
   const scratchText = sc === 'held' ? t('This page is a scratch surface: windows opened here are not saved.')
     : sc === 'lifted' ? t('Your desktops can be read again — load them (the page reloads; windows opened here are not kept).') : '';
   const rows = held.map((h) => ({
