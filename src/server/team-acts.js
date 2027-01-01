@@ -32,6 +32,7 @@ const HOLD = require('./team-hold.js');
 const SPENT = require('./team-spent.js');
 const QUESTIONS = require('./team-questions.js');
 const APPROVALS = require('./team-approvals.js');
+const WORK = require('./team-tasks.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -67,6 +68,7 @@ const TOOK_STEP_MS = 100;
  * @param {(what: object) => Promise<object>} o.say   a line to the person in a group of the team (src/server/groups-engine.js report), which asks for the right in the very write
  * @param {() => object|null} o.rooms   what was said in the team: { roomsFor(by), pageFor({ by, room, before, limit, most }) } (src/server/groups-engine.js, src/server/private-rooms.js), null while they are not up
  * @param {() => object} o.questions   the questions of its members (src/server/team-questions.js)
+ * @param {() => object|null} o.work       the tasks of the teams (src/server/team-tasks.js)
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }, for what one lets another use
  * @param {(team: object[]) => Promise<object>} o.room   what room the accounts of these conversations have left, out of what the hub keeps (src/server/spend-room-read.js)
  * @param {(ms: number) => string} o.when     a time as an agent reads it, on the owner's clock (src/server/owner-facts.js when)
@@ -76,7 +78,7 @@ const TOOK_STEP_MS = 100;
  * @param {() => object|null} o.holds   the one keeper of who is on hold (src/server/member-holds.js) · `zoneMin`, `keepsStill`, `note`: as src/server/team-hold.js takes them · `zone`: the owner's zone by its name (src/server/team-spent.js)
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), work = () => WORK.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -262,10 +264,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** `with-questions`: what it has open is closed with it, unanswered (src/server/team-questions.js closeWith), which whoever leads may say and nobody else, asked again as it is done; the answer says what it was, also where the archive itself came no further */
   async function archive({ member, force = false, 'with-questions': along = false } = {}, caller) {
     const t = target(caller, member, 'end'); if (!t.ok) return t; const may = along ? asLead(caller) : t; if (!may.ok) return may;
+    const had = work() && work().standing(t.w.T, t.key), left = had ? [...had.hand, ...had.line].map(taskSaid) : [];   // (what it has goes back to whoever leads, as it leaves the team)
     const shut = { questions: [], cards: [] }, name = nameNow(t.key), closeAsks = (ids) => { const c = asLead(caller).ok ? questions().closeWith(t.w.T, t.w.me, t.key, ids, name) : { changed: [], decisions: [], questions: [], cards: [] }; shut.questions.push(...c.questions); shut.cards.push(...c.cards); return c; };
     const r = await verbs['conversations.archive']({ target: t.key, ...(force ? { force: true } : {}), ...(along ? { resolveAsks: true } : {}) }, ctxOf(caller, t.w, 'end', t.key, along ? { closeAsks } : {})); if (r && r.ok) log(`${t.w.T}: ${t.w.me} archived ${t.key}`);
     const closed = { ...(shut.questions.length ? { questions: shut.questions } : {}), ...(shut.cards.length ? { cards: shut.cards } : {}) };
-    return { ...owesAnswer(r, t.w, t.key, along ? null : conversationOf(t.key)), ...closed, ...(Object.keys(closed).length ? await questions().written() : {}) };
+    return { ...owesAnswer(r, t.w, t.key, along ? null : conversationOf(t.key)), ...closed, ...(r && r.ok && left.length ? { left } : {}), ...(Object.keys(closed).length ? await questions().written() : {}) };
   }
 
   /** WHAT IS SAID OF A MEMBER, WHAT IT IS TOLD BY ITSELF, AND WHAT IT RUNS IN. The words are one right, the team's material another (src/server/team-tells.js), the model, the effort and the mode a third. All that was asked for is judged before any of it is done, and once more before each part: a change waits
@@ -335,6 +338,31 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     if (away && r.code === 'asks_open') ways.push(`${w.me === w.team.lead ? 'Or' : 'Whoever leads may'} put it away with what it has open: vibespace-team archive ${away} --with-questions. That closes it unanswered, with the lead's name on the record, and says what it was`);   // (`away`: how it is named there)
     return ways.length ? { ...r, why: [r.why, ...ways].join('. ') } : r;
   }
+  // ── ITS TASKS (src/server/team-tasks.js) ──
+  /** what is told of a task to an agent: its words by whoever wrote them, in their own lines */
+  const taskSaid = (x) => ({ id: x.id, name: belt(x.name, 120), ...(x.state ? { state: x.state } : {}), ...(x.since ? { since: new Date(x.since).toISOString() } : {}), ...(x.by ? { by: belt(x.by, 80) } : {}), ...(x.till ? { till: belt(x.till, 80) } : {}) });
+  const noTasks = () => no('not_ready', 'the tasks of the teams are not up yet: nothing was done, ask again in a moment');
+  /** `act`: what is done with them. A lead in a terminal may, for nothing of a mode hangs on it */
+  async function task({ act = '', tasks: ids = '', to: word = null, text = '', why = '', till = '', row = null, wake = false } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w; const T = work(); if (!T) return noTasks(); if (act === 'in') return no('bad_args', 'what came of a task is handed in with: vibespace-team hand-in <n> "<what came of it>"');
+    let to = null; if (word !== null) { const m = memberOf(w, word); if (!m.ok) return m; to = m.key; } if (['give', 'add', 'off'].includes(act) && !to) return no('member_missing', `say which member: ${listed(w)}`); if (row !== null && !/^[\w-]{1,40}$/.test(row)) return no('bad_args', 'a row of the backlog is named by its id');
+    return said(await T.act(w.T, w.me, act, { ids, to, text, why, till, row, wake }));
+  }
+  async function handIn({ tasks: ids = '', text = '' } = {}, caller) { const w = where(caller); if (!w.ok) return w; const T = work(); return T ? said(await T.act(w.T, w.me, 'in', { ids, text })) : noTasks(); }
+  const said = (r) => (!r.ok ? r : { ...r, tasks: r.tasks.map(taskSaid), ...(r.next ? { next: taskSaid(r.next) } : {}), ...(r.judge && r.judge.key ? { judge: { key: r.judge.key, name: belt(r.judge.name || r.judge.key, 80) } } : {}) });
+  /** WHAT CAME OF THEM, whole, several in one look: everybody of the team reads them, and that needs no right */
+  async function why({ tasks: ids = '' } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w; const T = work(); if (!T) return noTasks(); const r = await T.why(w.T, ids); if (!r.ok) return r; const still = where(caller, w.T); if (!still.ok) return still;   // (behind the reading: it may be of the team no more)
+    const who = (p) => (!p ? null : p.you ? 'the user' : p.key === w.me ? 'you' : belt(p.name || p.key, 80));
+    return { ok: true, tasks: r.tasks.map((x) => ({ id: x.task.id, state: x.task.later ? 'later' : x.task.state, since: new Date(x.task.since).toISOString(), with: x.task.by.map(who), ...(x.task.waits ? { judge: who(x.task.waits) } : {}), ...(x.task.left ? { left: who(x.task.left) } : {}), ...(x.task.back ? { back: x.task.back } : {}), ...(x.task.till ? { till: belt(x.task.till, 80) } : {}), ...(x.task.row ? { row: x.task.row } : {}), text: block(x.text), ...(x.result ? { result: block(x.result) } : {}), ...(x.said ? { said: block(x.said.text) } : {}),
+      course: x.life.map((y) => ({ at: new Date(y.at).toISOString(), is: y.s, ...(y.why ? { why: y.why } : {}), who: who(y.who), ...(y.from ? { from: who(y.from) } : {}), ...(y.word ? { word: block(y.word) } : {}) })) })) };
+  }
+  /** …and for `show`: what each of them has in hand, and what lies with whoever asks. A team without a task says nothing of any */
+  function tasksShown(w, only) {
+    const T = work(), mine = T && T.standing(w.T, w.me); if (!mine) return {}; const l = (x) => x.map(taskSaid), some = Object.fromEntries(Object.entries(mine).filter(([, x]) => x.length).map(([k, x]) => [k, l(x)]));
+    return { ...(only ? {} : { tasks: some }), handOf: (key) => { const s = T.standing(w.T, key); return s && (s.hand.length || s.line.length) ? { task: { ...(s.hand.length ? { hand: l(s.hand) } : {}), ...(s.line.length ? { line: s.line.length } : {}) } } : {}; } };
+  }
+
   /** a refusal of the message groups, as this door says one */
   const theirNo = (r) => no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));
 
@@ -374,13 +402,14 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const H = holds(), onHold = (key) => { const h = H && H.heldNow(null, key); return h && h.T === w.T ? { held: { until: h.until ? { at: new Date(h.until).toISOString(), said: when(h.until) } : null, why: belt(h.why || '', 300), since: new Date(h.at).toISOString(), ...(h.by ? { by: h.by } : {}) } } : {}; };
     const asked = questions().open(w.T, w.me, true) || [], waits = (key, n) => (n > 0 && [...asked, ...wants].filter((q) => q.with === 'lead' && sameConversation(q.from, key)).length >= n ? 'waits for its lead' : 'waits for the person'), its = asked.filter((q) => (w.me === w.team.lead || sameConversation(q.from, w.me)) && (!only || sameConversation(q.from, only.key)));   // (with whom each waits, everybody sees; the words of a question whoever leads, and the one who asked)
     const wants = APPROVALS.current().open(w.T, w.me, true), steps = wants.filter((q) => (w.me === w.team.lead || sameConversation(q.from, w.me)) && (!only || sameConversation(q.from, only.key)));   // …and what its program stands still for
+    const { handOf = () => ({}), ...work1 } = tasksShown(w, only);
     const rowFor = (key) => {
       const m = said.get(conversationOf(key)) || null, hit = liveOf(key), r = hit ? rowOf(hit.id) : null, lead = key === w.team.lead;
       return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : !(r && r.asks > 0) && wants.some((q) => q.with === 'lead' && sameConversation(q.from, key)) ? 'waits for its lead' : r && r.asks > 0 ? waits(key, r.asks) : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
-        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...onHold(key), ...(lead ? {} : { ...tells.shown(w, key, material), managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
+        ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: typeof hit.s._permissionMode === 'string' ? hit.s._permissionMode || 'default' : null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...onHold(key), ...handOf(key), ...(lead ? {} : { ...tells.shown(w, key, material), managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
     };
     const rows = (only ? [only.key] : [...w.here].sort((a, b) => (a === w.team.lead ? -1 : b === w.team.lead ? 1 : 0))).map(rowFor), soon = only ? [] : owes(w.T).map(({ id, s }) => ({ key: `webui:${id}`, name: belt(s.name || '', 80), role: 'member', state: 'starting' }));
-    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, ...(chooses && !only ? { context: material().map((r) => ({ row: belt(r.path, 300), ...(r.note ? { note: belt(r.note, 200) } : {}), ...(r.from ? { from: belt(r.from.title, 80) } : {}) })) } : {}), members: [...rows, ...soon], ...(its.length ? { questions: its } : {}), ...(steps.length ? { steps } : {}), ...counts(w, only && only.key, S) };
+    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, ...(chooses && !only ? { context: material().map((r) => ({ row: belt(r.path, 300), ...(r.note ? { note: belt(r.note, 200) } : {}), ...(r.from ? { from: belt(r.from.title, 80) } : {}) })) } : {}), members: [...rows, ...soon], ...work1, ...(its.length ? { questions: its } : {}), ...(steps.length ? { steps } : {}), ...counts(w, only && only.key, S) };
   }
 
   /** WHAT ROOM THE TEAM'S ACCOUNTS HAVE LEFT, and how long it lasts (src/spend-room.js). Every member may ask, and nobody is asked for it: it is what the hub keeps. An account's name, its figures and who used what are for whoever may
@@ -520,7 +549,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
   }
 
-  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, holdRunsOn: held.runsOn, resume, archive, report, answer, pass, allow, deny, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, holdRunsOn: held.runsOn, resume, archive, task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening

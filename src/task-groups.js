@@ -3402,6 +3402,8 @@ class TaskGroupManager {
   /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off. One that carries `first` changes the record itself:
    *  it runs before the lift is told, takes itself off, and tells nobody (the lift's own telling covers it) */
   onLift(fn) { if (typeof fn !== 'function') return () => { }; (this._liftHooks ||= new Set()).add(fn); return () => this._liftHooks.delete(fn); }
+  /** something that belongs to this group and lies elsewhere changed (the tasks of a team, src/server/team-tasks.js): its pages hear of it, and nothing is written here */
+  touched(id) { if (this._has(id)) this._notify(id); }
   _notify(ids = null) { this._rev = (this._rev || 0) + 1; this._primeMemberRows(); try { this._onChange({ ids: ids == null ? null : [].concat(ids) }); } catch { } }
   /** B-55dc PRIMING: a store edit (a Context row added or changed) STARTS the off-loop reads membership will need, so a
    *  synchronous asker after it finds them read; no file call here (the reads are promises), nothing when nothing is new */
@@ -4826,10 +4828,14 @@ class TaskGroupManager {
     // removal waits: _archiveProduce) refuses the removal by name, nothing removed
     const flying = mine.filter(([, q]) => q.flying);
     if (flying.length) throw ARCHIVE_BUSY('its write has not landed');
+    for (const k of this._besides || []) k.gone(id);
     for (const [file, q] of mine) { q.ids.clear(); W.forget(file); this._archQ.delete(file); }
   }
+  /** A FILE OF ANOTHER KEEPER THAT LIES WITH A GROUP'S OLD WORDS and goes with the group (the tasks of a team, src/server/team-tasks.js) → its path, null: no such place. `keeper`: { busy(id): is a write of it on its way, gone(id): the group goes now, nothing is written there any more } */
+  sideFile(id, name) { return archivableId(id) && /^[a-z][a-z-]{1,40}\.ndjson$/.test(name) ? path.join(this._archiveRoot, id, name) : null; }
+  besideArchive(keeper) { (this._besides ||= new Set()).add(keeper); return () => this._besides.delete(keeper); }
   /** throws while an append of this group's archive is on its way (row B-96a4: a delete asks it before it takes anything back) */
-  _archiveIdle(id) { if ([...this._archQ.values()].some((q) => q.gid === id && q.flying)) throw ARCHIVE_BUSY('its write has not landed'); }
+  _archiveIdle(id) { if ([...this._archQ.values()].some((q) => q.gid === id && q.flying) || [...(this._besides || [])].some((k) => k.busy(id))) throw ARCHIVE_BUSY('its write has not landed'); }
   _archiveMonths(id) {
     if (!archivableId(id)) return [];
     try { return fs.readdirSync(path.join(this._archiveRoot, id)).filter((f) => MONTH_FILE_RE.test(f)).sort().reverse(); } catch { return []; }

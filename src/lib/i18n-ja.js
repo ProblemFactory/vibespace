@@ -15847,6 +15847,7 @@ export default {
   "the resume of every conversation a usage limit or an overloaded model stopped": "使用上限やモデルの過負荷で止まったすべての会話の再開",   // lane auto-resume-bulk (lg-recovery U2): the bulk resume's producer words — a refusal of the batch names it
   "the waiting conversations the user's sign-in press counted, woken once the sign-in was approved": "ユーザーのサインイン操作で数えられた待機中の会話（サインインの承認後に起こす）",   // row B-2565 U5 (lane bl-windows): the attended wake's producer words — a refusal names it
   "the lead of a team told that somebody has to be put on hold for want of room": "余裕が足りず誰かを保留にする必要があることを、チームのリーダーに知らせる",
+  "whoever judges the tasks of a team told that some were handed in, once nobody there works any more": "チームで提出されたタスクが確認を待っていることを、もう誰も作業していないときに、確認する相手に知らせる",
   "a waiting conversation woken after a connection's sign-in nobody pressed for it": "誰も操作していない接続のサインイン後に起こされた待機中の会話",   // row B-2565 U5: its gated twin's words
   "Not handed over — turns nobody typed are switched off for {account}. The notices keep waiting.": "渡せませんでした——{account} では誰も入力していないターンがオフです。通知は待ち続けます。",
   "Not handed over — turns nobody typed are switched off for this instance. The notices keep waiting.": "渡せませんでした——このインスタンスでは誰も入力していないターンがオフです。通知は待ち続けます。",

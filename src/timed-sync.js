@@ -131,6 +131,7 @@ const STORES = Object.freeze({
   'slot-transitions.write': row('write', 'slot-transitions', 'src/slot-transitions.js', ['askSlots']),   // B-574d (r15071 / r15081): which login a pool's credential named, each move (THE ONE APPENDER: an act, kept, rank 0 at the stop)
   'usage-attribution.write': row('write', 'usage-history/attribution', 'src/usage-history.js', ['askAttribution']),   // B-574d (r15071 / r15081): which account a conversation's requests are billed to, from when (as above)
   'usage-turns.write': row('write', 'usage-history/turns-<month>', 'src/server/turn-log.js', ['askTurns']),   // a turn's start and its end, beside the ledger (THE ONE APPENDER, at the writer's pace)
+  'team-tasks.write': row('write', 'task-groups-archive/<group>/team-tasks.ndjson', 'src/server/team-tasks.js', ['askTasks']),   // what was done with a task of a team, a line an act (THE ONE APPENDER; the act waits for its landing)
   'usage-anchors.write': row('write', 'usage-anchors/anchors-<key>', 'src/usage-anchors.js', ['askAnchors']),   // B-574d (r15071 / r15081): a reading beside the ledger's cost since the last one (THE ONE APPENDER, at the writer's pace)
   // channel-store-off-loop (commit 1): the field-named doors through the store writer (it records each write's time here)
   'channels-adapters.write': row('write', 'channels/adapters', 'src/channel-store.js', ['adaptersUpdate']),

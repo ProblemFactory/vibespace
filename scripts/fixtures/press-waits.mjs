@@ -40,6 +40,7 @@ export const KEEPS = {
   'src/agent-routes/status.js': 'an agent\'s command, as the others',
   'src/server/team-acts.js': 'an agent\'s command in a team, as the others',
   'src/server/team-room-watch.js': 'that a turn is begun for a team\'s lead lies there before it is asked for: one that no record tells of could be begun again',
+  'src/server/team-tasks.js': 'an act on a task answers once its lines are on the disk, and that a turn is begun for what was handed in lies there before it is asked for: one that no record tells of could be begun again',
   'src/server/member-holds.js': 'a hold is told to its program once it lies there, and its end waits for the record before what waited goes in: one that came back with a start would stop what nobody stops',
   'src/server/team-approvals.js': 'an agent\'s command in a team too, its yes or no to a member\'s step: whose answer it is lies there before the program hears it',
   'src/server/team-questions.js': 'the acts of an agent that leads: a member\'s question answered, or passed on to the person',

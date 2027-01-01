@@ -13,7 +13,8 @@ For whoever leads, before the first member is opened. The commands follow below.
 - **Look what the accounts have left** before you open several members or hand out what takes days: `vibespace-team room`.
 - **`--for` names an area that lasts, not today's task:** "the web page", not "mend the menu".
 - **The first task says four things:** what is wanted, where things lie, what counts as done, and what to report. What is
-  long goes in a file, and the task names its path.
+  long goes in a file, and the task names its path. Give what has an end as a task (`task new`): then `show` says who is at what,
+  and `spent --by task` what each one took.
 - **Who makes a thing does not judge it.** Let another member read it, and tell that one what is to hold, not what the
   maker thinks of it.
 - **Members talk among themselves** and agree in a group (`vibespace-msg group create`). You hear results and trouble, not steps.
@@ -47,6 +48,15 @@ vibespace-team take <member> (<what> [--not] | --no-sharing)
 vibespace-team give <member> manage:<right>[,<right>…] --over team | own | <member>[,<member>…] [--pass]
 vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--pass]
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
+vibespace-team task new ("<what is to be done>" | --text-file <path> | --row <backlog id>) [--to <member>] [--why "…"] [--wake]
+vibespace-team task give <n>[,<n>…] --to <member> [--why "…"] [--wake]
+vibespace-team task take <n>
+vibespace-team task accept <n>[,<n>…] ["<a line>"]
+vibespace-team task back <n> ("<what is missing>" | --text-file <path>) [--wake]
+vibespace-team task later <n>[,<n>…] [--till <when>] [--why "…"]
+vibespace-team task again <n> | drop <n> [--why "…"] | off <n> --to <member> [--why "…"]
+vibespace-team hand-in <n> ("<what came of it>" | --text-file <path>)
+vibespace-team why <n>[,<n>…] [--json]
 vibespace-team answer <question> ("<text>" | --text-file <path>) [--no-wake]
 vibespace-team pass <question> ["<a line of yours>" | --text-file <path>]
 vibespace-team allow <request>
@@ -155,6 +165,36 @@ vibespace-team take "Web page" manage:end --over "Prices"
 - Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
   (`pass_differs`), and the answer says how to go about it.
 - A member is told what it may do here at its next turn. Its rights end when it leaves the team or is put away.
+
+## Tasks
+
+A task is one piece of work with a number: who has it, how far it is, what came of it. Nobody has to use them, and a team without a
+task hears nothing of any. Whoever leads makes them and gives them out; a member may make one for itself and for whom it opened.
+
+**One is in your hand, the others wait in line behind it.** Whoever has nothing in hand begins what it is given at once. The next one
+begins by itself as you hand in the one before, and the answer says which it is. `task take <n>` puts another one in your hand; the one
+that was there goes back to the front of the line. What you use is counted for the task in your hand (`spent --by task`), so take the
+one that you are at.
+
+**Giving one** is a message of yours to that member: it reads it at its next turn, and `--wake` starts that turn now (one billed turn).
+Say with it what counts as done. `--row` makes a task out of a row of the backlog, with the words of that row where you say none; the
+row is done once you accept the task.
+
+**Handing in.** `hand-in <n> "<what came of it>"`: in plain words what was done, what was checked and how, and what is open. Long things go
+into a file, and the words name it. It lies with whoever judges it, a second word is added to it, and it wakes nobody.
+
+**Judging.** Whoever gave a task judges it, else whoever leads; nobody judges its own work, and what the lead made itself the user judges.
+Read several in one look: `vibespace-team why 3,4,7`. Then `task accept 3,4`, or `task back 7 "<what is missing>"`, which its maker reads
+as a message and has first in its line. Everybody in the team may read what came of any task.
+
+**You need no timer for it.** What was handed in to you stands in one line at your next turn, whatever began that. If you rest and nobody
+of the team works any more, VibeSpace begins one turn of yours for all of it, at most once an hour. Not while you are on hold or at a limit.
+
+**When a member is archived** or leaves the team, what it handed in stays to be judged, and what it still had is nobody's: `show` lists it
+with the name of who had it, and you give it on. `task later` puts one off without losing it, `task drop` ends one that nobody wants.
+
+Refusals: `no_task`, `no_right` (who may is in the words), `own_work` (you made it yourself), `not_in` (it was not handed in yet),
+`not_yours`, `not_free`, `has_it`, `task_over`, `no_row` and `row_taken` (of `--row`), `text_missing`, `text_too_long` (8,000 characters).
 
 ## Questions
 

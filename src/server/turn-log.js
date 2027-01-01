@@ -383,7 +383,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   };
 }
 
-/** THE HUB'S LOG, beside its ledger (server.js). The task of a turn = the one open row its conversation has claimed, «several» where it is more than one: a
+/** THE HUB'S LOG, beside its ledger (server.js). The task of a turn = what its conversation has in hand in its team (src/server/team-tasks.js); one that has none there: the one open row it has claimed, «several» where it is more than one: a
  *  door hands no task with its words yet. `placeOf` is given by nobody yet (PLACE_OF: empty) */
 function wire({ dataDir, usageHistory, getTasks = () => null, placeOf = PLACE_OF }) {
   const tasks = () => { try { return getTasks(); } catch { return null; } }, keyOf = (sid, s) => `${(s && s.backend) || 'claude'}:${sid}`;
@@ -392,7 +392,7 @@ function wire({ dataDir, usageHistory, getTasks = () => null, placeOf = PLACE_OF
     dir: path.join(dataDir, 'usage-history'), usageHistory, placeOf,
     mask,
     sameTeam: (a, b) => { const of = teams(b); return of.length > 0 && teams(a).some((x) => of.includes(x)); },
-    taskOf: (sid, s) => { const tk = tasks(), l = tk ? tk.claimsOf(keyOf(sid, s)) : []; return l.length === 1 ? { id: l[0].id, group: l[0].group, name: String(mask(String(l[0].text || ''))).slice(0, L.NAME_MAX) } : l.length ? { id: 'several' } : null; },
+    taskOf: (sid, s) => { const T = require('./team-tasks.js').current(), own = T ? T.taskOf(keyOf(sid, s)) : null; if (own) return own.name ? { ...own, name: String(mask(own.name)).slice(0, L.NAME_MAX) } : own; const tk = tasks(), l = tk ? tk.claimsOf(keyOf(sid, s)) : []; return l.length === 1 ? { id: l[0].id, group: l[0].group, name: String(mask(String(l[0].text || ''))).slice(0, L.NAME_MAX) } : l.length ? { id: 'several' } : null; },
   }));
 }
 

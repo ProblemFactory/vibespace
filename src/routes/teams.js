@@ -12,6 +12,8 @@
  *   GET    /api/teams/:id/among    ?before=&limit= what they say to each other, of all their rooms, by time → { records, more }
  *   POST   /api/teams/:id/say      { to: [<session key>], text, pictures? } what the person writes, typed in the chat of each → { ok, id, sent, not: [{ key, code, error }] }
  *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub for a wide window, or with ?form=tall for a narrow one: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
+ *   GET    /api/teams/:id/tasks    ?tz= the tasks that are open, how many were taken a day; ?day= / ?q= / ?who= the finished ones (src/server/team-tasks.js) → { at, lead, tasks: [{ id, name, by, state, since, waits?, left?, back?, till? }], days: [{ day, n }] }; …/tasks/:task one whole: { task, text, life, result? }
+ *   POST   /api/teams/:id/tasks    { text, to: <session key> | null } → { ok, id }; …/tasks/:task { to } | { add } | { off } | { take: a line } | { back: a word } | { drop: true } → { ok, … }
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
  *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
@@ -22,16 +24,16 @@
  *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
- * THE SEVEN LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
+ * THE LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
  * own team, and each page of a thing would say «cannot be told right now» also to whoever has none. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
 const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its second form, for the seven looks (the head of this file)
 
-const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, no_task: 404, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current() }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current() }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -66,6 +68,16 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, named: b.named, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
   app.get('/api/teams/:id/answers', look((id, _, req) => teams.answers(id, { member: req.query.member })));   // what its lead answered its members' programs
   app.get('/api/teams/:id/chart', look((id, _, req) => teams.chart(id, { form: req.query.form === 'tall' ? 'tall' : 'wide' })));
+  // ITS TASKS, and what the person does with one. What is said to a member by that is typed in its chat, as any word of the person's
+  const work = (does2) => async (...a) => { const T = tasks(); return T ? does2(T, ...a) : { ok: false, code: 'not_ready', why: 'the tasks of the teams are not up yet: ask again in a moment' }; }, text1 = (v) => (typeof v === 'string' ? v : '');
+  const typed = (team, req) => async (key, text) => { const s = said(); return s ? s.write({ team, to: [key], text, by: pressOfReq(req) }) : { ok: false, why: 'the message groups are not up yet' }; };
+  app.get('/api/teams/:id/tasks', look(work((T, id, _, req) => T.list(id, { tz: text1(req.query.tz), day: text1(req.query.day), q: text1(req.query.q), who: text1(req.query.who) }))));
+  app.get('/api/teams/:id/tasks/:task', look(work((T, id, _, req) => T.one(id, String(req.params.task || '')))));
+  app.post('/api/teams/:id/tasks', person(work((T, id, b, req) => T.act(id, 'you', 'new', { text: text1(b.text), to: text1(b.to) || null, says: typed(id, req) }))));
+  app.post('/api/teams/:id/tasks/:task', person(work((T, id, b, req) => {
+    const DO = [['to', 'give', { to: text1(b.to) }], ['add', 'add', { to: text1(b.add) }], ['off', 'off', { to: text1(b.off) }], ['take', 'accept', { text: text1(b.take) }], ['back', 'back', { text: text1(b.back) }], ['drop', 'drop', {}], ['later', 'later', { till: text1(b.later) }], ['again', 'again', {}]].filter(([k]) => b[k] !== undefined && b[k] !== null);
+    return DO.length === 1 ? T.act(id, 'you', DO[0][1], { ids: String(req.params.task || ''), why: text1(b.why), ...DO[0][2], says: typed(id, req) }) : { ok: false, code: 'bad_args', why: 'say one thing to do with the task: to, add, off, take, back, later, again or drop' };
+  })));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.get('/api/teams/:id/told', look((id, _, req) => teams.told(id, { member: req.query.member })));

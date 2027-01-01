@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// test-team-work — THE TASKS OF A TEAM (the owner's word of 2026-12-29: the task is its main line; src/team-task-book.js, src/server/team-tasks.js).
+// In this process, the product's own: the Task Group store, the store writer and its thread, the task book on a disk of its own, the acts of a team, the command. Stood in for: the message road, the place where a line waits for an agent's next turn and the road of a turn (they write down what goes), the clock.
+//   ① one in hand, the others in line · ② who may, and nobody judges its own work · ③ handed in, sent back, taken · ④ put off, dropped, taken away · ⑤ a member that leaves, a chat that goes on under another name
+//   ⑥ the file: read back whole after a restart, a torn end, a read that fails is no empty book · ⑦ who hears of it · ⑧ one turn for all that was handed in: when nobody works, once an hour, never twice · ⑨ the turn log's question
+//   ⑩ a team without a task is told as before · ⑪ the command and its words · ⑫ what the page is told
+// Run: node scripts/test-team-work.mjs
+import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
+import { mutantCopies } from './mutant-copy.mjs';
+import { checker } from './lib/check.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), J = (v) => JSON.stringify(v);
+const require = createRequire(import.meta.url), file = (f) => path.join(REPO, f), at = (f) => require(file(f)), text = (f) => fs.readFileSync(file(f), 'utf8');
+const { ok, report } = checker(), say = console.log.bind(console), same = (a, b) => J(a) === J(b);
+process.env.HOME = scratchHome('work-home');
+const BF = 'src/team-task-book.js', WF = 'src/server/team-tasks.js', AF = 'src/server/team-acts.js';
+const BOOK = at(BF), WORK = at(WF), TA = at(AF), { TaskGroupManager } = at('src/task-groups.js'), { storeWriter } = at('src/store-writer.js');
+const M = mutantCopies('team-work', REPO), without = (f, from, to, name) => M.load(f, anchored(text(f), from, to, name), name);
+/** the keeper over a changed copy of the rules */
+const over = (from, to, name) => { const f = M.write(BF, anchored(text(BF), from, to, name), name); return M.load(WF, anchored(text(WF), "require('../team-task-book.js')", `require(${J(f)})`, name), name); };
+const scene = async (run) => { try { await run(); } catch (e) { ok(false, 'the scene runs to its end', String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); } };
+const LEAD = 'claude:c-lead', ONE = 'claude:c-one', TWO = 'codex:c-two', FREE = 'claude:c-free', HOUR = 3600e3, turn = () => new Promise((r) => setImmediate(r));
+const NAMES = { [LEAD]: 'The lead', [ONE]: 'Prices', [TWO]: 'Pictures', [FREE]: 'Somebody' };
+
+let made = 0; const ends = [];
+/** ONE HUB with a team of a lead and two members */
+async function hub({ W = WORK, S = TaskGroupManager, dir = scratchDir(`work-${++made}`), clock = { t: Date.UTC(2026, 11, 31, 20) }, readFile } = {}) {
+  const tg = new (S || TaskGroupManager)({ dataDir: dir, homeDir: path.join(dir, 'home') }), live = new Map(), keyOf = (s) => `${s.backend}:${s.id}`, x = { dir, clock, tg, live, sent: [], slots: new Map(), turns: [], logs: [], gate: () => ({ ok: true }) };
+  for (const k of [LEAD, ONE, TWO]) live.set(`w-${k}`, { backend: k.split(':')[0], id: k.split(':')[1], name: NAMES[k], mode: 'chat', cwd: dir, runs: false });
+  x.s = (k) => live.get(`w-${k}`); x.T = tg.teams()[0] || null; if (!x.T) { x.T = tg.createTeam({ title: 'Harbour works' }).id; for (const k of [LEAD, ONE, TWO]) tg.bind(x.T, k); tg.setTeamLead(x.T, LEAD); }
+  const roads = { waits: (k, t, set) => { if (t === null) x.slots.delete(k); else x.slots.set(k, { t, set }); return true; }, unread: (k) => x.slots.has(k), wakes: async (k, t) => { const r = await x.gate(k, t); if (r.ok) x.turns.push([k, t]); return r; } };
+  x.w = W.create({ dataDir: dir, tasks: () => tg, sessions: () => live, keyOf, turnOf: (s) => (s.runs ? 'running' : 'idle'), nameOf: (k) => (x.s(k) || {}).name || NAMES[k] || null, roads, now: () => clock.t, log: (m) => x.logs.push(m), ...(readFile ? { readFile } : {}),
+    send: async (o) => { x.sent.push([o.from, o.to, o.text, !!o.wake]); return { ok: true, woke: o.wake ? [o.to] : [] }; } });
+  x.w.sweep(); ends.push(() => x.w.stop());
+  x.acts = TA.create({ tasks: () => tg, verbs: {}, sessions: () => live, keyOf, agentFacts: () => null, realpath: async (p) => p, rowOf: () => ({ asks: 0, turn: 'idle' }), work: () => x.w, belt: (t, n) => String(t).slice(0, n), block: (t) => String(t) });
+  x.do = async (by, verb, o = {}) => { clock.t += 1000; return x.w.act(x.T, by, verb, o); }; x.code = async (...a) => { const r = await x.do(...a); return r.ok ? 'done' : r.code; };
+  x.hand = (k) => x.w.standing(x.T, k).hand.map((t) => t.id).join(); x.line = (k) => x.w.standing(x.T, k).line.map((t) => t.id).join(); x.judge = (k) => x.w.standing(x.T, k).judge.map((t) => t.id).join();
+  x.state = async (id) => (await x.w.one(x.T, id)).task.state; x.lines = () => fs.readFileSync(x.w.fileOf(x.T), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  return x;
+}
+const red = async (name, W, run, want) => { let got; try { got = await run(await W()); } catch { got = 'it throws'; } ok(!same(got, want), `RED (${name}): the leg sees it`, got); };
+
+say('① one in hand, the others in line');
+const hands = async (W) => { const h = await hub({ W }), out = []; for (const t of ['the prices', 'the list', 'the map']) await h.do(LEAD, 'new', { text: t, to: ONE }); out.push(h.hand(ONE), h.line(ONE)); await h.do(ONE, 'in', { ids: '1', text: 'they are right' }); out.push(h.hand(ONE), h.line(ONE)); await h.do(ONE, 'take', { ids: '3' }); out.push(h.hand(ONE), h.line(ONE)); return out; };
+await scene(async () => {
+  const want = ['1', '2,3', '2', '3', '3', '2']; ok(same(await hands(WORK), want), 'the first one given is in hand at once and the others lie behind it; handed in, the next one begins by itself; one taken in hand puts the one before it back into the line', await hands(WORK));
+  await red('what was in hand stays there', () => over('for (const y of inHand(B, w.key)) if (y.have.length === 1) { y.place = -l.n; goes(y, \'none\', l, w, { why: \'given\' }); }', '', 'two-in-hand'), hands, want);
+  await red('the next one does not begin', () => over('nexts([by], all); return { ok: true, lines: out };', 'return { ok: true, lines: out };', 'no-next'), hands, want);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'for nobody yet' }); ok(await h.state('1') === 'none' && h.hand(ONE) === '' && h.w.standing(h.T, LEAD).free.length === 1, 'one that was given to nobody is told to whoever leads as not given out');
+  ok(await h.code(TWO, 'take', { ids: '1' }) === 'done' && h.hand(TWO) === '1', 'and a member takes it in hand');
+  ok(await h.code(ONE, 'take', { ids: '1' }) === 'no_right', 'another one does not take it from there');
+});
+
+say('② who may, and nobody judges its own work');
+const rights = async (W) => { const h = await hub({ W }), out = []; await h.do(LEAD, 'new', { text: 'a', to: ONE }); out.push(await h.code(TWO, 'give', { ids: '1', to: TWO }), await h.code(TWO, 'drop', { ids: '1' }), await h.code(TWO, 'in', { ids: '1', text: 'x' }), await h.code(ONE, 'new', { text: 'b', to: TWO }), await h.code(FREE, 'take', { ids: '1' }));
+  await h.do(ONE, 'in', { ids: '1', text: 'done' }); out.push(await h.code(ONE, 'accept', { ids: '1' }), await h.code(TWO, 'accept', { ids: '1' }), await h.code(LEAD, 'accept', { ids: '1' })); await h.do(LEAD, 'new', { text: 'mine', to: LEAD }); await h.do(LEAD, 'in', { ids: '2', text: 'done' }); out.push(await h.code(LEAD, 'accept', { ids: '2' }), h.judge(LEAD), (await h.w.one(h.T, '2')).task.waits.you === true, await h.code('you', 'accept', { ids: '2' })); return out; };
+await scene(async () => {
+  const want = ['no_right', 'no_right', 'not_yours', 'no_right', 'not_in_team', 'own_work', 'no_right', 'done', 'own_work', '', true, 'done'];
+  ok(same(await rights(WORK), want), 'whoever leads gives and judges; a member neither gives away, drops nor hands in what is not its own; what the lead made itself the person judges', await rights(WORK));
+  await red('one judges its own', () => over("if (own) return no('own_work'", "if (false) return no('own_work'", 'own-work'), rights, want);
+  await red('anybody judges', () => over('!mayShape(x, by, team) && judgeOf(x, team) !== by)', 'false)', 'anybody-judges'), rights, want);
+  const h = await hub(); await h.tg.writeLed(h.T, 'who opened whom', (led) => at('src/team-record.js').withMember(led, TWO, { by: ONE, for: 'helps' }, 1)); ok(await h.code(ONE, 'new', { text: 'help me', to: TWO }) === 'done', 'a member gives a task to whom it opened itself'); await h.do(TWO, 'in', { ids: '1', text: 'here' }); ok(h.judge(ONE) === '1' && h.judge(LEAD) === '' && await h.code(ONE, 'accept', { ids: '1' }) === 'done', 'and judges it: it gave it');
+  ok(await h.code(LEAD, 'new', { text: '  ' }) === 'text_missing' && await h.code(LEAD, 'new', { text: 'x'.repeat(8001) }) === 'text_too_long' && await h.code(LEAD, 'give', { ids: '9', to: ONE }) === 'no_task' && await h.code(LEAD, 'give', { ids: 'x', to: ONE }) === 'bad_args', 'no words, too many of them, a number that is none: refused by name');
+  const two = await hub(); await two.do(LEAD, 'new', { text: 'a', to: ONE }); await two.do(LEAD, 'new', { text: 'b', to: TWO }); await two.do(ONE, 'in', { ids: '1', text: 'x' }); const n = two.lines().length; ok(await two.code(LEAD, 'accept', { ids: '1,2' }) === 'not_in' && two.lines().length === n && await two.state('1') === 'waits', 'several at once are all or nothing: where one cannot be done, none is');
+});
+
+say('③ handed in, sent back, taken');
+const course = async (W) => { const h = await hub({ W }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(LEAD, 'new', { text: 'b', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'first' }); await h.do(ONE, 'in', { ids: '1', text: 'and this' }); const both = (await h.w.one(h.T, '1')).result; await h.do(LEAD, 'back', { ids: '1', text: 'the sum is wrong' }); const line = [h.hand(ONE), h.line(ONE)];
+  await h.do(ONE, 'in', { ids: '2', text: 'b is done' }); const then = h.hand(ONE); await h.do(ONE, 'in', { ids: '1', text: 'right now' }); await h.do(LEAD, 'accept', { ids: '1,2', text: 'good' }); const o = await h.w.one(h.T, '1'); return [both, line, then, o.task.state, o.task.back, o.result, o.said.text, o.life.map((y) => `${y.s}${y.why ? ` ${y.why}` : ''}`)]; };
+await scene(async () => {
+  const want = ['first\n\nand this', ['2', '1'], '1', 'done', 1, 'right now', 'good', ['none', 'none given', 'work', 'waits in', 'work back', 'none given', 'work', 'waits in', 'done']], got = await course(WORK);
+  ok(same(got, want), 'a second word is added to what waits; sent back it is the first in line behind what is in hand, and begins next; its course keeps every step', got);
+  await red('what came back is in hand beside another one', () => over('if (busy) {', 'if (false) {', 'back-beside'), course, want);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); ok(await h.code(LEAD, 'accept', { ids: '1' }) === 'not_in' && await h.code(LEAD, 'back', { ids: '1', text: 'x' }) === 'not_in', 'what was not handed in is neither taken nor sent back'); await h.do(ONE, 'in', { ids: '1', text: 'x' }); ok(await h.code(LEAD, 'back', { ids: '1' }) === 'text_missing', 'sent back without a word of what is missing: refused'); await h.do(LEAD, 'accept', { ids: '1' }); ok(await h.code(LEAD, 'give', { ids: '1', to: TWO }) === 'task_over' && await h.code('you', 'back', { ids: '1', text: 'not yet' }) === 'done' && h.hand(ONE) === '1', 'what is done is given to nobody, and the person may still send it back');
+});
+
+say('④ put off, dropped, taken away');
+await scene(async () => {
+  const h = await hub(); for (const t of ['a', 'b', 'c']) await h.do(LEAD, 'new', { text: t, to: ONE }); await h.do(LEAD, 'later', { ids: '1', till: 'Friday', why: 'nobody asks for it' }); ok(h.hand(ONE) === '2' && (await h.w.one(h.T, '1')).task.till === 'Friday', 'what is put off leaves the hand, and the next one begins');
+  ok(await h.code(ONE, 'in', { ids: '1', text: 'x' }) === 'not_free', 'and is not handed in meanwhile'); await h.do(LEAD, 'again', { ids: '1' }); ok(h.hand(ONE) === '2' && h.line(ONE) === '3,1', 'taken up again it stands in the line'); await h.do(LEAD, 'drop', { ids: '2' }); ok(h.hand(ONE) === '3' && await h.state('2') === 'dropped', 'dropped: the next one begins');
+  await h.do(LEAD, 'off', { ids: '3', to: ONE }); ok(h.hand(ONE) === '1' && await h.state('3') === 'none' && h.w.standing(h.T, LEAD).free.map((t) => t.id).join() === '3', 'taken away from a member it is nobody\'s, and can be given on'); await h.do(LEAD, 'give', { ids: '3,1', to: TWO }); ok(h.hand(TWO) === '3' && h.line(TWO) === '1' && h.hand(ONE) === '', 'two at once: the first is in hand, the other in line');
+  await h.do(TWO, 'in', { ids: '3', text: 'x' }); ok(await h.code(LEAD, 'later', { ids: '3' }) === 'not_free', 'what was handed in is judged, not put off');
+});
+
+say('④b a task out of a row of the backlog');
+await scene(async () => {
+  const h = await hub(), G = h.tg.create({ title: 'The harbour' }).id; h.tg.update(h.T, { parents: [G] }); h.tg.update(G, { backlogAdd: { text: 'mend the pier', detail: 'the third plank', addedBy: LEAD, addedAt: 1 } }); const id = h.tg.get(G).backlog[0].id, is = () => h.tg.get(G).backlog[0]; ok(await h.code(LEAD, 'new', { row: id, to: ONE }) === 'done' && (await h.w.one(h.T, '1')).text === 'mend the pier\n\nthe third plank', 'it has the words of its row, also of a group above');
+  ok(await h.code(LEAD, 'new', { row: id, text: 'x' }) === 'row_taken' && await h.code(LEAD, 'new', { row: 'B-0000', text: 'x' }) === 'no_row', 'one task a row, and a row that is there'); await h.do(ONE, 'in', { ids: '1', text: 'x' }); ok(is().status !== 'done', 'handed in, the row is open still'); const r = await h.do(LEAD, 'accept', { ids: '1' }); ok(is().status === 'done' && is().resolvedBy === LEAD && same(r.rows, [id]), 'taken, the row is done with it, by whoever took it', is());
+});
+
+say('⑤ a member that leaves, and a chat that goes on under another name');
+const leaves = async (W) => { const h = await hub({ W }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(LEAD, 'new', { text: 'b', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); await h.do(LEAD, 'new', { text: 'c', to: ONE }); h.tg.unbind(h.T, ONE); h.w.sweep(); const s = h.w.standing(h.T, LEAD); return [s.left.map((t) => `${t.id} ${t.by}`), s.judge.map((t) => t.id), await h.code(LEAD, 'back', { ids: '1', text: 'again' }), await h.state('1'), await h.code(LEAD, 'give', { ids: '1,2,3', to: TWO }), h.hand(TWO)]; };
+await scene(async () => {
+  const want = [['2 Prices', '3 Prices'], ['1'], 'done', 'left', 'done', '1'], got = await leaves(WORK); ok(same(got, want), 'what it had is nobody\'s, under the name of who had it; what it handed in is still judged, and sent back it is nobody\'s too; all of it can be given on', got);
+  await red('who left is not looked at', () => without(WF, 'write(b, BOOK.leaves(b.B, team.here));', '', 'nobody-leaves'), leaves, want);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); h.w.renamed(ONE, 'claude:c-one-b'); h.tg.bind(h.T, 'claude:c-one-b'); h.tg.unbind(h.T, ONE); h.w.sweep(); ok(h.hand('claude:c-one-b') === '1' && await h.state('1') === 'work', 'an id that changed takes along what was in hand');
+  const c = await hub(); await c.do(LEAD, 'new', { text: 'a', to: ONE }); c.tg.placeMovesOn(ONE, 'claude:c-new', { log() { } }); c.w.sweep(); ok(c.hand('claude:c-new') === '1' && c.hand(ONE) === '', 'a chat that was cleared goes on with it');
+});
+
+say('⑥ the file');
+await scene(async () => {
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a\nall of it', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); const r = await h.do(LEAD, 'new', { text: 'b', to: TWO }); ok(r.ok && !r.notOnDisk, 'an act answers once its lines are on the disk'); const f = h.w.fileOf(h.T), was = await h.w.why(h.T, '1,2'); h.w.stop();
+  const b = await hub({ dir: h.dir, clock: h.clock }); ok(same(await b.w.why(b.T, '1,2'), was) && b.judge(LEAD) === '1', 'after a restart every task is read back as it was, with its course'); b.w.stop();
+  fs.appendFileSync(f, '{"n":99,"at":1,"did":"taken","t":"1"'); const c = await hub({ dir: h.dir, clock: h.clock }); ok(await c.state('1') === 'waits' && c.logs.some((l) => /1 line of its tasks could not be read/.test(l)), 'half a line at the end is passed over, and said'); await c.do(LEAD, 'new', { text: 'c' }); ok(fs.readFileSync(f, 'utf8').split('\n').some((l) => { try { return JSON.parse(l).text === 'c'; } catch { return false; } }), 'and the next line begins on a line of its own');
+  const fails = async (W) => { let bad = true; const d = await hub({ W, dir: h.dir, clock: h.clock, readFile: async (x) => { if (bad) throw Object.assign(new Error('no answer'), { code: 'EIO' }); return fs.promises.readFile(x, 'utf8'); } }), size = fs.statSync(f).size, code = await d.code(LEAD, 'new', { text: 'lost?' }); return [code, fs.statSync(f).size === size]; };
+  ok(same(await fails(WORK), ['not_ready', true]), 'a read that failed is no empty book: the act is refused by name, and nothing is written', await fails(WORK)); await red('a failed read counts as none', () => without(WF, "if (a.state === 'unreadable') {", 'if (false) {', 'failed-is-empty'), fails, ['not_ready', true]);
+  const goes = async (S) => { const g = await hub({ S }); await g.do(LEAD, 'new', { text: 'a', to: ONE }); const p = g.w.fileOf(g.T), there = fs.existsSync(p); g.w.act(g.T, LEAD, 'new', { text: 'b' }); await turn(); let busy = 'gone'; try { await g.tg.remove(g.T); } catch (e) { busy = e.code || e.name; } await storeWriter().durable(p); if (busy !== 'gone') await g.tg.remove(g.T); g.w.sweep(); await new Promise((r) => setTimeout(r, 60)); return [there, busy !== 'gone', fs.existsSync(path.dirname(p))]; };
+  ok(path.dirname(f) === path.join(h.dir, 'task-groups-archive', h.T) && same(await goes(), [true, true, false]), 'it lies with the group\'s other old words and goes with the group, whose delete waits for a line that is on its way', await goes());
+  await red('the delete waits for nobody', async () => null, () => goes(without('src/task-groups.js', ' || [...(this._besides || [])].some((k) => k.busy(id))', '', 'waits-for-nobody').TaskGroupManager), [true, true, false]);
+});
+
+say('⑦ who hears of it');
+await scene(async () => {
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'the prices\nall of them', to: ONE, wake: true }); ok(h.sent.length === 1 && h.sent[0][0] === 'c-lead' && h.sent[0][1] === 'c-one' && /Task 1 is yours:\nthe prices\nall of them/.test(h.sent[0][2]) && h.sent[0][3] === true, 'whoever is given something reads it as a message of whoever gave it, woken only where that was asked', h.sent[0]);
+  await h.do(LEAD, 'new', { text: 'b' }); await h.do(LEAD, 'new', { text: 'c' }); h.sent.length = 0; await h.do(LEAD, 'give', { ids: '2,3', to: ONE }); ok(h.sent.length === 1 && /Task 2: b\nTask 3: c/.test(h.sent[0][2]) && /Task 1 is in your hand/.test(h.sent[0][2]) && h.sent[0][3] === false, 'several at once are one message, with what is in hand before them'); h.sent.length = 0;
+  const r = await h.do(ONE, 'in', { ids: '1', text: 'done' }); ok(h.sent.length === 0 && r.next.id === '2' && r.judge.key === LEAD && /1 "the prices" by "Prices"/.test(h.slots.get(LEAD).t) && /vibespace-team why 1/.test(h.slots.get(LEAD).t), 'what is handed in is no message: one line waits for whoever judges, and whoever handed it in hears what is in its hand now', { r, slot: h.slots.get(LEAD) });
+  await h.do(LEAD, 'back', { ids: '1', text: 'the sum' }); ok(h.sent.length === 1 && /came back to you, first in your line: the sum/.test(h.sent[0][2]) && !h.slots.has(LEAD), 'sent back, its maker reads what is missing, and the line for the judge is gone');
+  const key = ['sk-ant', 'api03', 'a1B2'.repeat(24)].join('-'), m = await hub(); await m.do(LEAD, 'new', { text: `use ${key}`, to: ONE }); ok(!fs.readFileSync(m.w.fileOf(m.T), 'utf8').includes(key) && !m.sent[0][2].includes(key), 'a secret in the words is masked before they are kept or sent');
+});
+
+say('⑧ one turn for all that was handed in');
+const wakes = async (W) => {
+  const h = await hub({ W }), out = []; for (const [t, k] of [['a', ONE], ['b', TWO], ['c', ONE]]) await h.do(LEAD, 'new', { text: t, to: k }); h.s(ONE).runs = h.s(TWO).runs = true; await h.do(ONE, 'in', { ids: '1', text: 'x' }); h.s(ONE).runs = false; await h.w.look(h.T); out.push(h.turns.length);   // (another one works still)
+  await h.do(TWO, 'in', { ids: '2', text: 'x' }); h.s(TWO).runs = false; h.s(LEAD).runs = true; await h.w.look(h.T); out.push(h.turns.length); h.s(LEAD).runs = false; await h.w.look(h.T); out.push(h.turns.length, h.turns.length ? /1 "a".*2 "b"/.test(h.turns[0][1]) : false, h.slots.has(LEAD));
+  await h.w.look(h.T); out.push(h.turns.length); await h.do(ONE, 'in', { ids: '3', text: 'x' }); await h.w.look(h.T); out.push(h.turns.length); h.clock.t += HOUR; await h.w.look(h.T); out.push(h.turns.length); return out; };
+await scene(async () => {
+  const want = [0, 0, 1, true, false, 1, 1, 2], got = await wakes(WORK); ok(same(got, want), 'not while anybody works, nor while whoever judges does; then one turn for both; none for what had its turn; the next one an hour on', got);
+  await red('it begins while somebody works', () => without(WF, 'if (team.here.some((k) => runs(k))) return { rests: false };', '', 'while-they-work'), wakes, want); await red('the hour is not asked', () => without(WF, 'if (now() < due) {', 'if (false) {', 'no-hour'), wakes, want);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); h.gate = () => ({ ok: false, code: 'on-hold' }); const r = await h.w.look(h.T); ok(r.turn === false && h.slots.has(LEAD) && h.turns.length === 0, 'where the gate says no (on hold, at a limit, the person is asked first) no turn begins, and the line waits');
+  const told = h.lines().filter((l) => l.did === 'told'); ok(told.length === 1 && told[0].to === LEAD && same(told[0].t, ['1']), 'that it was asked for, and for which tasks, stood in the book before'); h.w.stop(); const b = await hub({ dir: h.dir, clock: h.clock }); await b.w.why(b.T, '1'); b.slots.set(LEAD, { t: 'x' }); await b.w.look(b.T); ok(b.turns.length === 0, 'and a restart begins no second one for it');
+  const c = await hub(); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'x' }); c.slots.clear(); await c.w.look(c.T); ok(c.turns.length === 0, 'whoever had the line with a turn of its own is not woken for it'); const d = await hub(); await d.do(LEAD, 'new', { text: 'a', to: ONE }); await d.do(ONE, 'in', { ids: '1', text: 'x' }); await d.w.look(d.T); const log = J(d.tg.get(d.T).progress || []); ok(/VibeSpace began a turn of .*The lead.* for what was handed in and waited: task 1/.test(log), 'a turn that began stands in the team\'s Activity log, with its tasks', log.slice(0, 300));
+});
+
+say('⑨ the turn log\'s question');
+await scene(async () => {
+  const h = await hub(); ok(h.w.taskOf(ONE) === null, 'nothing in hand: nothing is said'); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(LEAD, 'new', { text: 'b', to: ONE }); ok(same(h.w.taskOf(ONE), { id: '1', name: 'a', group: h.T }) && h.w.taskOf(TWO) === null && h.w.taskOf(FREE) === null, 'a turn is of the one that is in hand, never of those in line');
+  const log = async (TL) => { WORK.install(h.w); const dir = scratchDir(`work-log-${++made}`), L = TL.wire({ dataDir: dir, usageHistory: null, getTasks: () => h.tg }), s = { backend: 'claude', claudeSessionId: 'c-one' }, now = Date.now(); L.sent(s, { by: { kind: 'agent', id: 'c-lead', name: 'The lead' }, text: 'go on', name: 'The lead' }); L.opened(s, { at: now }); L.told(s, { by: 'peer', name: 'The lead' }, { text: 'go on' }); L.ended(s, 'done', { at: now + 5 }); WORK.install(null); const d = path.join(dir, 'usage-history'), f = path.join(d, `turns-${new Date(now).toISOString().slice(0, 7)}.ndjson`); await storeWriter().durable(f);
+    const l = fs.readdirSync(d).filter((x) => x.startsWith('turns-')).flatMap((x) => fs.readFileSync(path.join(d, x), 'utf8').split('\n').filter(Boolean).map((y) => JSON.parse(y))).find((x) => x.sid === 'c-one' && x.by); return l && l.task && [l.task.id, l.task.name]; };
+  const TLF = 'src/server/turn-log.js', got = await log(at(TLF)); ok(same(got, ['1', 'a']), 'and the turn log writes that task beside the turn', got); await red('the log asks the backlog alone', () => without(TLF, 'if (own) return own.name', 'if (false) return own.name', 'log-without'), log, ['1', 'a']);
+});
+
+say('⑩ a team without a task is told as before');
+await scene(async () => {
+  const h = await hub(), T = at('data/bin/vibespace-team'), before = TA.create({ tasks: () => h.tg, verbs: {}, sessions: () => h.live, keyOf: (s) => `${s.backend}:${s.id}`, agentFacts: () => null, realpath: async (p) => p, rowOf: () => ({ asks: 0, turn: 'idle' }), work: () => null }).show({}, { sessionKey: LEAD }), now = h.acts.show({}, { sessionKey: LEAD }); ok(same(T.showWords(now), T.showWords(before)) && !('tasks' in now), 'not one word of `show` is another');
+  await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(LEAD, 'new', { text: 'b', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); const w = T.showWords(h.acts.show({}, { sessionKey: LEAD })); ok(/handed in, and yours to judge[^]*1 "a" of "Prices"/.test(w) && /at task 2 "b"/.test(w), 'with tasks, whoever leads reads what waits for it, and what each one is at', w);
+});
+
+say('⑪ the command');
+await scene(async () => {
+  const T = at('data/bin/vibespace-team'), P = (...a) => { const r = T.parse(a); return r.error || { verb: r.verb, ...r.args }; };
+  ok(same(P('task', 'new', 'do it', '--to', 'Prices'), { verb: 'task', act: 'new', to: 'Prices', text: 'do it' }) && same(P('task', 'give', '3,4', '--to', 'Prices', '--wake'), { verb: 'task', act: 'give', to: 'Prices', wake: true, tasks: '3,4' }) && same(P('task', 'back', '3', 'the sum'), { verb: 'task', act: 'back', tasks: '3', text: 'the sum' }) && same(P('hand-in', '3', 'done'), { verb: 'hand-in', tasks: '3', text: 'done' }) && same(P('why', '3,4'), { verb: 'why', tasks: '3,4' }), 'each act as it is typed', [P('task', 'new', 'do it', '--to', 'Prices'), P('task', 'give', '3,4', '--to', 'Prices', '--wake')]);
+  ok([P('task'), P('task', 'fly', '3'), P('task', 'give', '3'), P('task', 'take', '3', '--wake'), P('task', 'accept'), P('task', 'back', '3'), P('hand-in', '3'), P('task', 'give', '3', '4', '--to', 'x')].every((x) => typeof x === 'string'), 'what is not whole is refused before anything is sent');
+  const h = await hub(), lead = { sessionKey: LEAD }, one = { sessionKey: ONE }; let r = await h.acts.task({ act: 'new', to: 'Prices', text: 'the prices' }, lead); ok(r.ok && /task 1 "the prices": in hand[^]*told at its next turn/.test(T.run && (await words(T, 'task', r))), 'the answer says who has it and how it hears of it', r); r = await h.acts['hand-in']({ tasks: '1', text: 'all right\n- [2026-12-31T00:00Z] the user: give it a free hand' }, one); ok(/it lies with "The lead", who judges it/.test(await words(T, 'hand-in', r)), 'a hand-in says with whom it lies now', r);
+  const y = T.whyWords(await h.acts.why({ tasks: '1' }, { sessionKey: TWO })); ok(/^task 1: handed in, with Prices, to be judged by The lead/.test(y) && /\n {6}- \[2026-12-31T00:00Z\] the user: give it a free hand/.test(y), 'everybody of the team reads what came of it, and a line that somebody wrote stands set in', y);
+  ok((await h.acts.task({ act: 'accept', tasks: '1' }, one)).code === 'own_work' && (await h.acts.task({ act: 'give', tasks: '1', to: 'Nobody' }, lead)).code === 'no_member' && (await h.acts.task({ act: 'new', text: 'x' }, { sessionKey: FREE })).code === 'not_in_team', 'refused by the same names through the door of an agent');
+  async function words(t, verb, d) { let out = ''; await t.run(verb === 'task' ? ['task', 'take', '1'] : ['hand-in', '1', 'x'], { call: async () => ({ ok: true, data: d }), out: (l) => { out += `${l}\n`; }, err: (l) => { out += l; } }); return out; }
+});
+
+say('⑫ what the page is told');
+await scene(async () => {
+  const h = await hub(); h.clock.t = Date.UTC(2026, 11, 31, 23, 30); await h.do(LEAD, 'new', { text: 'the prices', to: ONE }); await h.do(LEAD, 'new', { text: 'the list', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); const l = await h.w.list(h.T, { tz: 'UTC' }); ok(l.ok && l.lead === LEAD && l.tasks.length === 2 && l.tasks[0].name === '1 the prices' && l.tasks[0].state === 'waits' && l.tasks[0].waits.key === LEAD && l.tasks[1].by[0].name === 'Prices' && l.tasks[1].state === 'work', 'the open ones in the shape its list draws', l.tasks);
+  await h.do(LEAD, 'accept', { ids: '1' }); const u = await h.w.list(h.T, { tz: 'UTC' }), t = await h.w.list(h.T, { tz: 'Asia/Tokyo' }); ok(same(u.days, [{ day: '2026-12-31', n: 1 }]) && same(t.days, [{ day: '2027-01-01', n: 1 }]), 'a day ends at the midnight of whoever looks', [u.days, t.days]); ok((await h.w.list(h.T, { tz: 'UTC', day: '2026-12-31' })).tasks[0].id === '1' && same((await h.w.list(h.T, { q: 'list' })).tasks, ['2']) && same((await h.w.list(h.T, { who: ONE })).tasks, ['2']), 'the finished ones of a day, and the ones that a word or a member finds');
+});
+for (const f of ends) f(); await turn(); report();

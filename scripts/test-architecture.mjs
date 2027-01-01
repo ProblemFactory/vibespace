@@ -6878,12 +6878,13 @@ await section(async () => {
   // row B-5418: + src/server/team-acts.js — what a member of a team is for, as its lead wrote it, masked before the store of the Task Groups keeps it; + src/server/team-approvals.js — what a lead answered a member's program, masked before the same store keeps it
   // design «what was spent»: + src/server/turn-log.js — the NAMES a turn's line keeps (its sender's, its task's), masked before they are written; no words of a message are
   // lane job-notify-user r2: + src/jobs.js — a notify cron's fire belts the agent's --text before the owner message and the For-you copy
-  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/team-approvals.js', 'src/server/turn-log.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
+  // the tasks of a team: + src/server/team-tasks.js — the words of a task, of what came of it and of a reason, masked before they are kept and before they are sent
+  const EXPECTED93 = ['src/jobs.js', 'src/server/conversation-deliver.js', 'src/server/groups-engine.js', 'src/server/team-acts.js', 'src/server/team-approvals.js', 'src/server/team-tasks.js', 'src/server/turn-log.js', 'src/server/urgent-watch.js', 'src/session-status.js', 'src/task-groups.js', 'src/user-todos.js'];   // row B-8c64: + src/server/urgent-watch.js — a job's words in the item that says they were not heard
   const srcFiles93 = [];
   const walk93 = (d) => { for (const e of fs.readdirSync(path.join(REPO, d), { withFileTypes: true })) { const rel = d + '/' + e.name; if (e.isDirectory()) { if (e.name !== 'node_modules') walk93(rel); } else if (/\.(c|m)?js$/.test(e.name)) srcFiles93.push(rel); } };   // r5: an .mjs / .cjs product file too (accept-r4 confirmed 1: walk93 read .js only)
   walk93('src');
   const callers93 = srcFiles93.filter((f) => /\.maskForSink\s*\(/.test(read(f))).sort();
-  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the ten sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
+  ok(JSON.stringify(callers93) === JSON.stringify(EXPECTED93), `§93 the belt's callers are EXACTLY the eleven sink writers${callers93.join() !== EXPECTED93.join() ? ` — got: ${callers93.join(', ') || '(none)'}` : ''}`);
   for (const f of EXPECTED93) ok(verdictOf(/require\('[^']*agent-output-belt\.js'\)/.test(read(f))), `§93 ${f} requires the belt`);
   const jw93 = read('data/bin/job-wrapper.js');
   // lane vault-job-road (protocol 3): a job GIVEN vault values is masked by its values first (this run's own — the run door's

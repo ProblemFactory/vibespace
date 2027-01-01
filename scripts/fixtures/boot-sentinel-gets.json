@@ -335,6 +335,8 @@
   "/api/teams/:id/among",
   "/api/teams/:id/answers",
   "/api/teams/:id/chart",
+  "/api/teams/:id/tasks",
+  "/api/teams/:id/tasks/:task",
   "/api/teams/:id/picture",
   "/api/teams/:id/said",
   "/api/teams/:id/told",
