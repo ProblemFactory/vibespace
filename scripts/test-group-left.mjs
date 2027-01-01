@@ -192,6 +192,7 @@ const BY_THE_LIST = {
   'src/server/team-acts.js': [3, 'whom a team has: its places, the ones it still owes among them, and in whose window the person picked the mode by hand. Who is in a team is on its list, and nobody is by a folder; one opened there and not on it yet is counted beside'],
   'src/server/team-facts.js': [2, 'whom a team has, for its rooms and for what its members may use: who is in a team is on its list, and nobody is by a folder; one without an id yet is told apart on the same line'],
   'src/task-delta.js': [2, 'the page\'s copy of the list, one change taken over'],
+  'src/team-record.js': [1, 'whether a conversation is on hold in any team, for a word to everybody: who is in a team is on its list, and nobody is by a folder'],
 };
 const LISTED = /\b(?:g|t|task|group)\.sessions\b|\b(?:tasks|taskGroups|tm)\b.*\.sessions\b/;
 /** the census over the files as they are, or as `edit(file, text)` gives them → { own, on, names, lists } */

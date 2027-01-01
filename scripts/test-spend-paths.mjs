@@ -1546,7 +1546,7 @@ function pressCensus(override = {}) {
   const m1 = pressCensus({ 'server.js': noRefuse });
   ok('§2b CONTROL: the For-you ✓ door without its bearer refusal reads NOT REFUSED (the 15th door, as b8d2d98e shipped it)', noRefuse !== srv && verdictOf(m1.doors.some((d) => d.f === 'server.js' && /user-todos/.test(d.name) && !d.ok)));
   const ge = read('src/server/groups-engine.js');
-  const unsel = ge.replace("const paid = self && isPress(pressed) ? { spendReason: 'owner-group-wake' }", "const paid = self ? { spendReason: 'owner-group-wake' }");
+  const unsel = ge.replace("const paid = self && isPress(pressed) && !passesHeld(g, member, rec) ? { spendReason: 'owner-group-wake' }", "const paid = self && !passesHeld(g, member, rec) ? { spendReason: 'owner-group-wake' }");
   const m2 = pressCensus({ 'src/server/groups-engine.js': unsel });
   ok('§2b CONTROL: an attended site selected on the author alone (the r1 shape) reads NOT selected on the press', unsel !== ge && verdictOf(m2.fenced.some((s) => s.reason === 'owner-group-wake' && !s.how)));
   // (an agent route, planted as a small file beside the tree — the census reads it like any other)
