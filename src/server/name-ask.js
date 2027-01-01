@@ -17,7 +17,9 @@
  * WHO PAYS: the account the conversation runs on, for the program sends the request itself. It is a request nobody typed, so it stands in the ledger of those with a row of its
  * own (src/spend-authorizer.js `conversation-name`) and passes the same door: a full day asks for none, and says nothing of it.
  *
- * The state is one field of the session, `_nameAsk` {tries, words, rid, at}; its record keeps the count alone, never the words: after a restart of the hub the next words the person says are taken.
+ * The state is one field of the session, `_nameAsk` {tries, words, said, rid, at}; its record keeps the count, and that a person has spoken (`said`), never the words. Where they were lost so (the hub was started anew meanwhile) the list's walk says what the conversation begins with (`firstSaid`), and until it
+ * has, none is asked for: the next thing a person says there is often «go on», and no name was to be made of that («审查», 2027-01-01).
+ * WHAT NO FIGURE HAS: the program writes no row of usage for this request, so neither the usage window nor a team's count by the token sees it; some thousand tokens, once in a conversation.
  */
 const { nobodysName } = require('../session-name.js');
 
@@ -37,7 +39,7 @@ const isNamed = (session, words) => !!session._cliTitle || (session._nameExplici
 /** Does a start owe one: a new chat of a program that can be asked, or the restart of one that owed it still (`owed`: what its run had of it, src/resume-continuity.js) → the state it begins with, or null */
 const atStart = ({ adapter, mode, old = false, owed = null } = {}) => (mode === 'chat' && (!old || owed) && !!adapter && typeof adapter.formatAskName === 'function' ? { tries: 0, words: '', ...(owed || {}) } : null);
 /** …what its record keeps of it */
-const kept = (st) => (st ? { tries: st.tries } : null);
+const kept = (st) => (st ? { tries: st.tries, ...(st.words || st.said ? { said: true } : {}) } : null);
 
 /** `write(session, line)`: a line to its program · `patch(sockName, fields)`: into its record · `name(session, title)`: what the program calls it (src/server/session-brain.js noteTitle) */
 /** …`lands()`: the spend ledger's own first write, which a hub that has just started waits for (src/server/spend-guard.js whenLedgerLands) */
@@ -45,7 +47,9 @@ function create({ adapterOf, spendGuard, setting, write, patch = () => { }, name
   const keep = (session) => { if (session.sockName) { try { Promise.resolve(patch(session.sockName, { nameAsk: kept(session._nameAsk) })).catch(() => { }); } catch { /* its count is in memory */ } } };
   const over = (session, why) => { session._nameAsk = null; keep(session); return why; };
   /** …a person's words went to it */
-  function heard(session, text) { const st = session && session._nameAsk; if (st && !st.words) st.words = wordsOf(text); }
+  function heard(session, text) { const st = session && session._nameAsk; if (!st || st.words || st.said) return; st.words = wordsOf(text); if (st.words) keep(session); }
+  /** …the list's walk says what it begins with (src/routes/sessions.js hearTitles): for one whose words were lost */
+  function firstSaid(session, text) { const st = session && session._nameAsk; if (st && st.said && !st.words) st.words = wordsOf(text); }
   /** …its turn ended (`rec`: the record that ended it) → what came of it, for the checks */
   async function turnEnded(session, rec) {
     const st = session && session._nameAsk; if (!st || !st.words) return 'nothing';
@@ -74,7 +78,7 @@ function create({ adapterOf, spendGuard, setting, write, patch = () => { }, name
   }
   /** …a window went on to a conversation of its own (src/server/window-standing.js): that one is new, and has no name yet */
   function anew(session) { session._nameAsk = atStart({ adapter: adapterOf(session), mode: session.mode }); return kept(session._nameAsk); }
-  return { heard, turnEnded, answered, anew };
+  return { heard, firstSaid, turnEnded, answered, anew };
 }
 
 let _it = null;

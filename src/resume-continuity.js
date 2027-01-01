@@ -275,7 +275,7 @@ function runValuesOf(s) {
     ...ranOnModel(s),   // row B-a2bc
     opened: s._openedMode && typeof s._openedMode === 'object' ? s._openedMode : null,   // what its conversation was OPENED with (src/resume-line.js openedAs); null = not known
     ...(unsaidOf(s._unsaid) ? { unsaid: unsaidOf(s._unsaid) } : {}),   // row B-853f: nobody has said a word in its conversation
-    ...(s._nameAsk && typeof s._nameAsk === 'object' ? { nameAsk: { tries: Number(s._nameAsk.tries) || 0, words: word(s._nameAsk.words) || '' } } : {}),   // row B-333c: its program is still to be asked for a name
+    ...(s._nameAsk && typeof s._nameAsk === 'object' ? { nameAsk: { tries: Number(s._nameAsk.tries) || 0, words: word(s._nameAsk.words) || '', ...(s._nameAsk.words || s._nameAsk.said === true ? { said: true } : {}) } } : {}),   // row B-333c: its program is still to be asked for a name
     owes: startCarried(s),   // row B-16eb: what its start still owes its Task Groups, or its conversation of what was ticked for it (row B-604a), with that start's own times; null = nothing
     ...(ticksHere ? { ticksHere } : {}),   // row B-604a: …and what was ticked for its window: a restart is that window, whichever number it has
   };
@@ -311,7 +311,7 @@ function keptRunFacts(s) {
   if (s && s._valuesNotKnown && !s._metaUnread && unsaidOf(s._unsaid)) return { ...keptRunFacts({ ...s, _unsaid: false }), unsaid: unsaidOf(s._unsaid) };   // (row B-853f)
   if (s && s._valuesNotKnown && !s._metaUnread) return { valuesNotKnown: s._valuesNotKnown, ...(s._argsLeftOut === true ? { argsLeftOut: true } : {}) };
   const v = runValuesOf(s); if (!v) return {};
-  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.unsaid ? { unsaid: v.unsaid } : {}), ...(v.nameAsk ? { nameAsk: { tries: v.nameAsk.tries } } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
+  return { permissionMode: v.permission, effort: v.effort, effortOrigin: v.effortOrigin, savedAtStart: v.saved, ...(v.form ? { form: v.form } : {}), ...(v.beforePlan ? { beforePlan: v.beforePlan } : {}), ...(v.savedAtFallback === null ? {} : { savedAtFallback: v.savedAtFallback }), ...(v.byKey === null ? {} : { startedByKey: v.byKey }), ...(v.argsLeft ? { argsLeftOut: true } : {}), ...(v.unsaid ? { unsaid: v.unsaid } : {}), ...(v.nameAsk ? { nameAsk: { tries: v.nameAsk.tries, ...(v.nameAsk.said ? { said: true } : {}) } } : {}), ...(v.billingHow === null ? {} : { billingHow: v.billingHow }), ...(v.owes ? { startOwes: v.owes.mark, begunNot: v.owes.begunNot, begunId: v.owes.begunId, ...(v.owes.ticked ? { ticked: v.owes.ticked } : {}) } : {}), ...(v.ticksHere ? { ticksHere: v.ticksHere } : {}) };
 }
 
 /** Has nobody read which permission mode such a window's run is in? Neither that run's own word (its init, a pick it confirmed) stands on the record nor a start's: the page

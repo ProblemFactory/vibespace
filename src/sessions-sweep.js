@@ -48,7 +48,7 @@ async function sweepInThread({ active = [], webuiPids = [], devSnap = null, orde
   // this answer differs from the one whose facts the route holds (its etag, handed in: `factsEtag`) — the bytes and the facts come from the
   // same rows, so an unchanged etag is unchanged facts; the route is the truth (a reply it never got leaves its etag behind: sent again)
   const keptFacts = factsEtag && etag === factsEtag ? null : keptFactsOf(sessions);
-  const titles = sessions.filter((r) => r.cliTitle && r.status === 'live').map((r) => [r.backend || 'claude', String(r.backendSessionId || r.sessionId || ''), r.cliTitle, r.name || '']);   // what the programs call those that run here, and what each begins with (session-brain noteTitle)
+  const titles = sessions.filter((r) => (r.cliTitle || r.name) && r.status === 'live').map((r) => [r.backend || 'claude', String(r.backendSessionId || r.sessionId || ''), r.cliTitle || null, r.name || '']);   // what the programs call those that run here, and what each begins with (session-brain noteTitle, name-ask firstSaid)
   return { buf, etag, count, held, heldDisc, titles, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };   // `unread`: the folders whose real path no row could say (主开发 r18901)
 }
 /** One row of the last sweep by its sessionKey → the row | null; `{ none: true }` when this thread holds no sweep yet. */
