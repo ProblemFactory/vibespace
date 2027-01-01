@@ -538,11 +538,11 @@ await section('§9 THE HELD ACCOUNT (r2, major 2) — a resume that states no ac
   asked.length = 0;
   await quiet(async () => { await handleCreate({ readyState: 1, send: () => { } }, { type: 'create', backend: 'antigravity', mode: 'chat', cwd: d, resume: true, resumeId: UUID(1), accountId: 'agy-e0e0e0e0e0e0', reqId: 'r-same' }, new Set()); });
   ok(J(asked) === J([['agy-e0e0e0e0e0e0', 'antigravity']]), '§9 …the account its row names, stated, goes as stated', asked);
-  // NO ROW NAMES IT, THE REAL CREATE (fb-17e12f6c47's follow): the store of the machine's own login holds its files ⇒ resumed there by name; held nowhere ⇒ as before
+  // NO ROW NAMES IT, THE REAL CREATE (fb-17e12f6c47's follow): the store of the machine's own login holds its files ⇒ resumed there by name; held nowhere ⇒ refused by name, and nothing is spawned
   { const own = path.join(HOME, '.gemini', 'antigravity-cli', 'conversations'); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, UUID(61) + '.db'), '');
-    const went = {}; RS._noteSweptRows([]);
-    for (const n of [61, 62]) { asked.length = 0; await quiet(async () => { await handleCreate({ readyState: 1, send: () => { } }, { type: 'create', backend: 'antigravity', mode: 'chat', cwd: d, resume: true, resumeId: UUID(n), reqId: 'r-files-' + n }, new Set()); }); went[n] = asked.map((x) => x[0] ?? null); }
-    ok(J(went[61]) === J(['subscription']) && J(went[62]) === J([null]), '§9 …a conversation no row names is resumed on the account whose store holds its files, through the real create; one held nowhere is asked for with no account named, as before', went);
+    const went = {}, no62 = []; RS._noteSweptRows([]);
+    for (const n of [61, 62]) { asked.length = 0; await quiet(async () => { await handleCreate({ readyState: 1, send: (t) => { const m = JSON.parse(t); if (n === 62 && m.type === 'error') no62.push(m.code); } }, { type: 'create', backend: 'antigravity', mode: 'chat', cwd: d, resume: true, resumeId: UUID(n), reqId: 'r-files-' + n }, new Set()); }); went[n] = asked.map((x) => x[0] ?? null); }
+    ok(J(went[61]) === J(['subscription']) && J(went[62]) === J([]) && J(no62) === J(['resume-holder-unknown']), '§9 …a conversation no row names is resumed on the account whose store holds its files, through the real create; one that no store holds is refused by name, and nothing is spawned', { went, no62 });
     // …AND THE FOR-YOU REPLY TO SUCH A ONE (round 422): the list has no row of it and this harness has no lookup by folder, so the reopen said «no
     // transcript» before the create was ever asked. The account stores are asked first; held nowhere ⇒ the old words, and nothing is asked
     const NONE_HERE = require(path.join(REPO, 'src/inbox-reopen.js')).NO_TRANSCRIPT_HERE;
@@ -553,7 +553,7 @@ await section('§9 THE HELD ACCOUNT (r2, major 2) — a resume that states no ac
     const one = await replyTo(61), none = await replyTo(62);
     ok(J(one.asked) === J(['subscription']), '§9 …a For-you reply to it reopens it on the account whose store holds it', one);
     ok(none.asked.length === 0 && none.o.ok === false && none.o.why === NONE_HERE, '§9 …a reply to one no store holds is refused in the old words, and no create is sent', none);
-    const IRS = read('src/server/inbox-reopen.js'), ASK = "      else if (bound && (await askHeld()) && !held.host && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };\n";
+    const IRS = read('src/server/inbox-reopen.js'), ASK = "      else if (bound && (await askHeld()) && !held.host && !held.nobody && (held.accountId || held.code)) entry = { cwd: item.cwd, located: true };\n";
     const redOne = await replyTo(61, mutantCopies('dsk-reply-unasked', REPO).load('src/server/inbox-reopen.js', anchored(IRS, ASK, '', 'the stores not asked'), 'stores-not-asked'));
     ok(redOne.asked.length === 0 && redOne.o.ok === false && redOne.o.why === NONE_HERE, '§9 RED: the stores not asked, a reply to a conversation that stands on this machine is told there is no transcript of it', redOne);
     // a copy under an account's own folder too ⇒ the CREATE says the refusal, with its key; an account the person chose for it goes, as at every

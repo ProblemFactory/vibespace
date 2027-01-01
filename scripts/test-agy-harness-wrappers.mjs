@@ -1559,7 +1559,7 @@ console.log('— ⑳ B-882d: agy ends by itself after the vendor\'s error ended 
   const NO_TWO = cut('notwo', EXCL, EXCL.replace(' && code !== 2;', ';'));
   const NO_SIGNAL = cut('nosignal', EXCL, EXCL.replace(' && !signal && code != null', ''));
   const NO_SHUTDOWN = cut('noshutdown', EXCL, EXCL.replace(' && !shuttingDown', ''));
-  const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } endOfOutput(mine); });",
+  const NO_TAIL = cut('notail', "  child.stdout.on('end', () => { outEnded = true; const rest = outBuf.toString('utf8').trim(); outBuf = Buffer.alloc(0); if (rest) { if (!childSpokeAt) childSpokeAt = Date.now(); handleEvent(rest, mine); } toolsOver(mine); endOfOutput(mine); });",
     "  child.stdout.on('end', () => { outEnded = true; outBuf = Buffer.alloc(0); endOfOutput(mine); });");   // B-f3d9 round 324 A1: the anchor moved with the line (its endOfOutput kept)
   const SIG = { env: { AGY_STUB_NOTFOUND_SIGNAL: 'SIGTERM' } }, TAIL = { text: 'notfoundtail please' };
   // fresh read 9: the exit BEFORE the result is read (another process holds agy's stdout and writes it 300 ms after the exit; stderr ended) —
@@ -2560,7 +2560,7 @@ console.log('— ㉛ B-f3d9 W3 (lane bl-accounts, 主开发 r9903 / r13999): THE
   // its DONE and one more step of the invented type still unread (a grandchild holds stdout); the leg releases the holder only after the
   // wrapper LOGGED the exit (an order the leg holds), with the wrapper's pipe wait stretched past it. RED: the end at the exit event, as it
   // stood at 8f76a89cb
-  const EXIT_FIRST = w3mut('exitfirst', ' handleEvent(rest, mine); } endOfOutput(mine); });', ' handleEvent(rest, mine); } });');
+  const EXIT_FIRST = w3mut('exitfirst', ' handleEvent(rest, mine); } toolsOver(mine); endOfOutput(mine); });', ' handleEvent(rest, mine); } toolsOver(mine); });');
   fs.writeFileSync(EXIT_FIRST, anchored(fs.readFileSync(EXIT_FIRST, 'utf8'), "    meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();\n", "    meta.cliEnd = { pid: mine.pid, code: Number.isInteger(code) ? code : null, signal: signal || null, at: Date.now() }; scheduleMeta();\n    endBubbles('exit', mine); sayUnknownSteps(mine);\n", 'B-f3d9 W3 exit first (2)'));
   const wlogW = (w) => { try { return fs.readFileSync(path.join(w.dir, 'agy-wrapper.log'), 'utf8'); } catch { return ''; } };
   const tailRun = async (name, wrapper) => {

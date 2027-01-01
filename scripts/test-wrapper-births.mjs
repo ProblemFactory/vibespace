@@ -145,7 +145,7 @@ try {
       && Number(g.now.childPid) !== Number(g.old.childPid) && verdict(g.now.childPid, g.now.childStart, g.now.childBoot) === 'same',
       `LAW 6: through the old child's stall (${g.exitAt !== null ? g.exitAt - g.t0 : '—'} ms after the Stop) the record still names the OLD child (${g.inWindow.length} reads in the window); the new child and its birth come after that exit`, { old: g.old.childPid, now: g.now.childPid, inWindow: [...new Set(g.inWindow)] });
     const AGY = read('data/bin/agy-wrapper.js');
-    const ON_EXIT = "  old.once('exit', () => { restarting = false; subsOfBefore(); if (!shuttingDown) startChild(); });\n";
+    const ON_EXIT = "  old.once('exit', () => { restarting = false; toolsOver(old); subsOfBefore(); if (!shuttingDown) startChild(); });\n";
     const r = await stall(M.write('data/bin/agy-wrapper.js', editAnchor(AGY, ON_EXIT, "  restarting = false; startChild();   // RED: the new child at once, inside the old one's stall\n", 'data/bin/agy-wrapper.js'), 'restart-at-once'), 'stop-r');
     ok(r.inWindow.some((p) => p !== Number(r.old.childPid)), `RED: a restart that starts the new child at once names a NEW child inside the old one's stall — its birth read before the old exit (${[...new Set(r.inWindow)].join(', ')})`);
   }
@@ -159,7 +159,7 @@ try {
       'data/bin/codex-chat-wrapper.js': { fns: ['startChild'], sites: { 'reconnectTimer = setTimeout(startChild, delay);': 'the REMOTE road\'s reconnect, after its ssh transport ENDED', 'startChild();': 'the wrapper\'s start (boot)', 'startChild(); persistMeta();': 'a jump\'s kill (B-60a0 U4): the ONE new process, on the ended one\'s exit and the end of its pipes — never beside it' } },
       'data/bin/agy-wrapper.js': { fns: ['startChild', 'restartChild'], sites: {
         'if (!child) { if (!childEnding) startChild(); return; }': 'restartChild with NO child (nothing to end, nothing to forward)',
-        "old.once('exit', () => { restarting = false; subsOfBefore(); if (!shuttingDown) startChild(); });": 'restartChild: the new child on the OLD child\'s EXIT (after the forward)',
+        "old.once('exit', () => { restarting = false; toolsOver(old); subsOfBefore(); if (!shuttingDown) startChild(); });": 'restartChild: the new child on the OLD child\'s EXIT (after the forward)',
         'if (!child && !restarting && !shuttingDown && !childEnding) startChild();': 'a prompt with no process (a person\'s send)',
         'startChild();': 'the wrapper\'s start (boot)',
         'if (activePrompt) pendingRestart = pendingRestart || `rule ${d.rule}`; else restartChild(`rule ${d.rule}`);': 'a permission rule (resolveSoftDeny)',
@@ -194,7 +194,7 @@ try {
       }
     }
     const rs = blockAt(read('data/bin/agy-wrapper.js'), 'function restartChild(why, now = false, { kill = null } = {}) {') || '';   // B-60a0 U2: + the jump's kill road (no spawn of its own)
-    ok(sitesOf(rs, ['startChild']).length === 2 && rs.includes("old.once('exit', () => { restarting = false; subsOfBefore(); if (!shuttingDown) startChild(); });") && rs.includes("try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }"),
+    ok(sitesOf(rs, ['startChild']).length === 2 && rs.includes("old.once('exit', () => { restarting = false; toolsOver(old); subsOfBefore(); if (!shuttingDown) startChild(); });") && rs.includes("try { if (now) old.stdin.destroy(); else old.stdin.end(); } catch { }"),
       'agy-wrapper.js restartChild: the old child\'s stdin closed (the forward; a Stop\'s at once — test-agy-stop-forward), its spawn only on that child\'s exit — or at once when there is no child to end');
     const planted = read('data/bin/acp-wrapper.js').replace("    case 'interrupt': {", "    case 'interrupt': { startChild();");
     ok(sitesOf(blockAt(planted, "    case 'interrupt': {") || '', ['startChild']).length === 1 && sitesOf(planted, ['startChild']).length === 3, 'RED: a spawn planted in acp-wrapper\'s Stop handler is seen there, and as a census site with no road');

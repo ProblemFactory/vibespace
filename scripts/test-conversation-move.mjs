@@ -514,7 +514,7 @@ for (const [cause, acct] of [['target-pooled', { id: T, name: 'Home T', backend:
   ok(two.r.ok === false && two.r.code === 'resume-two-holders' && two.r.said === NOT_MOVED && two.r.parts.length === 1 && two.r.parts[0].key === NOT_MOVED && two.asked === 0 && two.still && [zh, ja].every((x) => x.includes(JSON.stringify(NOT_MOVED) + ':')),
     'two accounts each hold a copy: a press of Switch billing is refused in the move\'s own sentence, its key to the page, no child asked, nothing moved', two);
   const twoRed = await twoOf('two-copies-red', mutantCopies('conv-move-seam-words', REPO).load('src/server/conversation-move.js', anchored(fs.readFileSync(path.join(REPO, 'src/server/conversation-move.js'), 'utf8'),
-    "return { ...refuse('source-unknown'), code: held.code || 'source-unknown' };", "return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: {} }] };", 'the seam\'s words handed on'), 'seam-words'));
+    "return { ...refuse('source-unknown'), code: (!held.nobody && held.code) || 'source-unknown' };", "return { ok: false, code: held.code || 'source-unknown', said: held.refuse, parts: [{ key: held.refuse, params: {} }] };", 'the seam\'s words handed on'), 'seam-words'));
   ok(twoRed.r.code === 'resume-two-holders' && /to resume it on/.test(twoRed.r.said) && !/moved/.test(twoRed.r.said), 'RED: the seam\'s words handed on, a person who pressed a move reads of a resume, and not whether it moved', twoRed.r);
   const bare = await cutOf('sub-cut-red', 'self', BARE);
   ok(bare.r.said.includes('«{parent}»'), 'RED: chosen at the check alone, the settled row said the sentence with its place for the parent left open', bare.r);
