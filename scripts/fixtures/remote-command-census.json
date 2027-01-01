@@ -592,7 +592,7 @@
   },
   {
    "file": "src/remote-fs.js",
-   "at": "const out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e \"$f\" ] || [ -L \"$f\" ]; then echo stands; elif e=$( (set -C; : > \"$f\") 2>&1 ); then echo ma",
+   "at": "let out; try { out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e \"$f\" ] || [ -L \"$f\" ]; then echo stands; elif e=$( (set -C; : > \"$f\") 2>&1 ); the",
    "n": 1,
    "cls": "built",
    "asks": "person"

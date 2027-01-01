@@ -317,13 +317,13 @@ class RemoteFs {
       const dm = await this._dev(id);
       if (!dm) throw new Error(`device "${h.name}" is offline`);
       const r = await dm.runCmd('sh', ['-c', cmd], { timeoutMs: Math.min(timeoutMs, 30000), by: this._actBy });
-      if (r.code !== 0) throw new Error((r.stderr || `command failed (${r.code})`).trim().slice(0, 400));
+      if (r.code !== 0) throw Object.assign(new Error((r.stderr || `command failed (${r.code})`).trim().slice(0, 400)), r.timedOut ? { timedOut: true } : {});   // ended at its bound: it may have done its work
       return Buffer.from(r.stdout || '', 'utf-8');
     }
     return new Promise((resolve, reject) => {
       execFile('ssh', [...this.hosts.sshArgs(h, { multiplex: true }), '--', cmd], { env: this.hosts.sshEnv(), timeout: timeoutMs, maxBuffer, encoding: 'buffer' },
         (err, stdout, stderr) => {
-          if (err) return reject(new Error((stderr?.toString() || err.message || '').trim().slice(0, 400)));
+          if (err) return reject(Object.assign(new Error((stderr?.toString() || err.message || '').trim().slice(0, 400)), err.killed ? { timedOut: true } : {}));
           resolve(stdout);
         });
     });
@@ -640,16 +640,24 @@ class RemoteFs {
   /** A NEW EMPTY FILE, AND ONLY WHERE NOTHING STANDS (the Files window's New File). The save above replaces; this one never does, and it is
    *  judged on that machine where the file is made, never by a look before it: its shell's own «no clobber» opens the file as a new one or
    *  not at all (ssh, and a paired Mac or Linux). A Windows agent has no shell: its write-stream that may not overwrite, which looks in the
-   *  very step that puts the file there (two calls of its system, one behind the other). An agent that has neither says that it cannot:
-   *  never the plain save in its place. Something there ⇒ `file_stands`. */
+   *  very step that puts the file there (two calls of its system, one behind the other); the same where the person lets the hub write files
+   *  on a paired machine and run nothing there. An agent that has neither says that it cannot: never the plain save in its place. Something
+   *  there ⇒ `file_stands`; no answer within the bound ⇒ `writeUnknown`: it may have been made. */
   async newFile(id, filePath) {
     const stands = () => named('file_stands', `«${path.posix.basename(String(filePath).replace(/\\/g, '/'))}» is there already: nothing was made and nothing was changed — pick another name`, 409, { name: path.posix.basename(String(filePath).replace(/\\/g, '/')) });
-    const w = await this._win(id);
-    if (w) {
-      try { await w.fsWriteStream(await this._devAbs(id, w, filePath), { source: [], size: 0, overwrite: false, by: this._actBy }); return { success: true }; }
+    const streamed = async (m, abs) => {
+      try { await m.fsWriteStream(abs, { source: [], size: 0, overwrite: false, by: this._actBy }); return { success: true }; }
       catch (e) { if (/^(?:already exists|is a folder|not a regular file): /.test(String(e && e.message))) throw stands(); throw writeMarked(e); }
+    };
+    const w = await this._win(id);
+    if (w) return streamed(w, await this._devAbs(id, w, filePath));
+    let out; try { out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e "$f" ] || [ -L "$f" ]; then echo stands; elif e=$( (set -C; : > "$f") 2>&1 ); then echo made; elif [ -e "$f" ] || [ -L "$f" ]; then echo stands; else printf "%s\\n" "$e" >&2; exit 1; fi`, [filePath]))).trim().split('\n').pop().trim(); }
+    catch (e) {
+      const dm = refusedByName(e) ? await this._dev(id) : null; if (!dm) throw writeMarked(e && e.timedOut && !writeNotSent(e) ? Object.assign(e, { writeUnknown: true }) : e);
+      const abs = await this._devAbs(id, dm, filePath), name = path.posix.basename(abs);
+      if ((await dm.fsList(path.posix.dirname(abs))).entries.some((x) => x.name === name)) throw stands();   // a link that leads to nothing is a name too: the stream's own look follows it
+      return streamed(dm, abs);
     }
-    const out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e "$f" ] || [ -L "$f" ]; then echo stands; elif e=$( (set -C; : > "$f") 2>&1 ); then echo made; elif [ -e "$f" ] || [ -L "$f" ]; then echo stands; else printf "%s\\n" "$e" >&2; exit 1; fi`, [filePath]))).trim().split('\n').pop().trim();
     if (out === 'made') return { success: true };
     if (out === 'stands') throw stands();
     throw Object.assign(new Error('that machine did not say whether the file was made'), { writeUnknown: true });
