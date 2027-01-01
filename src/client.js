@@ -5,6 +5,7 @@ import { applyI18nToDom, t } from './lib/i18n.js';
 import { showToast } from './lib/utils.js';
 import { installIncidentRecorder } from './lib/incident-recorder.js';
 import { installTelemetry, track, metric, reportBootTime, installLongTaskWatch, installFetchTimingWatch, recentLongTasks, gpuRenderer, installCompositorStallWatch, installScreenWatch, installInputStamp, installHandWatch, recentCompositorStalls } from './lib/telemetry-client.js';
+import { sendStrayWorkersAway } from './lib/stray-workers.js';
 import { continueExit } from './lib/mobile-back.js';
 import { restoreSheetOrder } from './lib/sheet-order.js'; // B-78db line 914's cure: the release's stylesheet order back at the bundle's start
 import { installSideColumn } from './lib/side-column.js'; // B-78db: the home-screen copy draws under the system's side column (viewport-fit=cover) and reads it
@@ -18,6 +19,7 @@ import { wakeKind, fellBehind, WAKE_GAP_MS, CATCH_UP_SETTLE_MS } from './lib/pag
 try { window.fetch = sharedGets(window.fetch.bind(window)); } catch { }
 try { restoreSheetOrder(document, window, { onMiss: (m) => track('event', 'sheet-order-miss', m) }); } catch { } // B-78db (主开发 r4115): the six sheets back at their release place in the head — every style injected later wins its ties as at the release
 try { installSideColumn(); } catch { } // B-78db (主开发 r3933): cover for the home-screen copy BEFORE the app lays out; html[data-sidecol] read at every resize
+void sendStrayWorkersAway(() => navigator.serviceWorker).then((n) => { if (n) track('event', 'stray-workers-away', String(n)); });   // a worker of a mounted service that answers beyond its mount
 const exitHop = continueExit();
 installTelemetry(); // BEFORE App: a boot crash must be captured, not silent
 installLongTaskWatch(); // main-thread stall ring — feeds the suspend-vs-block verdict below

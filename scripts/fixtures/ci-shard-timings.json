@@ -2020,6 +2020,7 @@
    "test-store-writer-laws": 10395,
    "test-store-writer-order": 8351,
    "test-store-writer-r4": 8491,
+   "test-stray-workers": 100,
    "test-stream-error-census": 4707,
    "test-stream-error-legs": 7949,
    "test-stream-hdr": 292,

@@ -1497,6 +1497,7 @@
   "test-store-writer-laws": 7309,
   "test-store-writer-order": 683,
   "test-store-writer-r4": 5442,
+  "test-stray-workers": 100,
   "test-stream-error-census": 2609,
   "test-stream-error-legs": 8617,
   "test-stream-hdr": 95,

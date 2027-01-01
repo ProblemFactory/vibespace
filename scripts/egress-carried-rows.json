@@ -114,6 +114,7 @@
   "test-signin-model",
   "test-stale-watch",
   "test-store-writer-edges",
+  "test-stray-workers",
   "test-stream-hdr",
   "test-stream-stats",
   "test-strip-table",
