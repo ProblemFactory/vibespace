@@ -321,7 +321,7 @@ try {
   const LIVE_READ = /activeSessions\.has\(|!activeSessions\.get\(|liveKeys\(\)|sessionLive\(/g;
   const SEARCHED = () => ['server.js', ...fs.readdirSync(path.join(REPO, 'src/server')).filter((f) => f.endsWith('.js')).map((f) => 'src/server/' + f), ...fs.readdirSync(path.join(REPO, 'src')).filter((f) => /^ws-.*\.js$/.test(f)).map((f) => 'src/' + f), 'src/accounts.js'];
   const READS = {
-    'server.js': [2, 'the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above)'],
+    'server.js': [3, 'the aged files\' sweep (its isActive, its attach configs\' loop) — on the roads (rows above); how far each chat was heard (row B-5418): a place of one that does not run now is kept two days all the same'],
     'src/server/account-usage-routes.js': [1, 'an answer to «the same account?» taken back asks which conversations run on the row the sign-in leaves: one a start has not brought back counts as running (roadOf beside it), so a miss refuses the press and removes nothing'],
     'src/server/boot-restore.js': [3, 'the daemon pipe re-open (no start calls it): a conversation already live is not opened twice — no remover; the hub\'s word on one session a page names (sessionWordOf, 主开发 r13614 / r13622: its id, then its socket, in the live map) — a read for a page, no remover'],
     'src/server/bridge-watch.js': [1, 'a catch-up poll of ONE conversation stops itself once that conversation is not live — its own timer'],

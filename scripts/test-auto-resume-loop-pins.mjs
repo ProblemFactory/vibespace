@@ -201,6 +201,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   const AUDIT = [
     // file                              why                               worked  because
     ['src/server/usage-pool-engine.js', 'turn completed normally', true],   //  the turn ended with real output: WORK
+    ['src/server/usage-pool-engine.js', 'its last turn ended normally meanwhile', true],   //  the same, of the turn that ended while no hub listened (row B-5418): heard once, and no other came behind it
     ['src/server/user-input.js', 'user sent a prompt', true],               //  a human took the conversation over (THE typing path: ws chat-input + the For-you reply): WORK
     // 2026-09-08: the two READING producers no longer call noteRecovered
     // directly — they route through ONE shared edge (noteQuotaReadingForResume)
@@ -252,7 +253,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
   const table = new Set(AUDIT.map(([f, why, worked]) => `${f}|${why}|${worked}`));
   ok('AUDIT: every noteRecovered call site in src/ is classified in the table (an unclassified new caller fails here, not in production)', [...derived].every((k) => table.has(k)), 'unlisted: ' + [...derived].filter((k) => !table.has(k)).join(' ; '));
   ok('AUDIT: …and every row of the table is a real call site (no dead rows)', [...table].every((k) => derived.has(k)), 'dead rows: ' + [...table].filter((k) => !derived.has(k)).join(' ; '));
-  ok('AUDIT: the derivation actually found them all — 2 that claim WORK, 7 that do not', callSites.length === AUDIT.length && callSites.filter((c) => c.worked).length === 2, JSON.stringify(callSites));
+  ok('AUDIT: the derivation actually found them all — 3 that claim WORK, 7 that do not', callSites.length === AUDIT.length && callSites.filter((c) => c.worked).length === 3, JSON.stringify(callSites));
   // …and the ONE non-literal row is not a hole: its callers are enumerated
   // from the source with their own literal whys, so a NEW reading producer that
   // forgets to route through the shared edge is caught here rather than in
@@ -263,7 +264,7 @@ console.log('— §2 / §3c the notice wiring and the near-arm drift guard (sour
     ok('AUDIT: every caller of the shared reading edge is enumerated with its own why', whys.join(' / ') === 'fresh non-limited codex reading / fresh non-rejected reading', JSON.stringify(whys));
     ok('AUDIT: …and the shared edge is the ONLY thing that turns a reading into a noteRecovered', /function noteQuotaReadingForResume\(session, snapshot, why\)/.test(engSrc));
   }
-  ok('AUDIT: the two callers the loop breaker trusts are a completed TURN and the USER — nothing else may clear it', callSites.filter((c) => c.worked).map((c) => c.why).sort().join(' / ') === 'turn completed normally / user sent a prompt', JSON.stringify(callSites.filter((c) => c.worked)));
+  ok('AUDIT: the callers the loop breaker trusts are a completed TURN (also one that ended while no hub listened) and the USER — nothing else may clear it', callSites.filter((c) => c.worked).map((c) => c.why).sort().join(' / ') === 'its last turn ended normally meanwhile / turn completed normally / user sent a prompt', JSON.stringify(callSites.filter((c) => c.worked)));
   ok('WIRING: the breaker is cleared ONLY under the classification, and the disarm below stays unconditional', /function noteRecovered\(id, why, \{ worked = true \} = \{\}\) \{[\s\S]{0,400}if \(worked\) noteFireOutcome\(id, true, why\);\s*\n\s*const a = armed\.get\(id\);/.test(ar2src) && !/^\s*noteFireOutcome\(id, true, why\);/m.test(ar2src));
 }
 
