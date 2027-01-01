@@ -138,12 +138,10 @@ function olderFields(values) {
   return { fields, patch };
 }
 
-/** WHO WAS IN FRONT, FROM WHEN ON (`_fronts`, the record's `fronts`), once an older conversation was gone on with → [{ of: a conversation's id, from: a process's start from which on it is that one's }], the newest last. A clear in between makes no entry: the next one has the groups and the leave
+/** WHO WAS IN FRONT, FROM WHEN ON (`_fronts`, the record's `fronts`: read back by src/window-standing.js frontsBack), once an older conversation was gone on with → [{ of: a conversation's id, from: a process's start from which on it is that one's }], the newest last. A clear in between makes no entry: the next one has the groups and the leave
  *  of the one before it, and what that one left running has always spoken for it */
 const FRONTS_MAX = 16, LINEAGE_MAX = 24;   // (as many processes as src/cli-call.js names)
 const frontsWith = (fronts, was, x, from) => [...(Array.isArray(fronts) && fronts.length ? fronts : [{ of: was || '', from: 0 }]), { of: x, from: Number.isFinite(from) ? from : Number.MAX_SAFE_INTEGER }].slice(-FRONTS_MAX);
-/** …as the record has it → { program, list }, or null: nothing in it can be read */
-const frontsBack = (raw) => { const list = (raw && Array.isArray(raw.list) ? raw.list : []).filter((f) => f && typeof f.of === 'string' && Number.isFinite(f.from) && f.from >= 0).map((f) => ({ of: f.of.slice(0, 80), from: f.from })).slice(-FRONTS_MAX); return list.length ? { program: String(raw.program || ''), list } : null; };
 /** WHOSE IS THE COMMAND THAT CALLS? `line` = the processes it says it runs under, itself first ({ pid, start }), `program` = the start of the window's own program. What began no earlier than the program is under it, or was let go by it (a command that outlived its shell hangs under the first process of the
  *  computer): the farthest of those is the one that the program started → 'its': begun in the time of the one in front now · 'before': in another one's · null: nothing says it (an older tool, a request made by hand, a computer without a process table) */
 function speaksFor(fronts, line, program) {
@@ -155,4 +153,4 @@ function speaksFor(fronts, line, program) {
 /** WHAT THE AGENT OF X IS TOLD, once, with that first message: as it was brought back it heard that these are off */
 const ON_AGAIN = 'This terminal is this conversation\'s own from here on: VibeSpace\'s tools, its Task Groups and its messages are on again.';   // ui-words: read by a program, not by a person
 
-module.exports = { STAYS, HEADER, PROMPT, promptOf, wrote, wordOf, turnAt, BEGINS_MS, typedOf, flagsOf, typedMore, staysOf, deniedHere, pickHere, ownPick, homeOf, homeFields, isHome, asOpened, olderFields, frontsWith, frontsBack, speaksFor, FRONTS_MAX, LINEAGE_MAX, wider, ON_AGAIN };
+module.exports = { STAYS, HEADER, PROMPT, promptOf, wrote, wordOf, turnAt, BEGINS_MS, typedOf, flagsOf, typedMore, staysOf, deniedHere, pickHere, ownPick, homeOf, homeFields, isHome, asOpened, olderFields, frontsWith, speaksFor, FRONTS_MAX, LINEAGE_MAX, wider, ON_AGAIN };
