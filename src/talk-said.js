@@ -66,6 +66,7 @@ function take(s, c) {
   if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else ends(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
   const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
+  if (c.role === 'assistant' && c.status === 'streaming' && isThought(c)) t.thinks = c.id || true; else delete t.thinks;
   if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', kind: kindOf(c), card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
   return words(s, t, c);
 }
@@ -79,6 +80,7 @@ function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.sai
 function whyIn(cards, said) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], f = c && c.role === 'system' && !c.rewound ? failedOn(c) : null; if (f) return saysIt(f, said) ? null : { ...f, card: null }; if (c && (c.role === 'assistant' || c.role === 'tool' || c.status === 'interrupted')) return null; } return null; }
 /** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
 const HAND = ['type', 'key', 'host', 'path', 'name', 'title', 'kind', 'dk', 'url', 'pageId', 'designId'], handOf = (b) => Object.fromEntries(HAND.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+const isThought = (c) => Array.isArray(c.content) && !!c.content[0] && c.content[0].type === 'thinking';
 const isDone = (c) => !(c.status === 'pending' || c.toolStatus === 'pending' || c.toolStatus === 'running');
 /** (`unsure`: the card whose first letters may yet become the mark, or that has none so far. It says nothing until that is known, and what was said before it stands meanwhile) */
 function words(s, t, c) {
@@ -100,6 +102,7 @@ function answered(t, c) { const l = answersOn(c), was = (t.asked || []).filter((
 /** A CARD CHANGED (its words grew, its command ended): `c` as it is now → did anything of the talk change? */
 function mend(s, c) {
   const t = last(s); if (!c || !t) return false; const now = c.role === 'tool' && answered(s.turns.filter((x) => !x.apart && x.at <= Number(c.ts)).pop() || t, c); if (t.tool && t.tool.card === c.id) { const is = isDone(c); if (is === t.tool.done) return now; t.tool.done = is; return true; }
+  if (t.thinks && t.thinks === c.id && c.status !== 'streaming') { delete t.thinks; return true; }
   if (c.role !== 'assistant') return now; const it = s.turns.find((x) => x.said && x.said.card === c.id); if (it) { const was = it.said.text, w = !!it.said.writes; const has = wordsOn(c); if (has.text) it.said = { ...it.said, ...has }; if (c.status !== 'streaming') delete it.said.writes; return was !== it.said.text || w !== !!it.said.writes; }
   return s.open && Number(c.ts) >= t.at && (!t.said || t.unsure === c.id) ? words(s, t, c) : false;
 }
@@ -202,11 +205,11 @@ function requestOf(p) {
   if (at && Array.isArray(i.edits)) return join(at, i.edits.map((e) => change(e || {})), rows(i, ['file_path', 'notebook_path', 'edits'])); if (at && typeof i.content === 'string') return join(at, signed('+', i.content), rows(i, ['file_path', 'notebook_path', 'content'])); return rows(i).join('\n');
 }
 
-/** WHAT GOES ON NOW, at the talk's foot → { does: 'writes' | 'runs' a command | 'works': any other step, as reading or changing a file | 'helpers' | 'thinks' | 'you' | 'rests', since }. `works`: does a turn run, by the hub's word · `asks`: the open questions to the person · `waits`: since when that turn stands still for them (an approval, a question of the program's own) */
-function nowOf(s, { works, asks = [], waits = 0 } = {}) {
+/** WHAT GOES ON NOW, at the talk's foot → { does: 'writes' | 'runs' a command | 'works': any other step, as reading or changing a file | 'helpers' | 'thinks' | 'on': it works, and what at cannot be seen | 'you' | 'rests', since }. `works`: does a turn run, by the hub's word · `asks`: the open questions to the person · `waits`: since when that turn stands still for them (an approval, a question of the program's own) · `streams`: does this chat show its words as they are written (true), or only once they stand whole (false; null: not known)? THINKING IS SAID WHERE IT IS SEEN: a thought that is written now, or no word and no step in a chat that would show a word. Where an answer comes whole, writing it looks the same as thinking, and then it works, no more */
+function nowOf(s, { works, asks = [], waits = 0, streams = null } = {}) {
   const t = last(s), need = asks.filter((a) => a.open); if (works && waits) return { does: 'you', since: waits, at: waits }; if (!works) return need.length ? { does: 'you', since: need[need.length - 1].at } : { does: 'rests', since: t ? t.until || t.seen : null };
-  if (!t) return { does: 'thinks', since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
-  if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
+  const quiet = streams === true || (t && t.thinks) ? 'thinks' : 'on'; if (!t) return { does: quiet, since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
+  if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: quiet, since, at: t.seen };
 }
 
 module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, withSends, onItsWay, reportOf, isFor, linesOf, firstLine, requestOf, nowOf };
