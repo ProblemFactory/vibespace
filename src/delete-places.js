@@ -17,7 +17,7 @@ const GOES = Object.freeze({
   'program-files': goes([], 'the program\'s own files: the transcript in each folder that has it, its helpers and long outputs, a rescue\'s backup beside it, a compressed one\'s plain copy'),
   'remote-own': goes([], 'what VibeSpace itself left on a paired machine for its windows: files dropped into it, the output of its program there'),
   'remote-copies': goes(['remote-jsonl.write', 'remote-jsonl-meta.write', 'remote-sessions-cache.write'], 'the copies of a paired machine\'s transcript, of its helpers\', and its row in that machine\'s last list'),
-  windows: goes(['session-meta.write', 'journal-head.write', 'exit-tomb.write', 'kept-copy.write'], 'the files of every window it had: ring, side file, pictures, kept head, a typed message too long for the line, the last words of an end, its stopped record'),
+  windows: goes(['heard-marks.write', 'session-meta.write', 'journal-head.write', 'exit-tomb.write', 'kept-copy.write'], 'the files of every window it had: ring, side file, pictures, kept head, a typed message too long for the line, the last words of an end, its stopped record, how far each was heard'),
   'own-lines': goes([], 'what VibeSpace kept of it itself (data/own-lines): behind the windows\' files, for it is made of them, and a page that shows the conversation asks for that'),
   records: goes([], 'the record that VibeSpace made of those lines, behind them for the same reason, beside data/ on the machine\'s own disk'),
   handed: goes([], 'messages handed to a running turn, and their pictures'),
@@ -46,7 +46,7 @@ const STAYS = Object.freeze({
   folder: stays('folder', [], 'files it wrote into the person\'s own folders, and screenshots in the temporary one'),
 });
 /** its id, a time, a count: nothing to read */
-const IDS = Object.freeze(['deleted-conversations.write', 'pool-pin.write', 'pool-marks.write', 'conversation-holders.write', 'interactive-counts.write', 'auto-resume.write', 'id-changes.write', 'vault-grant-ends.write', 'automation-keys.write', 'setting-holds.write', 'channels-dispatch.write', 'channels-wake-pace.write', 'channels-acts.write', 'connections.write', 'window-targets.write', 'heard-marks.write']);
+const IDS = Object.freeze(['deleted-conversations.write', 'pool-pin.write', 'pool-marks.write', 'conversation-holders.write', 'interactive-counts.write', 'auto-resume.write', 'id-changes.write', 'vault-grant-ends.write', 'automation-keys.write', 'setting-holds.write', 'channels-dispatch.write', 'channels-wake-pace.write', 'channels-acts.write', 'connections.write', 'window-targets.write']);
 /** nothing of a conversation: accounts, machines, settings, channels' own messages, usage by account, apps */
 const NOTHING = Object.freeze(['reset-claims.write', 'usage-cache.write', 'usage-readings.write', 'door-reads.write', 'models.write', 'jobs-lock.write', 'jobs-unread-note.write', 'spend-budget.write', 'spend-budget-born.write', 'jobs-logs-sweep.write', 'codex-models-seen.write', 'peer-link-copies.write', 'providers.write', 'device-upgrades.write', 'dial-health.write', 'login-expiry.write', 'desktop-signin-marks.write',
   'desktop-machines.write', 'sysinfo-history.write', 'channels-index.write', 'webhook-callers.write', 'webhook-pair-pending.write', 'gmail-state.write', 'known-folders.write', 'frontends.write', 'peer-links.write', 'hosts.write', 'accounts.write', 'mounts.write', 'machine-mounts.write', 'port-forwards.write', 'agent-door.write', 'vnc.write', 'reading-archive.write', 'usage-probe-log.write', 'csp-reports.write', 'slot-transitions.write',

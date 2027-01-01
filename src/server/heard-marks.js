@@ -6,6 +6,7 @@
  *   place(session)      …and what this one has, for a line that is made again with no start between
  *   stands(session, id, goesOn)   its stream is taken up at that place (`goesOn`: 'line', or 'file' where more was said than the file keeps; 'again': with no start between): what was known there stands again, behind its reader's own attach
  *   lost(session)       …but what lies between could not be read after all: of its turn nothing is known
+ *   forget(ids)         the windows of a conversation that was deleted: their marks go now, and not two days later (what its program said of an error stands in them, and who began its turn)
  * WRITTEN at once behind a line that something follows from, else every TEN SECONDS, and as the hub stops. So a hub that is killed hears again what came in its last moments, and nothing that a turn, an answer or a message hung on: those were on the disk the step after they were heard.
  * ANOTHER HUB RAN HERE SINCE, one that keeps no such file (an older release that was gone back to): what it heard nobody knows, so nothing of before counts (`anotherSince`).
  * A file that cannot be read says nothing: then a start draws what was said meanwhile and hears it not, as it did before there was this file.
@@ -49,6 +50,12 @@ function create({ dataDir, runs = () => false, writer, now = () => Date.now(), s
     goesOnAs(id, was) { load(); if (!before[was]) return false; before[id] = before[was]; return true; },
     /** → to be called behind its reader's own attach, which forgets */
     stands(session, id, goesOn) { load(); const was = goesOn === 'again' ? H.known(session) : (before[id] || {}).known, opener = goesOn === 'again' ? session._turnOpen : null; return () => { if (was) H.giveBack(session, was, { turn: goesOn !== 'file' }); if (opener) session._turnOpen = opener; }; },
+    /** → how many there were · null: the file cannot be read, so nobody knows · false: they are gone here, and the disk has them still */
+    async forget(ids) {
+      load(); if (hold.held()) return null; const its = ids.filter((id) => !runs(id)), n = its.filter((id) => marks[id]).length; for (const id of its) { moved.delete(id); live.delete(id); delete before[id]; } if (n) marks = Object.fromEntries(Object.entries(marks).filter(([id]) => !its.includes(id)));
+      const all = { v: 1, marks }; try { if (n) hold.owe(all, { name: 'heard-marks.write', bytes: (v) => JSON.stringify(v) }); } catch { return hold.held() ? null : false; }
+      return await new Promise((done) => hold.after(done)) ? n : false;
+    },
     write, stop() { write(true); try { hold.stop(); } catch { } },
   };
 }

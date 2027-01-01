@@ -47,6 +47,8 @@ async function world({ del = WIRE, search = false } = {}) {
   files(A, 'sess-1-2', WORD); files(B, 'sess-1-20', OTHER);
   const { SessionStatusManager } = require(at('src/session-status.js')), { UserTodoManager } = require(at('src/user-todos.js')), { ConversationIndex } = require(at('src/conversation-index.js')), { TaskGroupManager } = require(at('src/task-groups.js'));
   const status = new SessionStatusManager({ dataDir: data, onChange: quiet }), todos = new UserTodoManager({ dataDir: data, onChange: quiet }), index = new ConversationIndex({ dataDir: data }), sent = SR.create({ dataDir: data }), cleared = require(at('src/server/cleared-line.js')).create({ dataDir: data, log: quiet });
+  // how far each window was heard, with what its program said of an error
+  fs.writeFileSync(path.join(data, 'heard-marks.json'), J({ v: 1, marks: Object.fromEntries([['sess-1-2', WORD], ['sess-1-20', OTHER]].map(([win, word]) => [win, { at: Date.now(), lines: ['a'], end: 1, known: { turn: { _turnLastError: { said: word } } } }])) })); const heard = require(at('src/server/heard-marks.js')).configure({ dataDir: data, runs: (id) => active.has(id) });
   // a Task Group that is deleted: what the window of the usage still groups by names who was of it, and who led it
   const teams = new TaskGroupManager({ dataDir: data, homeDir: home }); teams._state.goneTeams = [{ id: 'T-1', title: 'Harbour', at: 9, lead: A, members: [A, B].map((id) => ({ key: id, as: `claude:${id}`, by: A })), spans: [A, B].map((id) => ({ sid: id, key: id, from: 1, till: 5 })) }]; teams._save(); await teams.persisted();
   for (const [id, word] of [[A, WORD], [B, OTHER]]) {
@@ -68,7 +70,7 @@ async function world({ del = WIRE, search = false } = {}) {
   } });
   const settle = () => { index.flush?.(); storeWriter().flushSync(); };
   settle();
-  return { root, home, data, buffers, paired, teams, more, files, cleared, door, list, active, ways, lines, told, notRead, asked, status, todos, person, drafts, layouts, fake, ix, settle, who: (d) => d.look({ program: 'claude', conv: A, host: paired.stands ? 'm1' : '' }), end: () => { list.stop(); ix?.close?.(); } };
+  return { root, home, data, buffers, paired, teams, heard, more, files, cleared, door, list, active, ways, lines, told, notRead, asked, status, todos, person, drafts, layouts, fake, ix, settle, who: (d) => d.look({ program: 'claude', conv: A, host: paired.stands ? 'm1' : '' }), end: () => { list.stop(); ix?.close?.(); } };
 }
 
 try {
@@ -110,6 +112,7 @@ try {
   }
   for (const [what, rel, from, to, says] of [
     ['one place is left out', 'src/server/conversation-delete-wiring.js', "    handed: async (act) => {", "    handed: async (act) => { return { none: true };", (a) => a.some((f) => /handed/.test(f)) && a.every((f) => /handed/.test(f))],
+    ['how far its windows were heard stays', 'src/server/conversation-delete-wiring.js', 'heard ? await heard.forget(act.windows) : 0', '0', (a) => J(a) === J(['data/heard-marks.json'])],
     ['a deleted Task Group is not thought of', 'src/server/conversation-delete-wiring.js', "    teams: async (act) => {", "    teams: async (act) => { return { none: true };", (a) => J(a) === J(['data/task-groups.json'])],
     ['its windows are not looked for', 'src/server/conversation-delete-wiring.js', "windows: w.mine, holders: w.holders, runs: w.runs };", "windows: [], holders: {}, runs: {} };", (a) => a.some((f) => /exit-tombs/.test(f)) && a.some((f) => /session-buffers/.test(f)) && a.some((f) => /chat-attachments/.test(f))],
   ]) { const w = await world({ del: copy(rel, from, to, what) }), d = w.door(); await d.remove(await w.who(d)); w.settle(); const a = holding(w.root, WORD, ...(/Task Group/.test(what) ? [A] : [])).filter((f) => !/Task Group/.test(what) || !/cleared-lines/.test(f)); ok(says(a), `RED (${what}): the word is found there`, a); w.end(); }

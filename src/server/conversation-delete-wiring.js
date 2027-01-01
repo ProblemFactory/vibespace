@@ -88,7 +88,8 @@ function wire({ dataDir, buffersDir, metaDir = path.join(dataDir, 'session-meta'
         const f = /^(.+)\.json(\.stopped|\.orphan)?$/.exec(x), o = f && await json(path.join(metaDir, x)); if (!names(o, act.ids) || (o.backend && o.backend !== act.program)) continue;
         const w = o.webuiSessionId || WHERE.windowOfSock(f[1]); if (f[2] || (act.windows.includes(w) && !activeSessions.has(w))) n += await rm(path.join(metaDir, x));
       }
-      return held(n);
+      const heard = require('./heard-marks.js').current(), marks = heard ? await heard.forget(act.windows) : 0; if (marks === null || marks === false) return { left: marks === null ? 'held' : 'not_on_disk' };   // (what its program said of an error, and who began its turn)
+      return held(n + marks);
     },
     handed: async (act) => {
       const { fileOf } = require('../handed-records.js'), stems = [...act.ids.map((id) => path.basename(fileOf(buffersDir, id), '.json')), ...act.windows.map((w) => path.basename(fileOf(buffersDir, `hub-${w}`), '.json'))];
