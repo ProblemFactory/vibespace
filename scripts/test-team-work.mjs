@@ -29,12 +29,12 @@ const NAMES = { [LEAD]: 'The lead', [ONE]: 'Prices', [TWO]: 'Pictures', [FREE]: 
 
 let made = 0; const ends = [];
 /** ONE HUB with a team of a lead and two members */
-async function hub({ W = WORK, O = {}, S = TaskGroupManager, dir = scratchDir(`work-${++made}`), clock = { t: Date.UTC(2026, 11, 31, 20) }, readFile } = {}) {
+async function hub({ W = WORK, O = {}, S = TaskGroupManager, dir = scratchDir(`work-${++made}`), clock = { t: Date.UTC(2026, 11, 31, 20) }, readFile, restMs = 0 } = {}) {
   const tg = new (S || TaskGroupManager)({ dataDir: dir, homeDir: path.join(dir, 'home') }), live = new Map(), keyOf = (s) => `${s.backend}:${s.id}`, x = { dir, clock, tg, live, sent: [], slots: new Map(), turns: [], logs: [], gate: () => ({ ok: true }) };
   for (const k of [LEAD, ONE, TWO]) live.set(`w-${k}`, { backend: k.split(':')[0], id: k.split(':')[1], name: NAMES[k], mode: 'chat', cwd: dir, runs: false });
   x.s = (k) => live.get(`w-${k}`); x.T = tg.teams()[0] || null; if (!x.T) { x.T = tg.createTeam({ title: 'Harbour works' }).id; for (const k of [LEAD, ONE, TWO]) tg.bind(x.T, k); tg.setTeamLead(x.T, LEAD); }
   const roads = { waits: (k, t, set) => { if (t === null) x.slots.delete(k); else x.slots.set(k, { t, set }); return true; }, unread: (k) => x.slots.has(k), wakes: async (k, t) => { const r = await x.gate(k, t); if (r.ok) x.turns.push([k, t]); return r; } };
-  x.w = W.create({ dataDir: dir, tasks: () => tg, sessions: () => live, keyOf, turnOf: (s) => (s._reads ? FACTS.turnOf(s) : s.runs ? 'running' : 'idle'), restMs: 5, nameOf: (k) => (x.s(k) || {}).name || NAMES[k] || null, roads, now: () => clock.t, log: (m) => x.logs.push(m), ...(readFile ? { readFile } : {}),
+  x.w = W.create({ dataDir: dir, tasks: () => tg, sessions: () => live, keyOf, turnOf: (s) => (s._reads ? FACTS.turnOf(s) : s.runs ? 'running' : 'idle'), restMs, nameOf: (k) => (x.s(k) || {}).name || NAMES[k] || null, roads, now: () => clock.t, log: (m) => x.logs.push(m), ...(readFile ? { readFile } : {}),
     send: async (o) => { x.sent.push([o.from, o.to, o.text, !!o.wake]); return { ok: true, woke: o.wake ? [o.to] : [] }; }, ...O });
   x.w.sweep(); ends.push(() => x.w.stop());
   x.acts = TA.create({ tasks: () => tg, verbs: {}, sessions: () => live, keyOf, agentFacts: () => null, realpath: async (p) => p, rowOf: () => ({ asks: 0, turn: 'idle' }), work: () => x.w, belt: (t, n) => String(t).slice(0, n), block: (t) => String(t) });
@@ -43,7 +43,7 @@ async function hub({ W = WORK, O = {}, S = TaskGroupManager, dir = scratchDir(`w
   x.state = async (id) => (await x.w.one(x.T, id)).task.state; x.lines = () => fs.readFileSync(x.w.fileOf(x.T), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   return x;
 }
-const red = async (name, W, run, want) => { let got; try { got = await run(await W()); } catch { got = 'it throws'; } ok(!same(got, want), `RED (${name}): the leg sees it`, got); };
+const red = async (name, W, run, want) => { let got; const copy = await W(); try { got = await run(copy); } catch { got = 'it throws'; } ok(!same(got, want), `RED (${name}): the leg sees it`, got); };
 
 say('① one in hand, the others in line');
 const hands = async (W) => { const h = await hub({ W }), out = []; for (const t of ['the prices', 'the list', 'the map']) await h.do(LEAD, 'new', { text: t, to: ONE }); out.push(h.hand(ONE), h.line(ONE)); await h.do(ONE, 'in', { ids: '1', text: 'they are right' }); out.push(h.hand(ONE), h.line(ONE)); await h.do(ONE, 'take', { ids: '3' }); out.push(h.hand(ONE), h.line(ONE)); return out; };
@@ -130,10 +130,10 @@ const wakes = async (W) => {
   await h.w.look(h.T); out.push(h.turns.length); await h.do(ONE, 'in', { ids: '3', text: 'x' }); await h.w.look(h.T); out.push(h.turns.length); h.clock.t += HOUR; await h.w.look(h.T); out.push(h.turns.length); return out; };
 await scene(async () => {
   const want = [0, 0, 1, true, false, 1, 1, 2], got = await wakes(WORK); ok(same(got, want), 'not while anybody works, nor while whoever judges does; then one turn for both; none for what had its turn; the next one an hour on', got);
-  await red('it begins while somebody works', () => without(WF, 'if (team.here.some((k) => runs(k))) return { rests: false };', '', 'while-they-work'), wakes, want); await red('the hour is not asked', () => without(WF, 'if (now() < due) {', 'if (false) {', 'no-hour'), wakes, want);
-  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); h.gate = () => ({ ok: false, code: 'on-hold' }); const r = await h.w.look(h.T); ok(r.turn === false && h.slots.has(LEAD) && h.turns.length === 0, 'where the gate says no (on hold, at a limit, the person is asked first) no turn begins, and the line waits');
+  await red('it begins while somebody works', () => without(WF, 'if (!restsNow(T, team)) return { rests: false };', '', 'while-they-work'), wakes, want); await red('the hour is not asked', () => without(WF, 'if (now() < due) {', 'if (false) {', 'no-hour'), wakes, want);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); h.gate = () => ({ ok: false, code: 'on-hold' }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); await nap(25); ok(h.lines().some((l) => l.did === 'untold' && l.why === 'on-hold') && h.slots.has(LEAD) && h.turns.length === 0, 'where the gate says no (on hold, at a limit, the person is asked first) no turn begins, and the line waits');
   const told = h.lines().filter((l) => l.did === 'told'); ok(told.length === 1 && told[0].to === LEAD && same(told[0].t, ['1']), 'that it was asked for, and for which tasks, stood in the book before'); h.w.stop(); const b = await hub({ dir: h.dir, clock: h.clock }); await b.w.why(b.T, '1'); b.slots.set(LEAD, { t: 'x' }); await b.w.look(b.T); ok(b.turns.length === 0, 'and a restart begins no second one for it');
-  const c = await hub(); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'x' }); c.slots.clear(); await c.w.look(c.T); ok(c.turns.length === 0, 'whoever had the line with a turn of its own is not woken for it'); const d = await hub(); await d.do(LEAD, 'new', { text: 'a', to: ONE }); await d.do(ONE, 'in', { ids: '1', text: 'x' }); await d.w.look(d.T); const log = J(d.tg.get(d.T).progress || []); ok(/VibeSpace began a turn of .*The lead.* for what was handed in and waited: task 1/.test(log), 'a turn that began stands in the team\'s Activity log, with its tasks', log.slice(0, 300));
+  const c = await hub(); await c.do(LEAD, 'new', { text: 'a', to: ONE }); c.s(ONE).runs = true; await c.do(ONE, 'in', { ids: '1', text: 'x' }); await nap(10); c.slots.clear(); c.s(ONE).runs = false; await c.w.look(c.T); ok(c.turns.length === 0, 'whoever had the line with a turn of its own is not woken for it'); const d = await hub(); await d.do(LEAD, 'new', { text: 'a', to: ONE }); await d.do(ONE, 'in', { ids: '1', text: 'x' }); await nap(25); const log = J(d.tg.get(d.T).progress || []); ok(/VibeSpace began a turn of .*The lead.* for what was handed in and waited: task 1/.test(log), 'a turn that began stands in the team\'s Activity log, with its tasks', log.slice(0, 300));
 });
 
 say('⑨ the turn log\'s question');
@@ -189,12 +189,37 @@ await scene(async () => {
 
 say('⑭ a turn that was not begun');
 const refused = async (W) => { const h = await hub({ W }), why = []; h.gate = () => ({ ok: false, refused: 'spend', why: 'spend-control-reached' }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); why.push((await h.w.look(h.T) || {}).due ? 'waits' : 'asks'); h.clock.t += HOUR + 5000; h.gate = () => ({ ok: true }); const r = await h.w.look(h.T); why.push(r && r.turn, h.turns.length, h.slots.has(LEAD)); return why; };
+/** refused at a place of its own; then the gate says ten lifts of other things, then a start, then its own → [lines «told» behind the refusal, …behind the ten, …behind a start and the ten again, …behind its own lift and one more] */
+const lifted = async (W) => {
+  const h = await hub({ W }), out = [], told = () => out.push(h.lines().filter((l) => l.did === 'told').length), ten = async (w) => { for (const e of [{ whys: ['picture-next'], places: ['pic:1'] }, { whys: ['ledger-unwritten'] }, { whys: ['day-cap'], places: ['cap:somebody'] }, { whys: ['day-cap', 'hour-cap'], places: ['cap:another'] }, { whys: ['on-hold'], places: ['hold:x'] }]) { w.chance(e); w.chance(e); await nap(3); } await nap(12); };
+  h.gate = () => ({ ok: false, refused: 'spend', why: 'day-cap', places: ['cap:lead'] }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); told(); await ten(h.w); told();
+  h.w.stop(); const g = await hub({ W, dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await nap(20); await ten(g.w); out.push(g.lines().filter((l) => l.did === 'told').length); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await nap(20); g.w.chance({ whys: ['day-cap'], places: ['cap:lead'] }); await nap(20); out.push(g.lines().filter((l) => l.did === 'told').length); return out;
+};
+/** two judge: the first one is at its limit → whose turn was asked for, an hour each */
+const inTurn = async (W) => {
+  const h = await hub({ W }), asked = []; h.gate = (k) => { asked.push(k === LEAD ? 'lead' : 'other'); return k === LEAD ? { ok: false, refused: 'spend', why: 'spend-control-reached' } : { ok: true }; };
+  h.tg.writeLed(h.T, 'who opened', (led) => ({ ...led, members: [...(led.members || []).filter((m) => m.key !== TWO), { key: TWO, by: ONE, at: 1 }] })); h.s(ONE).runs = true;
+  await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'new', { text: 'b', to: TWO }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); await h.do(TWO, 'in', { ids: '2', text: 'y' }); h.s(ONE).runs = false; await h.w.look(h.T); h.clock.t += HOUR; await h.w.look(h.T); return asked;
+};
+/** one ends to work, another moved a moment before, and the next message of the first begins within the stretch → turns begun while it goes on, and once it rests */
+const between = async (W) => {
+  const h = await hub({ W, restMs: 60 }), out = []; h.s(ONE).runs = h.s(TWO).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' });
+  h.s(TWO).runs = false; h.w.turnsMoved(); await nap(45); h.s(ONE).runs = false; h.w.turnsMoved(); await nap(30); out.push(h.turns.length); h.s(ONE).runs = true; h.w.turnsMoved(); await nap(90); out.push(h.turns.length); h.s(ONE).runs = false; h.w.turnsMoved(); await nap(120); out.push(h.turns.length); return out;
+};
+await scene(async () => {
+  const want = [0, 0, 1], got = await between(WORK); ok(same(got, want), 'nobody works: that is four seconds in a row, and not the second between two turns, whoever else moved before', got);
+  await red('a clock that runs stands for the rest', () => without(WF, 'if (left > 0) {', 'if (0) {', 'no-rest'), between, want);
+  const w2 = ['lead', 'other'], g2 = await inTurn(WORK); ok(same(g2, w2), 'two judge, and the first is at its limit: the next hour is the other one\'s', g2);
+  await red('the first one is asked each hour', () => without(WF, '.sort((x, y) => no1(x) - no1(y))', '', 'first-again'), inTurn, w2);
+});
 await scene(async () => {
   const want = ['waits', true, 1, false], got = await refused(WORK); ok(same(got, want), 'the gate said no: it is asked again an hour later by the same gate, and what was handed in is news till then', got);
   await red('a turn that was asked for counts as begun', () => over("if (l.did === 'untold') { const had", "if (0) { const had", 'asked-is-begun'), refused, want);
   const h = await hub(); h.gate = () => ({ ok: false, why: 'limit' }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); const l = h.lines().filter((x) => ['told', 'untold'].includes(x.did)); ok(same(l.map((x) => [x.did, x.why || null]), [['told', null], ['untold', 'limit']]) && h.slots.has(LEAD), 'it is written down with the reason, and the line waits for the next turn of whoever judges', l);
   h.w.stop(); const g = await hub({ dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await nap(40); ok(g.turns.length === 0, 'a start within that hour asks nothing'); h.clock.t += HOUR; const r = await g.w.look(g.T); ok(r && r.turn === true && g.turns.length === 1, '…and goes on counting from there', r);
-  const c = await hub(); c.gate = () => ({ ok: false, why: 'limit' }); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); c.gate = () => ({ ok: true }); c.w.chance(); await nap(40); ok(c.turns.length === 1, 'what kept it is over: that is a chance at once, whatever is left of the hour'); c.w.chance(); await nap(30); ok(c.turns.length === 1, 'and one begun is one an hour all the same');
+  const want2 = [1, 1, 1, 2], got2 = await lifted(WORK); ok(same(got2, want2), 'ten lifts of other reasons and of other places add no line; the one of its own reason at its own place is a chance at once, whatever is left of the hour; and one begun is one an hour all the same', got2);
+  await red('every lift of the gate rings', () => without(WF, "whys.includes(t.why) && (!Array.isArray(places) || (t.places.length > 0 && SA.liftCovers(places, t.places)))", 'true', 'rings-for-all'), lifted, want2);
+  const c = await hub(); c.gate = () => ({ ok: false, refused: 'spend', why: 'hour-cap' }); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); c.gate = () => ({ ok: true }); c.w.chance({ whys: ['hour-cap'], places: ['cap:another'] }); await nap(20); const no1 = c.turns.length; c.w.chance({ whys: ['hour-cap', 'day-cap'] }); await nap(30); ok(no1 === 0 && c.turns.length === 1, 'refused with no place named: a place of somebody else is none of it, a lift for all is');
   const q = await hub(); q.gate = () => ({ ok: false, unanswered: true }); await q.do(LEAD, 'new', { text: 'a', to: ONE }); await q.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); ok(!q.lines().some((x) => x.did === 'untold') && q.lines().some((x) => x.did === 'told'), 'sent, and nobody can say whether it was read: it counts as begun, for it may have been one');
 });
 

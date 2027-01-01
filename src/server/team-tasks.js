@@ -18,6 +18,7 @@ const { sameConversation, conversationOf } = require('../task-membership.js');
 const TR = require('../team-record.js');
 const SB = require('./stored-by.js');
 const { sentUnanswered } = require('../delivery-wake.js');
+const SA = require('../spend-authorizer.js');
 
 const FILE = 'team-tasks.ndjson', WAKE_MS = 3600e3, READ_MS = 15e3, AGAIN_MS = 30e3, REST_MS = 4000, SLOT = 'team-handed';
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -122,34 +123,39 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     }
   }
   /** ONE TURN FOR ALL THAT WAITS, where nobody works any more (the head of this file) → what was done (for the suites) */
-  async function look(T, { bell = false } = {}) {
+  async function look(T, { over = null } = {}) {
     const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (stopped || !team || !roads || team.raw.archived || busy.has(T)) return null;
-    const judges = team.here.filter((k) => BOOK.newsFor(b.B, k, team).length); if (!judges.length) return null; if (team.here.some((k) => runs(k))) return { rests: false };
-    // once an hour: behind a turn that was begun, and behind one that the gate refused; what refused it is over (`bell`): that is a chance at once
-    const told = [...b.B.told.values()], last = Math.max(0, ...told.map((t) => t.woke), ...(bell ? [] : told.map((t) => t.no || 0))), due = last + wakeMs; if (now() < due) { again(T, due - now()); return { due }; }
-    const free = judges.filter((k) => liveOf(k) && roads.unread(k)), key = free.find((k) => !TR.heldOf(team.raw.led, team.here, [k], now())); if (!key) return free.length ? { held: true } : null;   // (on hold: it is not asked for at all, and its end is heard: `chance`)
+    const judges = team.here.filter((k) => BOOK.newsFor(b.B, k, team).length); if (!judges.length) return null; if (!restsNow(T, team)) return { rests: false }; const left = rested.has(T) ? rested.get(T) + restMs - steady() : 0; if (left > 0) { soon(T, { ms: left }); return { rests: 'just' }; }
+    // once an hour: behind a turn that was begun, and behind one that the gate refused; what refused it is over (`over`: whose refusal): that is a chance at once
+    const last = Math.max(0, ...[...b.B.told].map(([k, t]) => Math.max(t.woke, over && over.has(k) ? 0 : t.no || 0))), due = last + wakeMs, no1 = (k) => (b.B.told.get(k) || {}).no || 0; if (now() < due) { again(T, due - now()); return { due }; }
+    const free = judges.filter((k) => liveOf(k) && roads.unread(k)).sort((x, y) => no1(x) - no1(y)) /* (of several the one that was not refused, or the longest ago: one at its limit keeps nobody else's waiting) */, key = free.find((k) => !TR.heldOf(team.raw.led, team.here, [k], now())); if (!key) return free.length ? { held: true } : null;   // (on hold: it is not asked for at all, and its end is heard: `chance`)
     const news = BOOK.newsFor(b.B, key, team), text = judgeText(b.B, key, team), ids = news.map((x) => x.id); busy.add(T);
     try {
-      write(b, [{ did: 'told', by: 'hub', to: key, t: ids, woke: true }]); const none = (why) => { write(b, [{ did: 'untold', by: 'hub', to: key, why }]); again(T, wakeMs); return { to: key, turn: false, why }; };
+      write(b, [{ did: 'told', by: 'hub', to: key, t: ids, woke: true }]); const none = (why, places = null) => { write(b, [{ did: 'untold', by: 'hub', to: key, why, ...(Array.isArray(places) && places.length ? { places: places.map(String).slice(0, 4) } : {}) }]); again(T, wakeMs); return { to: key, turn: false, why }; };
       if ((await landed(b)).notOnDisk) return none('not_on_disk');   // (a turn that no record tells of could be begun again)
       const still = teamOf(T); if (!still || !roads.unread(key)) return { to: key, turn: false }; if (still.here.some((k) => runs(k))) { write(b, [{ did: 'untold', by: 'hub', to: key, why: 'works' }]); return { to: key, turn: false, why: 'works' }; }
       const set = marksOf(T, BOOK.waitsFor(b.B, key, still)); roads.waits(key, null, set); let went = null, threw = false; try { went = await roads.wakes(key, text); } catch (e) { threw = true; log(`${T}: the turn for what was handed in was not begun (${errWord(e)})`); }
-      if (!went || !went.ok) { roads.waits(key, text, set); return threw || sentUnanswered(went) ? { to: key, turn: false } : none(String((went && (went.why || went.code || went.refused)) || 'no answer').slice(0, 80)); }   // (sent, and nobody can say whether it was read: that one may have been a turn, and is not asked for again)
+      if (!went || !went.ok) { roads.waits(key, text, set); return threw || sentUnanswered(went) ? { to: key, turn: false } : none(String((went && (went.why || went.code || went.refused)) || 'no answer').slice(0, 80), went && went.places); }   // (sent, and nobody can say whether it was read: that one may have been a turn, and is not asked for again)
       const tk = store(); if (tk) tk.addProgress(T, { note: `[team] VibeSpace began a turn of "${line(name(key) || key, 80)}" for what was handed in and waited: ${ids.length === 1 ? 'task' : 'tasks'} ${ids.join(', ')}` }); return { to: key, turn: true, ids };
     } finally { busy.delete(T); }
   }
   /** a later look: one clock a team, never a loop */
   function again(T, ms) { if (stopped || looks.has(T)) return; const t = setTimeout(() => { looks.delete(T); look(T).catch((e) => log(`${T}: ${errWord(e)}`)); }, Math.max(1000, ms)); t.unref?.(); looks.set(T, t); }
   /** LOOKED AT A MOMENT LATER, once for all that moved meanwhile: a message that was just handed over begins its turn first */
-  const resting = new Map();
-  function soon(T, { bell = false } = {}) {
-    const b = books.get(T); if (stopped || !b || b.state !== 'data' || !BOOK.open(b.B).some((x) => x.state === 'waits')) return; const had = resting.get(T); if (had) { had.bell = had.bell || bell; return; }
-    const one = { bell, t: null }; one.t = setTimeout(() => { resting.delete(T); look(T, { bell: one.bell }).catch((e) => log(`${T}: what was handed in could not be looked at (${errWord(e)})`)); }, restMs); one.t.unref?.(); resting.set(T, one);
+  const resting = new Map(), rested = new Map(), steady = () => performance.now();   // team → its clock · since when nobody works there
+  function restsNow(T, team) { if (team.here.some((k) => runs(k))) { rested.delete(T); return false; } return true; }
+  function soon(T, { over = null, ms = restMs } = {}) {
+    const b = books.get(T); if (stopped || !b || b.state !== 'data' || !BOOK.open(b.B).some((x) => x.state === 'waits')) return; const team = teamOf(T); if (team && restsNow(T, team) && !rested.has(T)) rested.set(T, steady()); const had = resting.get(T); if (had) { for (const k of over || []) had.over.add(k); return; }
+    const one = { over: new Set(over || []), t: null }; one.t = setTimeout(() => { resting.delete(T); look(T, { over: one.over }).catch((e) => log(`${T}: what was handed in could not be looked at (${errWord(e)})`)); }, ms); one.t.unref?.(); resting.set(T, one);
   }
   /** SOMEBODY BEGAN OR ENDED TO WORK, by the programs' own word (server.js's one look a second at who runs, src/server/turn-facts.js): not by the end of a turn, for a program says that it rests a while behind that, and only then does nobody work any more */
   function turnsMoved() { for (const T of books.keys()) soon(T); }
-  /** WHAT KEPT A TURN FROM BEING BEGUN MAY BE OVER: a hold that ended, a limit that lifted, a setting of the person's */
-  function chance(T = null) { for (const id of T ? [T] : books.keys()) soon(id, { bell: true }); }
+  /** WHAT KEPT A TURN FROM BEING BEGUN IS OVER: the gate says which of its reasons lifted and where (src/server/spend-guard.js onGateFree), for every account and every conversation of this hub. It is a chance for the one that was refused for that very reason, and there */
+  function chance({ whys = [], places = null } = {}) {
+    for (const [T, b] of books) { if (b.state !== 'data') continue; const over = [...b.B.told].filter(([, t]) => t.no && whys.includes(t.why) && (!Array.isArray(places) || (t.places.length > 0 && SA.liftCovers(places, t.places)))).map(([k]) => k); if (over.length) soon(T, { over }); }
+  }
+  /** …and a hold that ended: whoever is held is not asked for at all, so nobody was refused there */
+  const moved = (T) => soon(T);
 
   /** a message from whoever acts to a member. The person's goes by `says`, which its door hands in */
   async function tell(by, to, text, { wake = false, says = null } = {}) {
@@ -204,9 +210,9 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   async function one(T, id) { const r = await why(T, id); return r.ok ? { ok: true, id: r.tasks[0].task.id, ...r.tasks[0] } : r; }
 
   /** AT EACH CHANGE OF THE GROUPS, and as VibeSpace starts: every team's book is read, so that the first turn of a member is already of its task */
-  function sweep() { const tk = store(); if (!tk || stopped) return; if (!beside) beside = tk.besideArchive({ busy: (T) => !!books.get(T) && books.get(T).q.pending().length > 0, gone: (T) => { const b = books.get(T); if (b) { books.delete(T); W().forget(b.file); } } }); const there = new Set(tk.teams({ all: true })); for (const T of [...books.keys()]) if (!there.has(T)) books.delete(T); for (const T of tk.teams()) { const b = bookOf(T); if (b && b.state === 'data') settle(T); } }
+  function sweep() { const tk = store(); if (!tk || stopped) return; if (!beside) beside = tk.besideArchive({ busy: (T) => !!books.get(T) && books.get(T).q.pending().length > 0, gone: (T) => { const b = books.get(T); if (b) { books.delete(T); W().forget(b.file); } } }); const there = new Set(tk.teams({ all: true })); for (const T of [...books.keys()]) if (!there.has(T)) { books.delete(T); rested.delete(T); } for (const T of tk.teams()) { const b = bookOf(T); if (b && b.state === 'data') settle(T); } }
   function stop() { stopped = true; if (beside) beside(); for (const t of looks.values()) clearTimeout(t); looks.clear(); for (const r of resting.values()) clearTimeout(r.t); resting.clear(); }
-  return { act, why, standing, taskOf, list, one, sweep, renamed, turnsMoved, chance, look, stop, onChange: (fn) => { changed.add(fn); return () => changed.delete(fn); }, fileOf };
+  return { act, why, standing, taskOf, list, one, sweep, renamed, turnsMoved, chance, moved, look, stop, onChange: (fn) => { changed.add(fn); return () => changed.delete(fn); }, fileOf };
 }
 
 /** the roads of the line that waits for whoever judges, over the delivery ladder: one place in what waits for it, and a turn behind the gate */

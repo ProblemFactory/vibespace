@@ -3,7 +3,7 @@
 //
 // A TASK IS WHAT ITS LINES SAY. Each act is one line, never changed; `fold` reads them from the first one on. Nothing else is kept of a task, so how it stood at any moment can be read back.
 //   { n, at, t: the task | [tasks], did, by: whose act, name: what that one was called then, … }
-//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · left { to } · moved { from, to } · told { to, woke } · untold { to, why }: that turn was not begun, and what it was for is news still
+//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · left { to } · moved { from, to } · told { to, woke } · untold { to, why, places }: that turn was not begun, what it was for is news still, and the lift of which places is a new chance
 // ONE IN HAND, THE OTHERS IN LINE BEHIND IT. Whoever has nothing in hand begins what it is given at once; else it lies in line, costs nothing, and begins when what is in hand was handed in, was taken away or is put off. What came back, and what was laid aside for another one, stands
 //   first in that line. So a turn is always of one task (src/server/turn-log.js), but for one that two have together.
 // WHAT IS HANDED IN LIES WITH WHOEVER JUDGES IT (`judgeOf`), and nobody judges what it made itself. It wakes nobody by itself.
@@ -48,7 +48,7 @@ function lay(B, l) {
     if (B.told.has(l.from)) { B.told.set(l.to, B.told.get(l.from)); B.told.delete(l.from); } return B;
   }
   if (l.did === 'told') { if (isKey(l.to)) { const had = B.told.get(l.to) || { upTo: 0, woke: 0 }; B.told.set(l.to, { upTo: Math.max(had.upTo, l.n), woke: l.woke === true ? l.at : had.woke, was: { upTo: had.upTo, woke: had.woke } }); } return B; }
-  if (l.did === 'untold') { const had = isKey(l.to) && B.told.get(l.to); if (had && had.was) B.told.set(l.to, { ...had.was, no: l.at, why: typeof l.why === 'string' ? l.why : '' }); return B; }
+  if (l.did === 'untold') { const had = isKey(l.to) && B.told.get(l.to); if (had && had.was) B.told.set(l.to, { ...had.was, no: l.at, why: typeof l.why === 'string' ? l.why : '', places: Array.isArray(l.places) ? l.places.filter(isKey) : [] }); return B; }
   if (l.did === 'made') {
     const id = String(l.t), text = words(l.text, TEXT_MAX); if (!/^[1-9]\d{0,8}$/.test(id) || B.tasks.has(id) || !text) return B;
     const x = { id, name: nameOf(text), text, at: l.at, place: l.n, madeBy: l.by, row: typeof l.row === 'string' ? l.row : null, have: [], giver: null, state: 'none', since: l.at, backs: 0, result: null, left: null, till: null, inN: 0, life: [] };
