@@ -36,7 +36,9 @@ function clockOf({ zone, now, from, to }, held) {
   const Z = ZD.daysOf(zone), day = (ms) => (ms ? Z.at(ms).day : null), today = day(now);
   return { zone, words: zoneLabel(zone, now), now, today: { day: today, from: Z.startOf(today), until: Z.startOf(Z.dayPlus(today, 1)) }, from, to, days: { from: day(from), to: to == null ? null : day(to) }, first: day(held && held.from), last: day(held && held.to) };
 }
-const pivotsOnly = (a, zone) => ({ pivots: a.pivots || {}, zone, ...(a.asOf ? { asOf: a.asOf } : {}), ...(a.partial ? { partial: a.partial } : {}) });
+/** the measures a folder's three can be picked by: those that one conversation has a part of (a ratio, or how many conversations, is none) */
+const FOLDER_MEASURES = ['cost', 'requests', 'totalTokens', 'output', 'input', 'cacheRead', 'cacheWrite'];
+const pivotsOnly = (a, zone, folder = null) => ({ ...(folder ? { folder: folder.key, by: folder.by, top: a.top || [] } : { pivots: a.pivots || {} }), zone, ...(a.asOf ? { asOf: a.asOf } : {}), ...(a.partial ? { partial: a.partial } : {}) });
 
 // B-574d unit 1 (主开发 r3455 hold 1): accounts.json is written by the store writer, so A PERSON's ACCOUNT ACT (a key, a sign-in, a
 // long-lived token, a pool, a name) answers only once its save is ON DISK, as the release's synchronous write was before its reply.
@@ -285,7 +287,11 @@ app.get('/api/usage-stats', async (req, res) => {
     // ITS pivot — the answer is { pivots, asOf?, partial? }, never the totals and
     // groups the window already holds (All time here: 5.1 MB it would re-send) — B-54e3 (主开发 r16419): and at once, from what the ledger holds: it is a split of
     // totals already drawn, so it begins no walk and waits for none (beside one that stands the panel said «Loading…» for twenty seconds)
-    const onlyPivots = req.query.only === 'pivots';
+    // only=folder&folder=<its key in groups.project>&by=<a measure>: who used most in ONE folder, the three of them picked here (the two crosses that say it are a row a conversation: 14 MB at 14 000 of them, for three names).
+    // Of figures already drawn as well: it begins no walk and waits for none
+    const folder = req.query.only === 'folder' ? { key: String(req.query.folder || ''), by: String(req.query.by || 'cost') } : null;
+    if (folder && (!folder.key || !FOLDER_MEASURES.includes(folder.by))) return res.status(400).json({ error: folder.key ? `by: one of ${FOLDER_MEASURES.join(', ')}` : 'folder: a key of groups.project' });
+    const onlyPivots = req.query.only === 'pivots' || !!folder;
     if (!has && !onlyPivots) usageHistory.scan();
     // B-cdad (主开发 r8851): THE EARLY ASK (early=1 — the Usage window's FIRST ask only; every other caller is answered as before): the
     // walk in flight is awaited at most 1.5 s (usageHistory.earlyWalkMs: a suite's seam) (else this answer is as of the last walk that settled — no half
@@ -317,7 +323,7 @@ app.get('/api/usage-stats', async (req, res) => {
     const rows = req.query.road === 'rows';   // B-360d unit 1: ?road=rows folds the ROWS (the release's road — the same answer, read from the ledger: a check, and the suites that drive the cold worker)
     // A TEAM IS ONE ROW of `groups.session` here (and of a cross that has the conversations on an axis), with its members on it: src/server/usage-teams.js. This route alone: every other reader of the ledger asks by conversation
     const teams = require('./usage-teams.js').teamsNow({ tasks: getTasks(), nameOf: (key) => { const acts = require('./conversation-ops.js').provide({}).teamActs; return acts ? acts.nameOf(key) : null; } });
-    try { answer = await usageHistory.aggregateAsync({ from, to, zone, backend, accounts, hostFilter, pivots, ...(teams.length ? { teams } : {}), ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
+    try { answer = await usageHistory.aggregateAsync({ from, to, zone, backend, accounts, hostFilter, pivots: folder ? null : pivots, ...(folder ? { folder } : {}), ...(teams.length ? { teams } : {}), ...(rows ? { rows: true } : {}), ...(early ? { early: true } : {}) }, { signal: ac.signal, note: onlyPivots ? null : told }); } catch (e) {
       // ledger-boot-load follow-up: LOADING is a STATE — its words and the time to ask again (the window does, by itself)
       if (e && e.code === 'LOADING') return res.status(503).json({ error: String(e.message || e), code: 'LOADING', nextTryAt: Number.isFinite(e.nextTryAt) ? e.nextTryAt : null, running: !!e.running });
       return res.status(e && e.code === 'BUSY' ? 429 : 503).json({ error: 'usage summary failed — ' + ((e && e.message) || e) + (e && /ABORTED|FOLD_TOO_BIG|STUCK/.test(e.code || '') ? '' : '; retry'), code: (e && e.code) || null });
@@ -337,7 +343,7 @@ app.get('/api/usage-stats', async (req, res) => {
     // defaults for the estimate, never shown as the person's); torn / lifted: said once in place
     { const pf = usageHistory.pricesFacts ? usageHistory.pricesFacts() : null; if (pf) answer = { ...answer, prices: pf }; }
     if (!onlyPivots) answer = require('../usage-history.js').machinesSaid(answer, (id) => hosts.get(id)?.name);   // a machine by the name it has now, before each folder on it too
-    res.json(onlyPivots ? pivotsOnly(answer, range.zone) : { ...answer, clock: clockOf(range, answer.range) });
+    res.json(onlyPivots ? pivotsOnly(answer, range.zone, folder) : { ...answer, clock: clockOf(range, answer.range) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 // SEVERAL SPANS IN ONE ASK (row B-6631, 主开发 r19538): what each account used today and in seven days, each beside a span of the same length (Manage agents). As four asks of the route above it was

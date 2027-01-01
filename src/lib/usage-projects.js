@@ -1,26 +1,17 @@
 // WHAT WAS DONE IN A FOLDER (the person's question of 2027-01-01 at the Usage window's «By project»: a row was one path of another computer, and nothing said of which computer, which program, which conversation). A look at a row names the three
-// conversations that used most there; a press opens a small menu of the three, for a tip cannot be pressed. PURE: imports nothing but PURE, touches no DOM; the window (./usage-window.js) asks, draws the menu and opens.
-import { unpricedOf } from './usage-cost-words.js';
+// conversations that used most there; a press opens a small menu of the three, for a tip cannot be pressed. Who they are the hub picks (only=folder: src/usage-history.js _folderEnd). PURE: imports nothing, touches no DOM; the window
+// (./usage-window.js) asks, draws the menu and opens.
 
-/** the two crosses that say it: asked for at the first look at a folder, never with a load */
-export const FOLDER_CROSSES = 'session:project,session:origin';
+/** how long a hand stays at a folder before who used it is asked: one that only passes asks nothing */
+export const FOLDER_DWELL_MS = 500;
+/** the measure that the three are picked by, where a panel shows `metric`: of a ratio, or of how many conversations, one conversation has no part; and a price that is not known is none to pick by */
+export const folderMeasure = (metric, pricesHeld = false) => ({ cacheHitRatio: 'totalTokens', sessions: 'requests', ...(pricesHeld ? { cost: 'totalTokens' } : {}) })[metric] || metric;
+/** the hub's three, by the names that this page has for them (`sessions`: its rows by conversation; of a team its members); one that is not among those keeps the hub's */
+export function namedHere(top, sessions) {
+  const want = new Set((top || []).map((x) => x.key)), had = new Map(); for (const r of sessions || []) for (const m of r.team ? r.members || [] : [r]) if (want.has(m.key) && (r.team || !had.has(m.key))) had.set(m.key, m.name);
+  return (top || []).map((x) => ({ ...x, name: had.get(x.key) || x.name || null }));
+}
 const NAME_MAX = 36;
-/** a cross with the conversations down its side, one entry a conversation: of a team its members, and one that was also by itself (before it came in) once, with both added */
-function byConversation(rows) {
-  const out = new Map(); for (const r of (rows || []).flatMap((x) => (x.members && x.members.length ? x.members : [x]))) { const its = out.get(r.key) || out.set(r.key, {}).get(r.key); for (const [k, c] of Object.entries(r.cells || {})) (its[k] = its[k] || []).push(c); }
-  return out;
-}
-/** THE THREE THAT USED MOST IN `folder` → [{ key, be, name, share, helpers }], the most first. `share`: its part of all that was done there; `helpers`: the part of the conversation that its helpers did (they are counted in the conversation that
- *  started them) — null where it has none, or where a part of it has no price. `pivots`: the two crosses · `sessions`: the answer's rows by conversation, which have the names · `val`: a cell's figure by the measure that is looked at */
-export function topIn(folder, { pivots, sessions }, val) {
-  const facts = new Map(); for (const r of sessions || []) for (const m of r.team ? r.members || [] : [r]) facts.set(m.key, m);
-  const sum = (cells) => (cells || []).reduce((n, c) => n + (val(c) || 0), 0), parts = byConversation(pivots && pivots['session:origin']);
-  const all = [...byConversation(pivots && pivots['session:project'])].filter(([, its]) => its[folder]).map(([key, its]) => ({ key, used: sum(its[folder]), unpriced: its[folder].some(unpricedOf) })), whole = all.reduce((n, x) => n + x.used, 0);
-  return all.sort((a, b) => b.used - a.used || (a.key < b.key ? -1 : 1)).slice(0, 3).map(({ key, used, unpriced }) => {
-    const f = facts.get(key) || {}, its = parts.get(key) || {}, total = Object.values(its).reduce((n, cells) => n + sum(cells), 0), helped = sum(its.subagent) + sum(its.workflow);
-    return { key, be: f.be || 'claude', name: f.name || null, share: unpriced || !(whole > 0) ? null : used / whole, helpers: unpriced || !(total > 0) || !(helped > 0) ? null : helped / total };
-  });
-}
 /** a part in per cent, in whole ones: something is never «0%», and not all of it never «100%» */
 export const percent = (v) => (v >= 1 ? '100%' : v < 0.01 ? '<1%' : `${Math.min(99, Math.round(v * 100))}%`);
 /** one of the three in words: «Quay drawings · Codex · 63% of it · its helpers 40% of that» (two bare per cents side by side were read twice). `program(be)`: what the program is called */

@@ -2490,6 +2490,7 @@ class UsageHistory {
   /** The worker folded with no account / session tables: name what it could not on the answer's rows,
    *  exactly as _aggRow would have (live?.name || the row's own, live?.tail, !live; the session's meta name). */
   _fixLabels(ans) {
+    if (ans.top) { for (const r of ans.top) r.name = r.name || (this._lastMetaMap && this._lastMetaMap[r.key] && this._lastMetaMap[r.key].name) || null; return; }   // (an answer of one folder has no other rows)
     for (const r of ans.groups.account || []) if (r.deleted) { const live = this._resolveAccount(r.key); if (live) { if (live.name) r.name = live.name; r.tail = null; r.deleted = false; } }
     for (const r of ans.groups.pool || []) if (r.deleted) { const p = this._resolveAccount(r.key); if (p) { r.name = p.name || r.key; r.deleted = false; } }
     for (const r of ans.groups.session || []) if (r.team) { for (const m of r.members || []) if (!m.name) m.name = (this._lastMetaMap && this._lastMetaMap[m.key] && this._lastMetaMap[m.key].name) || null; } else { const sm = this._lastMetaMap ? this._lastMetaMap[r.key] : null; r.name = sm?.name || null; }
@@ -2944,7 +2945,7 @@ class UsageHistory {
     // On the row road a range reaching past the hot window answers the hot window's days NOW (memory, on the loop in slices) and says
     // the older days are still being read (early.olderBefore = the cutoff); the whole fold is the window's next ask.
     if (opts.early && !hotOnly) { const cut = c.cutoff; return this._hotFold({ ...opts, from: cut }).then((a) => Object.assign(a, { early: { olderBefore: cut } })); }
-    const key = JSON.stringify([opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null]);
+    const key = JSON.stringify([opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null, opts.folder || null]);
     if (!this._aggFlights) { this._aggFlights = new Map(); this._queued = 0; }
     const hit = this._aggFlights.get(key);
     if (hit) { hit.job.waiters++; this._onAbort(signal, hit.job); return hit.p; }
@@ -3017,7 +3018,9 @@ class UsageHistory {
   }
   /** `zone` (row B-6631 unit 4): whose midnight cuts the days, and whose clock says the hour and the weekday — the instance's own, handed by the route; none: UTC (a migration, a test) */
   /** `teams` (src/usage-teams.js): where it is given, what a conversation did in a team is the team's row of `session` (`team:<id>`), with its members on that row; none: a row a conversation, as every other reader of the ledger has it */
-  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null, zone = null, teams = null } = {}) {
+  /** `folder` { key, by }: WHO USED MOST IN ONE FOLDER, and nothing else (_folderEnd) */
+  _aggBegin({ from = null, to = null, backend = null, accounts = null, hostFilter = null, pivots = null, zone = null, teams = null, folder = null } = {}) {
+    if (folder) return { backend, accounts, hostFilter, folder, most: new Map(), totals: this._emptyBucket(), firstTs: null, lastTs: null, teams: teams && teams.length ? TEAMS.compile(teams) : null };
     // `origin` (2026-09-10) = which KIND of transcript the request came from:
     // 'main' (the conversation itself), 'subagent', 'workflow', or 'unknown'
     // for a row nobody can name any more (the backfill migration's honest
@@ -3051,7 +3054,9 @@ class UsageHistory {
       // Device dimension (2.128.0): 'local' = this machine, else a host id —
       // a TOP-LEVEL filter over the whole view (hosts are devices, not accounts)
       if (hostFilter && (ev.host || 'local') !== hostFilter) return;
+      if (st.folder && projectKeyOf(ev) !== st.folder.key) return;
       const priced = this._priced(ev);   // ONCE per row: every bucket below adds the same price (or the same unknown part)
+      if (st.folder) { this._folderAdd(st, ev, ev.ts, (b) => this._add(b, ev, priced)); return; }
       const thirdParty = isThirdPartyAccount(ev.acct);   // B-d578 P1-b: a provider's record — its own billing row, whatever the row stored
       this._add(totals, ev, priced);
       if (st.firstTs == null || ev.ts < st.firstTs) st.firstTs = ev.ts;
@@ -3141,7 +3146,27 @@ class UsageHistory {
       } else if (!dimMeta.session[ev.sid].project && ev.cwd) dimMeta.session[ev.sid].project = ev.cwd;
     }
   }
-  _aggEnd({ dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs, lastTs, teams, kin }) {
+  /** ONE FOLDER'S CONVERSATIONS: what each did in it, and how much of that its helpers did. A team's members stand by themselves, and one that was also by itself before it came in is one, with both added. `x`: a row or a cell, `at` its first instant */
+  _folderAdd(st, x, at, add) {
+    add(st.totals);
+    const own = st.teams ? st.teams.at(x.sid, at) : null, key = own ? own.key : x.sid;
+    let m = st.most.get(key); if (!m) st.most.set(key, m = { key, b: this._emptyBucket(), helped: null, row: null, at: Infinity, be: null, project: null, sids: new Set() });
+    add(m.b); if (x.origin === 'subagent' || x.origin === 'workflow') add(m.helped = m.helped || this._emptyBucket());
+    if (own) m.row = own.row; this._kinSaid(m, x, at);
+  }
+  /** …and the three that used most there, by one measure → { top: [{ key, be, name, share, helpers }] }, the most first. PICKED HERE: the crosses that say it are a row a conversation, megabytes for «All time», and a page needs three names.
+   *  `share`: its part of all that was done in the folder; `helpers`: the part of that which its helpers did — null where it has none, or (by cost) where a part of it has no price */
+  _folderEnd({ folder, most, totals, teams }) {
+    const by = folder.by, val = (b) => this._finalize(b)[by] || 0, whole = val(totals), first = [], before = (a, b) => a.used > b.used || (a.used === b.used && a.m.key < b.m.key);
+    for (const m of most.values()) { const x = { m, used: val(m.b) }; let i = first.length; while (i && before(x, first[i - 1])) i--; if (i < 3) { first.splice(i, 0, x); if (first.length > 3) first.pop(); } }
+    return { top: first.map(({ m, used }) => {
+      const unknown = by === 'cost' && m.b.unpricedRequests > 0, helped = m.helped ? val(m.helped) : 0, said = m.row ? this._memberSaid(teams.of(m.row), m) : { be: m.be || 'claude', name: ((this._lastMetaMap || {})[m.key] || {}).name || null };
+      return { key: m.key, be: said.be, name: said.name, share: unknown || !(whole > 0) ? null : used / whole, helpers: unknown || !(used > 0) || !(helped > 0) ? null : helped / used };
+    }) };
+  }
+  _aggEnd(st) {
+    if (st.folder) return this._folderEnd(st);
+    const { dims, dimMeta, pivotPairs, pivotAcc, totals, firstTs, lastTs, teams, kin } = st;
     const groupOut = {};
     // Sequential dims keep AXIS order (day = lexicographic/chronological,
     // hour/weekday = numeric) — cost-sorting them scrambled the hour axis in
@@ -3207,14 +3232,14 @@ class UsageHistory {
    *  signal) stops at its next slice — ABORTED. A place gone stale hands each asker to the ROW road once: its walk rebuilds the
    *  cache and re-runs (never the cells road again on the same stale place). */
   _cellsAsk(opts, signal, c, { retried = false } = {}) {
-    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null]);
+    const key = JSON.stringify(['cells', opts.early ? 'early' : null, opts.zone || null, opts.from || null, opts.to || null, opts.backend || null, opts.accounts ? [...opts.accounts].sort() : null, opts.hostFilter || null, opts.pivots || null, opts.teams || null, opts.folder || null]);
     if (!this._cellFlights) this._cellFlights = new Map();
     let f = this._cellFlights.get(key);
     if (f && f.c === c && f.pricing === this._pricing) { f.job.waiters++; this._onAbort(signal, f.job); }   // the same cache AND the same price table (an ask after a price change never takes the old table's fold)
     else {
       f = { c, pricing: this._pricing, job: { waiters: 1, started: true, cancelled: false }, p: null };
       this._onAbort(signal, f.job);   // the asker who starts it counts too (an already-gone one leaves 0: the fold stops at once)
-      f.p = this.aggregateCells(opts, { job: f.job });
+      f.p = this.aggregateCells(opts, { job: f.job, ...(opts.folder ? { sliceMs: 12 } : {}) });   // (a look at a folder is asked while a hand is on the page: short slices, as the spans')
       this._cellFlights.set(key, f);
       const fl = f, drop = () => { if (this._cellFlights.get(key) === fl) this._cellFlights.delete(key); };
       f.p.then(drop, drop);
@@ -3232,6 +3257,17 @@ class UsageHistory {
       }
       return this.aggregateAsync({ ...opts, rows: true }, { signal });
     });
+  }
+  /** the cells of one folder, by the store's own numbers: each pair of a machine and a path is compared once, and no cell of another folder is taken apart */
+  async _folderCells(U, key, breathe) {
+    const NKEY = CELL_KEYS.length, CWD = CELL_KEYS.indexOf('cwd'), HOST = CELL_KEYS.indexOf('host'), is = new Map(), out = [];
+    for (let i = 0; i < U.n; i++) {
+      const c = U.k[i * NKEY + CWD], h = U.k[i * NKEY + HOST], pair = h * 4294967296 + c; let y = is.get(pair);
+      if (y === undefined) is.set(pair, y = projectKeyOf({ cwd: U.name(c), host: U.name(h) }) === key);
+      if (y) out.push(i);
+      if ((i & 65535) === 65535) await breathe();
+    }
+    return out;
   }
   async aggregateCells(opts = {}, { sliceMs = 40, job = null } = {}) {
     this._cellFolds = (this._cellFolds || 0) + 1;   // a diagnostic count of the folds run (the row road's twin is _coldWalks)
@@ -3252,20 +3288,21 @@ class UsageHistory {
       if (this.cellsHook) await this.cellsHook();   // a test's door into the fold's slices (the row walk's is walkHook)
       if (job && job.waiters <= 0) throw Object.assign(new Error('every asker of this summary went away'), { code: 'ABORTED' });
       if (Date.now() - t0 >= sliceMs) { await new Promise((r) => setImmediate(r)); t0 = Date.now(); if (this._evCache !== c) throw Object.assign(new Error('the usage ledger was rebuilt during the read'), { code: 'STALE' }); } };
-    for (let i = 0; i < U.n; i++) {
-      const slot = U.k[i * NKEY];
+    const mine = st.folder ? await this._folderCells(U, st.folder.key, breathe) : null;   // (of one folder: its cells alone, so that no other one's quarter-hours are read by their rows)
+    for (let x = 0; x < (mine ? mine.length : U.n); x++) {
+      const i = mine ? mine[x] : x, slot = U.k[i * NKEY];
       if (slot < loSlot || slot > hiSlot || rowSlots.has(slot)) continue;
       const r = this._cellRate(U, i, spec);
       if (r === null) rowSlots.add(slot); else rates[i] = r;
       if (ends.size) { const sid = ends.get(U.k[i * NKEY + SID]), v = i * CELL_VALS.length; if (sid !== undefined && st.teams.splits(sid, U.v[v + 6], U.v[v + 7])) { rowSlots.add(slot); cut.add(slot); } }   // (one cell of two rows: its quarter-hour is folded from its requests, as where a price changed in it)
-      if ((i & 4095) === 0) await breathe();
+      if ((x & 4095) === 0) await breathe();
     }
-    const n = U.n;   // the cells as they were when the read began (a row taken meanwhile is in the next answer)
-    for (let i = 0; i < n; i++) {
-      const slot = U.k[i * NKEY];
+    const n = mine ? mine.length : U.n;   // the cells as they were when the read began (a row taken meanwhile is in the next answer)
+    for (let x = 0; x < n; x++) {
+      const i = mine ? mine[x] : x, slot = U.k[i * NKEY];
       if (slot < loSlot || slot > hiSlot || rowSlots.has(slot) || rates[i] === undefined) continue;
       this._aggCell(st, U.cell(i), rates[i]);
-      if ((i & 4095) === 0) await breathe();
+      if ((x & 4095) === 0) await breathe();
     }
     // the slots read from their ROWS — hot rows from memory; cold rows at their places BY SHARD AND RANGE, one open a shard for a batch
     // of slots (B-cdad, 主开发 r8851 (1): on a slow folder one open costs from a tenth of a second to seconds — never one a row; async:
@@ -3442,10 +3479,12 @@ class UsageHistory {
     const acctKey = ledgerKeyOf(cv);
     if (accounts && !accounts.has(acctKey)) return;
     if (hostFilter && (cv.host || 'local') !== hostFilter) return;
+    if (st.folder && projectKeyOf(cv) !== st.folder.key) return;
     const unpriced = rate === CELL_UNPRICED;   // B-d578 P1-b: counted apart, as _add counts the row — never $0
     const cost = unpriced ? 0 : (cv.i * rate.input + cv.o * rate.output + cv.cw5 * rate.cacheWrite5m + cv.cw1 * rate.cacheWrite1h + cv.cr * rate.cacheRead) / 1e6;
     const tok = unpriced ? cv.i + cv.cw5 + cv.cw1 + cv.cr + cv.o : 0;
     const addTo = (b) => { b.requests += cv.n; b.sessions.add(cv.sid); b.input += cv.i; b.cacheWrite5m += cv.cw5; b.cacheWrite1h += cv.cw1; b.cacheRead += cv.cr; b.output += cv.o; if (unpriced) { b.unpricedRequests += cv.n; b.unpricedTokens += tok; } else b.cost += cost; };
+    if (st.folder) { this._folderAdd(st, cv, cv.first, addTo); return; }
     addTo(totals);
     if (st.firstTs == null || cv.first < st.firstTs) st.firstTs = cv.first;
     if (st.lastTs == null || cv.last > st.lastTs) st.lastTs = cv.last;

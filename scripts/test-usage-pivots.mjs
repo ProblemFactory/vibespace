@@ -104,10 +104,10 @@ const judge = (w, d) => {
   const load = w.slice(w.indexOf('  const load = async () => {'), w.indexOf('  const fill = async (gen, fq) => {'));
   if (!/const eager = state\.view === 'dash' \? panelPivots\(currentPanels\(\)\)\.filter\(\(k\) => !unboundedPivot\(k\)\) : \[\];\n\s*const pivots = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.eager\]\)\];/.test(load)) bad.push('the load does not ask for held + BOUNDED crosses only');
   if ((load.match(/qs\.set\('pivot'/g) || []).length !== 1) bad.push('the load sets `pivot` other than once');
-  // (the fourth: who used most in a folder, asked when a person looks at one — scripts/test-usage-folders.mjs ③)
-  const look = w.slice(w.indexOf('  const lookInto = '), w.indexOf('  const program = ')); if (!look.includes("qs.set('pivot', FOLDER_CROSSES); qs.set('only', 'pivots');") || (w.match(/FOLDER_CROSSES/g) || []).length !== 2) bad.push('the crosses of a folder are asked for elsewhere than at a look');
+  // (who used most in a folder is no cross: the hub picks the three — scripts/test-usage-folders.mjs)
+  const look = w.slice(w.indexOf('  const lookInto = '), w.indexOf('  const program = ')); if (!look.includes("qs.set('only', 'folder'); qs.set('folder', key);") || /'pivot'/.test(look)) bad.push('a look at a folder asks for whole crosses');
   // B-54e3: the ask the window makes by itself while a walk stands: what it holds and what is drawn, never a cross nobody has looked at
-  if (!/keys = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.Object\.keys\(state\.data\.pivots \|\| \{\}\)\]\)\]\.slice\(0, 8\);\s*if \(keys\.length\) qs\.set\('pivot', keys\.join\(','\)\);/.test(w) || (w.match(/qs\.set\('pivot'/g) || []).length !== 4) bad.push('the window\'s own ask asks for other splits than those held and drawn');
+  if (!/keys = \[\.\.\.new Set\(\[\.\.\.state\.held, \.\.\.Object\.keys\(state\.data\.pivots \|\| \{\}\)\]\)\]\.slice\(0, 8\);\s*if \(keys\.length\) qs\.set\('pivot', keys\.join\(','\)\);/.test(w) || (w.match(/qs\.set\('pivot'/g) || []).length !== 3) bad.push('the window\'s own ask asks for other splits than those held and drawn');
   if (!/const unboundedPivot = \(key\) => key\.split\(':'\)\.some\(\(dim\) => dim === 'session' \|\| dim === 'project'\);/.test(w)) bad.push('the unbounded rule moved');
   const askP = w.slice(w.indexOf('  const askPivots = async () => {'), w.indexOf('  const onScreen = '));
   if (!/qs\.set\('only', 'pivots'\);/.test(askP) || !/if \(gen !== state\.gen\) return;/.test(askP) || !/missing\.map\(\(k\) => \[k, got\.pivots\[k\] \|\| \[\]\]\)/.test(askP)) bad.push('the ask is not only=pivots / not dropped when a load overtook it / can re-ask an unanswered key');

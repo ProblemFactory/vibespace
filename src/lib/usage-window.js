@@ -5,8 +5,8 @@
 import { t } from './i18n.js';
 import { num, stampAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { renderDashboard, PRESETS, destroyCharts, panelPivots, teamCell, teamPress, memberCells, ORIGIN_COLS, ORIGIN_ORDER, ORIGIN_META } from './usage-dashboard.js';
-import { folderRow, valueOf } from './usage-dashboard.js';
-import { FOLDER_CROSSES, folderShort, topIn, usedWords } from './usage-projects.js'; // PURE: who used most in a folder, and its row in words
+import { folderRow } from './usage-dashboard.js';
+import { FOLDER_DWELL_MS, folderMeasure, folderShort, namedHere, usedWords } from './usage-projects.js'; // PURE: who used most in a folder, and its row in words
 import { listedRow, openChatOf } from './team-window.js'; // THE door of a conversation by its key
 import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
@@ -189,24 +189,32 @@ export function openUsageWindow(app, opts = {}) {
     if (!r || !r.success) { showToast(t('The name was not taken away: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
     load();
   }; state.unname = unname;
-  /** WHO USED MOST IN A FOLDER (./usage-projects.js): the two crosses that say it are asked for when somebody first looks at one, and kept for as long as the figures they are of. An ask that failed is said, and a press asks again */
-  let looked = null;
-  const lookInto = (again, press = false) => {
-    const of = state.data && state.data.totals; if (looked && looked.of === of && !(press && looked.error)) { if (!looked.pivots && !looked.error) looked.wait.add(again); return looked; }
-    const mine = looked = { of, pivots: null, error: null, wait: new Set([again]) }, qs = filterQuery(); qs.set('pivot', FOLDER_CROSSES); qs.set('only', 'pivots');
-    fetchJson('/api/usage-stats?' + qs.toString()).then((got) => { if (!alive() || looked !== mine) return; if (!got || got.error || !got.pivots) mine.error = got?.error || t('the server did not answer'); else mine.pivots = got.pivots; for (const w of mine.wait) w(); });
-    return mine;
+  /** WHO USED MOST IN A FOLDER (./usage-projects.js): the hub picks the three (only=folder, a few hundred bytes), of one folder by one measure. Asked once a hand has stayed half a second at the folder (`still()`: it is there yet), or at once where it is
+   *  pressed, and kept for as long as the figures they are of. An ask that failed is said, and a press asks again. → { top } | { error } | {} : not known yet, `again()` is called when it is */
+  let looked = { of: null, got: new Map(), at: null, owed: new Map() };
+  const lookInto = (key, metric, again, still = null) => {
+    const of = state.data && state.data.totals, by = folderMeasure(metric, PRICES_HELD), id = JSON.stringify([by, key]), calm = () => { for (const tm of looked.owed.values()) clearTimeout(tm); looked.owed.clear(); };
+    if (looked.of !== of) { calm(); looked = { of, got: new Map(), at: null, owed: new Map() }; }
+    const mine = looked, its = mine.got.get(id); if (its && !(!still && its.error)) { if (its.wait) its.wait.add(again); return its; }
+    const ask = () => {
+      const one = { wait: new Set([again]) }, qs = filterQuery(); mine.got.set(id, one); clearTimeout(mine.owed.get(id)); mine.owed.delete(id); qs.set('only', 'folder'); qs.set('folder', key); qs.set('by', by);
+      fetchJson('/api/usage-stats?' + qs.toString()).then((got) => { if (!alive() || looked !== mine) return; const all = one.wait; one.wait = null; if (!got || got.error || !got.top) one.error = got?.error || t('the server did not answer'); else one.top = got.top; for (const w of all) w(); });
+      return one;
+    };
+    if (!still) return ask();
+    if (mine.at !== key) { calm(); mine.at = key; }
+    if (!mine.owed.has(id)) mine.owed.set(id, setTimeout(() => { mine.owed.delete(id); if (alive() && looked === mine && still()) ask(); }, FOLDER_DWELL_MS));
+    return {};
   };
-  const program = (be) => getBackendMeta(be).label, partBy = { cacheHitRatio: 'totalTokens', sessions: 'requests' };   // (of a ratio, or of how many conversations, one conversation has no part)
-  const three = (key, metric, its) => topIn(key, { pivots: its.pivots, sessions: state.data?.groups?.session }, (c) => (metric === 'cost' ? barVal(c, metric) : valueOf(c, partBy[metric] || metric)));
+  const program = (be) => getBackendMeta(be).label, three = (its) => namedHere(its.top, state.data?.groups?.session);
   const convOf = (x) => `${x.be}:${x.key}`, opens = (x) => !!listedRow(app.sidebar, convOf(x));
   const folders = {
-    said(key, metric, again) { const its = lookInto(again); if (its.error) return [t('Could not load usage: {msg}', { msg: its.error })]; if (!its.pivots) return [t('Loading…')]; const most = three(key, metric, its); return [t('Used most in it:'), ...most.map((x) => usedWords(x, t, program)), ...(most.some(opens) ? [t('Press to open one of them')] : [])]; },
+    said(key, metric, again, still) { const its = lookInto(key, metric, again, still); if (its.error) return [t('Could not load usage: {msg}', { msg: its.error })]; if (!its.top) return [t('Loading…')]; const most = three(its); return [t('Used most in it:'), ...most.map((x) => usedWords(x, t, program)), ...(most.some(opens) ? [t('Press to open one of them')] : [])]; },
     press(key, metric, at, second = false) {
       if (second && !document.querySelector('.usage-folder-menu')) return;   // (put away while the answer was on its way)
-      const its = lookInto(() => folders.press(key, metric, at, true), !second), r = (state.data?.groups?.project || []).find((x) => x.key === key) || { key };
-      const most = its.pivots ? three(key, metric, its) : [], line = (x) => { const label = usedWords(x, t, program); return opens(x) ? { label, action: () => openChatOf(app, convOf(x), x.name || '') } : { label, off: t('not on this page’s list of conversations now') }; };
-      const lines = its.error ? [{ caption: t('Could not load usage: {msg}', { msg: its.error }) }] : !its.pivots ? [{ caption: t('Loading…') }] : [{ caption: most.some(opens) ? t('Used most in it, press one to open it:') : t('Used most in it:') }, ...most.map(line)];
+      const its = lookInto(key, metric, () => folders.press(key, metric, at, true), second ? () => false : null), r = (state.data?.groups?.project || []).find((x) => x.key === key) || { key };
+      const most = its.top ? three(its) : [], line = (x) => { const label = usedWords(x, t, program); return opens(x) ? { label, action: () => openChatOf(app, convOf(x), x.name || '') } : { label, off: t('not on this page’s list of conversations now') }; };
+      const lines = its.error ? [{ caption: t('Could not load usage: {msg}', { msg: its.error }) }] : !its.top ? [{ caption: t('Loading…') }] : [{ caption: most.some(opens) ? t('Used most in it, press one to open it:') : t('Used most in it:') }, ...most.map(line)];
       showContextMenu(at.x, at.y, [{ caption: r.name || r.key }, ...lines], 'context-menu', { extraClass: 'usage-folder-menu' });
     },
   };

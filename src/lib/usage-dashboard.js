@@ -208,11 +208,11 @@ function teamTips(opts, rows, { go, metric, of = (i) => (rows[i] && rows[i].raw 
   opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && teamAt(els[0].index) ? 'pointer' : ''; };
 }
 
-/** A FOLDER IN A CHART (the person's question of 2027-01-01): the tip of it names the three conversations that used most there, its press opens the menu of them. `keys[i]`: the folder behind category i · `folders` { said(key, metric, again), press(key, metric, at) }: the window's (./usage-window.js), which asks who they are at the first look */
+/** A FOLDER IN A CHART (the person's question of 2027-01-01): the tip of it names the three conversations that used most there, its press opens the menu of them. `keys[i]`: the folder behind category i · `folders` { said(key, metric, again, still), press(key, metric, at) }: the window's (./usage-window.js), which asks who they are once a hand has stayed there (`still()`) */
 function folderTips(opts, keys, { folders, metric, side = null, rows = [] }) {
   if (side) opts.scales.y.ticks.callback = (i) => (rows[i] ? folderFit(rows[i], (side.clientWidth || 800) / 2 - 20) : '');   // (half of the chart is the most that it gives to the names; the tip has each whole)
   if (!folders) return;
-  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { const key = keys[ctx.dataIndex]; return key === undefined ? [] : folders.said(key, metric(ctx).key, () => { try { ctx.chart.update('none'); } catch { /* drawn anew meanwhile */ } }); };
+  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { const key = keys[ctx.dataIndex]; return key === undefined ? [] : folders.said(key, metric(ctx).key, () => { try { ctx.chart.update('none'); } catch { /* drawn anew meanwhile */ } }, () => (ctx.chart.getActiveElements() || []).some((x) => x.index === ctx.dataIndex)); };
   opts.onClick = (e, els, chart) => { const key = els && els[0] ? keys[els[0].index] : undefined; if (key === undefined) return; if (chart && chart.tooltip) setTimeout(() => { try { chart.tooltip.setActiveElements([], { x: 0, y: 0 }); chart.update('none'); } catch { /* drawn anew meanwhile */ } }, 0);   /* (the tip says the same three: it gives way to the menu, once the chart is through with this press) */ folders.press(key, metric({ datasetIndex: els[0].datasetIndex }).key, { x: e.native?.clientX || 0, y: e.native?.clientY || 0 }); };
   opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && keys[els[0].index] !== undefined ? 'pointer' : ''; };
 }
@@ -220,8 +220,8 @@ function folderTips(opts, keys, { folders, metric, side = null, rows = [] }) {
 export function folderRow(el, key, metric, folders) {
   const face = el.tagName === 'TR' ? el.firstElementChild : el, name = el.querySelector('.usage-bar-label, .udash-td-key') || el, first = name.title; el.classList.add('usage-folder');   // (the name has a hover of its own, and the hand stands there: it says both)
   face.tabIndex = 0; face.setAttribute('role', 'button'); face.setAttribute('aria-haspopup', 'menu');   // (a table's line stays a line to who hears it)
-  const say = () => { el.title = name.title = [first, ...folders.said(key, metric, say)].filter(Boolean).join('\n'); }, press = (at) => folders.press(key, metric, at);
-  el.addEventListener('mouseenter', say); face.addEventListener('focus', say);
+  let here = false; const say = () => { el.title = name.title = [first, ...folders.said(key, metric, say, () => here)].filter(Boolean).join('\n'); }, press = (at) => folders.press(key, metric, at);
+  for (const [on, off, x] of [['mouseenter', 'mouseleave', el], ['focus', 'blur', face]]) { x.addEventListener(on, () => { here = true; say(); }); x.addEventListener(off, () => { here = false; }); }
   el.addEventListener('click', (e) => { if (!String(window.getSelection?.() || '')) press({ x: e.clientX, y: e.clientY }); });   // (words being marked with the mouse are no press)
   el.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); const b = el.getBoundingClientRect(); press({ x: b.left + 24, y: b.bottom }); });
 }
@@ -284,7 +284,7 @@ function sortRowsBy(rows, mode, val) {
   else rows.sort((a, b) => val(b) - val(a));
 }
 
-export function valueOf(r, metric) {
+function valueOf(r, metric) {
   if (metric === 'cacheHitRatio') {
     const denom = (r.cacheRead || 0) + (r.input || 0) + (r.cacheWrite || 0);
     return denom ? (r.cacheRead || 0) / denom : (r.cacheHitRatio || 0);
