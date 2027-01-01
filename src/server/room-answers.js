@@ -18,10 +18,11 @@
  * A TURN THAT IS CUT SHORT: its program ended with it, and no record says so (src/server/conversation-deliver.js onProcessGone). Its lines are written as stopped. No later turn's words answer those, but the turn's that the hub's own «continue» began.
  * AN END THAT CAME FIRST. A short turn is over before the hub has written down that its agent took the line in: at its end nothing is owed yet. So the last end of each chat is kept, and asked once more when a line is written as taken in from
  * before it (`takenLate`). What was settled by then is on the row, so nobody is answered twice; and a room that hears of that end after another had its words does not get them as well (`used`).
- * WHAT THE PERSON SAYS TO THAT MEMBER ALONE stands in its chat, and its answer too; that one came is news in the small room of the two all the same (`talkSaid`, the rule: src/team-room.js isNews). So is what it marked for them at the end of a turn that somebody else began (src/to-user.js), where it may speak to them unasked.
+ * WHAT THE PERSON SAYS TO THAT MEMBER ALONE stands in its chat, and its answer too; that one came is news in the small room of the two all the same (`talkSaid`, the rule: src/team-room.js isNews). So is what it marked for them at the end of a turn that somebody else began (src/to-user.js), where it may speak to them unasked; and the next words behind a question of theirs that got none (src/talk-said.js owedIn), which need no such right: they asked.
  */
 const OWED = require('../room-owed.js');
 const { lastTurn, lastMarked, typedOn } = require('../private-room.js');
+const { lastOwed } = require('../talk-said.js');
 const { isNews, newsOf } = require('../team-room.js');
 const { endFacts } = require('./turn-facts.js');
 const BEGINS = require('./prompt-begins.js');
@@ -66,7 +67,7 @@ function create({ groups, update, append, aloneOf = () => null, speaks = () => n
   async function talkSaid(cid, session, at) {
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-    const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
+    const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastOwed(listOf(session), { until: at }) || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
     if (marked && speaks(cid) === false) { if (session) session._markUnheard = 'right'; return null; }   // (it is told so with its next turn: src/agent-routes.js)
     if (!isNews(room, turn)) return null;
     return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = newsOf(g, turn, at, (gr.ownerRead && Number(gr.ownerRead[g.id])) || 0); return wrote([g.id]); });

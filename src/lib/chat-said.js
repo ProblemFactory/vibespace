@@ -5,7 +5,7 @@ import { showContextMenu, showImageOverlay, showToast } from './utils.js';
 import { clockOf, dateOf } from './page-time.js';
 import { inboxModel } from './user-todos-actions.js';
 import { t, tc } from './i18n.js';
-import { linesOf, firstLine, isFor, nowOf, onItsWay, requestOf, withSends } from '../talk-said.js';
+import { linesOf, firstLine, isFor, nowOf, onItsWay, owedIn, requestOf, withSends } from '../talk-said.js';
 import { helperAskHead } from '../helper-ask.js';
 import { rowWords, wrapperWords } from './notice-words.js';
 import { requestPre } from './chat-renderers.js';
@@ -109,8 +109,8 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   };
   const sigOf = (x) => (x.k === 'typed' ? `${x.at} ${x.line.text.length} ${x.line.pictures || 0} ${(x.to || []).length} ${x.line.state || ''} ${x.line.cut ? 1 : ''}` : x.k === 'answer' ? JSON.stringify([x.said || x.turn.said, x.turn.until, x.turn.until ? x.turn.steps : 0, (x.turn.hands || []).length, x.turn.stopped, x.turn.failed]) : x.k === 'answers' ? JSON.stringify([x.items.map((u) => [u.who, u.said, u.until, u.failed]), x.of.to.map((k) => [(store.now(k) || {}).now?.does, unknown(k, x), (store.now(k) || {}).unread])]) : x.k === 'told' ? `${x.items.length} ${x.at} ${x.items[x.items.length - 1].text.length} ${x.items.map((i) => whyWords(i.turn).length).join()}` : x.ask.c ? x.ask.c.kind : JSON.stringify([x.ask.open, x.ask.e.item.status, x.ask.e.item.resolvedAt]));   // (…the card of a program that waits stays as it is, with what is typed in it, until the program goes on)
 
-  function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked || isFor(u)))); const all = who ? turns : withSends(turns, store.sends()); if (who) withSends(store.all().flatMap((k) => (store.now(k) || { turns: [] }).turns), store.sends());   // (of a word that went to several the talk with one of them says so)
-     return linesOf(all, asks(), { one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person, or marks for them, is for them)
+  function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), owes = new Map(parts.flatMap(([, p]) => [...owedIn(p.turns)])), paid = new Set([...owes.values()].flat()), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked || isFor(u) || paid.has(u)))); const all = who ? turns : withSends(turns, store.sends()); if (who) withSends(store.all().flatMap((k) => (store.now(k) || { turns: [] }).turns), store.sends());   // (of a word that went to several the talk with one of them says so)
+     return linesOf(all, asks(), { owes, one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person, or marks for them, is for them)
   function draw() {
     if (signal.aborted) return; owed = false; const was = pinned, held = was ? null : [...list.children].find((e) => e._id && e.offsetTop + e.offsetHeight > list.offsetTop + list.scrollTop), off = held ? held.offsetTop - list.scrollTop : 0, xs = lines(), els = []; let day = null;   // (`held`: the line that a reader further up has at the top stays where it is, whatever is laid in above it)
     for (const x of xs) {
