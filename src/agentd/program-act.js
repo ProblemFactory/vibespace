@@ -9,6 +9,7 @@
  */
 const { spawn } = require('child_process');
 const path = require('path');
+const PI = require('../proc-identity.js');
 const KEEP = 12, WAIT_MAX = 30 * 1000;
 
 /** what the hub's starter does, in this process: one program, bounded, its whole environment handed in (src/server/child-starter.js run). It leads a group of its own, and past its bound the whole group ends: an npm starts programs of its own,
@@ -16,12 +17,15 @@ const KEEP = 12, WAIT_MAX = 30 * 1000;
 const GROUPS = process.platform !== 'win32';
 function run(file, args, { timeoutMs, termFirst = 2000, maxBuffer = 64 * 1024, env, onLateExit = () => { } } = {}) {
   return new Promise((resolve) => {
-    let c = null, out = '', err = '', done = false, late = false, gone = false, swept = false, t = null, k = null;
+    let c = null, out = '', err = '', done = false, late = false, gone = false, swept = false, t = null, k = null, since = null;
     const said = (r) => { if (done) return; done = true; clearTimeout(t); resolve({ stdout: out, stderr: err, ...r }); };
     const more = (was, d) => (was + d).slice(-maxBuffer);
     const free = () => { if (late && gone && swept) onLateExit(); };   // (its place is free once its leader has ended and the whole group was told for good)
-    const end = (sig) => { try { if (GROUPS) process.kill(-c.pid, sig); else c.kill(sig); } catch { /* it has ended */ } };
+    // while its leader is not seen to have ended, the group is ours. Behind that its number is ours only as long as no process holds it and one that is no older than the leader was is in that group; where nobody can read that (a Mac), no more is sent
+    const left = () => { try { const st = PI.stateOf(c.pid); return !(st && st !== 'Z') && since !== null && PI.membersOf({ pgid: c.pid, since }).length > 0; } catch { return false; } };
+    const end = (sig) => { if (GROUPS && gone && !left()) return; try { if (GROUPS) process.kill(-c.pid, sig); else c.kill(sig); } catch { /* it has ended */ } };
     try { c = spawn(file, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: GROUPS }); } catch (e) { said({ code: null, started: false, error: (e && (e.code || e.message)) || 'error' }); return; }
+    if (GROUPS && c.pid) { try { since = PI.starttimeOf(c.pid); } catch { since = null; } }
     c.on('error', (e) => said({ code: null, started: false, error: (e && (e.code || e.message)) || 'error' }));   // (first: a program that could not be started has no pipes, and says so here)
     c.stdout?.on('data', (d) => { out = more(out, d); }); c.stderr?.on('data', (d) => { err = more(err, d); });
     t = setTimeout(() => { late = true; end('SIGTERM'); k = setTimeout(() => { end('SIGKILL'); swept = true; free(); }, termFirst); said({ code: null, timedOut: true }); }, timeoutMs);   // (the second word goes to the group also where its leader has ended: one of it may not have heard the first)

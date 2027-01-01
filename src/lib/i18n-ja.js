@@ -21784,7 +21784,6 @@ export default {
   "resets {when}": "{when} にリセット",
   "1 conversation": "1 件の会話",
   "billed per use now": "今は従量課金",
-  "the subscription is not active": "サブスクリプションが有効ではありません",
   "read {when}": "{when}に読み取り",
   "All usage…": "すべての使用量…",
   "Subscriptions": "サブスクリプション",

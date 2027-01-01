@@ -21785,7 +21785,6 @@ export default {
   "resets {when}": "{when} 重置",
   "1 conversation": "1 个会话",
   "billed per use now": "正在按量收费",
-  "the subscription is not active": "订阅已失效",
   "read {when}": "{when}读到的",
   "All usage…": "全部用量…",
   "no member": "没有成员",
