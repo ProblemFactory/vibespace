@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { standInsOnly, standInReach } from './lib/standin-reach.mjs';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8'), M = mutantCopies('machine-programs', REPO), ROOT = scratchDir('machine-programs');
@@ -31,14 +32,34 @@ const F = require(path.join(REPO, FACTS)), P = require(path.join(REPO, PLAN)), A
 const RAN = path.join(ROOT, 'ran.txt'), ran = () => { let t = ''; try { t = fs.readFileSync(RAN, 'utf8'); fs.writeFileSync(RAN, ''); } catch { } return t.trim().split('\n').filter(Boolean); };
 const file = (p, text, mode = 0o755) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text, { mode }); return p; };
 const program = (p, name, says, more = '') => file(p, `#!/bin/sh\necho "${name} $*" >> '${RAN}'\n${more}\n[ "$1" = --version ] && printf '%s\\n' ${says ? `'${says}'` : ''}\nexit 0\n`);
-const BASE = '/usr/bin:/bin';
-/** a machine: its home, and a login shell whose rc puts `first` before everything */
-const machine = (name, { first = [], rc = '', shell = '/bin/sh', env = {} } = {}) => {
-  const home = path.join(ROOT, name); fs.mkdirSync(home, { recursive: true }); const lines = `echo "a banner of this person's rc"\nPATH="${[...first, '$PATH'].join(':')}"\nexport PATH\n${rc}\n`; for (const f of ['.profile', '.bash_profile', '.zprofile']) fs.writeFileSync(path.join(home, f), lines);
-  const e = { HOME: home, SHELL: shell, PATH: BASE, ...env }, sh = (script, ms) => new Promise((r) => execFile('/bin/sh', ['-c', script], { env: e, timeout: ms, maxBuffer: 4e6 }, (err, out) => r(err ? null : String(out))));
+// NO PROGRAM OF THIS MACHINE IS IN REACH. A login shell reads the machine's own profile first, and that lays the folder of its real programs on the PATH, whatever PATH the shell was given; the finder of node lays node's own folder there, where npm puts such
+// programs. So each home here SETS the whole PATH behind that profile: its own folders, and TOOLS: links to the few programs that the texts ask for, a node among them. `npm` is one of the names: the machine's own would take the machine's own program off.
+const TOOLS = path.join(ROOT, 'tools'), LAID = { PATH: TOOLS }; fs.mkdirSync(TOOLS, { recursive: true }); fs.symlinkSync(process.execPath, path.join(TOOLS, 'node'));
+for (const t of 'sh bash dash zsh env printenv printf echo cat head tail cut tr sed grep awk sort wc ls mkdir rm ln cp mv chmod touch stat readlink realpath dirname basename id getent uname timeout perl ps sleep true test find tty stty'.split(' ')) { const at = ['/usr/bin', '/bin'].map((d) => path.join(d, t)).find((p) => fs.existsSync(p)); if (at) fs.symlinkSync(at, path.join(TOOLS, t)); }
+standInsOnly({ names: ['claude', 'codex', 'gemini', 'agy', 'opencode', 'npm'], searchPath: [LAID.PATH], roots: [ROOT] });
+// …AND EACH START IS LOOKED AT BEFORE IT IS MADE: a text that asks versions names every program by its path (the road of ssh writes its bytes as numbers: read back first), the act hands over its own. One outside this suite's folder ends the suite, and nothing of it is started
+const NAMES = ['claude', 'codex', 'gemini', 'agy', 'opencode', 'npm'], real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } }, OURS = real(ROOT) + path.sep, strange = (p) => !real(p).startsWith(OURS);
+const named = (text) => { const script = text.replace(/\\0([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8))), its = [...script.matchAll(/\( p=['\\]+(\/[^'\\]*)/g)].map((m) => m[1]); return script.includes('"$p" --version') && !its.length ? ['/a path that is not read'] : its; };
+const guard = (paths) => { const bad = paths.filter(strange); if (!bad.length) return; console.error(`  ✗ a program of this machine would be started: ${[...new Set(bad.map((p) => path.basename(p)))].join(', ')}`); console.log('  IT WAS NOT STARTED: this suite runs with stand-ins only\n\n1 FAILED'); process.exit(1); };
+const BASE = LAID.PATH;
+/** a machine: its home, and a login shell whose rc says the whole PATH: `first`, then TOOLS. `keeps`: it keeps what the profile laid, as a person's own does */
+const machine = (name, { first = [], rc = '', shell = '/bin/sh', env = {}, keeps = false } = {}) => {
+  const home = path.join(ROOT, name); fs.mkdirSync(home, { recursive: true }); const lines = `echo "a banner of this person's rc"\nPATH="${[...first, keeps ? '$PATH' : TOOLS].join(':')}"\nexport PATH\n${rc}\n`; for (const f of ['.profile', '.bash_profile', '.zprofile', '.zshrc', '.zlogin']) fs.writeFileSync(path.join(home, f), lines);
+  const e = { ...LAID, HOME: home, SHELL: shell, ...env }, sh = (script, ms) => new Promise((r) => { guard(named(script)); execFile('/bin/sh', ['-c', script], { env: { ...e }, timeout: ms, maxBuffer: 4e6 }, (err, out) => r(err ? null : String(out))); });
   return { home, env: e, sh };
 };
 const strip = (rows) => Object.fromEntries(Object.entries(rows).map(([id, { userLocal, ...r }]) => [id, { ...r, where: { ...r.where, at: 0 } }]));
+
+console.log('⓪ no program of this machine is in reach');
+{
+  // what each login shell really holds behind the machine's profile, and what the finder of node adds: read before any program is asked for (the name that is looked for is nobody's)
+  const pathsOf = async (o = {}) => { const all = []; for (const shell of ['/bin/bash', '/bin/dash', '/usr/bin/zsh', '/bin/sh'].filter((x) => fs.existsSync(x))) { const m = machine(`reach-${path.basename(shell)}${o.keeps ? '-keeps' : ''}`, { shell, ...o }), k = F.create({ sh: m.sh, here: true }); await k.look({ nobody: 'vs-nobody-here' }); const its = (k.known('nobody') || {}).searched; if (!its) throw new Error(`the PATH of ${path.basename(shell)} was not read`); all.push(its); }
+    const m = machine(`reach-finder${o.keeps ? '-keeps' : ''}`, o), says = String(await m.sh(`sh -lc '${require(path.join(REPO, 'src/remote-prelude.js')).buildRemoteShellPrelude({ toolsOnPath: true, withNodeFinder: true })}printf "\\nVS=%s\\n" "$PATH"'`, 9000)), its = (says.match(/^VS=(.+)$/m) || [])[1]; if (!its) throw new Error('the PATH behind the finder of node was not read'); return [...all, its]; };
+  const paths = await pathsOf(); standInsOnly({ names: NAMES, searchPath: paths, roots: [ROOT] }); ok(paths.length >= 3 && paths.every((p) => p.split(':').includes(TOOLS)), 'every login shell here, and the PATH with the finder of node, hold this suite\'s own folders alone', paths.length);
+  // RED: a home that keeps what the profile laid, as every home here did; the profile's part is a folder outside, with a program in it
+  const ELSE = scratchDir('machine-programs-elsewhere'); program(path.join(ELSE, 'claude'), 'claude', '9.9.9'); const kept = await pathsOf({ keeps: true, env: { PATH: `${ELSE}:${TOOLS}` } }), found = standInReach({ names: NAMES, searchPath: kept, roots: [ROOT] }); ok(found.some((f) => f.name === 'claude' && f.kind === 'real'), 'RED (a home that keeps what the machine\'s profile laid): a program from outside is in reach', found.map((f) => [f.name, f.kind]));
+  const says = F.saysScript([{ id: 'claude', path: path.join(ELSE, 'claude') }, { id: 'codex', path: path.join(ROOT, 'x/codex') }]); ok(J(named(says).map(strange)) === J([true, false]) && J(named(RC.remoteCommand(RC.ARGV_SCRIPT, ['sh', '-c', says])).map(strange)) === J([true, false]) && J(named('x; "$p" --version').map(strange)) === J([true]), 'and a text that would start it is known before it runs, on both roads; one whose paths cannot be read counts as one', named(says).map((p) => path.basename(p)));
+}
 
 console.log('① one text, two roads');
 {
@@ -100,7 +121,7 @@ const npmAt = (prefix, { next = '0.153.0', slow = 0 } = {}) => { const pk = '$P/
 const box = (name, { mod = A, slow = 0, refuse = () => null } = {}) => {
   const m = machine(name, { first: ['$HOME/.local/bin', '$HOME/npm/bin'] }), lb = path.join(m.home, '.local/bin'), vs = path.join(m.home, '.local/share/claude/versions'); npmAt(path.join(m.home, 'npm'), { slow }); execOnce(path.join(m.home, 'npm/bin/npm'), '0.152.0');
   for (const v of ['2.1.8', '2.1.9']) program(path.join(vs, v), 'claude', v, `[ "$1" = update ] && { cp "$0" "${vs}/2.1.10"; sed -i 's/2\\.1\\.9/2.1.10/g' "${vs}/2.1.10"; ln -sfn "${vs}/2.1.10" "${lb}/claude"; }`); fs.mkdirSync(lb, { recursive: true }); fs.symlinkSync(path.join(vs, '2.1.9'), path.join(lb, 'claude')); file(path.join(m.home, '.claude/settings.json'), '{}'); file(path.join(m.home, '.codex/auth.json'), '{}');
-  const keeper = F.create({ sh: m.sh, here: true, refuse }), act = mod.create({ keeper: () => keeper, refuse, env: () => m.env, home: m.home }); return { ...m, act, lb, vs, keeper };
+  const keeper = F.create({ sh: m.sh, here: true, refuse }), act = mod.create({ keeper: () => keeper, refuse, env: () => m.env, home: m.home, start: (f, args, o) => { guard([f]); return mod.run(f, args, o); } }); return { ...m, act, lb, vs, keeper };
 };
 function execOnce(npm, v) { const t = fs.readFileSync(npm, 'utf8'); fs.writeFileSync(npm, t.replaceAll('0.153.0', v).replace(/sleep \d+/, 'sleep 0')); execFileSync('/bin/sh', [npm, 'install']); fs.writeFileSync(npm, t); fs.chmodSync(npm, 0o755); }
 const ended = async (act, r, ms = 9000) => { for (const t = Date.now(); Date.now() - t < ms;) { const x = await act.ask({ action: 'wait', run: r.run, waitMs: 2000 }); if (x.done) return x; } return null; };
