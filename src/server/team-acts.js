@@ -674,7 +674,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   }
 
   /** SOMEBODY CAME INTO A TEAM, by whichever road (src/task-groups.js onCameIn): what the person had picked for it stands, and it does no more by itself than its lead and its label let it, from now on and not from the next change of the list of sessions. A moment later, for the label comes behind the list */
-  const cameIn = (T, keys, how) => { values.cameIn(T, keys, how); setImmediate(() => { tighten(T).catch((e) => log(`${T}: the mode of one that came into it could not be looked at (${(e && (e.code || e.name)) || 'an error'})`)); }); };
+  const cameIn = (T, keys, how) => { values.cameIn(T, keys, how); setImmediate(() => { tighten(T).catch((e) => log(`${T}: the mode of one that came into it could not be looked at (${(e && e.code) || 'an error'})`)); }); };
   return { cameIn, nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, openByYou, takeInByYou, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
