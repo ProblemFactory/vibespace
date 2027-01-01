@@ -1,6 +1,6 @@
 // WHAT ONE OF A TEAM MAY DO BY ITSELF, ON WHICH MODEL, AND HOW HARD IT THINKS (row B-5418), line by line in its panel: what holds for it now, who set it, and the press that changes it. What nobody picked for it follows its label, or the whole team (./team-values.js); what the person picked stands over both, and over what whoever leads picked (../team-tree.js `has`; 主开发 r20054).
 // PICKED BY THE PERSON'S OWN HAND IN ITS WINDOW COUNTS AS THE PERSON'S TOO, so one change in passing would hold for ever and nobody knew: beside «set by you» stands the press that gives it back to the lead, whose word holds again at once (主开发 r20059).
-// THE HUB: POST /api/teams/:id/value { member, k: 'mode' | 'model' | 'effort', v } (`v` null: the person's own pick is taken back) → { ok, next?: it does not run, so from its next start on }.
+// THE HUB: POST /api/teams/:id/value { member, k: 'mode' | 'model' | 'effort', v } (`v` null: the person's own pick is taken back) → { ok, next?: from its next start on; of a mode given back mode, runsIn?: its program did not take it, so it goes on in this one till then, waits?: it has not said yet whether it takes it }.
 import { createPopover, escHtml, fetchJson, showToast } from './utils.js';
 import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
@@ -46,10 +46,12 @@ export function oneChoices(c, m, k) {
 }
 
 const send = (c, m, k, v) => fetchJson(`/api/teams/${encodeURIComponent(c.id)}/value`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: m.key, k, v }) });
+/** since when it holds, where that is not now: one that its program refused goes on in another mode till it is started again, and «from its next start on» alone left that unsaid */
+export const sinceWhen = (c, m, r) => (r.runsIn ? t('now it still runs in “{mode}”, until its next start', { mode: wordsOf(c, m, 'mode', r.runsIn, true) }) : r.waits ? t('its program has not changed over yet') : r.next ? t('from its next start on') : '');
 /** it is set, or given back (`v` null), and said, with the press that makes it as it was */
 async function sets(c, m, k, v, then) {
   const own = pickOf(c, m, k), mine = !!own && own.by === 'you', was = !mine ? null : own.set !== undefined ? own.set : own.v, lost = k === 'mode' && mine && !!own.hand && (m.backend !== MODES_OF || !MODES.includes(was)), r = await send(c, m, k, v); if (!r || !r.ok) { showToast(v === null && r && r.code === 'mode_not_known' ? t('How far the lead may go is not known just now, so nothing was given back. Try again.') : teamNo(r), { type: 'error' }); return false; } then();
-  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? wordsOf(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : wordsOf(c, m, k, v)}${r.next ? ` · ${t('from its next start on')}` : ''}`;
+  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? wordsOf(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : wordsOf(c, m, k, v)}${sinceWhen(c, m, r) ? ` · ${sinceWhen(c, m, r)}` : ''}`;
   if (lost || (k === 'mode' && !m.runs)) showToast(said); else sayUndo(said, back); return true;   // (a mode of another program's own is picked in its window alone, and of one that does not run none is set here: no press could bring it back)
 }
 function oneBox(btn, c, m, k, then) {
