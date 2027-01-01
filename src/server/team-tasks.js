@@ -101,7 +101,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !(b.B.tasks.size || b.B.notes.size) || team.raw.archived) return; const out = [], goneOn = new Map(store().ledOf(T).members.filter((m) => m.goneOn).map((m) => [m.key, m.goneOn]));
     const named = new Set([...b.B.notes.keys(), ...BOOK.open(b.B).flatMap((x) => [...x.have.filter((w) => !w.gone).map((w) => w.key), ...(x.giver && x.giver !== BOOK.YOU ? [x.giver] : [])])]);
     for (const key of named) { let k = key; for (let i = 0; i < 20 && goneOn.has(k); i++) k = goneOn.get(k); if (!team.here.includes(k)) k = nowOf(k, b.B, team) || k; if (k !== key && team.here.includes(k)) out.push({ did: 'moved', by: BOOK.YOU, from: key, to: k }); }   // (an id that changed while this file was not read, or while the Task Groups were not: by the list of the changed ids, before it is said that anybody left)
-    write(b, out); write(b, BOOK.leaves(b.B, team.here)); write(b, BOOK.comes(b.B, team.here)); if (b.B.tasks.size) tellJudges(T);
+    write(b, out); write(b, BOOK.leaves(b.B, team.here)); write(b, BOOK.comes(b.B, team.here)); if (b.B.tasks.size) { tellJudges(T); tellGivers(T); }
   }
   /** what that one is called now, where the list of the changed ids says so and that one is here → its key | null */
   function nowOf(key, B, team) { const i = key.indexOf(':'), at = Math.max(0, ...BOOK.open(B).flatMap((x) => x.life.filter((y) => y.who && y.who.key === key).map((y) => y.at))), is = i > 0 ? SB.doersNow(namesNow, [{ id: key.slice(i + 1), at }])[0] : null; return is && is.id ? team.here.find((k) => sameConversation(k, `${key.slice(0, i)}:${is.id}`)) || null : null; }
@@ -124,6 +124,14 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
       const set = team.here.includes(key) ? marksOf(T, BOOK.waitsFor(b.B, key, team)) : [], is = set.join(' '); if ((had.get(key) || '') === is) continue;
       try { if (roads.waits(key, set.length ? judgeText(b.B, key, team) : null, set.length ? set : (had.get(key) || '').split(' ')) !== false) { if (is) had.set(key, is); else had.delete(key); } } catch (e) { log(`${T}: what was handed in was not left for ${key} (${(e && e.code) || 'an error'})`); }
     }
+  }
+  /** WHO GIVES OUT WHAT NOBODY HAS, as the team stands now: whoever leads the label it was put to, or the nearest above that, else whoever leads the team → a key | null */
+  const givesOut = (x, team) => (x.lid && team.leadsOf && team.leadsOf(x.lid)[0]) || team.lead || null, isLoose = (x) => x.state === 'none' && !x.have.length;
+  /** …and whom that falls to now hears it with its next turn: another one leads that label or the team, or the label is gone. `b.knows`: who had it last, by task; one that is seen for the first time (a hub that began) was told of it then */
+  function tellGivers(T) {
+    const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !roads || !roads.lies) return; const knows = b.knows || (b.knows = new Map()), to = new Map();
+    for (const x of BOOK.open(b.B)) { if (!isLoose(x)) { knows.delete(x.id); continue; } const key = givesOut(x, team), had = knows.get(x.id); if (!key || had === key) continue; knows.set(x.id, key); if (had !== undefined) to.set(key, [...(to.get(key) || []), x]); }
+    for (const [key, l] of to) { const shown = l.slice(0, 12), n = shown.map((x) => x.id).join(','); try { roads.lies(key, `${shown.map(short).join('; ')}${l.length > shown.length ? `; and ${l.length - shown.length} more` : ''}: nobody has ${l.length > 1 ? 'them, and they are' : 'it, and it is'} yours to give out now. vibespace-team why ${n} says what it is; then vibespace-team task give ${n} --to <member>.`); } catch (e) { log(`${T}: what lies with nobody was not left for ${key} (${(e && e.code) || 'an error'})`); } }
   }
   /** ONE TURN FOR ALL THAT WAITS, where nobody works any more (the head of this file) → what was done (for the suites) */
   async function look(T, { over = null } = {}) {
@@ -164,6 +172,8 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   async function note(T, by, { text = '', done = null } = {}) { const r = await ready(T); if (!r.ok) return r; if (!text && done === null) return { ok: true, notes: BOOK.notesOf(r.b.B, by) }; const p = BOOK.notePlan(r.b.B, by, { text: mask(String(text || '')), done }); if (!p.ok) return p; write(r.b, [p.line]); return { ok: true, notes: BOOK.notesOf(r.b.B, by), ...(await landed(r.b)) }; }
   /** may that one give this task to somebody it is about to open → { ok } | a refusal */
   async function taskFor(T, by, n) { const r = await ready(T); if (!r.ok) return r; const i = BOOK.idsOf(r.b.B, n); if (!i.ok) return i; if (i.ids.length !== 1) return no('bad_args', 'one task is given with an opening; the others with vibespace-team task give'); const x = r.b.B.tasks.get(i.ids[0]); return !BOOK.mayShape(x, by, teamOf(T)) ? no('no_right', `task ${x.id} is not yours to give`) : BOOK.ENDS.includes(x.state) ? no('over', `task ${x.id} is over already`) : { ok: true, name: x.name }; }
+  /** …and has the person's new one a place here, as it is written → { ok } | the refusal that `new` would answer. Asked before one is opened for it */
+  async function mayNew(T, { text = '', lid = null } = {}) { const r = await ready(T); if (!r.ok) return r; const team = teamOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const p = BOOK.plan(r.b.B, 'new', { by: BOOK.YOU, team, names: name, text: mask(String(text || '')), lid }); return p.ok ? { ok: true } : p; }
   const notesOf = (T, key) => { const b = books.get(T); return b && b.state === 'data' ? BOOK.notesOf(b.B, key) : []; };
   /** a message from whoever acts to a member. The person's goes by `says`, which its door hands in */
   async function tell(by, to, text, { wake = false, says = null } = {}) {
@@ -192,7 +202,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     // (the one it was taken from first: else two go on with the same work)
     for (const key of new Set([...had.values()].flat())) { const its1 = its.filter((x) => (had.get(x.id) || []).includes(key)); await hear(key, `${its1.map((x) => `Task ${x.id} "${x.name}"`).join(', ')} ${its1.length === 1 ? 'is' : 'are'} not yours any more: ${lies(its1[0], its1.length)}${why ? ` (${BOOK.nameOf(why)})` : ''}. Leave it as it stands.`, { stops: true }); }
     // WHAT LIES WITH NOBODY is given out by whoever leads the label it was put to, else by whoever leads the team: one of them alone hears of it, or two would give it out
-    const givesOut = (x) => (x.lid && team.leadsOf && team.leadsOf(x.lid)[0]) || team.lead, loose = new Map(); if (['new', 'off', 'again'].includes(verb) || (verb === 'give' && !to)) for (const x of its) if (x.state === 'none' && !x.have.length && givesOut(x) && givesOut(x) !== by) loose.set(givesOut(x), [...(loose.get(givesOut(x)) || []), x]);
+    const loose = new Map(), knows = b.knows || (b.knows = new Map()); for (const x of its) if (isLoose(x) && givesOut(x, team)) { const key = givesOut(x, team); knows.set(x.id, key); if (key !== by && (['new', 'off', 'again'].includes(verb) || (verb === 'give' && !to))) loose.set(key, [...(loose.get(key) || []), x]); }
     for (const [key, l] of loose) { const n = l.map((x) => x.id).join(','), at = (x) => (x.lid && team.labelName && team.labelName(x.lid) ? ` of "${line(team.labelName(x.lid), 80)}"` : ''); await hear(key, `${l.map((x) => (verb === 'new' || (verb === 'give' && its.length === 1) ? `Task ${x.id}${at(x)}, which nobody has yet:\n${x.text}` : `Task ${x.id}${at(x)} "${x.name}" lies with nobody now.`)).join('\n')}\n${why ? `Why: ${BOOK.nameOf(why)}\n` : ''}${l.length > 1 ? 'They are' : 'It is'} yours to give out: vibespace-team task give ${n} --to <member>. All of it: vibespace-team why ${n}.`); }
     if (to && ['new', 'give', 'add'].includes(verb)) {
       const mine = its.map((x) => (verb === 'new' || its.length === 1 ? `Task ${x.id} is yours:\n${x.text}` : `Task ${x.id}: ${x.name}`)).join('\n'), line1 = BOOK.inHand(b.B, to).find((x) => !done.includes(x.id)), because = why ? `\nWhy it comes to you: ${BOOK.nameOf(why)}` : '';
@@ -231,7 +241,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   /** AT EACH CHANGE OF THE GROUPS, and as VibeSpace starts: every team's book is read, so that the first turn of a member is already of its task */
   function sweep() { const tk = store(); if (!tk || stopped) return; if (!beside) beside = tk.besideArchive({ busy: (T) => !!books.get(T) && books.get(T).q.pending().length > 0, gone: (T) => { const b = books.get(T); if (b) { books.delete(T); W().forget(b.file); } } }); const there = new Set(tk.teams({ all: true })); for (const T of [...books.keys()]) if (!there.has(T)) { books.delete(T); rested.delete(T); } for (const T of tk.teams()) { const b = bookOf(T); if (b && b.state === 'data') settle(T); } }
   function stop() { stopped = true; if (beside) beside(); for (const t of looks.values()) clearTimeout(t); looks.clear(); for (const r of resting.values()) clearTimeout(r.t); resting.clear(); }
-  return { act, note, taskFor, notesOf, tell, why, standing, taskOf, lastOf, list, one, sweep, renamed, turnsMoved, chance, moved, look, stop, onChange: (fn) => { changed.add(fn); return () => changed.delete(fn); }, fileOf };
+  return { act, note, taskFor, mayNew, notesOf, tell, why, standing, taskOf, lastOf, list, one, sweep, renamed, turnsMoved, chance, moved, look, stop, onChange: (fn) => { changed.add(fn); return () => changed.delete(fn); }, fileOf };
 }
 
 /** the roads of the line that waits for whoever judges, over the delivery ladder: one place in what waits for it, and a turn behind the gate */
@@ -239,6 +249,8 @@ const cidIn = (key) => key.slice(key.indexOf(':') + 1), belted = (text) => requi
 const roadsOver = (deliver) => ({
   /** a word of the person's that waits for the next turn there, whoever begins that */
   leaves: (key, text) => { const r = deliver.stashFor(cidIn(key), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: belted(`The user says: ${text}`) }); return !r || r.stored !== false; },
+  /** …and a word of the hub's own that waits for it too */
+  lies: (key, text) => { deliver.stashFor(cidIn(key), { source: 'agent', kind: 'notification', fromName: 'VibeSpace teams', text: belted(text) }); },
   waits: (key, text, set) => { const r = deliver.stashSlot(cidIn(key), SLOT, text === null ? null : { source: 'agent', fromName: 'VibeSpace teams', text: belted(text) }, { set, forget: text === null }); return !r || r.filed !== false; },
   unread: (key) => { const cid = cidIn(key); return deliver.stashPeek(cid, { memory: true }).some((e) => e && e.slot === SLOT); },
   wakes: (key, text) => deliver.deliverToConversation(cidIn(key), belted(text), { fromName: 'VibeSpace teams', kind: 'notification', spendReason: 'team-handed' }),

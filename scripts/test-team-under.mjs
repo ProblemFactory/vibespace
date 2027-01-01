@@ -104,6 +104,14 @@ await scene(async () => {
   await red('the team\'s lead hears of all of it', () => without('src/server/team-tasks.js', "(x.lid && team.leadsOf && team.leadsOf(x.lid)[0]) || team.lead", 'team.lead', 'top-hears'), (W) => lain(W)(), want);
 });
 
+/** …and who of it hears once another one is to give it out → [whom, the words] of each line that was left for a next turn */
+const falls = async (W) => { const left = [], h = await (await hub({ W, roads: { waits: () => true, unread: () => false, wakes: async () => ({ ok: true }), leaves: () => true, lies: (k, t) => { left.push([NAMES[k], t.split(':')[0]]); } } })).build(), says = async () => ({ ok: true }), say2 = async (o) => h.w.act(h.T, 'you', 'new', { ...o, says }), step = async (f) => { const n = left.length; await f(); h.w.sweep(); await turn(); return left.slice(n); };
+  await say2({ text: 'the form', lid: h.id('Forms') }); await say2({ text: 'the page', lid: h.id('Web') }); await say2({ text: 'the quay' }); h.w.sweep(); const quiet = left.length; return [quiet, await step(() => h.label(LEAD, 'lead', { label: 'Forms', lead: 'none' })), await step(() => h.label(LEAD, 'lead', { label: 'Web', lead: 'Bea' })), await step(() => h.tg.setTeamLead(h.T, D)), await step(() => h.move(D, ['Ada'], 'none'))]; };
+await scene(async () => {
+  const want = [0, [['Ada', '1 "the form"']], [['Bea', '1 "the form"; 2 "the page"']], [['Dor', '3 "the quay"']], []], got = await falls(WORK); ok(same(got, want), 'another one leads the label, or the team, or nobody the label any more: whoever is to give out what lies there hears of it, once, and nobody else', got);
+  await red('it lies there, and who came to lead knows nothing of it', () => without('src/server/team-tasks.js', 'if (had !== undefined) to.set(key,', 'if (false) to.set(key,', 'falls-silent'), falls, want);
+});
+
 say('⑦ their questions');
 const asks = async (Q) => { const h = await (await hub({ Q })).build(), file1 = async (k, words) => { const to = h.q.put(k, {}), it = h.u.add(k, { text: words, by: 'agent', origin: 'agent', lies: to && to.lies }); await h.q.asked(it, to); return it.id; }, one = await file1(B, 'which blue?'); return [h.u.get(one).lies && h.u.get(one).lies.lead, h.sent.at(-1).slice(0, 2), await h.r(C, 'answer', { question: one, text: 'x' }), await h.r(A, 'answer', { question: one, text: 'the dark one' })]; };
 await scene(async () => {

@@ -138,7 +138,7 @@ function createStore({ app, wss, WS_OPEN, activeSessions, grants, persistenceRou
     hostRealOf: (hostId, cwd) => { const h = hosts(); if (h && !h.onRealCwdsMoved) h.onRealCwdsMoved = (pairs, hostId) => tasks.hostRealMoved(pairs, hostId); return h && typeof h.realCwdOf === 'function' ? h.realCwdOf(hostId, cwd) : null; },   // B-16d7: another machine's own real folder (its discovery's R fact); a moved one re-judges its groups
     idChanges: require('./id-changes-store.js').installed(),   // row B-f2a0
   });
-  tasks.onCameIn((T, keys, how) => { const A = require('./conversation-ops.js').provide({}).teamActs; if (A && A.values) A.values.cameIn(T, keys, how); });   // what the person picked for a chat before it came into a team stands there (src/server/team-values.js)
+  tasks.onCameIn((T, keys, how) => { const A = require('./conversation-ops.js').provide({}).teamActs; if (A && A.cameIn) A.cameIn(T, keys, how); });   // what the person picked for a chat before it came into a team stands there, and its mode is no wider than its lead's and its label's (src/server/team-acts.js)
   require('./groups-hold.js').setOwnerNow(ownerIn(tasks, activeSessions));   // row B-34bd: whose live session a job is lent
   require('./groups-hold.js').setLearning(() => tasks.isRepairing());   // …and the start's repair still learning what the old ids became
   require('./groups-hold.js').setHeld(() => tasks.isHeldUnread());   // THE STORE HELD UNREAD (lane bl-windows): the hub's fact the roster doors hand their verdicts
