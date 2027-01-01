@@ -21,7 +21,7 @@ const FIELDS = Object.freeze({
 });
 const MEMBER = Object.freeze({
   told: 'told', held: 'hold', lid: 'under', key: 'NONE it stands in every key', for: 'NONE words about a member, no right', by: 'NONE who opened it: the line of its place in the Task Group says that',
-  mode: 'NONE the mode it runs in is an act of its own (src/server/mode-notes.js)', modeAt: 'NONE the line of that mode has its time', at: 'NONE the line has its time', goneOn: 'NONE its window went on as another conversation: the line of the clear says it', goneAt: 'NONE the same',
+  mode: 'NONE the mode it runs in is an act of its own (src/server/mode-notes.js)', modeAt: 'NONE the line of that mode has its time', modeStill: 'NONE in which mode its run stayed as its program did not take that one', at: 'NONE the line has its time', goneOn: 'NONE its window went on as another conversation: the line of the clear says it', goneAt: 'NONE the same',
   outAt: 'NONE when the archive took it out: its place in the Task Group has that line', hadBy: 'NONE who had opened it, kept while it is away', stays: 'NONE from when to when it was there before: its place in the Task Group has those lines', eased: 'NONE what it ran in before its label said less: no right, and it comes back by itself',
 });
 

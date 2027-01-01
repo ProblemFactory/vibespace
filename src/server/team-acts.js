@@ -414,6 +414,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const landed = mode || words || material ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
   }
 
+  /** DOES THE MODE THAT THE TEAM GAVE ONE COUNT FOR ITS NEXT START: given after that run had ended, or while it ran and its program did not take it (`modeStill`), as long as that run stayed in the one it was in */
+  const countsNext = (row, ended, ran) => row.modeAt >= ended || (!!row.modeStill && row.modeStill === (ran || 'default'));
   /** in which mode one ran last, by what is kept of its end → null: nobody knows, or it ran in a terminal */
   const ranAs = (f) => (f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null);
   /** THE PERSON GIVES A PERMISSION MODE THAT THEY PICKED FOR ONE BY HAND BACK TO WHOEVER LEADS (主开发 r20059): it goes on at once in the one that the team had given it, else in the widest that its lead and its label let it, and that is nobody's pick by hand. One that does not run, or whose sandbox goes with a start
@@ -425,7 +427,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     if (letGo(key, hit && hit.s) === false) return no('not_saved', 'that the person gives it back could not be saved just now: nothing was changed, press again'); const under = w.team.lead ? [K.mode(conversationOf(w.team.lead))] : [];
     let how = null; if (now) { const r = await TRAIL.saying({ ...reason(why), under }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode })); how = r.ok ? await took(hit.s, c.mode) : 'refused'; } const runsOn1 = how === 'refused';   // (that it is given back stands by now: its program did not take it, or the press did not go, so it has that mode from its next start on, as one that does not run)
     if (!now || runsOn1) MODES.noteNext(conversationOf(key), c.mode, { ran: runsOn1 ? hit.s._permissionMode || null : ranAs(f), under });
-    w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now && !runsOn1 ? {} : { next: true }), ...(runsOn1 ? { runsIn: hit.s._permissionMode || 'default' } : how === 'waits' ? { waits: true } : {}), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
+    w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word, ...(runsOn1 ? { modeStill: hit.s._permissionMode || 'default' } : {}) }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now && !runsOn1 ? {} : { next: true }), ...(runsOn1 ? { runsIn: hit.s._permissionMode || 'default' } : how === 'waits' ? { waits: true } : {}), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
   }
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
   async function report({ to = null, text = '', files = [] } = {}, caller) {
@@ -615,7 +617,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     }
     const step = (word) => (CEILING.startOf(agent, word, fenced) || {}).step || null, was = saved === PLAN ? PLAN : ranIn, pick = p.tools || (f && f.tools) || null, behind = was === PLAN && saved !== PLAN && team.limits.alone !== 'ask' ? beneathOf(f && f.beforePlan) : null, ranStep = typeof was === 'string' ? CEILING.stepOf({ agent, mode: behind || was, pick, fence: fenced }) : null;   // (a plan that stands beside its saved mode: every start is in it, row B-4e07. One that it had gone into by itself it comes back in, judged by the mode behind it: memberSteps, below)
     // THE WORD OF THE TEAM COUNTS where it was given after that run had ended, or where it names the very mode of it; else the run says it: a mode that was changed in its window since is the later word
-    const row = team.members.find((m) => sameConversation(m.key, key)) || {}, ended = (f && (f.closedAt || f.stoppedAt)) || 0, word = row.mode && (row.modeAt >= ended || (CEILING.startOf(agent, row.mode, fenced) || {}).mode === was) ? row.mode : null;
+    const row = team.members.find((m) => sameConversation(m.key, key)) || {}, ended = (f && (f.closedAt || f.stoppedAt)) || 0, word = row.mode && (countsNext(row, ended, ranIn) || (CEILING.startOf(agent, row.mode, fenced) || {}).mode === was) ? row.mode : null;
     const own = word ? step(word) : ranStep, ownAlone = own ? [own] : null, more = layerSteps(values.layer(T, { key }), agent, word || was), its0 = !lead ? ownAlone : !plan ? leads : plan.length || own ? [...plan, ...(ownAlone || [])] : null, bounds = its0 && more.length ? [...its0, ...more] : its0, alone = team.limits.alone;   // (nobody leads, or the lead is in Plan: nobody widens it, and nobody lowers it for that)
     // …the sandbox and the approval go with the mode they were judged with. The tools that a person ticked for a Claude conversation are the person's, and ride as they are saved: nothing is said of them here
     const sandboxed = (toolAllowlistCaps(agent) || {}).kind === 'sandbox', as = (c, more = {}) => ({ ok: true, mode: c.mode, word: c.word, ...(sandboxed ? { pick: c.pick || null } : {}), ...more });
@@ -664,7 +666,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   }
   /** WHAT THE PERSON PICKED ON THE PAGE OF THE TEAM IS THEIR WORD UNTIL THEY PICK ANOTHER MODE IN ITS WINDOW, or the plan that they put it in is over: the row of before would go on saying the old one. What it is by now is known without a row (`yourModes`, and the line of that mode in the book) */
   function settleModes(T) {
-    const tk = tasks(), team = tk.ledOf(T); if (!team || !(team.values || []).some((v) => v.k === 'mode' && v.place === TREE.YOU && !isLayer(v.at))) return;
+    const tk = tasks(), team = tk.ledOf(T); for (const m of (team && team.members) || []) { const hit = m.modeStill && liveOf(m.key); if (hit && hit.s._permissionMode && hit.s._permissionMode !== m.modeStill) tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, m.key, { mode: m.mode }, m.modeAt)); }   // (it runs in another one by now: what it stayed in says nothing of its next start any more)
+    if (!team || !(team.values || []).some((v) => v.k === 'mode' && v.place === TREE.YOU && !isLayer(v.at))) return;
     for (const key of tk.get(T).sessions || []) {
       const own = values.ownOf(T, key, 'mode'); if (!own || own.by !== TREE.YOU) continue; let hand = ''; try { hand = byHandOf(key); } catch { continue; } const agent = agentOf(key), c = agent === MODES_OF ? { mode: own.v } : CEILING.ceiling({ agent, want: null, bounds: [CEILING.stepOf({ agent: MODES_OF, mode: own.v, bound: true })] });   // (as src/server/team-values.js setOne pressed it)
       if (c.mode !== hand) WHO.as(WHO.hub('mode-in-window'), () => values.pick(T, TREE.YOU, key, { mode: null }), 'team');
@@ -702,7 +705,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   async function narrowed(key, { mode = null } = {}) {
     const tk = tasks(), T = tk && !tk.isHeldUnread() ? tk.teamsWith(key)[0] : null, led = T ? tk.ledOf(T).lead : null; if (!T || (led && sameConversation(led, key))) return null;
     const p = picks(key) || {}; if (p.byHand) return null; await askFence(); const agent = agentOf(key), f = await kept(key).catch(() => null), row = ((tk.ledOf(T) || {}).members || []).find((m) => sameConversation(m.key, key)) || {}, ended = (f && (f.closedAt || f.stoppedAt)) || 0;   // (when that run ended is not known: the word of the team counts, as in comesBackIn. Nothing is ever widened by it, so at the worst it asks once more than it has to)
-    const word = row.mode && row.modeAt >= ended ? CEILING.startOf(agent, row.mode, fenced) : null; if (!word || !word.step) return null;
+    const word = row.mode && countsNext(row, ended, typeof mode === 'string' ? mode : f && f.permission) ? CEILING.startOf(agent, row.mode, fenced) : null; if (!word || !word.step) return null;
     const own = typeof mode === 'string' ? CEILING.stepOf({ agent, mode, pick: p.tools || (f && f.tools) || null, fence: fenced }) : null; if (own && CEILING.stays(own, [word.step])) return null;
     const both = own && !CEILING.stays(word.step, [own]) ? CEILING.ceiling({ agent, bounds: [word.step, own], fence: fenced }) : null, to = both && both.ok ? both : word;   // (two modes of which neither is within the other: the widest that fits under both)
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };

@@ -41,7 +41,7 @@ function form(k, v) {
 /** a row as it holds, or null: it names no place, or a value that this hub does not know */
 function row(r) {
   if (!isObj(r) || !keyOk(r.at) || r.out === true) return null; const at = r.at, layer = isLayer(at); if (!(layer ? LAYER : OWN).includes(r.k) || !(layer ? r.place === TREE.YOU || r.place === TREE.TOP || LAB.isPlace(r.place) : r.place === 'own' || r.place === TREE.YOU)) return null;
-  const v = form(r.k, r.v); return { at, k: r.k, place: r.place, v: v === undefined ? LEAST[r.k] : v, by: keyOk(r.by) ? r.by : null, set: Number(r.set) || 0 };
+  const v = form(r.k, r.v); return { at, k: r.k, place: r.place, v: v === undefined ? LEAST[r.k] : v, by: keyOk(r.by) ? r.by : null, set: Number(r.set) || 0, ...(r.lock === true ? { lock: true } : {}) };   // (`lock`: a model that the person locked and did not pick: it goes with the lock)
 }
 const sameRow = (a, b) => a.at === b.at && a.k === b.k && a.place === b.place;
 /** the rows of a record as they hold: of two of one place the later */
