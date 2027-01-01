@@ -147,6 +147,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     harnessSetting, harnessDeclares, harnessSpawnSettings, cliConfigPlanB64, cliConfigGate, ownerWriteRefusal,
     sessionCounterRef, createSessionMessages, poolChooser, markProofStartBind,
     SOCKETS_DIR, BUFFERS_DIR, PTY_WRAPPER, CHAT_WRAPPER,
+    browserEnvSocketPlace = () => ({}), browserEnvReads = () => ({}),   // the hub cannot leave them out (WS_CTX_CONTRACT: it does not start); a suite's own small ctx may, and hands nothing then
     NODE_CMD, DTACH_CMD, CLAUDE_CMD, EDITOR_CMD, AGENT_BIN_DIR, PORT, X_ENV, cliCmds, toolsLanded,
     adapterRegistry, pty, path, fs, os, ensureDir, hosts,
     accounts, scheduleCtxSync, activeSessionsPayload, otelEnv,
@@ -250,11 +251,11 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
     if (_browserEnv !== undefined) return _browserEnv;
     try {
       _browserEnv = require('./server/browser-env.js').create({
-        ...(() => { try { return require('./server/mounts-plugins-wiring.js').browserEnvSocketPlace(); } catch (e) { console.warn(`[browser] the hub's judged browser socket base could not be read (${(e && e.message) || e}): this conversation's browser keeps today's place`); return {}; } })(),   // 主开发 r9828: the hub's ONE judged socket base, READ (unset: nothing — today's place)
+        ...browserEnvSocketPlace(),   // 主开发 r9828: the hub's ONE judged socket base, READ (unset: nothing — today's place)
         // `<root>/data`, derived from BUFFERS_DIR (`<root>/data/session-buffers`)
         // rather than added to the ws ctx contract, for the same ratchet reason.
         dataDir: require('path').dirname(BUFFERS_DIR),
-        ...(() => { try { return require('./server/mounts-plugins-wiring.js').browserEnvReads(); } catch { return {}; } })(),   // row B-f36a: the hub's file door for the project's folder
+        ...browserEnvReads(),   // row B-f36a: the hub's file door for the project's folder
         serverSetting, serverNotice, telemetry: ctx.telemetry || null,
         // r3786 (LAW 4): the boot sweep judges the kept list by THE kept store's own verdict and facts (undefined: none in this process)
         keptKeys: () => { const ks = liveKeptStore(); return ks && typeof ks.keyVerdict === 'function' ? ks.keyVerdict() : undefined; },

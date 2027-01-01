@@ -563,7 +563,7 @@ ok('non-proxy routes still get parsed JSON bodies', gateOf(l.parsed) && l.parsed
   ok('B-9d93 storage (d): where the browser\'s own cookie answers, the script changes nothing', own(PPS) === true, '');
   const noDelete = copy('if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else ', '', 'a cookie\'s end', 'store-nodelete'), noOwn = copy('var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m', 'var m', 'the browser\'s own first', 'store-noown'), noTrim = copy('n=a.slice(0,e<0?a.length:e).trim().toLowerCase()', 'n=a.slice(1,e<0?a.length:e).toLowerCase()', 'an attribute\'s own name', 'store-notrim');
   ok('RED CONTROLS (each in a copy): with no end a removed cookie stays; an attribute read with its spaces keeps the two written so; without its first question the script covers a cookie that works', cookieWalk(noDelete).gone !== 'a=2' && cookieWalk(noTrim).gone === 'a=2; s=; t=' && own(noOwn) === false, JSON.stringify([cookieWalk(noDelete).gone, cookieWalk(noTrim).gone, own(noOwn)]));
-  ok('B-9d93 storage (d): the script is the published pages\' own prelude (ONE implementation) and the cookie one; it asks nothing of anyone', PRE === require(path.join(REPO, 'src/server/published-pages.js')).COMPAT_PRELUDE + PPS.COOKIE_PRELUDE && !/fetch\(|XMLHttpRequest|sendBeacon|https?:|postMessage/.test(PRE), String(PRE.length));
+  ok('B-9d93 storage (d): the script is the published pages\' own prelude (ONE implementation) and the cookie one; it asks nothing of anyone', PRE === require(path.join(REPO, 'src/server/page-prelude.js')).COMPAT_PRELUDE + PPS.COOKIE_PRELUDE && !/fetch\(|XMLHttpRequest|sendBeacon|https?:|postMessage/.test(PRE), String(PRE.length));
   await real.end(); await bare.end(); await closedIn(st);
 }
 

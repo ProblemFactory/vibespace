@@ -130,6 +130,7 @@ const OWNERS = Object.freeze([
       name('loopback-share'),   // row B-4893 (lane bl-storage): the one place every dial passes — a loopback connection of ours keeps no number from a program (the storage sign-in's port)
       name('machine-name'),   // record 3948 (lane nl-mounts, 主开发 r12020 (C)): the one rule of a machine's name — PURE, nothing kept (the hosts registry, the rename door and the page read it)
       name('proxy-text'),   // B-9d93 (主开发 r15148): the proxy's three steps over a page's text, called by proxy-pass.js alone
+      name('page-prelude'),   // the first script of a page that we hand out: one constant text (proxy-pass.js, published-pages.js), nothing kept
       name('proxy-pass'),   // B-9d93 P1 (lane card-door-in-chat): the embedded browser's sealed pass table — the proxy's own road, as tailnet-door's
       /^src\/agentd\/reexec\.js$/,   // B-43ba road (i): the device agent's re-exec helpers — the hub reads their one word for «cured» (src/device-unit-cure.js)
       name('socket-dir'),   // row B-ae3c (lane bl-vault, 主开发 r9426): the browsers' short socket folder — the keeper, browser-env, the attach launch, browser-serve

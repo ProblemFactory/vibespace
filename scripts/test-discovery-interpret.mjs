@@ -442,9 +442,9 @@ if (fs.existsSync('/proc/self')) {
     ok(!CS.ownThreadOf(forged, H).threadId && pidOnly(forged, H).threadId === tid(2), 'B-7e2d (H1): a wrapper\'s number with another start adopts NOTHING — RED (a lineage by the number alone): the forged record takes B\'s thread');
     const anyKind = liftOwn(dfSrc.replace("mine.filter((h) => h.kind === 'primary')", 'mine.filter((h) => true)'));
     ok(JSON.stringify((anyKind(bC, H).ambiguous || []).sort()) === JSON.stringify([tid(3), tid(4)]), 'B-7e2d (H2): RED (the kind not read): C\'s sub-agent rollout cannot be told from its own — nothing adopted, though its own head says which');
-    // RED: the release's folder-and-time picker (src/ws-handler.js pickCodexThreadCandidate, lifted and run) gives A a NEIGHBOUR's thread
-    const wsh = fs.readFileSync(REPO + '/src/ws-handler.js', 'utf8');
-    const pickSrc = wsh.slice(wsh.indexOf('function normalizeComparablePath(pathLib, value) {'), wsh.indexOf('// Async exec that KEEPS execFileSync'));
+    // RED: the release's folder-and-time picker (src/codex-thread-pick.js pickCodexThreadCandidate, lifted and run) gives A a NEIGHBOUR's thread
+    const ctp = fs.readFileSync(REPO + '/src/codex-thread-pick.js', 'utf8');
+    const pickSrc = ctp.slice(ctp.indexOf('function normalizeComparablePath(pathLib, value) {'), ctp.indexOf('module.exports = {'));
     const listing = [1, 2, 3, 5, 6, 7].map((n) => ({ backendSessionId: tid(n), sessionId: tid(n), cwd: FOLDER, startedAt: n === 1 ? 90000 : 1000 + n }));
     const pick = new Function('listCodexThreads', 'spawnOf', pickSrc + '\nreturn pickCodexThreadCandidate;')(() => listing, () => ({ threadBaseline() { } }));
     const picked = pick({ activeSessions: new Map(), webuiSessionId: 'wA', cwd: FOLDER, createdAt: 1, baselineThreadIds: null, pathLib: path });

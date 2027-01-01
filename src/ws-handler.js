@@ -18,10 +18,10 @@ const BULK = require('./bulk-read');   // B-cd4b: the bulk mark's ONE place (isB
 const LOAD_LINE = require('./server/load-line.js');   // r6974 THE LOAD LINE: at most two conversations hub-wide between «history read asked» and «rebuild settled»
 const SHOWN = require('./shown-clock.js');   // C2 of stage C: the shown clock (which page sockets show a conversation; when the last showing ENDED)
 const { addressableId } = require('./claude-lock-capture');   // the id a live session may be addressed by (a pending fork's borrowed id is nobody's)
-const { listCodexThreads } = require('./codex-session-store');
+const { pickCodexThreadCandidate, normalizeComparablePath } = require('./codex-thread-pick.js');
 const { findCodexSessionJsonlPath, extractCodexThreadMeta } = require('./adapters/codex');
 const { cwdToProjectDir, findSessionJsonlPath } = require('./session-store');
-const { get: harnessOf, spawnOf, list: harnessList } = require('./harnesses'); // S3: store.warmTranscript per harness (claude parse-cache warm / codex thread/read fallback)
+const { get: harnessOf, list: harnessList } = require('./harnesses'); // S3: store.warmTranscript per harness (claude parse-cache warm / codex thread/read fallback)
 const { capsOf } = require('./backend-caps');
 const ConversationOps = require('./server/conversation-ops.js'); // design q-046: the conversations' server-side ops (the ws case and the automation door share them)      // inputModes.queueVerbs / review / renameWriteback gates (never a backend-id branch)
 const { activityCode, noteTurnFlight, reconciledSay, reconcileAttachStreaming } = require('./turn-state'); // §2.5: ONE attach-time streaming decision, shared with the live consumer
@@ -172,54 +172,6 @@ function isTypedInput(chunk) {
   return !!chunk.replace(TERM_QUERY_RESP_RE, '').replace(TERM_MOUSE_RE, '').replace(TERM_FOCUS_RE, '');
 }
 
-function normalizeComparablePath(pathLib, value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  try { return pathLib.resolve(raw); } catch { return raw; }
-}
-
-function pickCodexThreadCandidate({ activeSessions, webuiSessionId, cwd, createdAt, baselineThreadIds, pathLib }) {
-  const targetCwd = normalizeComparablePath(pathLib, cwd);
-  if (!targetCwd) return null;
-
-  const reservedThreadIds = new Set();
-  for (const [otherId, otherSession] of activeSessions || []) {
-    if (otherId === webuiSessionId) continue;
-    if (typeof spawnOf(otherSession.backend || 'claude').threadBaseline !== 'function') continue; // only a CLI that mints its id after the spawn reserves one (spawn.threadBaseline)
-    const reservedId = otherSession.backendSessionId || otherSession.claudeSessionId || otherSession._captureReservedThreadId || null;
-    if (reservedId) reservedThreadIds.add(reservedId);
-  }
-
-  // B-7e2d F4 (主开发 r11503): ONE THREAD, ONE CONVERSATION — a thread another waiting conversation's OWN process holds is never a candidate
-  let ownedElsewhere = new Set();
-  try { ownedElsewhere = require('./codex-session-store').ownedThreadIds(activeSessions, webuiSessionId); } catch { }
-  const candidates = listCodexThreads({ activeSessions })
-    .map((entry) => {
-      const threadId = entry.backendSessionId || entry.sessionId || null;
-      if (!threadId || reservedThreadIds.has(threadId) || ownedElsewhere.has(threadId)) return null;
-      if (baselineThreadIds instanceof Set && baselineThreadIds.has(threadId)) return null;
-
-      const entryCwd = normalizeComparablePath(pathLib, entry.cwd);
-      if (!entryCwd || entryCwd !== targetCwd) return null;
-
-      const startedAt = Number(entry.startedAt) || 0;
-      return {
-        entry,
-        startedAt,
-        ageDelta: Math.abs((startedAt || createdAt || Date.now()) - (createdAt || Date.now())),
-        recent: startedAt >= ((createdAt || 0) - 5 * 60 * 1000),
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => {
-      if (a.recent !== b.recent) return a.recent ? -1 : 1;
-      if (a.ageDelta !== b.ageDelta) return a.ageDelta - b.ageDelta;
-      return b.startedAt - a.startedAt;
-    });
-
-  return candidates[0]?.entry || null;
-}
-
 // Async exec that KEEPS execFileSync's throw-on-failure contract (the remote
 // spawn path's catch blocks depend on it) while never blocking the event loop
 // — the 2.242.0 instance-freeze lesson applied to the create ladder (P1 of the
@@ -269,6 +221,7 @@ const WS_CTX_CONTRACT = [
   'USAGE_STATUSLINE_CMD', 'userStatuslineCmd', 'serverNotice', 'otelEnv', 'telemetry',
   'sendUserInput', // THE typing path (src/server/user-input.js) — the chat-input case and the For-you reply route share it
   'getDesign', // the Design window's hub (src/server/design-engine.js): design-watch / design-unwatch, a socket's close unwatches
+  'browserEnvSocketPlace', 'browserEnvReads', // what every conversation's own browser is told of this hub (src/server/mounts-plugins-wiring.js): src/ws-create.js reads both at its first use
   'setCustomName', // lane peer-card-sender: rename-session writes user-state customNames (src/routes/persistence.js — the sidebar rename's store)
 ];
 
@@ -3395,4 +3348,4 @@ function registerWsHandler(wss, ctx) {
 
 // pickCodexThreadCandidate also serves restoreSessions' id recapture (a
 // restart inside the create-time capture window killed the retry chain)
-module.exports = { createViewWaiters, lateCardsTo, dropLateCards, registerWsHandler, noConvoRef, pickCodexThreadCandidate, agentEnv, WS_CTX_CONTRACT, isTypedInput };
+module.exports = { createViewWaiters, lateCardsTo, dropLateCards, registerWsHandler, noConvoRef, agentEnv, WS_CTX_CONTRACT, isTypedInput };

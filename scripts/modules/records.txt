@@ -130,7 +130,6 @@ src/server/rewind-kept-door.js > src/claude-lock-capture.js
 src/server/rewind-requests.js > src/server/card-lines.js
 src/server/rewind-requests.js > src/server/press-road.js
 src/server/roster-pass.js > src/claude-lock-capture.js
-src/server/search-index.js > src/routes/sessions.js
 src/server/search-index.js > src/server/sent-record.js
 src/server/session-records.js > src/server/browser-bindings.js
 src/server/session-records.js > src/server/session-meta-verdict.js

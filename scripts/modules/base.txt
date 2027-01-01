@@ -79,6 +79,7 @@ src/server/file-reply.js
 src/server/file-writes.js
 src/server/hub-tmp.js
 src/server/lazy.js
+src/server/page-prelude.js
 src/server/repo-root.js
 src/server/stored-by.js
 src/server/turn-facts.js

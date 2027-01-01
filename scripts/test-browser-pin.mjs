@@ -1388,7 +1388,7 @@ await section('⑧', async () => {
     ok(reads8 && preRel8.includes(`${B.SOCKET_DIR_BASE}/vs-ab-`) && pre0 === preRel8 && pre1 === preRel8 && !pre1.includes(SB8) && pre1r !== preRel8 && pre1r.includes(`${SB8}/vs-ab-`),
       "⑧ 主开发 r9986 (1): what a paired machine's shell is handed, by its bytes — with the name unset, exactly the release's prelude; with it set, the release's place too, never the hub-local folder; RED: the copy whose prelude reads the local base hands that folder to the other machine",
       { pre0: pre0 === preRel8, pre1: pre1 === preRel8, redHandsLocal: pre1r.includes(SB8) });
-    const door8 = wc8.split('\n').filter((l) => l.includes('browserEnvSocketPlace')), wcEnv8 = /process\.env\.VIBESPACE_BROWSER_SOCKET_BASE|browserSocketBaseOf|hubSocketBase\(/.test(wc8);
+    const door8 = wc8.split('\n').filter((l) => l.includes('...browserEnvSocketPlace()')), wcEnv8 = /process\.env\.VIBESPACE_BROWSER_SOCKET_BASE|browserSocketBaseOf|hubSocketBase\(/.test(wc8);
     ok(own8.base === SB8 && own8.why === null && unset8.base === null && unset8.why === null
       && rel8.base === null && /absolute, shell-safe/.test(rel8.why) && odd8.base === null
       && link8.base === null && /not a real folder/.test(link8.why) && m755.base === null && /mode 755, not 0700 — it is never re-moded/.test(m755.why) && (fs.statSync(M755).mode & 0o777) === 0o755 && long8.base === null && /too long .* bytes/.test(long8.why) && !fs.existsSync(LONG8)
@@ -1396,7 +1396,7 @@ await section('⑧', async () => {
       && relDrv8 === `/tmp/vs-ab-${UID8}` && relAtt8 === `/tmp/vs-ab-${UID8}` && both8 && !(N8 in agent8) && agent8.PATH === '/usr/bin'
       && JSON.stringify(place0) === '{}' && be0.socketDirBase === B.SOCKET_DIR_BASE && judged8.base === SB8 && place1.socketDirBase === SB8
       && place1.remoteSocketDirBase === B.SOCKET_DIR_BASE && be1.socketDirBase === B.SOCKET_DIR_BASE && reads8 && be1r.socketDirBase === SB8
-      && door8.length === 1 && /try \{ return require\('\.\/server\/mounts-plugins-wiring\.js'\)\.browserEnvSocketPlace\(\); \} catch/.test(door8[0]) && !wcEnv8,
+      && door8.length === 1 && /^\s*\.\.\.browserEnvSocketPlace\(\),/.test(door8[0]) && /browserEnvSocketPlace: \(\) => require\('\.\/src\/server\/mounts-plugins-wiring\.js'\)\.browserEnvSocketPlace\(\)/.test(fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), '../server.js'), 'utf8')) && !wcEnv8,
       `⑧ 主开发 r9806 / r9809 (B-1279): the hub's ONE browser socket base (${N8}) — honoured for a short real folder of this user (0700); refused with its reason for a relative or shell-unsafe path, a link, a folder too long for the keeper's names (never made), one whose parent is absent (never made); handed to the keeper as BOTH places and to the conversations' browser environment (r9827: all three, one judgement at boot); UNSET — production — nothing is handed and both roads keep the release's place (/tmp/vs-ab-<uid>); the name never reaches an agent's environment (the one sanitizer)`);
     // its RED: a copy that hands the keeper the name UNJUDGED (any value, no folder check) honours a link and a too-long folder
     const MK8 = mutantCopies('browser-pin-sockbase', path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'));

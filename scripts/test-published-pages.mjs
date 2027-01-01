@@ -85,7 +85,7 @@ ok('compat prelude injected BEFORE the page\'s own content', gateOf(rawBody.incl
 // 5/5 artboards stuck, with it 0/5. Loopback hid it (127.0.0.1 is trustworthy).
 ok('prelude polyfills crypto.randomUUID (insecure origins have none — the artboards hang without it)', gateOf(rawBody.includes('randomUUID')) && verdictOf(rawBody.includes('getRandomValues')), 'missing randomUUID polyfill');
 {
-  const { COMPAT_PRELUDE } = require(path.join(REPO, 'src/server/published-pages.js'));
+  const { COMPAT_PRELUDE } = require(path.join(REPO, 'src/server/page-prelude.js'));
   const vm = require('vm');
   const ctx = { Object, Uint8Array, window: { crypto: { getRandomValues: (a) => { for (let i = 0; i < a.length; i++) a[i] = (i * 37 + 11) % 256; return a; } } } };
   ctx.crypto = ctx.window.crypto; ctx.window.window = ctx.window;

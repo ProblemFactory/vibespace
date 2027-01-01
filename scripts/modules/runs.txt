@@ -126,7 +126,6 @@ src/server/boot-restore.js > src/server/window-standing.js
 src/server/boot-restore.js > src/spawn/line.js
 src/server/boot-restore.js > src/window-reach.js
 src/server/boot-restore.js > src/ws-create.js
-src/server/boot-restore.js > src/ws-handler.js
 src/server/bypass-auto-allow.js > src/agent-tool-rules.js
 src/server/bypass-auto-allow.js > src/helper-ask.js
 src/server/bypass-auto-allow.js > src/routes/persistence.js
@@ -272,7 +271,6 @@ src/ws-create.js > src/server/conversation-ops.js
 src/ws-create.js > src/server/fork-start.js
 src/ws-create.js > src/server/hand-mode.js
 src/ws-create.js > src/server/loop-counts.js
-src/ws-create.js > src/server/mounts-plugins-wiring.js
 src/ws-create.js > src/server/permission-rules.js
 src/ws-create.js > src/server/program-version.js
 src/ws-create.js > src/server/queue-putback.js

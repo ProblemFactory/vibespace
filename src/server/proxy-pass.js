@@ -702,13 +702,13 @@ function noMarkResponse(data) {
 /** THE STORAGE IN MEMORY (row B-9d93 half one, the unit behind P1 — 主开发 r11771 C4 (ii), formed again r15039 / r15061). A sealed page's
  *  storage and cookie calls THROW (measured: test-proxy-seal-chrome ①) and a page's script often stops at the first one. A small script
  *  put FIRST in a sealed HTML document gives it a store IN MEMORY: localStorage and sessionStorage (the published pages' own prelude, ONE
- *  implementation — src/server/published-pages.js COMPAT_PRELUDE, its randomUUID belt with it) and document.cookie (its writes kept by
+ *  implementation — src/server/page-prelude.js COMPAT_PRELUDE, its randomUUID belt with it) and document.cookie (its writes kept by
  *  name; a Max-Age of 0 or less, else a past expiry, removes one, read as a browser reads them: a word that is no date or no number says
  *  nothing). Each only where the browser's own throws; gone with the document; nothing of it reaches the hub or the site (the page's
  *  requests still carry no cookie); the indexed store is NOT covered (it still throws). A PAGE THAT RELOADS ITSELF until its store keeps
  *  a mark finds it empty each time and may reload while its view is open: accepted (r15061 (3)), as in a browser with storage blocked. */
 const COOKIE_PRELUDE = "<script>(function(){var ok=false;try{document.cookie;ok=true}catch(e){}if(ok)return;var m=Object.create(null);try{Object.defineProperty(document,'cookie',{configurable:true,get:function(){return Object.keys(m).map(function(k){return k+'='+m[k]}).join('; ')},set:function(v){var p=String(v).split(';'),kv=p[0],i=kv.indexOf('=');if(i<1)return;var k=kv.slice(0,i).trim(),age=null,end=null;p.slice(1).forEach(function(a){var e=a.indexOf('='),n=a.slice(0,e<0?a.length:e).trim().toLowerCase(),w=e<0?'':a.slice(e+1).trim();if(n==='max-age'&&/^-?[0-9]+$/.test(w))age=Number(w);if(n==='expires'&&/jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i.test(w)){var t=Date.parse(w);if(!isNaN(t))end=t}});if(age!==null?age<=0:end!==null&&end<=Date.now())delete m[k];else m[k]=kv.slice(i+1).trim()}})}catch(e){}})();</script>";
-const STORAGE_PRELUDE = () => require('./published-pages.js').COMPAT_PRELUDE + COOKIE_PRELUDE;
+const STORAGE_PRELUDE = () => require('./page-prelude.js').COMPAT_PRELUDE + COOKIE_PRELUDE;
 const STORAGE_HOLD_MAX = 16 * 1024;   // the most of an answer's start that is read, and held back, while the place is not yet known
 /** the first tags that say «this is a document» where no doctype does; an answer that begins as anything else (JSON, words, a fragment) is left alone */
 const DOCUMENT_TAGS = Object.freeze(new Set(['html', 'head', 'title', 'meta', 'base', 'link', 'style', 'script', 'noscript', 'body', 'frameset']));

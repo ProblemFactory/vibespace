@@ -722,7 +722,9 @@ function mount(app, ix) {
 // ── server.js's ONE line: the conversations to walk = the sessions sweep (every
 // registered harness's store.discover) + the remote copies the hub holds ──
 let wired = null;
-function wire({ app, rootDir, activeSessions, buffersDir, log = console }) {
+/** `rowsOf(fields)`: the conversations as the sessions list has them, cut to `fields` (src/routes/sessions.js sessionRows, handed in by server.js) */
+function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, log = console }) {
+  if (typeof rowsOf !== 'function') throw new Error('[search] wire: nobody handed in the list of conversations (rowsOf)');
   const dataDir = path.join(rootDir, 'data');
   const listConversations = async () => {
     const out = [], seen = new Set();
@@ -730,7 +732,7 @@ function wire({ app, rootDir, activeSessions, buffersDir, log = console }) {
     const add = (c) => { const k = (c.host || '') + '|' + c.sid; if (c.sid && c.backend && !seen.has(k) && !DELETED.isGone(c.sid, c.backend)) { seen.add(k); out.push(c); } };
     try {
       // B-891e: the sweep's rows live in its worker — asked for, cut to the fields read here (never parsed on the loop)
-      const rows = await require('../routes/sessions').sessionRows(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'cliTitle', 'title', 'summary']);
+      const rows = await rowsOf(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'cliTitle', 'title', 'summary']);
       for (const e of rows) add({ sid: e.backendSessionId || e.sessionId, backend: e.backend, cwd: e.cwd || e.projectPath || '', host: e.host || '', name: e.cliTitle || e.name || e.title || e.summary || null });
     } catch { }
     try {

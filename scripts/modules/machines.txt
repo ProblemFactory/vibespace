@@ -103,7 +103,6 @@ src/server/exit-routes.js > src/window-standing.js
 src/server/git-identity.js > child_process
 src/server/git-identity.js > src/day-one.js
 src/server/git-identity.js > src/server/throwaway-root.js
-src/server/proxy-pass.js > src/server/published-pages.js
 src/server/remote-cli.js > src/login-shell.js
 src/server/sysinfo-wiring.js > src/server/signal-ledger.js
 src/server/sysinfo-wiring.js > src/server/unexpected-exit.js
