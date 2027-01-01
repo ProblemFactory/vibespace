@@ -81,7 +81,7 @@ const filled = (v, words) => (typeof v === 'string' ? Object.entries(words).redu
  *  the talk (`vary`: told by its kind alone · `mayBeMissing`: left out) and never judged here. */
 export async function read({ way, stream, dir, home, token, talk, lines = talk.lines, meet = async () => { }, words = {} }) {
   const files = path.join(dir, `files-${way}`); fs.mkdirSync(files, { recursive: true });
-  const w = new Wire(stream, talk.window), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10, saidPid = null, came = 0;
+  const w = new Wire(stream, talk.window), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10, saidPid = null, came = 0; const taken = new Set();
   const back = [[files, '<D>'], [home, '<HOME>'], [`-${way}`, '-<WAY>']];
   const ports = () => Object.entries(known).filter(([k, v]) => typeof v === 'number' && !/16$|^AGENT$|^CLAUDE$|^SAID$/.test(k)).map(([k, v]) => [`:${v}`, `:<${k}>`]);
   const plain = (s) => [...back, ...ports()].reduce((x, [a, b]) => x.split(a).join(b), s);
@@ -106,14 +106,14 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     }
     if (t.hello) {
       w.say({ op: 'hello', protoVersion: 1, hostToken: token, serverVersion: '0.0.0', nonceH: crypto.randomBytes(32).toString('base64'), ...t.hello });
-      const a = await w.until(() => w.lines.find((x) => ['hello-ack', 'auth-fail', 'proto-mismatch'].includes(x.op)), 10000);
+      const a = await w.until(() => w.lines.find((x) => ['hello-ack', 'auth-fail', 'proto-mismatch'].includes(x.op)), 10000); taken.add(a);
       if (a && a.op === 'hello-ack') w.say({ op: 'ok' });
       heardAll.push({ name: t.name, heard: a ? [told(Object.fromEntries(['op', ...talk.greeting].filter((k) => a[k] !== undefined).map((k) => [k, a[k]])), talk.vary)] : [], ...(a && Array.isArray(a.capabilities) ? { can: [...a.capabilities].sort() } : {}) });
       continue;
     }
     const c = t.same ? chan : t.chan ? ++chan : 0, mine = ++id, at = w.lines.length, had = () => (w.bytes.get(c) || NONE), before = had().length;
     const line = t.say && { ...filled(t.say, known), id: mine }; if (line && t.chan) line.chan = c;
-    if (t.settles) for (const end = Date.now() + 3000; Date.now() < end; await sleep(20)) { const n = ++id, from = w.lines.length; w.say({ ...line, id: n }); const a = await w.until(() => w.lines.slice(from).find((x) => x.id === n), 8000); if (!JSON.stringify(a || '').includes(filled(t.settles, known))) break; }
+    if (t.settles) for (const end = Date.now() + 3000; Date.now() < end; await sleep(20)) { const n = ++id, from = w.lines.length; w.say({ ...line, id: n }); const a = await w.until(() => w.lines.slice(from).find((x) => x.id === n), 8000); taken.add(a); if (!JSON.stringify(a || '').includes(filled(t.settles, known))) break; }
     if (t.file) fs.writeFileSync(filled(t.file, known), 'made up\n');
     let door = null, doorSaid = ''; if (t.knock) { door = net.connect(Number(known[t.knock]), '127.0.0.1', () => door.write(t.bytes)); door.on('error', () => { }); door.on('data', (d) => { doorSaid += d; w.wake(); }); }
     const asBytes = (x) => (x === undefined ? NONE : /^long:\d+$/.test(x) ? longText(Number(x.slice(5))) : /^hex:/.test(x) ? Buffer.from(filled(x, known).slice(4), 'hex') : Buffer.from(filled(x, known)));
@@ -124,8 +124,9 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     let room = null; if (t.room) { await w.until(() => (had().length - before >= talk.window ? true : undefined), 4000); await sleep(250); room = had().length - before > talk.window ? 'MORE THAN THERE WAS ROOM FOR' : 'no more than there was room for'; w.open(c); }
     const answers = () => w.lines.slice(at).filter((x) => x.id === mine || (t.chan && line && x.chan === c) || (t.same && x.chan === c) || (t.answer && x.op === t.answer));
     const enough = () => { const a = answers(); const b = had().subarray(before); return a.length >= (t.ends ?? (line || t.answer ? 1 : 0)) && (!t.says || b.includes(asBytes(t.says))) && (!t.want || b.length >= t.want) ? a : undefined; };
-    let heard = await w.until(enough, t.silent ? 250 : 8000) || answers();
-    if (t.knock) { const push = heard[0]; if (push) { const got = await w.until(() => (w.bytes.get(push.chan) || NONE).toString().includes(t.bytes) || undefined, 4000); w.frame(DATA, push.chan, Buffer.from('come in')); const back2 = await w.until(() => doorSaid.includes('come in') || undefined, 4000); heard = [...heard, { came: got === true, went: back2 === true }]; } door.destroy(); }
+    let heard = await w.until(enough, t.silent ? 250 : 8000) || answers(); for (const x of heard) taken.add(x);
+    if (t.knock) { const push = heard[0]; if (push) { const got = await w.until(() => (w.bytes.get(push.chan) || NONE).toString().includes(t.bytes) || undefined, 4000); w.frame(DATA, push.chan, Buffer.from('come in')); const back2 = await w.until(() => doorSaid.includes('come in') || undefined, 4000); heard = [...heard, { came: got === true, went: back2 === true }]; } door.destroy();
+      if (push) { const gone = await w.until(() => w.lines.slice(at).find((x) => x.op === 'tcp-close' && x.chan === push.chan), 4000); if (gone) { taken.add(gone); heard = [...heard, gone]; } } }
     for (const [k, f] of Object.entries(t.keep || {})) { const v = heard.find((x) => x[f] !== undefined)?.[f]; known[k] = v; if (f === 'port') known[`${k}16`] = Number(v || 0).toString(16).padStart(4, '0'); }
     const vary = [...talk.vary, ...(t.vary || [])], counted = heard.flatMap((x) => talk.counts.map((k) => x[k])).filter((n) => typeof n === 'number');
     for (const n of counted) await w.until(() => (had().length >= n ? true : undefined), 4000);   // a count rides the control channel and may overtake the bytes it counts
@@ -134,5 +135,7 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
       ...(went ? {} : { went }), ...(room ? { room } : {}), ...(t.sum ? { sum: `${bytes.length} bytes, sha256 ${crypto.createHash('sha256').update(bytes).digest('hex')}` } : {}),
       ...(t.sum ? {} : t.says && !t.text ? { came: bytes.includes(asBytes(t.says)) } : t.chan && bytes.length ? { bytes: t.raw ? bytes.toString('hex') : plain(bytes.toString()).replace(/pid:\d+/g, 'pid:<n>')[t.text ? 'trimEnd' : 'toString']() } : {}) });
   }
+  await sleep(150); const over = w.lines.filter((x) => !taken.has(x) && !talk.atAnyTime.includes(x.op));   // what was said and belongs to no line: an answer said twice, a word nobody asked for
+  heardAll.push({ name: 'nothing was said that no line had asked for', heard: over.map((x) => told(x, talk.vary)) });
   stream.end?.(); return heardAll;
 }

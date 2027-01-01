@@ -87,7 +87,7 @@
   {"name":"the picture of a program that is not there","heard":[{"error":"no picture of that app is open on this machine","op":"tcp-open"}]},
   {"name":"a port there that leads here","heard":[{"op":"listen-open","port":"<number>"}]},
   {"name":"…it is open to this machine alone","heard":[{"elsewhere":"shut"}]},
-  {"name":"somebody knocks there: told without being asked, both ways open","heard":[{"op":"tcp-accept","port":"<number>"},{"came":true,"went":true}]},
+  {"name":"somebody knocks there: told without being asked, both ways open","heard":[{"op":"tcp-accept","port":"<number>"},{"came":true,"went":true},{"op":"tcp-close"}]},
   {"name":"close it","heard":[{"closed":true,"op":"listen-open","port":"<number>"}]},
   {"name":"…nobody listens there any more","heard":[{"error":"connect ECONNREFUSED 127.0.0.1:<PORT>","op":"tcp-open"},{"op":"tcp-close"}]},
   {"name":"a door to its network","heard":[{"op":"serve-socks-result","port":"<number>"}]},
@@ -114,7 +114,8 @@
   {"name":"its time zone and its language","heard":[{"language":"<string>","op":"locale-facts-result","timezone":"<string>"}]},
   {"name":"an update that names no version","heard":[{"code":"malformed","error":"malformed: the upgrade names no version","op":"upgrade-failed","version":"<string>"}]},
   {"name":"an update that nobody signed","heard":[{"code":"unsigned","error":"unsigned: the upgrade carries no release signature","op":"upgrade-failed","version":"<string>"}]},
-  {"name":"a word that nobody knows","heard":[]}
+  {"name":"a word that nobody knows","heard":[]},
+  {"name":"nothing was said that no line had asked for","heard":[]}
  ],
  "less": [
   {"name":"the greeting","heard":[{"op":"hello-ack","policy":{"all":false,"allow":["run"],"at":1,"source":"install","v":1},"protoVersion":1}],"can":["answer-bounds","app-install","browser-builds","browser-end-daemon","browser-owner","browser-remove","browser-serve","browser-stop-facts","claude-own-conversation","claude-terminals-say","cli-level","codex-front","codex-own-thread","design-fs","desktop-apps-list","desktop-grab","desktop-input","desktop-serve","device-key","dial-status","dir-collect","discovery-claims","discovery-pid-start","display-facts","dtach-fact","folder-secret","fs-portable","fs-write-stream","gap-parts","gap-results","gap-snap","hub-key","input-events","input-lost","kill-result","left-behind","left-behind-end","locale-facts","opencode-serve","opencode-serve-word","peer-post","peer-post-wait","peer-state","picture-file","pipe-attach-end","pipe-detach","place-secret","pool-orders","probe","probe-programs","probe-sandbox","proc-list","producer-bounds","program-act","quota-refresh","quota-refresh-bearer-law","read-once","read-range-counted","remoteapp-facts","run-shell","run-stream-end","sent-rows","session-events","settings-merge","settings-open","settings-reveal","socks-reach","stream-audio","stream-facts","stream-mac","stream-mic","stream-offer","stream-screen","stream-window","stream-windows","sysinfo","transcript-folds","transcript-op","transcript-picture","usage-events","usage-scan","usage-scan-hub-cursor","window-pin","window-track"]},
@@ -125,10 +126,13 @@
   {"name":"a conversation begun: not on its list","heard":[{"code":"op-not-allowed","error":"op-not-allowed: open-pipe-session needs \"sessions\" — this machine's allow list leaves it off (it allows: run); re-run the pairing command on this machine with --allow run,files,sessions","flag":"sessions","op":"op-refused","remedy":"re-run the pairing command on this machine with --allow run,files,sessions"}]},
   {"name":"a door to its network: not on its list","heard":[{"code":"op-not-allowed","error":"op-not-allowed: serve-socks needs \"socks\" — this machine's allow list leaves it off (it allows: run); re-run the pairing command on this machine with --allow run,socks","flag":"socks","op":"op-refused","remedy":"re-run the pairing command on this machine with --allow run,socks"}]},
   {"name":"an update: not on its list","heard":[{"code":"op-not-allowed","error":"op-not-allowed: upgrade needs \"upgrade\" — this machine's allow list leaves it off (it allows: run); re-run the pairing command on this machine with --allow run,upgrade","flag":"upgrade","op":"upgrade-failed","remedy":"re-run the pairing command on this machine with --allow run,upgrade"}]},
-  {"name":"nothing was written","heard":[{"op":"fs-result","holds":false}]}
+  {"name":"nothing was written","heard":[{"op":"fs-result","holds":false}]},
+  {"name":"nothing was said that no line had asked for","heard":[]}
  ],
  "greetings": [
   {"name":"a greeting with another token","heard":[{"op":"auth-fail"}]},
-  {"name":"a greeting of another version of the frames","heard":[{"op":"proto-mismatch","protoVersion":1}]}
+  {"name":"nothing was said that no line had asked for","heard":[]},
+  {"name":"a greeting of another version of the frames","heard":[{"op":"proto-mismatch","protoVersion":1}]},
+  {"name":"nothing was said that no line had asked for","heard":[]}
  ]
 }
