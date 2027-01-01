@@ -1022,10 +1022,9 @@ else {
   ok(verdictOf((await open()).ok), '⑫ its window opened live');
   await typeSend('U3E measured1525 the measured turn');
   const STEP_BOUND_MS = 30000;
-  // THE TURN DRAWN WHOLE before the live order is read: the measured replay's own answer, then the stand-in's own reply, which comes
-  // AFTER the replay's result has ended the turn (so «not streaming» alone can hold between the two — a first read fell there once,
-  // at 2c93a3414, and the reload then held one answer more than that read)
-  const told = await until(async () => { const o = await u3Rows(); const at = u3At(o, 'step-error'), r = o[at]; return !!r && /— the turn went on$/.test(r.words || '') && o.slice(at + 1).filter((x) => /^said/.test(x.label)).length >= 2 && !(await streaming()); }, STEP_BOUND_MS);
+  // THE TURN DRAWN WHOLE before the live order is read: the measured replay's own answer, and its end. Nothing follows it: the reminder at
+  // the end of a turn, which the stand-in answered once more, comes only after a turn of half an hour (src/stop-nudge.js `short-turn`)
+  const told = await until(async () => { const o = await u3Rows(); const at = u3At(o, 'step-error'), r = o[at]; return !!r && /— the turn went on$/.test(r.words || '') && o.slice(at + 1).filter((x) => /^said/.test(x.label)).length === 1 && !(await streaming()); }, STEP_BOUND_MS);
   const rowsE = await u3Rows(), lineE = rowsE[u3At(rowsE, 'step-error')] || {}, atE = u3At(rowsE, 'step-error');
   console.log(`  ERROR STEP: ${u3Tags(rowsE).join(' · ')}`);
   ok(verdictOf(told) && rowsE.filter((r) => r.label === 'step-error').length === 1 && lineE.words === 'Antigravity marked a step as an error — no details given — the turn went on' && lineE.dim === true,
