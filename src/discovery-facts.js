@@ -32,6 +32,7 @@ const fs = require('fs');
 const { readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const { spawnSync } = require('child_process');
 const path = require('path');
+const { nobodysName } = require('./session-name.js');   // PURE: the ladder of names
 const zlib = require('zlib');
 // THE agent-CLI process identity — the same rule the writer sweep and the ssh
 // discovery CO leg run in shell (src/cli-identity.js holds both spellings).
@@ -237,34 +238,58 @@ function nameFromUserLine(line) {
 // for every machine, like the first-message rule above: the NEWEST title among the transcript's head window
 // (TITLE_HEAD_BYTES) and its tail window (TITLE_TAIL_BYTES) — local discovery (session-store extractSessionMeta),
 // the ssh scanner's TT lines (hosts.js) and the device snapshot (agentd) all read those same two windows.
-const TITLE_NEEDLE = '"subtype":"session_title_changed"';
+// …AND THE TWO ROWS IT KEEPS IN THE TRANSCRIPT (主开发 r20078 / r20079: a conversation is called as its program calls it): `custom-title`, the name a person gave it there, and `ai-title`, the one the program made. Both are written
+// again at the end of the file as it goes on, so its last 64 KB have one (seen in every real transcript that has a name). A person's name outranks the program's. VibeSpace starts Claude with `--name`, and the program writes that down as a custom title: «Session 3», and the
+// first words of the conversation, which a card was called by for want of a better name, are nobody's name for it, and the program's own comes up (`nobodysName`).
+const TITLE_NEEDLE = '"subtype":"session_title_changed"', TITLE_ROWS = Object.freeze(['"type":"custom-title"', '"type":"ai-title"']), TITLE_NEEDLES = Object.freeze([TITLE_NEEDLE, ...TITLE_ROWS]);
 const TITLE_HEAD_BYTES = 256 * 1024; // NOT the 2 MB name cap: local discovery reads EVERY transcript (the scanners only the newest 60)
 const TITLE_TAIL_BYTES = 65536;
-/** A PARSED record → its title (string) or null. The live stream and the transcript row share the field. */
-function titleFromRecord(d) {
-  if (!d || d.type !== 'system' || d.subtype !== 'session_title_changed' || typeof d.title !== 'string') return null;
-  const t = d.title.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
-  return t || null;
-}
-/** RAW text (the two windows, joined by a newline; or the scanner's TT lines) → the NEWEST parseable title, or null.
+const titleWords = (t) => (typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim() : '');
+/** A PARSED record of the live stream → its title (string) or null. */
+function titleFromRecord(d) { return d && d.type === 'system' && d.subtype === 'session_title_changed' ? titleWords(d.title) || null : null; }
+/** RAW text (the two windows, joined by a newline; or the scanner's TT lines) → what the program calls the conversation, or null: the newest name a person gave it there, else the NEWEST parseable title that the program made. `first`, `folder`: what the conversation begins with, and where it runs, for a name that VibeSpace made of these is nobody's (src/session-name.js nobodysName).
  *  A line cut at a window edge does not parse and is skipped — the same on every machine. */
-function titleFromText(text) {
-  const s = String(text || '');
-  if (!s.includes(TITLE_NEEDLE)) return null;
-  const lines = s.split('\n');
-  for (let i = lines.length - 1; i >= 0; i--) {
-    if (!lines[i].includes(TITLE_NEEDLE)) continue;
-    let d = null; try { d = JSON.parse(lines[i]); } catch { continue; }
-    const t = titleFromRecord(d);
-    if (t) return t;
+function titleFromText(text, { first = '', folder = '' } = {}) {
+  const s = String(text || ''); if (!TITLE_NEEDLES.some((n) => s.includes(n))) return null;
+  const lines = s.split('\n'); let own = null, given;
+  for (let i = lines.length - 1; i >= 0 && (given === undefined || own === null); i--) {
+    if (!TITLE_NEEDLES.some((n) => lines[i].includes(n))) continue;
+    let d = null; try { d = JSON.parse(lines[i]); } catch { continue; } if (!d) continue;
+    if (d.type === 'custom-title') { if (given === undefined) given = titleWords(d.customTitle); } else if (own === null) own = (d.type === 'ai-title' ? titleWords(d.aiTitle) : titleFromRecord(d)) || null;   // (given '': that name was taken away again)
   }
-  return null;
+  return [given, own].find((t) => t && !nobodysName(t, first, folder)) || null;
 }
-/** The title lines of a window text (what a device ships as TT lines) — the last 3, newest last. */
+/** The title lines of a window text (what a device ships as TT lines), newest last: the last 3 that the program made, and the last one that a person gave. */
 function titleLinesOf(text) {
-  const s = String(text || '');
-  if (!s.includes(TITLE_NEEDLE)) return [];
-  return s.split('\n').filter((l) => l.includes(TITLE_NEEDLE)).slice(-3).map((l) => l.slice(0, 2000));
+  const s = String(text || ''); if (!TITLE_NEEDLES.some((n) => s.includes(n))) return [];
+  const lines = s.split('\n').filter((l) => TITLE_NEEDLES.some((n) => l.includes(n))), given = lines.filter((l) => l.includes(TITLE_ROWS[0])).slice(-1), own = lines.filter((l) => !l.includes(TITLE_ROWS[0])).slice(-3);
+  return [...given, ...own].map((l) => l.slice(0, 2000));
+}
+
+// ── WHAT CODEX CALLS ITS CONVERSATIONS (主开发 r20078; the person: «codex 客户端里是给每个 session 起了名字的») ──
+// Codex keeps its names in a file of its own in its folder, `session_index.jsonl`: a line for each naming, { id, thread_name, updated_at }, the last one of an id holds. The app shows these; VibeSpace read none of them, and called each conversation by its first words. One reading for this
+// computer (the list's walk, in its thread), a machine over ssh (the scanner prints the last line of each listed conversation: CT) and a paired one (its agent's snapshot). An older agent says nothing of it, and its rows are called as before.
+const CODEX_INDEX = 'session_index.jsonl', CODEX_INDEX_MAX = 4 * 1024 * 1024;
+/** the text of such a file → Map(id, in small letters → { name, at }); a broken line costs itself, an empty name takes the one before it away. `into`: of several folders the newest naming holds */
+function codexTitlesOf(text, into = new Map()) {
+  const its = new Map(); for (const line of String(text || '').split('\n')) {
+    if (!line.includes('"thread_name"')) continue; let d = null; try { d = JSON.parse(line); } catch { continue; }
+    if (d && typeof d.id === 'string' && d.id) its.set(d.id.toLowerCase(), { name: titleWords(d.thread_name), at: Date.parse(d.updated_at) || 0 });
+  }
+  for (const [id, x] of its) { const was = into.get(id); if (!was || x.at >= was.at) into.set(id, x); } return into;
+}
+const _codexTitles = new Map();   // file → { sig, text }: read again only once it changed
+/** …of these folders of Codex's → { id: name }: those that have one. Synchronous: for a thread of its own and the agent's child, never the hub's loop */
+function codexTitlesIn(homes) {
+  const all = new Map(); for (const h of homes || []) {
+    const fp = path.join(h, CODEX_INDEX); let st = null; try { st = fs.statSync(fp); } catch { _codexTitles.delete(fp); continue; }
+    const sig = [st.dev, st.ino, st.size, st.mtimeMs].join(); let kept = _codexTitles.get(fp);
+    if (!kept || kept.sig !== sig) {
+      try { const from = Math.max(0, st.size - CODEX_INDEX_MAX), b = Buffer.alloc(st.size - from), fd = fs.openSync(fp, 'r'); try { readWholeSync(fd, b, 0, b.length, from); } finally { fs.closeSync(fd); } kept = { sig, titles: codexTitlesOf(from ? b.toString('utf8').replace(/^[^\n]*\n/, '') : b.toString('utf8')) }; _codexTitles.set(fp, kept); } catch { if (!kept) continue; }   // (not read whole: what was read of it before, and it is asked again the next time)
+    }
+    for (const [id, x] of kept.titles) { const was = all.get(id); if (!was || x.at > was.at) all.set(id, x); }
+  }
+  return Object.fromEntries([...all].filter(([, x]) => x.name).map(([id, x]) => [id, x.name]));
 }
 
 /** WHAT THE CODEX APP WRITES IN FRONT OF THE PERSON'S WORDS WHERE FILES GO WITH THEM (主开发 r20077): its own heading, a line for each file (`## a name: its place`), its second heading, and then what the person said → { files: their names, says: the person's words, '' = none, or not in this part of a cut line } | null: it is none of these, and a sentence of the person's that
@@ -1117,6 +1142,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
   const codexNames = new Map(); // rollout path -> name (S3: NC lines, codex naming rule)
   const titleText = new Map(); // jsonl path -> its TT lines (the CLI's own title — titleFromText picks the newest)
   const codexOpen = new Set(); // thread ids held open by a codex process (S3: CO lines)
+  const codexTitles = new Map(); // thread id (small letters) -> { name, at }: what Codex calls it (CT lines)
   const codexAgent = new Map(); // rollout path -> SC tokens (sub-agent classification, 2026-09-24)
   const tailIds = new Map(), tailRead = new Set(); // jsonl path -> [sessionIds in tail, last = current writer]; every path with a T line, one that names nobody included
   const startOf = new Map(); // B-55ac: a live lock's pid -> the start THAT machine read of the process under it (LT lines)
@@ -1186,7 +1212,8 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
       // (grep -o over the line; classifyCodexThread is the one rule)
       const t = line.indexOf('\t');
       if (t > 3 && !codexAgent.has(line.slice(3, t))) codexAgent.set(line.slice(3, t), line.slice(t + 1));
-    } else if (line.startsWith('CO ')) {
+    } else if (line.startsWith('CT ')) codexTitlesOf(line.slice(3), codexTitles);   // the last line that Codex's own list of names has of a listed thread
+    else if (line.startsWith('CO ')) {
       // rollout held OPEN by a codex process (S3): "CO <path>" — the thread
       // is RUNNING there (resume must not put a second app-server on it)
       const tid = codexThreadIdOf(line.slice(3).trim());
@@ -1285,7 +1312,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
     const sid = path.basename(j.path, '.jsonl');
     if (runningIds.has(sid)) continue; // already listed via a lock
     const head = heads.get(j.path);
-    sessions.push({ sessionId: sid, cwd: head?.cwd || null, name: head?.name || null, cliTitle: titleFromText(titleText.get(j.path)) || null, projDir: path.basename(path.dirname(j.path)), status: 'remote-stopped', host: hostId, hostName: hostName, mtime: j.mtime });
+    sessions.push({ sessionId: sid, cwd: head?.cwd || null, name: head?.name || null, cliTitle: titleFromText(titleText.get(j.path), { first: head?.name, folder: head?.cwd }) || null, projDir: path.basename(path.dirname(j.path)), status: 'remote-stopped', host: hostId, hostName: hostName, mtime: j.mtime });
   }
   // Codex rollouts → resumable cards (B-10ed). threadId = the uuid tail of
   // the rollout filename (CODEX_TID_RE, .jsonl or .jsonl.zst — the same rule
@@ -1344,6 +1371,7 @@ function interpretDiscoveryLines(out, { hostId, hostName, claimJsonls }) {
         card.name = deriveCodexAgentName(c.agentKind, c.agentRole, c.agentNickname) || card.name;
       }
     }
+    const title = card.agentKind ? null : codexTitles.get(key); if (title && !nobodysName(title.name, card.name, card.cwd)) card.cliTitle = title.name;   // (a helper keeps the name of its role)
     sessions.push(card);
   }
   // B-16d7: a row whose cwd THAT machine resolved carries it — `hostRealCwd` (equal to the cwd: resolved, no link), never the page's `realCwd`
@@ -1386,7 +1414,7 @@ async function realCwdsOf(snap, { eachMs = 1000, budgetMs = 3000, fsp = fs.promi
 
 /**
  * synthesizeDiscoveryLines — device SNAPSHOT (raw facts) → the LOCK/J/H/N/TT/T/
- * C/HC/NC/SC/CO/HOLD/CHAT line format interpretDiscoveryLines consumes. It was inline in
+ * C/HC/NC/SC/CT/CO/HOLD/CHAT line format interpretDiscoveryLines consumes. It was inline in
  * hosts.discoverSessions; extracted with the interpreter (R5) so the whole
  * chain (snapshot → synthesize → interpret) can run ON the device — the
  * `discovery.v2` op — with byte-identical logic. The ssh script emits these
@@ -1410,6 +1438,7 @@ function synthesizeDiscoveryLines(snap) {
     for (const u of r.userLines || []) lines.push(`NC ${r.path}\t${u}`); // S3: name candidates
     if (r.agentTokens) lines.push(`SC ${r.path}\t${r.agentTokens}`); // sub-agent classification (2026-09-24)
   }
+  for (const [id, name] of Object.entries((snap && snap.codexTitles) || {})) lines.push(`CT ${JSON.stringify({ id, thread_name: name })}`);   // what Codex calls them
   for (const p of (snap?.codexOpen || [])) lines.push(`CO ${p}`); // S3: open rollouts = running threads
   for (const h of (Array.isArray(snap?.holds) ? snap.holds : [])) if (h && HELD_SID.test(String(h.sid))) lines.push(`HOLD ${h.sid}\t${JSON.stringify({ pid: h.pid, start: h.start, conv: h.conv })}`); // B-fb3d; an older agent's snapshot has no such list: nothing is said
   for (const c of (Array.isArray(snap?.chats) ? snap.chats : [])) if (c && HELD_SID.test(String(c.sid))) lines.push(`CHAT ${c.sid}\t${JSON.stringify({ pid: c.pid, start: c.start, conv: c.conv, ...(c.fork ? { fork: c.fork } : {}) })}`); // …the chats VibeSpace started there; an older HUB reads no such line
@@ -1502,7 +1531,7 @@ module.exports = {
   pickLockFiles, DISCOVERY_LOCKS_MAX, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, // B-5278 unit 2, part 3
   cwdsToResolve, realCwdsOf, // B-16d7: one list for both roads, the device's bounded resolver
   heldProgramsOf, HELD_MARKS_MAX, chatRunsOf, ownAgentOf, CHAT_RECORDS_MAX, startedToGoOn, startedAsForkOf, // B-fb3d: the programs held for a paired terminal, the chats VibeSpace started there (the snapshot child's reads)
-  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, TITLE_NEEDLE, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
+  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, codexTitlesOf, codexTitlesIn, CODEX_INDEX, TITLE_NEEDLE, TITLE_NEEDLES, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, codexAppFront, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh

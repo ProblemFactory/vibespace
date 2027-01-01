@@ -3,6 +3,7 @@ import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, s
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
+import { namedRow, nobodysName } from '../session-name.js';
 import { folderSetKey, turnFoldKeys } from '../user-state-ops.js'; // the rename's U1: the folder sets keyed by the machine's id (PURE CJS, as sidebar-state imports it)
 import { installSidebarRender } from './sidebar-render.js';
 import { installSidebarRenderMobile } from './sidebar-render-mobile.js';
@@ -1354,7 +1355,7 @@ class Sidebar {
       if (wm) matchedWebuiIds.add(wm.id);
       // Only upgrade to 'live' for dtach-managed sessions (not tmux/external — those keep their status)
       const status = ((wm || on) && s.status !== 'tmux' && s.status !== 'external') ? 'live' : s.status;
-      return {
+      return namedRow({
         ...s,
         sessionKey: s.sessionKey || wm?.sessionKey || getSessionKey(s),
         status,
@@ -1378,8 +1379,8 @@ class Sidebar {
         // page's Resume (stopped-why keptAccountOf) stated no account — or a stale saved pick — and the switcher ticked the saved pick
         ...(!wm && accountBound(s.backend) && typeof s.accountId === 'string' && s.accountId ? { accountId: s.accountId } : {}),
         // the CLI's title: the live fact (the newest) else the transcript's (discovery) — an absent live row must not blank it
-        cliTitle: wm?.cliTitle || s.cliTitle || null,
-      };
+        cliTitle: (wm?.cliTitle && !nobodysName(wm.cliTitle, s.name, s.cwd) ? wm.cliTitle : s.cliTitle) || null,
+      });   // (its `name` is that title, for whoever asks no ladder: src/session-name.js namedRow)
     });
 
     for (const ws of webui) {

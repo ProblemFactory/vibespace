@@ -118,7 +118,7 @@ ok(verdictOf(bundle.includes('pidLooksClaude')) || verdictOf(bundle.includes('PI
 
   console.log('lane peer-card-sender ② a name given to the live session outranks the first message');
   const wc = read('src/ws-create.js'), br = read('src/server/boot-restore.js'), srv = read('server.js'), sb = read('src/lib/sidebar.js'), card = read('src/lib/session-card.js');
-  ok(gateOf(/_nameExplicit: typeof data\.sessionName === 'string' && !!data\.sessionName\.trim\(\),/.test(wc)) && verdictOf(/nameExplicit: session\._nameExplicit \|\| undefined, \/\/ lane peer-card-sender/.test(wc)), 'ws-create: a name GIVEN at creation is explicit (`sessionName` — the client\'s "Session N" default never travels) and persisted in the meta');
+  ok(gateOf(/_nameExplicit: typeof data\.sessionName === 'string' && !!data\.sessionName\.trim\(\) && data\.nameGiven !== false,/.test(wc)) && verdictOf(/nameExplicit: session\._nameExplicit \|\| undefined, \/\/ lane peer-card-sender/.test(wc)), 'ws-create: a name GIVEN at creation is explicit (`sessionName` — the client\'s "Session N" default never travels) and persisted in the meta');
   ok(verdictOf(((s, r) => (s.match(new RegExp(r.source, 'g')) || []).length === 1 && r.test((s.match(/\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/) || [''])[0]) && (s.match(/= sessionFromMeta\(meta, \{/g) || []).length === 3)(br, /_nameExplicit: meta\.nameExplicit === true/)), 'boot-restore: every restore path (dtach, chat, remote keeper) restores it');
   ok(gateOf(/\n      (?:name: s\.name, )?nameExplicit: !!s\._nameExplicit, /.test(srv)) && verdictOf(/nameExplicit: \{ digest: \(v\) => \(v \? '1' : ''\) \},/.test(sb)), 'the live payload carries it and LIVE_SESSION_FACTS carries + gates it (a rename re-renders the card)');
   // lane session-title-record moved the chain into THE name ladder (src/session-name.js — its PURE table below)
@@ -193,7 +193,7 @@ ok(verdictOf(bundle.includes('pidLooksClaude')) || verdictOf(bundle.includes('PI
   ok(D0.nameFromUserRecord(WAKE) === 'Another Claude session sent a message:', 'CONTROL the pre-fix rule: a worker is named "Another Claude session sent a message:" (① can go red)');
   const oldCard = card.replace(CHAIN, "const originalName = s.name || s.webuiName || cwdFolder || s.sessionId.substring(0, 12) + '...';");
   ok(oldCard !== card && !oldCard.includes(CHAIN), 'CONTROL the pre-fix card chain fails the ② pin (the first message beats the given name)');
-  const nmSrc = read('src/session-name.js'), nmAnchor = '  if (s.nameExplicit && s.webuiName) return s.webuiName;\n  return s.cliTitle || \'\';\n';
+  const nmSrc = read('src/session-name.js'), nmAnchor = '  if (s.nameExplicit && s.webuiName && !(s.cliTitle && madeUp(s.webuiName, s))) return s.webuiName;\n  return s.cliTitle || \'\';\n';
   ok(verdictOf(nmSrc.includes(nmAnchor)), 'control anchor present (the ladder\'s ② ③ rungs)');
   const NM0 = require(MUT.write('src/session-name.js', editAnchor(nmSrc, nmAnchor, "  if (s.cliTitle) return s.cliTitle;\n  if (s.nameExplicit && s.webuiName) return s.webuiName;\n  return '';\n", "src/session-name.js"), 'title-over-given'));
   ok(verdictOf(ladderRows(NM0).some((r) => r.got !== r.want)), 'CONTROL a ladder whose CLI title outranks the given name fails the PURE table');

@@ -12,6 +12,7 @@ import { t as tr, tc } from './i18n.js'; // sidebar cluster convention
 import { folderKeyOf, folderGroupOf, recentFolderOf } from '../user-state-ops.js'; // the rename's U1 + its follow: a project's color and its folder mark by the machine's id + the bare folder (PURE CJS)
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
 import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
+import { namedRow } from '../session-name.js'; // another machine's rows are called as this one's
 import { passesAgentKindFilter } from './agent-meta.js';
 import { statusThere } from './window-standing-view.js'; // row B-9a0f: a conversation that a terminal of ours over there holds open
 import { windowOf } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
@@ -200,7 +201,7 @@ export function installSidebarWorkbench(Sidebar) {
           // keep the last good list, labelled — same degrade as a failed pull
           map.set(id, { loading: false, sessions: cur?.sessions || null, error: msg.error, errorCode: typeof msg.code === 'string' ? msg.code : null, fetchedAt: cur?.fetchedAt || 0, lastFailAt: Date.now() });
         } else {
-          map.set(id, { loading: false, sessions: msg.sessions || [], error: null, fetchedAt: msg.at || Date.now(), lastFailAt: 0 });
+          map.set(id, { loading: false, sessions: (msg.sessions || []).map(namedRow), error: null, fetchedAt: msg.at || Date.now(), lastFailAt: 0 });
         }
         this._renderAgentKindQuickTabs?.(); // the kind census spans remote lists (a remote-only ↳ needs its tab)
         if (this._wbRecentHost === id || this._wbHistoryHost === id || (document.getElementById('session-filter')?.value || '').trim()) this._render();
@@ -233,7 +234,7 @@ export function installSidebarWorkbench(Sidebar) {
           return d;
         })
         .then(d => {
-          map.set(hostId, { loading: false, sessions: d.sessions || [], error: null, fetchedAt: Date.now(), lastFailAt: 0 });
+          map.set(hostId, { loading: false, sessions: (d.sessions || []).map(namedRow), error: null, fetchedAt: Date.now(), lastFailAt: 0 });
           this._renderAgentKindQuickTabs?.(); // the kind census spans remote lists (a remote-only ↳ needs its tab)
           if (relevant()) this._render();
         })

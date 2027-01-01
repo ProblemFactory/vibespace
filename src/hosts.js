@@ -5207,8 +5207,8 @@ class HostManager {
         # skips those and takes the first REAL message (matches local naming).
         grep -m6 '"type":"user"' "$f" 2>/dev/null | while IFS= read -r u; do printf 'N %s\\t' "$f"; printf '%s' "$u" | head -c 2000; printf '\\n'; done
         # TT = the CLI's own title records (2.1.288 session_title_changed) in the head 256 KB + tail 64 KB windows —
-        # the last 3; the JS side takes the newest parseable (discovery-facts titleFromText, ONE rule with local)
-        { head -c 262144 -- "$f"; echo; tail -c 65536 -- "$f"; } 2>/dev/null | grep -F '"subtype":"session_title_changed"' | tail -n 3 | while IFS= read -r u; do printf 'TT %s\\t' "$f"; printf '%s' "$u" | head -c 2000; printf '\\n'; done
+        # the last 3, and the transcript's own ai-title rows; and the last custom-title, which a person gave (discovery-facts titleLinesOf / titleFromText, ONE rule with local)
+        { head -c 262144 -- "$f"; echo; tail -c 65536 -- "$f"; } 2>/dev/null | awk 'index($0, "\\"type\\":\\"custom-title\\"") { g = $0; next } index($0, "\\"subtype\\":\\"session_title_changed\\"") || index($0, "\\"type\\":\\"ai-title\\"") { a = b; b = c; c = $0 } END { if (g) print g; if (a) print a; if (b) print b; if (c) print c }' | while IFS= read -r u; do printf 'TT %s\\t' "$f"; printf '%s' "$u" | head -c 2000; printf '\\n'; done
         # T = sessionIds seen in the file TAIL (last = current writer; records
         # carry the CURRENT id even when a resume kept the ORIGINAL filename).
         # uniq collapses runs (records from one session are consecutive).
@@ -5252,6 +5252,8 @@ class HostManager {
           TID=$(printf '%s' "$f" | sed -n -e 's/_[0-9a-fA-F]\\{8\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{12\\}\\.jsonl/.jsonl/' -e 's/.*\\([0-9a-fA-F]\\{8\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{4\\}-[0-9a-fA-F]\\{12\\}\\)\\.jsonl.*/\\1/p')
           [ -n "$TID" ] && printf '%s\\n' "$HD" | grep '"type":"session_meta"' | grep -m1 "\\"id\\":\\"$TID\\"" | { IFS= read -r ML || true; case "$ML" in *'"thread_source":"subagent"'*|*'"subagent":'*) printf 'SC %s\\t' "$f"; printf '%s' "$ML" | grep -oE '"(thread_source|parent_thread_id|agent_nickname|agent_path|agent_role|subagent)":"[^"]*"|"thread_spawn":[{]' | tr '\\n' ' '; echo;; esac; }
         done; }
+        # CT = what Codex itself calls them: the last line that its own file of names has of each listed thread (discovery-facts codexTitlesOf)
+        [ -n "$CDX" ] && [ -f "$HOME/.codex/session_index.jsonl" ] && { printf '%s\\n' "$CDX"; echo '--'; tail -n 20000 "$HOME/.codex/session_index.jsonl" 2>/dev/null; } | awk 'f == 0 { if ($0 == "--") f = 1; else all = all tolower($0) " "; next } match($0, /"id":"[^"]*"/) { id = tolower(substr($0, RSTART + 6, RLENGTH - 7)); if (length(id) > 30 && length($0) < 4000) last[id] = $0 } END { for (id in last) if (index(all, id)) print "CT " last[id] }'
 ${codexOpenRolloutsShell()}
       fi
     `.trim();

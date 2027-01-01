@@ -94,7 +94,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     let defaults = {};
     try { defaults = defaultsFor(conv.backend) || {}; } catch { }
     const reqId = `reopen-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, nameSaved: !!given, taskId, reqId });
+    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, nameSaved: !!given, nameGiven: require('../session-name.js').wasGiven(name, entry, given) && !!(given || !kept || kept.nameExplicit === true), taskId, reqId });
     if (!spec.ok) return spec;
     // B-87fd, the pool's restart (主开发 r5913 (3)): a move to another provider names the model it chose — the resume starts on THAT one, as the
     // page's own restart does (never the old model the new provider may refuse)

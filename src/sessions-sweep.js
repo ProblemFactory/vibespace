@@ -11,7 +11,7 @@
  * storage roots, the mount door's blocked roots and the folders' real paths known so far — and swaps in the bytes. The same code builds the same rows in the
  * same order. Run on the main thread (the pool down: SafeFs's inline fallback) it is the old road, and the main
  * thread's own facts stand (setFacts only in a worker).
- *   sweepInThread(payload) → { buf, etag, count, held, heldDisc, unread, onLoop, ms } — onLoop: it ran on the main thread; ms: its own cost
+ *   sweepInThread(payload) → { buf, etag, count, held, heldDisc, titles, unread, onLoop, ms } — onLoop: it ran on the main thread; ms: its own cost
  *   lookupInThread({ sessionKey }) / rowsInThread({ fields }) — the last sweep's rows, from where they were built
  */
 const { isMainThread } = require('worker_threads');
@@ -48,7 +48,8 @@ async function sweepInThread({ active = [], webuiPids = [], devSnap = null, orde
   // this answer differs from the one whose facts the route holds (its etag, handed in: `factsEtag`) — the bytes and the facts come from the
   // same rows, so an unchanged etag is unchanged facts; the route is the truth (a reply it never got leaves its etag behind: sent again)
   const keptFacts = factsEtag && etag === factsEtag ? null : keptFactsOf(sessions);
-  return { buf, etag, count, held, heldDisc, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };   // `unread`: the folders whose real path no row could say (主开发 r18901)
+  const titles = sessions.filter((r) => r.cliTitle && r.status === 'live').map((r) => [r.backend || 'claude', String(r.backendSessionId || r.sessionId || ''), r.cliTitle, r.name || '']);   // what the programs call those that run here, and what each begins with (session-brain noteTitle)
+  return { buf, etag, count, held, heldDisc, titles, facts: keptFacts, unread: A.takeUnread(), onLoop: isMainThread, ms };   // `unread`: the folders whose real path no row could say (主开发 r18901)
 }
 /** One row of the last sweep by its sessionKey → the row | null; `{ none: true }` when this thread holds no sweep yet. */
 function lookupInThread({ sessionKey } = {}) {

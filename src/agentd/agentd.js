@@ -445,7 +445,7 @@ function computeDiscoverySnapshot() {
   }
   // codex rollouts (B-10ed): stopped codex sessions on the device
   // must reappear as resumable cards like claude's
-  const codexRollouts = [];
+  const codexRollouts = [], codexTitles = {};
   try {
     const croot = path.join(home, '.codex', 'sessions');
     const walk = (d, depth) => {
@@ -486,6 +486,8 @@ function computeDiscoverySnapshot() {
         if (toks && /"thread_source":"subagent"|"subagent":/.test(toks)) r.agentTokens = toks;
       } catch { }
     });
+    // what Codex calls the listed ones (CT): its own file of names in its folder, by discovery-facts codexTitlesIn; an older agent's snapshot has no such list
+    try { const all = require('../discovery-facts').codexTitlesIn([path.join(home, '.codex')]); for (const r of codexRollouts) { const id = String(codexThreadIdOf(r.path) || '').toLowerCase(); if (id && all[id]) codexTitles[id] = all[id]; } } catch { /* none is said */ }
     // CO facts: rollouts held open by a codex process on this device = RUNNING threads
     var codexOpen = []; try { codexOpen = listOpenCodexRolloutPaths({ sessionsDir: croot }); } catch { codexOpen = []; }
     // B-5278 unit 2, part 3: at most DISCOVERY_CODEX_OPEN_MAX open rollouts (running threads); the rest counted
@@ -494,7 +496,7 @@ function computeDiscoverySnapshot() {
   const held = heldProgramsOf(home);   // B-fb3d: which running conversation a terminal's holder keeps; null = its folder could not be read, and the answer has no such list
   const chats = chatRunsOf(home, ownAgentOf(process.env));   // …and the chats this very agent keeps that still run, by its own records; null the same
   const left = { ...(foldersLeft ? { folders: foldersLeft } : {}), ...(locksLeft ? { locks: locksLeft } : {}), ...(held && held.left ? { holds: held.left } : {}), ...(chats && chats.left ? { chats: chats.left } : {}), ...(typeof codexOpenLeft === 'number' && codexOpenLeft ? { codexOpen: codexOpenLeft } : {}) };
-  return { platform: process.platform, locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(held ? { holds: held.holds } : {}), ...(chats ? { chats: chats.chats } : {}), ...(Object.keys(left).length ? { left } : {}) };
+  return { platform: process.platform, locks, jsonls: top, codexRollouts, codexOpen: codexOpen || [], ...(Object.keys(codexTitles).length ? { codexTitles } : {}), ...(held ? { holds: held.holds } : {}), ...(chats ? { chats: chats.chats } : {}), ...(Object.keys(left).length ? { left } : {}) };
 }
 if (process.argv.includes('--codex-holders-child')) {
   // B-7e2d (主开发 r14696 / r14710 (4)): codex-own-thread's ONE walk, in a child as the snapshot's is — the holders the judge needs

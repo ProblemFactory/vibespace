@@ -2,6 +2,7 @@
 import { ChatView, isScopedRefusal } from './chat-view.js';
 import { isConversationGone, whenRead } from './ws.js';
 import { namedModel } from '../model-providers.js'; // THE model door (lane fable-52-cli-321 r6) — the hub refuses what it refuses
+import { wasGiven } from '../session-name.js';   // did anybody give the name that goes along with a start
 import { getBackendMeta, backendFeatureCaps, terminalOnly, worktreePick, uiRow, billingRow, accountUsageStore, viewIdFor, legacyIdFor, accountBound, landedAway, onlyReadIn } from './agent-meta.js';
 import { oatDeadFor, oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE verdict + ONE last day (the server's)
 import { track, metric } from './telemetry-client.js';
@@ -154,7 +155,7 @@ export function installSessionLifecycle(App, ctx = {}) {
     return null;
   },
 
-  createSession({ cwd, name, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, form, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, folderAnswer = null, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null, leads = null, leadsFrom = undefined, leadsAgain = false }) {
+  createSession({ cwd, name, nameGiven, ticked = null, model, permission, permissionByHand = false, extraArgs, resumeId, mode, form, syncId, effort, outputStyle, fileCheckpoints, autoResume, worktree, fork, hostId, keeperSid, heldSid, endHeld, startsBeside, backend = 'claude', backendSessionId, agentKind, agentRole, agentNickname, sourceKind, parentThreadId, initialMessage, initialCommand, forkAtUuid, taskId, taskIds, tools, joinIds, accountId, modelLock, lockModel, lockContext, poolPin, ephemeral = false, purpose = null, winBounds, recreateCwd = false, folderAnswer = null, ignoreNoConvo = false, opencodePty = false, onCreateResult, onCreateEnd, browserProfileId, browserProfileOrigin, quiet = false, byItself = false, afterExit = false, bulk = false, amongMany = false, openAt: pressAt = null, restartOf = null, savedPicks = null, untouched = null, forkTold, defaultTold = false, byAgent = false, personsRow = false, startsOver = null, ranBefore = null, leads = null, leadsFrom = undefined, leadsAgain = false }) {
     const openAt = openStart(this, { quiet, given: pressAt });   // B-c87d: the open began at the person's act — the press a road hands on (r558), else NOW; nobody on this page started it: the page's start
     const createArgs = arguments[0] || {}; // B-864f: the create as it was asked — a window that waits for the vault replays it whole
     try { track('event', `session-create:${backend || 'claude'}:${mode || 'default'}`); } catch {}
@@ -268,7 +269,8 @@ export function installSessionLifecycle(App, ctx = {}) {
     // conversation's own value (src/resume-continuity.js says why).
     const wireKnob = (v) => (continuesConversation ? (v || undefined) : v);
     const createMsg = {
-      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, form: form||undefined, cwd: cwd||undefined, sessionName: name||undefined, model: wireKnob(sessionModel),
+      type:'create', backend, hostId: hostId||undefined, keeperSid: keeperSid||undefined, mode: sessionMode, form: form||undefined, cwd: cwd||undefined, sessionName: name||undefined, nameGiven: name && nameGiven === false ? false : undefined,   // a name that nobody gave (what its row is called by) goes along for the window, and is handed to no program
+      model: wireKnob(sessionModel),
       permissionMode: sessionPermission||undefined, effort: wireKnob(sessionEffort), outputStyle: outputStyle||undefined, fileCheckpoints: (!fork && fileCheckpoints === true) || undefined, autoResume, extraArgs: sessionExtraArgs||undefined,   // B-437e U1: the files switch (the CLI reads it at its start; never a fork's: a fork is a new conversation)
       // per-session git worktree (owner ruling 9): the server refuses with a
       // reason when the cwd is not a repo, and only EMITS the flag on a new
@@ -498,7 +500,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         // source, or retried as a plain resume of it): a fork's refusal is said in its own window and nothing else is made
         if (msg.code === 'no-convo-breaker' && resumeId && !fork) {
           const retry = () => this.createSession({
-            cwd, name: sessionName, resumeId, mode: sessionMode, model, permission, effort,
+            cwd, name: sessionName, nameGiven, resumeId, mode: sessionMode, model, permission, effort,
             form, backend, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
             sourceKind, parentThreadId, ignoreNoConvo: true, ...this._reopenedAs(winInfo.id), // the rescued window is the row: re-opened under its id (r2 N1); its ask for an end is not repeated: this bar stands for hours (B-fb3d, B-a69b)
           });
@@ -521,7 +523,7 @@ export function installSessionLifecycle(App, ctx = {}) {
               if (ok) {
                 const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
                 this.createSession({
-                  cwd, name: sessionName, resumeId, mode: sessionMode, form, model, permission, effort,
+                  cwd, name: sessionName, nameGiven, resumeId, mode: sessionMode, form, model, permission, effort,
                   backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
                   sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, ignoreNoConvo: true, initialMessage,
                 });
@@ -581,7 +583,7 @@ export function installSessionLifecycle(App, ctx = {}) {
             if (!ok) { rescueViewOnly(); return; }
             const re = this._reopenWin(winInfo.id); // the row, re-opened (r2 N1)
             this.createSession({
-              cwd, name: sessionName, resumeId, mode: sessionMode, form, model, permission, effort,
+              cwd, name: sessionName, nameGiven, resumeId, mode: sessionMode, form, model, permission, effort,
               backend, startsBeside, hostId, keeperSid, accountId, onCreateResult, extraArgs, agentKind, agentRole, agentNickname, endHeld: endNamed, restartOf, savedPicks,   // r15131: a restart asked again is still that restart
               sourceKind, parentThreadId, winBounds: winBounds || re?.place, syncId: re?.id, recreateCwd: true, initialMessage,
             });
@@ -1901,9 +1903,10 @@ export function installSessionLifecycle(App, ctx = {}) {
     // THE WAY BACK (B-fb3d, r16717) names no account, whatever is said below, and saves none from its answer: that program keeps its own. `instead` = what a start would be, for the
     // case that it must end first (r16746) or is gone (`led`: this page's list named it, no press on its card)
     const goesBack = (a) => (heldSid ? { ...a, heldSid, accountId: undefined, onCreateResult: undefined, instead: { led: !!(led || ledChat), accountId: a.accountId, onCreateResult: a.onCreateResult, mode: mode || (this.settings.get('session.defaultMode') ?? 'chat') } } : a);
+    const its = ((hostId ? this.sidebar?._remoteHostState?.(hostId)?.sessions : null) || this.sidebar?._allSessions || []).find((s) => (s.backend || 'claude') === backend && (s.backendSessionId || s.sessionId) === targetBackendId) || null;
     const created = this.createSession(goesBack({
       cwd,
-      name: sessionName,
+      name: sessionName, nameGiven: wasGiven(sessionName, its, this.sidebar?.getCustomName?.({ backend, sessionId, backendSessionId: targetBackendId })),
       resumeId: sessionId,
       mode: sessionMode, form: sessionMode === 'terminal' ? form ?? formHere : undefined,   // row B-1c52
       model: model !== undefined ? model : savedCfg.model,

@@ -5,15 +5,31 @@
 //   ② a GIVEN live name (`nameExplicit`: at creation / by a rename — lane peer-card-sender: a given live name outranks)
 //   ③ `cliTitle` — the harness's own title (claude 2.1.288 `session_title_changed`; the newest: the live fact, else the
 //      transcript's — discovery-facts titleFromText). The CLI's stamps never name a session (nameFromUserRecord) —
-//      this record IS a title, the exception by declaration (backend-caps `titleRecord`). A harness that declares
-//      `titleRecord: null` (codex, acp) never carries the fact, so the rung is simply absent — never an id branch.
+//      this record IS a title, the exception by declaration (backend-caps `titleRecord`). Since 2027-01 (主开发 r20078, the person's word) what the program itself shows its conversation as: Claude's custom-title and ai-title, and Codex's
+//      own file of names, beside it. A harness that has neither never carries the fact, so the rung is simply absent — never an id branch.
 //   ④ the first-user-message rule (discovery-facts nameFromUserRecord → `name`), then the live name, the folder, the id.
+/** A NAME THAT VIBESPACE MADE AND NOBODY GAVE: its own «Session 3», the name of the folder (`folder`: the conversation's), or the first words (`first`, as the naming rules of src/discovery-facts.js have them), which a card was called by for want of a better one and which then went along with a resume as if a person had typed them;
+ *  «(forked)» behind it changes nothing. Told from the beginning alone: a name that only stands somewhere in those words is a name */
+const FIRST_MAX = 80, oneLine = (v) => String(v || '').replace(/\s+/g, ' ').trim(), lastOf = (dir) => oneLine(dir).replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+function nobodysName(name, first = '', folder = '') {
+  const a = oneLine(name).replace(/ \(forked(?: \d+)?\)$/, ''), b = oneLine(first); if (!a || /^Session \d+$/.test(a) || (folder && a === lastOf(folder))) return true;
+  return !!b && (a === b || (b.length >= FIRST_MAX - 1 && a.startsWith(b)) || (a.length >= FIRST_MAX / 2 && b.startsWith(a)));
+}
+/** …of a row of the list */
+const madeUp = (name, s) => nobodysName(name, s.firstWords === undefined ? s.name : s.firstWords, s.cwd);
+/** A ROW AS THE PAGE HOLDS IT: where its program calls it something, that is its `name`, for whoever asks no ladder; what it began with stays beside it (`firstWords`) */
+const namedRow = (s) => (s && s.cliTitle && s.name !== s.cliTitle ? { ...s, firstWords: s.name || '', name: s.cliTitle } : s);
+/** DID ANYBODY GIVE THE NAME THAT GOES ALONG WITH A START? Not where it is only what its row is called by (`s`), its program's own title or its first words */
+const wasGiven = (name, s, customName) => !!oneLine(name) && (oneLine(name) === oneLine(customName) || !s || !(oneLine(name) === oneLine(s.cliTitle) || madeUp(name, s)));
+/** WHAT A START HANDS TO ITS PROGRAM AS A NAME → the name, or undefined (主开发 r20078, r20080; the person's word). A name that nobody gave goes to none: Claude wrote «Session 3» down as the person's own name for it, and Codex took it into its list. `data`: the start as it was asked; of its name the page says that
+ *  nobody gave it (`nameGiven`), the form that the folder's stands for a blank row (`untouched`); `kept`, `carried`: whether the one that the conversation's record held, or that the run a restart goes on from had, was given */
+const handedName = (data, { kept = null, carried = null } = {}) => { const untouched = (data.spawnOriginHint || {}).untouched; return data.nameGiven === false || kept === false || carried === false || (Array.isArray(untouched) && untouched.includes('name')) || nobodysName(data.sessionName, '', data.cwd) ? undefined : data.sessionName; };
 /** Rungs ①–③ only — a name somebody GAVE the conversation (the user, its creator, the harness), '' when none: a
  *  surface with its own fallbacks (a window title) asks this, then falls back as it always did. */
 function sessionGivenName(s, customName) {
   if (customName) return customName;
   if (!s) return '';
-  if (s.nameExplicit && s.webuiName) return s.webuiName;
+  if (s.nameExplicit && s.webuiName && !(s.cliTitle && madeUp(s.webuiName, s))) return s.webuiName;
   return s.cliTitle || '';
 }
 /** @param s the merged sidebar row (or an active-sessions row) @param customName the user's rename ('' / null = none) */
@@ -37,4 +53,4 @@ function nameOfConv(sidebar, s, { own = false } = {}) {
   try { team = (!own && sidebar && sidebar._nameInTeam && sidebar._nameInTeam(s)) || ''; custom = (!team && sidebar && sidebar.getCustomName && sidebar.getCustomName(s)) || ''; } catch { /* a list that is not up yet: the row's own names */ }
   return team || sessionGivenName(s, custom) || s.name || s.webuiName || '';
 }
-module.exports = { sessionDisplayName, sessionGivenName, calledOf, nameOfConv };
+module.exports = { nobodysName, namedRow, wasGiven, handedName, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };

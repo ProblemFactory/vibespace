@@ -16,6 +16,7 @@ import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, so
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
 import { addFigures, goneName, memberName, memberNote, teamLines, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
+import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
 
 // B-cdad (主开发 r8851 ruling (5)): THE PERSON'S WAIT, SAID. The first ask (early=1) is answered at once from what the hub holds and
@@ -106,6 +107,13 @@ const tokensFirst = (rows) => [...(rows || [])].sort((a, b) => (Number(b && b.to
 const fmtPct = (r) => (Math.round((r || 0) * 1000) / 10) + '%';
 
 /** `opts.range`: a key of RANGES, the one that a press came for (Manage agents' strip) */
+/** EACH CONVERSATION AS THE LIST CALLS IT: the hub's answer has what its window was called at the time, and nothing of one that VibeSpace never ran, here or on another machine whose list this page has */
+export function calledAsListed(app, groups) {
+  const rows = (groups && groups.session) || [], sb = app && app.sidebar; if (!rows.length || !sb) return; const by = new Map();
+  for (const list of [sb._allSessions, ...[...(sb._wbRemoteHosts?.values() || [])].map((h) => h && h.sessions)]) for (const s of list || []) { const id = s && (s.backendSessionId || s.sessionId); if (id && !by.has(id)) by.set(id, s); }
+  for (const r of rows) for (const x of r.team ? r.members || [] : [r]) { const name = by.has(x.key) ? nameOfConv(sb, by.get(x.key)) : ''; if (name) x.name = name; }
+}
+
 export function openUsageWindow(app, opts = {}) {
   const existing = [...app.wm.windows.values()].find(w => w.type === 'usage'), asked = RANGES.some((r) => r.key === opts.range) ? opts.range : null;
   if (existing) { app.wm.revealWindow(existing.id, { replay: !!opts.syncId }); if (asked) existing._usageRange?.(asked); return existing; }
@@ -416,7 +424,7 @@ export function openUsageWindow(app, opts = {}) {
       body.appendChild(box);
       return;
     }
-    const d = state.data;
+    const d = state.data; calledAsListed(app, d && d.groups);
     if (!d || !d.totals || (!d.totals.requests && !isEarlyPartial(d))) { // B-cdad: an early answer with nothing read yet is no «no usage»
       body.innerHTML = `<div class="usage-empty">${t('No usage recorded yet for this range. Run some sessions, then re-open this window.')}</div>`;
       return;

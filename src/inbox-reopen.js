@@ -48,7 +48,7 @@ function conversationOfKey(key) {
   return { backend, id };
 }
 
-function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = null, name = '', nameSaved = false, taskId = null, reqId = '' } = {}) {
+function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = null, name = '', nameSaved = false, nameGiven = true, taskId = null, reqId = '' } = {}) {
   const conv = conversationOfKey(key);
   if (!conv) return { ok: false, why: 'this item was filed before its conversation had an id — open the conversation from the sidebar, then reply' };
   const it = item || {};
@@ -75,7 +75,7 @@ function reopenCreate({ key, entry = null, item = null, cfg = null, defaults = n
   const permission = savedMode(c) || (c.permission !== undefined || restartOf ? '' : d.permission);
   const pin = c.poolPin && typeof c.poolPin === 'object' && typeof c.poolPin.memberId === 'string' ? c.poolPin : null;
   const data = {
-    type: 'create', backend: conv.backend, hostId: hostId || undefined, mode: 'chat', cwd, sessionName: str(name) || undefined,
+    type: 'create', backend: conv.backend, hostId: hostId || undefined, mode: 'chat', cwd, sessionName: str(name) || undefined, ...(str(name) && nameGiven === false ? { nameGiven: false } : {}),
     model: modelPick.value || undefined, permissionMode: str(permission) || undefined, effort: effortPick.value || undefined,
     outputStyle: str(c.outputStyle) || undefined, autoResume: c.autoResume, extraArgs: str(d.extraArgs) || undefined,
     worktree: c.worktree || undefined,

@@ -186,9 +186,9 @@
 //   titleRecord      — the system subtype the harness NAMES the session
 //                      with (claude 2.1.288 `session_title_changed`, lane
 //                      session-title-record) — the name ladder's middle rung
-//                      (src/session-name.js). null = the harness has no such
-//                      record: the rung is absent by declaration, never an
-//                      id branch.
+//                      (src/session-name.js). null = its stream has no such
+//                      record. (Codex keeps its names in a file of its own,
+//                      src/discovery-facts.js codexTitlesIn: the same rung)
 //   forkAtMessage    — fork from ONE MESSAGE (claude
 //                      `--resume-session-at <uuid> --fork-session`), which is
 //                      NOT `fork` above: codex's thread/fork branches the
@@ -600,7 +600,7 @@ const BACKEND_CAPS = {
     checkpoints: CODEX_CHECKPOINTS, // B-437e unit 3: thread/revert, by the turn a message began (essay at NO_CHECKPOINTS)
     review: true,                 // review/start: working tree / base branch / commit / custom, inline or detached
     renameWriteback: true,        // set-thread-name → the thread's own name in codex's store
-    titleRecord: null,            // no title record (the thread name is OURS, written back) — the ladder's CLI-title rung is absent
+    titleRecord: null,            // no title record on its stream: what Codex calls a thread stands in its own file of names (src/discovery-facts.js codexTitlesIn)
     streamProtocol: 'codex-events',
     modelFacts: false,          // its server states no model facts: the chip takes the model a LIVE init names (lane fable-52-cli-321 r5)
     peerDelivery: 'rpc-queue',

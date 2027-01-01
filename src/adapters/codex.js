@@ -24,6 +24,7 @@ const { codexModeOf, codexPermissionOf, codexNetworkOf, codexPolicyOf, codexHand
 const { codexWindowTokens } = require('../harness-settings.js');   // B-e670: THE one reader of codex.contextWindow's stored string (a number of tokens, or null)
 
 const CODEX_SESSIONS_DIR = path.join(os.homedir(), '.codex', 'sessions');
+const CODEX_SUBS_ROOT = path.join(__dirname, '..', '..', 'data', 'codex-subs');   // each added account's folder of Codex's
 const CODEX_REMOTE_ROOT = path.join(__dirname, '..', '..', 'data', 'remote-jsonl');   // the remote-jsonl cache (hosts.fetchCodexJsonl)
 
 // ── zstd rollouts (codex ≥0.153 may write rollout-*.jsonl.zst; S3) ──
@@ -3041,7 +3042,7 @@ module.exports = { codexTranscriptIndex, transcriptPool: _transcriptPoolGet, kno
   readJsonlTailSliced, readCodexRolloutSliced, slicedRoadFor, readerRefusedAnswer, readerCauseOf, readerCauseFor, fileStorageHung, fileRefused, poolRefusing, poolGone, storageRetryDue, storageRetryClaim, nextReadAt, slicedState, _setSlicedForTest, // row B-422c unit 2: the histories' sliced road
   jsonlGapInfoAsync, readJsonlLineRangeAsync, scanJsonlUserTurnsAsync, readJsonlBoundedParsedAsync, readJsonlBoundedParsedPagedAsync, readJsonlTailAsync, tailFactsAsync, probeTranscriptAsync, transcriptWorkerCall, transcriptReadsInPlace, codexRolloutPlaces, noteCodexPlace,
   plainJsonlPath, fileIsZst, ZST_MAX_PLAIN, deriveCodexSessionName, CODEX_ROLLOUT_RE, lastCodexTurnContextAsync, codexThreadOwnFolderAsync,
-  CODEX_SESSIONS_DIR,
+  CODEX_SESSIONS_DIR, CODEX_SUBS_ROOT,
   CodexAdapter,
   findCodexSessionJsonlPath, findCodexSessionJsonlPathAsync, codexRolloutLookup, codexRolloutLookupAsync, warmCodexRolloutIndex, refreshCodexRolloutIndex, rolloutIndexEpoch, rolloutIndexUnreadable, rolloutIndexStats, noteCodexRollout, noteCodexTakenBack, noteCodexNotFetched, codexNotFetched, codexFileLookup, codexFileLookupAsync, codexConversationFiles, knownCodexFiles, _resetRolloutIndexForTests, _setRolloutTimingForTests,   // B-a60e remainder: THE ROLLOUT INDEX
   CODEX_NONE_FRESH_MS, CODEX_ASK_BOUND_MS,

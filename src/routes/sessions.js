@@ -914,6 +914,12 @@ function setup(ctx) {
   // discover, the kept metas — is counted and the last list stands; with none yet it throws (a 500, as before)
   // the chain's -cure (主开发 12:08Z, (2)): a list that stopped refreshing is SAID IN SECONDS — a sweep that ran past its deadline
   // is said at once (not at the second), and a sweep still in flight past SWEEP_LATE_SAY_MS says it while it runs
+  /** what the programs call the conversations that run here (the sweep's `titles`): each one's live name follows, told once for all of them */
+  const hearTitles = (titles) => {
+    if (!Array.isArray(titles) || !titles.length || typeof ctx.noteTitle !== 'function') return; const { addressableId } = require('../claude-lock-capture.js'), by = new Map(titles.map((t) => [`${t[0]}:${t[1]}`, t])); let news = 0;
+    for (const [, s] of activeSessions) { const id = s && !s.host ? addressableId(s) : null, t = id ? by.get(`${s.backend || 'claude'}:${id}`) : null; if (t && ctx.noteTitle(s, t[2], { first: t[3], tell: false })) news++; }
+    if (news) ctx.tellActive?.();
+  };
   const _runSessionsSweep = async () => {
     _sweepStartedAt = Date.now();
     try { const r = await _sweepOnce(); _sweepFailDeadline = false; return r; }
@@ -1032,6 +1038,7 @@ function setup(ctx) {
     try { global.__vsMetric?.('sessions-sweep-ms', out.ms); } catch { }
     _sessionsCache = { buf, etag: out.etag, count: out.count };
     reals.want([...(Array.isArray(out.unread) ? out.unread : []), ...takeUnread()]);   // 主开发 r18901: what no row could say yet; the rows say so until it lands
+    hearTitles(out.titles);
     noteSweepReply(out);   // UNIT A (r12441 / r12446): the kept facts of the rows this sweep saw — replaced when its answer changed, else kept — where the cache is filled
     _sessionsCacheAt = _sessionsBuiltAt = Date.now(); _sessionsBegunAt = _sweepStartedAt;
     if (out.onLoop) _sessionsCacheAt = 0;   // 主开发 r18901: a list built on this thread probed no network drive, so a folder's name may stand there as it reads: the next poll has the worker's
@@ -1402,7 +1409,7 @@ function holderOf(backend, id) {
 function heldTitleOf(backend, id, rows = _heldRows) {
   const k = `${backend || 'claude'}:${String(id || '').toLowerCase()}`;
   const r = (rows || []).find((x) => x && `${x.backend || 'claude'}:${String(x.backendSessionId || x.sessionId || '').toLowerCase()}` === k);
-  return r && typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  const name = r && (r.cliTitle || r.name); return typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
 }
 /** the list's rows of an account-bound harness name the holder record's account (stopped rows only: a live row is its session's own
  *  account) — applied BEFORE the sweep's payload crosses into its worker (the assembler there never reaches the record); a record

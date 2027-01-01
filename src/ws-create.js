@@ -45,6 +45,7 @@ const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848
 /** …what it lays goes through this create's own door for a frame's: a model that is no model's id is dropped, and the default spawns */
 const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
+const { handedName } = require('./session-name.js');   // PURE: the ladder of names
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
 const THIRD = require('./server/interactive-start.js'), INTERACTIVE = require('./server/interactive-road.js');   // row B-1c52: the third mode, Chat (interactive)
@@ -1605,7 +1606,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // the message a fork is cut at (the chat's fork-from-here) — the
             // adapter derives the fork flags from these two facts (B-8b7b)
             forkAt: data.fork && data.forkAtUuid ? String(data.forkAtUuid) : null,
-            sessionName: data.sessionName,
+            sessionName: handedName(data, { kept: keptGiven, carried: carry ? carry.nameExplicit : null }),   // a name that nobody gave is handed to no program
             effort: data.effort,
             // client value wins; else the instance default (covers every create
             // path uniformly — resume, layout restore, billing switch)
@@ -1720,7 +1721,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             cwd, name: data.sessionName || `Session ${seq}`, // seq, not a re-read — two concurrent creates otherwise BOTH default to 'Session N'
             // lane peer-card-sender: a name GIVEN at creation (the client sends `sessionName` only for one — its 'Session N' default
             // stays client-side) outranks the first message on the sidebar card; persisted as meta `nameExplicit`
-            _nameExplicit: typeof data.sessionName === 'string' && !!data.sessionName.trim(),
+            _nameExplicit: typeof data.sessionName === 'string' && !!data.sessionName.trim() && data.nameGiven !== false,   // (`nameGiven` false: the page knew it by its program's own title or its first words)
             _pressedBy: pressedBy(ws, data) || null,
             // lane resume-all-paced L3: a bulk resume's conversation — its FIRST attach reads its history in the hub's bulk line
             // (codex-session-store.js oneReadAtATime), behind every read a person's own window asks for; every later attach is a person's
