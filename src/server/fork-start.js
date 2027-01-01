@@ -155,11 +155,12 @@ async function ownSettingOf({ backend, hostId = null, cwd, settings = false, acc
   if (hostId || settings || require('../mount-door.js').blocked(word(cwd))) return null;
   try { const r = await bounded(ownSetting(backend, word(cwd), require('./permission-rules.js').versionHere(accounts)), OWN_MS); return (r && r.ok && !r.unsure && word(r.mode) && r) || null; } catch { return null; }   // (`unsure`: a fork that names no mode would run in what an older program takes from a project's file)
 }
-/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known: of a program whose setting lies in files, what they say of that folder; else the word the settings table names for its empty row (Codex: `default`) */
-async function ownModeOf({ harness, backend, hostId, cwd, settings, accounts = null }) {
+/** WHICH MODE A START RUNS IN THAT NAMES NONE → its word, or null: not known: of a program whose setting lies in files, what they say of that folder; else the word the settings table names for its empty row (Codex: `default`).
+ *  `terminal`: the start is a terminal's. Where no file picks one, the program picks by itself there, by things that are not read here (its version, its account): not known. A chat asks */
+async function ownModeOf({ harness, backend, hostId, cwd, settings, accounts = null, terminal = false }) {
   const caps = capsOf(backend);
   if (((caps.permissionRules || {}).source) !== 'settings-files') { const row = ((harness && harness.settings && harness.settings.rows) || []).find((r) => r && r.key === 'defaultPermissionMode'); return word(row && row.apply && row.apply.builtIn) || null; }
-  const r = await ownSettingOf({ backend, hostId, cwd, settings, accounts }); return r ? word(r.mode) : null;
+  const r = await ownSettingOf({ backend, hostId, cwd, settings, accounts }); return r && (r.layer || !terminal) ? word(r.mode) : null;
 }
 
 /** WHAT OF THE INSTANCE'S ARGUMENTS A BRANCH TAKES (①–④ above; `fence`: hand-mode.js fenceAt; `asks`: the program's ask-first mode) → { words, left: the ones that name a mode, left behind, or null · hand: by ① · all: by ② (the start names what the run is in, no argument lays it) } */
@@ -185,14 +186,14 @@ async function branchOf(ask, { activeSessions, adapter = null, harness = null, a
   let saved = null; try { const own = OPS.savedWith(`${backend}:${id}`) || {}; saved = before ? startsBy(own, due.stood ? due.stood.saved : OPS.savedWith(`${backend}:${before}`)) : own; } catch (e) { return { ok: false, code: (e && e.code) || 'store_unread', message: UNREAD, i18n: { key: UNREAD } }; }
   const SP = (harness && harness.spawn) || {}, today = word(ask.permissionMode);
   const less = argsOf(ask, saved, { live, run, unread }, backend, id, { fence: fenceAt(adapter, ask.hostId), asks: SP.strictestPermission }), laid = adapter && typeof adapter.modeOfArgs === 'function' ? adapter.modeOfArgs(less.words) : { mode: null, settings: false };
-  const own = () => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings, accounts });
+  const own = (terminal) => ownModeOf({ harness, backend, hostId: ask.hostId, cwd: ask.cwd, settings: laid.settings, accounts, terminal });
   const deaf = (s) => !!(adapter && adapter.terminalTakesMode === false && s.mode !== 'chat'), picked = savedMode(saved);
   // (a run that was started with none named and has not said its mode yet is in the program's own; one the instance's arguments lay a mode over is in that one, and so is its branch)
   // (…and one its window went back into, on another machine, and that has not said its mode: started who knows how, so nobody knows, and the branch asks — src/resume-continuity.js, B-a69b)
   const kept = picked || (laid.mode ? '' : live ? (deaf(live) ? '' : word(live._permissionMode) || (modeNotRead(live) ? null : today ? await own() : '')) : unread ? null : '');
   // (a copy the program's own store makes, OpenCode's, comes up in the mode of the LAST MESSAGE, not in one picked since, and nobody here reads which that was: whatever mode its source keeps is named, round 718)
   const copied = capsOf(backend).forkBy === 'store';
-  const ownNow = kept === '' || today ? null : copied ? kept : await own(), m = KEEPS.branchMode({ kept, today, own: ownNow, order: SP.permissionOrder, asks: SP.strictestPermission });
+  const ownNow = kept === '' || today ? null : copied ? kept : await own(ask.mode !== 'chat'), m = KEEPS.branchMode({ kept, today, own: ownNow, order: SP.permissionOrder, asks: SP.strictestPermission });
   if (copied && !today && kept && !KEEPS.isWidest(kept, SP.permissionOrder)) m.from = 'kept';   // (…taken from the source then, and saved with the copy: one that ends before its first message would come back in that other mode)
   // (where arguments gave way to a hand's pick the mode is always named: a setting of the program's own that is the narrower one too, or the branch's next start would take them again)
   const taken = m.from === 'kept' || m.from === 'asks', mode = m.mode || (less.hand ? word(ownNow) : '');

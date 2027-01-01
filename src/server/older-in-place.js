@@ -21,11 +21,11 @@ const word = (v) => (typeof v === 'string' ? v.trim() : '');
 
 function create({ ops, setting = () => '', laid = () => ({ mode: null, settings: false }), ownMode = async () => null, kept = async () => null, asks = 'default', backend = 'claude' } = {}) {
   const args = () => { try { return splitExtraArgs(setting('defaultExtraArgs')); } catch { return null; } };
-  /** nothing is saved with it: what a Resume of it takes today */
-  async function byDefault(cwd) {
+  /** nothing is saved with it: what a Resume of it takes today (`runs`: asked of the terminal's own start, of which nobody can say it where no file picks one: fork-start.js ownModeOf) */
+  async function byDefault(cwd, runs = false) {
     const own = args(); if (!own) return ''; const by = laid(own); if (by.mode) return by.mode;
     let named = ''; try { named = word(setting('defaultPermissionMode')); } catch { return ''; }
-    return named || (by.settings ? '' : word(await ownMode(cwd)));
+    return named || (by.settings ? '' : word(await ownMode(cwd, runs)));
   }
   async function itsOf(x, { cwd = '' } = {}) {
     const key = `${backend}:${x}`, saved = ops.savedWhole(backend, x); if (!saved) return null;
@@ -40,7 +40,7 @@ function create({ ops, setting = () => '', laid = () => ({ mode: null, settings:
     return { mode, tools, name: given || last, given: !!(given || last), autoResume: typeof saved.autoResume === 'boolean' ? saved.autoResume : undefined, note: savedAtStart({ ...start, _savedAsked: ops.savedAsked(start, { hub: true }) }), opened: m.openedMode && typeof m.openedMode === 'object' ? m.openedMode : null, ran };
   }
   /** the mode that a run goes back to from a plan → its word, '' = nobody can say: the one it was started in, or was in as the plan began, else, where its start named none, what such a start takes today */
-  async function modeBefore(s, cwd) { const now = word(s._permissionMode), was = now === 'plan' ? word((s._beforePlan || {}).mode) : now; return was || (now === 'plan' ? '' : byDefault(cwd)); }
+  async function modeBefore(s, cwd) { const now = word(s._permissionMode), was = now === 'plan' ? word((s._beforePlan || {}).mode) : now; return was || (now === 'plan' ? '' : byDefault(cwd, true)); }
   return { itsOf, args, modeBefore };
 }
 
@@ -48,7 +48,7 @@ function create({ ops, setting = () => '', laid = () => ({ mode: null, settings:
 function wire({ ops, harnessSetting, accounts, adapter }) {
   const backend = 'claude', harness = () => require('../harnesses').harnessOf(backend);
   return create({ ops, backend, setting: (key) => String(harnessSetting(backend, key) ?? ''), laid: (words) => { const a = adapter(); return a && typeof a.modeOfArgs === 'function' ? a.modeOfArgs(words) : { mode: null, settings: true }; },
-    ownMode: (cwd) => require('./fork-start.js').ownModeOf({ harness: harness(), backend, hostId: null, cwd, settings: false, accounts: accounts() }), kept: (key) => require('./boot-restore.js').keptRecordOf(key), asks: (harness().spawn || {}).strictestPermission || 'default' });
+    ownMode: (cwd, terminal) => require('./fork-start.js').ownModeOf({ harness: harness(), backend, hostId: null, cwd, settings: false, accounts: accounts(), terminal }), kept: (key) => require('./boot-restore.js').keptRecordOf(key), asks: (harness().spawn || {}).strictestPermission || 'default' });
 }
 
 module.exports = { create, wire };
