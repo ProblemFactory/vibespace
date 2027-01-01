@@ -496,9 +496,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       // A LONG ONE IN PIECES, one a turn of the loop, and what comes live waits behind them all: a start hears many chats, and none of them may hold it. Who cannot wait (an end, the fence's answer) has the rest at once
       let size = 0; while (parts.length && (!gate || gate.open || size + parts[0][0].length <= HM.SLICE || !size)) { size += parts[0][0].length; hear(parts.shift()); }
       if (parts.length) {
-        const ready = () => { gate.rest = null; if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
-        gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); };
-        const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return; } hear(parts.shift()); if (parts.length) setImmediate(hearOn); else ready(); };
+        HEARD.inPieces(session); const ready = () => { gate.rest = null; HEARD.allHeard(session); if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
+        gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); HEARD.allHeard(session); };
+        const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return; } hear(parts.shift()); if (parts.length) setImmediate(hearOn); else ready(); };
         setImmediate(hearOn);
       } else if (gate && !gate.open && !gate.timer) gate.wait();
     }

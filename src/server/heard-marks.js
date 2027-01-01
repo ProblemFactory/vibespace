@@ -62,4 +62,7 @@ const standing = new WeakSet();
 const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(session); try { return run(); } finally { meanwhile.delete(session); } };
 /** …and one of them that sends a request, a helper's too (`sub`): that request went out as the line says, by this machine's clock; a line with no time of its own: nobody knows when */
 function requestHeard(session, msg, { sub = false, now = Date.now() } = {}) { if (meanwhile.has(session)) noteRequestHeard(session, RL.stampOf(msg) ? now - RL.lateBy(session.host ? session._recordClock || null : null, msg, now) : null, { sub }); }
-module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, requestHeard, SOON_MS };
+/** whose stretch is heard in pieces, and not to its end yet: `onceHeard(session, run)` runs at its end, at once where nothing waits. What became of it meanwhile is known then */
+const pieces = new WeakMap(), inPieces = (session) => { if (!pieces.has(session)) pieces.set(session, []); }, allHeard = (session) => { const l = pieces.get(session) || []; pieces.delete(session); for (const f of l) f(); };
+const onceHeard = (session, run) => new Promise((res, rej) => { const f = () => { try { res(run()); } catch (e) { rej(e); } }, l = pieces.get(session); if (l) l.push(f); else f(); });
+module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, requestHeard, inPieces, allHeard, onceHeard, SOON_MS };

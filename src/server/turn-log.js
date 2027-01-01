@@ -29,8 +29,9 @@
 const fs = require('fs');
 const path = require('path');
 const L = require('../turn-lines.js');
-const { turnOf, turnKnown } = require('./turn-facts.js');
+const { turnOf, turnKnown, unread } = require('./turn-facts.js');
 const { readWhole } = require('../read-exact.js');
+const HEARD = require('./heard-marks.js');   // what was said while no hub listened is heard as a chat is taken up
 const { eachLine } = require('../ndjson-lines.js');
 
 const CAUSES_MAX = 30, HELPERS_MAX = 300, PLACES_MAX = 60, CAUSE_KEEP_MS = 24 * 3600e3, HEAD = 160, LONG = 40, JOIN_MS = 10e3;   // JOIN_MS: a post that did not go is known by then
@@ -49,7 +50,7 @@ const REMINDER = 'stop-nudge', RUNS_ALONE = /^\/(?:compact|review)\b/;   // Vibe
 /** does a goal run there, so that its program begins turns of its own? */
 const goalRuns = (s) => !!s._goal && /^(?:active)?$/i.test(s._goalStatus || '');
 /** has its program, or its wrapper, said since the hub began whether a turn runs there? A start puts «none» down before anybody has spoken, and that is no word of theirs */
-const spoke = (s) => s._turnStateSeen === true || s._turnTold === true, runsThere = (s) => turnOf(s) !== 'idle';
+const spoke = (s) => s._turnStateSeen === true || s._turnTold === true, runsThere = (s) => turnOf(s) !== 'idle' && !unread(s);
 const sidOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
 
 /**
@@ -80,7 +81,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
   const put = (line, before = '', month = line.at) => { queueOf(L.monthOf(month)).append(before + JSON.stringify(line) + '\n', { keep: true }); };
 
-  const memOf = (s) => { let m = mem.get(s); if (!m) mem.set(s, m = { open: null, before: null, last: null, stopped: null, goal: null, due: null, tells: false, off: null, causes: [], helpers: new Map(), places: new Map(), names: new Map() }); return m; };
+  const memOf = (s) => { let m = mem.get(s); if (!m) mem.set(s, m = { open: null, before: null, over: null, last: null, stopped: null, goal: null, due: null, tells: false, off: null, causes: [], helpers: new Map(), places: new Map(), names: new Map() }); return m; };
   /** NOW, BY THE CLOCK OF THE PROGRAM'S MACHINE: the hub's, less how far behind it the freshest record came. Only for what no record of its own dates */
   const here = (m) => now() - ((m && m.off) || 0);
   /** MASKED WHOLE, then cut (src/turn-lines.js starter): a key that was cut first is no longer known for one */
@@ -246,9 +247,10 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   /** THE TURN IS OVER: `end` done · refused · cut; `at` its record's stamp, `turn` its program's id of the turn that ended */
   function ended(session, end = 'done', { at = null, turn = null } = {}) {
     try {
-      const m = session && mem.get(session), own = Number.isFinite(at) ? at : null; if (!m) return;
+      const meanwhile = !!session && HEARD.meanwhile.has(session), m = session && (meanwhile ? memOf(session) : mem.get(session)), own = Number.isFinite(at) ? at : null; if (!m) return;
       if (m.open) { if (!turn || !m.open.turn || String(turn) === m.open.turn) close(session, m, end, own); return; }
       if (m.before) { put(L.endLine({ t: m.before.t, at: now(), end })); m.before = null; return; }   // (it ran on over a start of the hub. By the hub's clock: behind the gap, where no request is counted for it)
+      if (meanwhile && !m.last && !m.over) m.over = end;   // (the first end that is heard of what was said while no hub ran: that of the turn that ran as the hub before went, told by `settle`)
       const t = own === null ? here(m) : own;
       if (m.last && m.last.term && m.last.said && t > m.last.at) { m.last.at = t; put(L.endLine({ t: m.last.t, at: t, end })); }   // a terminal's stop hook held it back once: it ended now
     } catch (e) { fault(e); }
@@ -300,16 +302,19 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     return { ...r, bytes };
   })());
   /** what became of the turn of `sid` that the hub before this one saw run, by whoever is there again: `session`, or null: its program is gone */
-  const settle = (sid, session) => { if (sid) reading = looked().then((r) => {
+  const settle = (sid, session) => { if (sid) reading = looked().then((r) => (session ? HEARD.onceHeard(session, () => judge(r, sid, session)) : judge(r, sid, null))).catch(fault); };
+  function judge(r, sid, session) {
     const x = r.open.get(String(sid)); if (!x || (!session && takenUp.has(String(sid)))) return; r.open.delete(String(sid)); const say = (more) => put(L.endLine({ t: x.t, at: now(), seen: Math.max(x.at, r.seen), ...more }));
+    if (session && memOf(session).over) return say({ end: memOf(session).over });   // (its program said how, and this hub has heard it)
     if (firstHere.has(x.sid)) return say({ end: 'done', unseen: true });
     if (session && went.has(session)) { const other = [...(takenUp.get(String(sid)) || [])].at(-1); if (!other && !went.get(session)) return say({ end: 'cut' }); session = other || null; }   // (it went before this was asked)
     if (session && (runsThere(session) || !spoke(session))) { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen), ran: runsThere(session) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one. `ran`: that it runs is known; where nobody has said so yet it may, and its own end, or its next turn, tells)
     if (session) return say({ end: 'done', unseen: true });
     if (r.settles) { say({ end: 'cut', left: true }); note(x.sid, { at: x.at, till: now() }); }
-  }).catch(fault); };
+  }
   /** a conversation is taken up again by a start of the hub, and its state is read */
-  const back = (session) => { const sid = session && turnKnown(session) ? sidOf(session) : null; if (sid) { const k = String(sid); if (!takenUp.has(k)) takenUp.set(k, new Set()); takenUp.get(k).add(session); settle(sid, session); } };
+  const back = (session) => { const sid = session && (turnKnown(session) || unread(session)) ? sidOf(session) : null;   // (a chat of which nobody can say yet whether a turn runs: its own word, or its next turn, will)
+    if (sid) { const k = String(sid); if (!takenUp.has(k)) takenUp.set(k, new Set()); takenUp.get(k).add(session); settle(sid, session); } };
   /** …or its program was found gone */
   const goneBefore = (sid) => { if (!sid || due.has(String(sid))) return; const t = later(() => { due.delete(String(sid)); settle(sid, null); }, GONE_MS); t?.unref?.(); due.set(String(sid), t); };
   /** THE TURNS OF A CONVERSATION THAT WERE LEFT OPEN, from memory: [{ at: when it began, till: when that was known, next?: when its next turn began }], the oldest first. The first question of a life reads the log, and has its answer a moment later */

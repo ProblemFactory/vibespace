@@ -14,6 +14,7 @@ import { anchored, scratch } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checker } from './lib/check.mjs';
+import { landingWriter } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { REPO, require, read, sleep, until, giveConsoleBack, bridge, setNextBridge, SS, REAL } from './lib/bridge-world.mjs';
 const { ok, report } = checker(), J = JSON.stringify, PURE = 'src/heard-marks.js', KEEPER = 'src/server/heard-marks.js', BOOT = 'src/server/boot-restore.js';
@@ -245,6 +246,24 @@ console.log('⑨ where nobody says whether its turn runs');
 {
   const TF = require(path.join(REPO, 'src/server/turn-facts.js')), dir = folder(), w = wrapperIn(dir), side = path.join(dir, 'buffers', w.id + '.json'), whole = fs.readFileSync(side, 'utf8'); fs.writeFileSync(side, '{"mode":"chat","ba'); const h = hub(dir, w); await until(() => h.s(), 500); const at = TF.turnOf(h.s()); await sleep(25); const still = TF.turnOf(h.s()); fs.writeFileSync(side, J({ ...JSON.parse(whole), activeTurnId: 't1' })); await sleep(60); const then = TF.turnOf(h.s()); h.dies();
   ok(J([at, still, then]) === J(['unknown', 'unknown', 'running']), 'its wrapper\'s file cannot be read as the hub starts: its turn is told as not known, the file is asked again, and says that one runs', { at, still, then });
+}
+
+console.log('⑩ beside the log of turns');
+{
+  // the real log over the same start: a turn that ended meanwhile, and how; one that runs on; one of which nobody can say yet; and one whose program went in the middle of it
+  const TURNS = require(path.join(REPO, 'src/server/turn-log.js')), L = require(path.join(REPO, 'src/turn-lines.js')), logOf = (dir, T = TURNS) => TURNS.install(T.create({ dir: path.join(dir, 'usage-history'), writer: landingWriter(), later: (f) => setTimeout(f, 30) }));
+  const linesIn = (dir) => { try { return fs.readFileSync(path.join(dir, 'usage-history', L.fileOf(L.monthOf(Date.now()))), 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)); } catch { return []; } }, downs = (dir, n) => until(() => linesIn(dir).filter((x) => x.hub === 'down').length >= n, 3000);
+  const FULL = { timestamp: at(), type: 'event_msg', payload: { type: 'task_failed', turn_id: 't1', codexErrorInfo: 'usageLimitExceeded', message: 'made up' } }, LONG = Array.from({ length: 300 }, (_, i) => CX.word(i + 'z'.repeat(1400)));
+  const over = async (meanwhile, { late = null, dead = false, side = null, K = BASE, T = TURNS } = {}) => {
+    const dir = folder(), w = wrapperIn(dir), f = path.join(dir, 'buffers', w.id + '.json'), whole = JSON.parse(fs.readFileSync(f, 'utf8')); fs.mkdirSync(path.join(dir, 'usage-history'), { recursive: true }); logOf(dir, T);
+    const a = hub(dir, w, K); await settled(a, w, 1); w.say(CX.begin('t1'), CX.word('at work')); await sleep(40); const cid = a.s().backendSessionId; a.dies(); TURNS.stop(); await downs(dir, 1); w.say(...meanwhile); if (side) fs.writeFileSync(f, side === 'torn' ? '{"mode":"chat","ba' : J({ ...whole, ...side }));
+    const log = logOf(dir, T), turn = (linesIn(dir).find((x) => x.sid) || {}).t; if (dead) { log.goneBefore(cid); await sleep(60); } else { const b = hub(dir, w, K); await settled(b, w, 2); await sleep(40); if (late) { w.say(late); await sleep(20); } b.dies(); }
+    await log.settled(); TURNS.stop(); await downs(dir, 2); const left = log.leftOpen(cid).length; TURNS.install(null); return [left, ...linesIn(dir).filter((x) => x.t === turn && x.end).map((x) => x.end + (x.unseen ? ', unseen' : '') + (x.left ? ', left open' : ''))].join(' · ');
+  };
+  const RUNS = { streaming: true, activeTurnId: 't1' }, r = { ended: await over([CX.end('t1')]), refused: await over([FULL]), long: await over([...LONG, FULL]), goes: await over([CX.word('on')], { side: RUNS, late: CX.end('t1') }), untold: await over([CX.word('on')], { side: 'torn', late: FULL }), went: await over([], { dead: true }) };
+  ok(J(r) === J({ ended: '0 · done', refused: '0 · refused', long: '0 · refused', goes: '0 · done', untold: '0 · refused', went: '1 · cut, left open' }), 'a turn that ended while no hub ran is over as its program said, however much was said before that; one that runs on, and one of which nobody can say yet, has its end when it ends; that it did not end normally is said of the one alone whose program went in the middle of it', r);
+  const TL = 'src/server/turn-log.js', rash = M.load(TL, anchored(read(TL), 'HEARD.onceHeard(session, () => judge(r, sid, session))', 'judge(r, sid, session)', 'rash'), 'rash'), deaf = M.load(TL, anchored(read(TL), 'if (meanwhile && !m.last && !m.over) m.over = end;', '', 'deaf'), 'deaf'), red = [await over([...LONG, FULL], { T: rash }), await over([FULL], { T: deaf })];
+  ok(J(red) === J(['0 · done, unseen', '0 · done, unseen']), 'RED CONTROLS (judged before the whole was heard; what was heard is not told): a turn that its limit refused went well', red);
 }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 giveConsoleBack();
