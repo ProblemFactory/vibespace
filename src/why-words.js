@@ -1,6 +1,7 @@
 'use strict';
 // WHERE A RIGHT COMES FROM, IN PLAIN ENGLISH (src/server/why.js asks, the book of decisions answers: src/trail.js) — PURE. For an agent's reader; a page has its own words. One step of the way back is one sentence, with its time and what it changed from what
 // to what beside it. WHO IS CALLED WHAT is the caller's (`call(id, name)` a conversation, `group(id)` a Task Group): whoever asks may not know everybody. The person is «the user», and never the device. What no line says is said as that, in one of the sentences of NONE.
+const { valueSaid, SAID: VALUE_SAID } = require('./team-values.js');
 const { partsOf, idsIn, K, RULES, TEAM_HEADS } = require('./trail.js');
 const { DOES } = require('./team-rights.js');
 
@@ -35,6 +36,10 @@ const theGroup = (group, id) => { const n = group(id); return n.startsWith('"') 
 /** WHAT WAS DECIDED INSIDE A TEAM (src/trail-team.js has the keys). `T`: that team as a reader knows it */
 function inTeam(line, set, { call, A, T, label = (id) => `a label (${id})` }) {
   const l = String(set.k).split('|'), head = l[0], to = set.to, had = set.from, X = () => call(l[2]), rest = (n) => l.slice(n).join('|');
+  if (head === 'team-value') {   // (src/team-values.js: where it is set, what of it, and whose word it is)
+    const at = l[2], where = at === 'team' ? T : at.startsWith('label:') ? `the label ${label(at.slice(6))}` : call(at), what = VALUE_SAID[l[3]] || l[3], one = at !== 'team' && !at.startsWith('label:');
+    return set.fell && to === null ? `${A} changed something else, and ${what} that was ${one ? 'picked for' : 'set at'} ${where} went with it` : set.fell ? `${A} changed something else, and ${what} that was ${one ? 'picked for' : 'set at'} ${where} is another one by it` : to === null ? `${A} took back ${what} that was ${one ? 'picked for' : 'set at'} ${where}` : `${A} ${one ? 'picked' : 'set'} ${what} ${one ? 'for' : 'at'} ${where}`;
+  }
   if (set.fell && to === null && ['label', 'label-lead', 'under'].includes(head)) return head === 'label-lead' ? `${A} changed something else, and ${call(l[3])} ${call(l[3]) === 'you' ? 'lead' : 'leads'} the label ${label(l[2])} no more by it` : head === 'under' ? `${A} changed something else, and ${X()} ${X() === 'you' ? 'stand' : 'stands'} under the label ${label(had)} no more by it` : `${A} changed something else, and the label ${label(l[2])} went with it`;
   if (set.fell && to === null) {
     const led = idsIn(set.k).find((id) => line.sets.some((s) => s.k === K.lead(l[1], id) && s.to !== null)), out = idsIn(set.k).find((id) => line.sets.some((s) => s.k === K.in(l[1], id) && s.to === null)), what = head === 'lead' ? `${X()} ${X() === 'you' ? 'lead' : 'leads'} ${T} no more` : head === 'hold' ? `${X()} ${X() === 'you' ? 'are' : 'is'} on hold no more` : 'that right ended with it';
@@ -61,6 +66,7 @@ function inTeam(line, set, { call, A, T, label = (id) => `a label (${id})` }) {
 function teamChange(set, { when = null } = {}) {
   const head = partsOf(set.k).head, a = set.from, b = set.to, limit = (v) => (v && typeof v === 'object' ? 'a list' : v === null ? 'nothing' : String(v));
   if (head === 'hold') return b && b.until && when ? `until ${when(b.until)}` : b ? 'until somebody lifts it' : ''; if (head === 'told') return b ? (b.off ? 'nothing' : `${b.only} rows`) : '';
+  if (head === 'team-value') { const k = String(set.k).split('|')[3], v = (x) => (x === null || x === undefined ? 'nothing' : typeof x === 'object' && !Array.isArray(x) ? `${x.only} rows` : valueSaid(k, x)); return a === null ? v(b) : `${v(a)} -> ${v(b)}`; }
   return head !== 'limit' || (a && b && typeof a === 'object' && typeof b === 'object') ? null : a === null ? limit(b) : `${limit(a)} -> ${limit(b)}`;
 }
 /** what it did to whom. `subject`: whom the whole answer is about, as it is called · `door`: of which thing it is (the keys of another door name what they are of) · `named`: the line above has said which Task Group */

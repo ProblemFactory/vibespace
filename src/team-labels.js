@@ -20,11 +20,17 @@ function rows(list) {
   const out = []; for (const r of Array.isArray(list) ? list.map(row) : []) if (r && !out.some((x) => x.id === r.id)) out.push(r);
   for (const l of out) { const seen = new Set([l.id]); let x = l; while (x && x.up) { const up = out.find((y) => y.id === x.up); if (!up || seen.has(up.id) || (up.away && !l.away)) { l.up = null; break; } seen.add(up.id); x = up; } } return out;
 }
+/** …WITH WHAT IS SET IN IT (./team-values.js has the rows), as the tree has it: `set` of the team and of each label, `own` of a conversation. There a place is called by its label's id */
+function laidIn(tree, list, is) {
+  const put = (bag, r) => { (bag[r.k] ||= []).push({ place: isPlace(r.place) ? labelOf(r.place) : r.place, v: r.v, by: r.by, at: r.set }); };
+  for (const r of list || []) { if (r.at === TREE.TOP) put(tree.set, r); else if (isPlace(r.at)) { const l = TREE.byId(tree, labelOf(r.at)); if (l) put(l.set, r); } else { const m = tree.ones.find((x) => is(x.key, r.at)); if (m) (m.own ||= {})[r.k] = { v: r.v, by: r.by === null ? TREE.YOU : r.by, at: r.set }; } }
+  return tree;
+}
 /** THE TEAM AS ./team-tree.js HAS ONE. `team`: src/team-record.js read · `here`: the group's list · `is(a, b)`: are these one conversation */
 function treeOf(team, here, is = (a, b) => a === b) {
   const at = (k) => (k ? here.find((x) => is(x, k)) || null : null), labels = (team.labels || []).map((l) => ({ ...l, set: {} })), lead = at(team.lead);
   const ones = here.map((key) => { const m = team.members.find((r) => is(r.key, key)) || {}, l = m.lid && labels.find((x) => x.id === m.lid && !x.away); return { key, name: '', lid: l && key !== lead ? l.id : null }; });
-  for (const l of labels) { const k = at(l.lead), m = k && ones.find((x) => x.key === k); l.lead = m && m.lid === l.id && !l.away ? k : null; l.by = at(l.by); } return { lead, set: {}, labels, ones, rights: [], pays: [], went: [] };
+  for (const l of labels) { const k = at(l.lead), m = k && ones.find((x) => x.key === k); l.lead = m && m.lid === l.id && !l.away ? k : null; l.by = at(l.by); } return laidIn({ lead, set: {}, labels, ones, rights: [], pays: [], went: [] }, team.values, is);
 }
 const lidOf = (T, key) => (T.ones.find((m) => m.key === key) || {}).lid || null;
 /** whoever stands in a label or below it */

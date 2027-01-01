@@ -91,6 +91,7 @@
   "src/server/team-acts.js": {"hit.s.mode === 'terminal'": {"form": 1}, "f.mode === 'terminal'": {"form": 2}, "s.mode === 'terminal'": {"form": 1}, "f.mode !== 'terminal'": {"form": 1}, "mode: 'chat'": {"form": 1}},
   "src/server/team-press.js": {"mode !== 'chat'": {"verb": 1}, "data.mode === 'chat'": {"verb": 1}, "hit.s.mode === 'terminal'": {"form": 1}},
   "src/server/team-questions.js": {"hit.s.mode === 'terminal'": {"form": 1}},
+  "src/server/team-values.js": {"s.mode !== 'chat'": {"form": 1}},
   "src/server/terminal-cards.js": {"s.mode === 'terminal'": {"window": 1}, "mode: 'chat'": {"window": 1}},
   "src/server/terminal-says.js": {"s.mode === 'terminal'": {"form": 1}},
   "src/server/turn-facts.js": {"s.mode === 'chat'": {"form": 2}},

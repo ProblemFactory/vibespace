@@ -32,6 +32,10 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team label rename <label> "<name>" | move <label> --under <label> | none | join <label> --into <label> | away <label> | back <label>
   vibespace-team move <member>… --to <label> | none [--why "…"]   what they did and used stays under the label it was done in
   vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+  vibespace-team set <member> --model follow | --effort follow | --mode follow   what was picked for it alone is taken back: it has again what its label says, or what it ran in before
+  vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context all | none | <row>,…] [--below yes | no] [--why "…"]
+        how far whoever stands there may go: what nobody set follows the layer above, the smallest holds, and nobody gives more than they have. The first model is what a new one gets
+        --below: may labels be made below it · follow in place of a value: what you set there is taken back
   vibespace-team set <member> --context all | none | <row>[,<row>]   what it is told automatically of the team's material: all of it, nothing, or these rows
         of the Context table (vibespace-team show names them)
   vibespace-team stop <member> [--turn] [--force]     ends its program, and it can be brought back; --turn: only the turn that runs; --force: though it works, or nobody can tell
@@ -82,7 +86,7 @@ const VERBS = Object.freeze({
   open: { words: ['name'], need: 1, flags: { for: 'text', label: 'text', say: 'text', 'say-file': 'file', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' } },
   label: { words: ['act', 'label', 'name'], need: 1, flags: { for: 'text', under: 'text', into: 'text', why: 'text' } },
   move: { words: ['members'], need: 1, many: true, flags: { to: 'text', why: 'text' } },
-  set: { words: ['member'], need: 1, flags: { for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' } },
+  set: { words: ['member'], need: 0, flags: { label: 'text', team: 'yes', for: 'text', name: 'text', model: 'text', models: 'text', effort: 'text', mode: 'text', below: 'text', context: 'text', why: 'text' } },
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
   hold: { words: ['member'], need: 1, flags: { until: 'text', why: 'text' } },
   resume: { words: ['member'], need: 1, flags: {} },
@@ -158,8 +162,9 @@ function showWords(r) {
   const called = (key) => { const m = list(r.members).find((x) => x.key === key); return m ? `"${m.name}"` : key; }, others = (key) => list(r.members).filter((m) => m.role !== 'lead' && m.key !== key && m.key && !String(m.key).startsWith('webui:')).length;
   out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${!may.length ? ', with no right over the others: ask its lead' : r.you.role === 'lead' ? '. You may open members, and do with every member all that this command can' : `. You may ${mayWords(may, { names: called, all: others((list(r.members).find((m) => m.you) || {}).key) })}`}`);
   if (r.you && r.you.leads) out.push(`you lead its label "${r.you.leads}": what is said of rights above is of those who stand in it`);
-  if (list(r.labels).length) out.push('labels:', ...r.labels.map((l) => `  ${'  '.repeat(Math.max(0, (l.depth || 1) - 1))}"${l.name}"${l.for ? `: ${l.for}` : ''} · ${l.leadName ? `led by "${l.leadName}"` : 'no lead of its own'} · ${list(l.members).length || 'nobody'} in it`), '');
-  out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), '');
+  if (list(r.labels).length) out.push('labels:', ...r.labels.map((l) => `  ${'  '.repeat(Math.max(0, (l.depth || 1) - 1))}"${l.name}"${l.for ? `: ${l.for}` : ''} · ${l.leadName ? `led by "${l.leadName}"` : 'no lead of its own'} · ${list(l.members).length || 'nobody'} in it${list(l.sets).length ? ` · sets ${setsWords(l.sets)}` : ''}`), '');
+  out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), ...(list(r.sets).length ? [`set for the whole team: ${setsWords(r.sets)}`] : []), '');
+  if (r.you && list(r.you.layer).length) out.push(`you go as far as: ${r.you.layer.map((x) => `${SETS[x.k] || x.k} ${x.v} (set at ${x.at})`).join(', ')}`, '');
   for (const m of list(r.members)) {
     out.push(`${m.role === 'lead' ? '*' : '-'} "${m.name}" (${m.key})${m.you ? ', this conversation' : ''}: ${said(m.role === 'lead' ? 'leads' : null, m.label ? `${m.leadsLabel ? 'leads' : 'under'} "${m.label}"` : null, m.state, m.held ? `ON HOLD ${m.held.until ? `until ${m.held.until.said}` : 'until it is lifted'} (${m.held.why})` : null, m.goneOn ? `went on as ${m.goneOn}` : null)}`);
     if (m.for) out.push(`    for: ${m.for}`);
@@ -217,10 +222,15 @@ function tasksWords(t, lead) {
 /** what was closed with a member that was put away: its questions in their words, set in, and the cards that are over with its program */
 const wentWith = (r) => [...(list(r.questions).length ? ['closed with it, and nobody answered:', ...r.questions.map((q) => `  ${q.id}, ${q.with === 'lead' ? 'which waited for you' : 'which was before the user'}, since ${String(q.at).slice(0, 16)}Z:\n${[q.text, q.detail].filter(Boolean).join('\n').split('\n').map((l) => `      ${l}`).join('\n')}`)] : []),
   ...(list(r.cards).length ? ['over with its program, and nothing was granted:', ...r.cards.map((c) => `  ${c.id}  ${c.text}`)] : [])].join('\n');
+/** what a layer sets, by the words of its flags */
+const SETS = Object.freeze({ mode: 'mode', models: 'models', effort: 'effort', told: 'told of the material', below: 'labels below it' }), setsWords = (l) => list(l).map(([k, v]) => `${SETS[k] || k} ${v}`).join(', ');
+/** …and what came of setting it: what holds there now, and who runs in less by it */
+const layerDone = (r) => [`${r.label ? `"${r.label}"` : 'the whole team'}: ${r.said.map((x) => `${SETS[x.k] || x.k} ${x.v === null ? `is not set here any more${x.holds === null ? '' : `, and follows what is above it: ${x.holds}`}` : x.holds !== null && x.holds !== x.v ? `${x.v}; what holds is ${x.holds}, which another word here or above it says` : x.v}`).join('; ')}`,
+  ...list(r.moved).map((m) => `  ${quoted(m.name)}: ${said(m.model && `it runs on ${m.model} now`, m.effort !== undefined && `effort ${m.effort || 'as its program begins'}`, m.waits && 'its program did not take all of it: from its next start on')}`)].join('\n');
 /** what an act that was done answers */
 const doneWords = {
   open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.label && `under "${r.label}"`, r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
-  set: (r) => `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).concat(r.context ? [`${toldWords(r.context)}, from its next turn on`] : []).join('; ')}`,
+  set: (r) => (r.said ? layerDone(r) : r.follows ? `${r.target}: ${r.follows.join(' and ')} ${r.follows.length === 1 ? 'follows' : 'follow'} what is above it again${said(r.model && `it runs on ${r.model}`, r.effort && `effort ${r.effort}`, r.mode && `mode ${r.mode}`, r.next && 'from its next start on') ? `: ${said(r.model && `it runs on ${r.model}`, r.effort && `effort ${r.effort}`, r.mode && `mode ${r.mode}`, r.next && 'from its next start on')}` : ''}` : `${r.target}: ${['name', 'for', 'model', 'effort', 'mode'].filter((k) => r[k]).map((k) => `${k} ${k === 'mode' && r.next ? `${r[k]} from its next start on` : k === 'mode' && r.waits ? `${r[k]}, which its program has not taken yet (vibespace-team show says in which it runs)` : r[k]}`).concat(r.context ? [`${toldWords(r.context)}, from its next turn on`] : []).join('; ')}`),
   stop: (r) => (r.turn ? `the turn of ${r.target} was told to stop; it goes on running` : `stopped ${r.target}: vibespace-team resume brings it back`),
   hold: (r) => [`${r.target} is on hold ${r.until ? `until ${r.until.said}${r.how === 'reset' ? ', when its account begins anew' : ''}` : 'until vibespace-team resume lifts it'}${r.again ? ' (it was already: this is what holds now)' : ''}. ${r.runs ? 'It finishes the turn it is in; then' : 'It does not run now;'} nothing starts there by itself, and what comes for it is kept.`,
     r.alone ? 'Its program is not told: a timer, a goal or a helper of its own, or a message that waits in its queue already, may still start a turn there. vibespace-team stop ends that; it stays on hold.' : null].filter(Boolean).join('\n'),
@@ -362,4 +372,4 @@ if (require.main === module) {
   };
   run(process.argv.slice(2), { call, out: (t) => console.log(t), err: (t) => console.error(t) }).then((code) => process.exit(code), (e) => { console.error(`${TOOL}: ${(e && e.message) || e}`); process.exit(1); });
 }
-module.exports = { parse, run, whyWords, showWords, useWords, historyWords, roomWords, spentWords, sayWords, VERBS, USAGE };
+module.exports = { parse, run, doneWords, whyWords, showWords, useWords, historyWords, roomWords, spentWords, sayWords, VERBS, USAGE };

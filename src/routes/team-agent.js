@@ -16,7 +16,7 @@ const TAKES = Object.freeze({
   label: Object.freeze({ act: 'text', label: 'text', name: 'text', for: 'text', under: 'text', lead: 'text', into: 'text', why: 'text' }),
   move: Object.freeze({ members: 'names', to: 'text', why: 'text' }),
   open: Object.freeze({ name: 'text', for: 'text', label: 'text', cwd: 'text', agent: 'text', model: 'text', effort: 'text', mode: 'text', account: 'text' }),
-  set: Object.freeze({ member: 'text', for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' }),
+  set: Object.freeze({ label: 'text', team: 'yes', models: 'text', below: 'text', why: 'text', member: 'text', for: 'text', name: 'text', model: 'text', effort: 'text', mode: 'text', context: 'text' }),
   stop: Object.freeze({ member: 'text', turn: 'yes', force: 'yes' }),
   hold: Object.freeze({ member: 'text', until: 'text', why: 'text' }),
   resume: Object.freeze({ member: 'text' }),
@@ -37,7 +37,7 @@ const TAKES = Object.freeze({
   take: Object.freeze({ member: 'text', what: 'text', not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' }),
 });
 const TEXT_MAX = 4096, MESSAGE_MAX = 16 * 1024, FILES_MAX = 10;
-const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, job_ended: 409, too_often: 429, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_question: 404, no_room: 404, no_such_thing: 404, no_task: 404, no_label: 404, label_missing: 400, name_too_long: 400, no_row: 404, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
+const STATUS = Object.freeze({ unauthorized: 401, session_only: 403, job_ended: 409, too_often: 429, no_verb: 404, bad_args: 400, name_missing: 400, bad_cwd: 400, for_missing: 400, for_too_long: 400, member_missing: 400, nothing_to_set: 400, what_missing: 400, over_missing: 400, no_such_right: 400, why_missing: 400, why_too_long: 400, bad_until: 400, bad_since: 400, no_member: 404, no_question: 404, no_room: 404, no_such_thing: 404, no_task: 404, no_label: 404, label_missing: 400, beyond: 403, nothing_set: 409, set_already: 409, none_below: 403, name_too_long: 400, no_row: 404, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, no_such_row: 404, row_unclear: 409, TASK_GROUPS_UNREAD: 503, account_unread: 503, not_ready: 503, store_blocked: 503, not_found: 404, bad_request: 400, failed: 500 });
 
 /** a body as its verb takes it → { ok, args } | a refusal. One that is null is one that was not said */
 function argsOf(verb, body) {

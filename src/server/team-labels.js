@@ -9,6 +9,7 @@
 const crypto = require('crypto');
 const TREE = require('../team-tree.js');
 const LAB = require('../team-labels.js');
+const VAL = require('../team-values.js');
 const TR = require('../team-record.js');
 const TT = require('../trail-team.js');
 const { K } = require('../trail.js');
@@ -29,6 +30,10 @@ function create({ tasks, called = (k) => k, mask = (t) => t, now = () => Date.no
   function at(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return no('not_ready', 'the Task Groups are not read yet: nothing was done, ask again in a moment'); const team = tk.ledOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const raw = tk.get(T); if (raw.archived) return no('team_put_away', 'this team is put away: bring it back first'); const here = raw.sessions || []; return { ok: true, tk, T, team, here, tree: treeIn(team, here) }; }
   /** by which right it is done: whoever leads the team, or the label that it leads */
   const underOf = (w, by) => { if (by === TREE.YOU) return []; const l = TREE.leadsWhat(w.tree, by); return l === TREE.TOP ? [K.lead(w.T, TT.mid(by))] : l ? [K.labelLead(w.T, l, TT.mid(by))] : []; };
+  /** WHAT THE LAYERS LET (src/team-values.js): may labels be made where this one goes. The person is bound by none of it */
+  function lets(tree, by, p, verb) {
+    if (by === TREE.YOU) return { ok: true }; const up = verb === 'new' || verb === 'move' ? p.patches.find(([, x]) => x.up !== undefined && x.lead !== null) || (verb === 'new' ? p.patches[0] : null) : null; if (up && up[1].up !== undefined) { const b = VAL.belowFits(tree, up[1].up || TREE.TOP, by); if (!b.ok) return b; } return { ok: true };
+  }
   async function write(w, by, p, what, why) {
     const t = now(); TRAIL.saying({ under: underOf(w, by), ...(why ? { why } : {}) }, () => w.tk.writeLed(w.T, what, (led) => LAB.laid(led, p, (raw, key, lid) => TR.withUnder(raw, key, lid, t)))); log(`${w.T}: ${by === TREE.YOU ? 'the person' : by}: ${what}`);
     return (await w.tk.persisted()) ? {} : { notOnDisk: true };
@@ -39,7 +44,7 @@ function create({ tasks, called = (k) => k, mask = (t) => t, now = () => Date.no
   async function act(T, by, verb, { label = null, name = '', for: about = '', up, lead, into = null, why = '' } = {}) {
     const w = at(T); if (!w.ok) return w; const find = (word, o) => LAB.named(w.tree, word, o), id = verb === 'new' ? mint() : null; let one = null; if (verb !== 'new') { one = find(label, { away: verb === 'back' }); if (!one.ok) return one; }
     let upId; if (up !== undefined) { const u = up === null ? { id: null } : find(up); if (u.ok === false) return u; upId = u.id; } let intoId = null; if (into !== null) { const i = find(into); if (!i.ok) return i; intoId = i.id; }
-    const p = LAB.plan(w.tree, verb, { by, id: id || one.id, name: mask(String(name || '')), for: mask(String(about || '')), up: upId, lead, into: intoId, at: now() }); if (!p.ok) return p;
+    const p = LAB.plan(w.tree, verb, { by, id: id || one.id, name: mask(String(name || '')), for: mask(String(about || '')), up: upId, lead, into: intoId, at: now() }); if (!p.ok) return p; const let1 = lets(w.tree, by, p, verb); if (!let1.ok) return let1;
     const r = await write(w, by, p, 'the labels of a team', mask(String(why || '')).slice(0, WHY_MAX)), is = at(T); return { ok: true, label: is.ok ? said(is, id || one.id) : null, ...(p.under.length ? { moved: p.under.map(([k]) => ({ key: k, name: called(k) })) } : {}), ...(intoId && is.ok ? { into: said(is, intoId) } : {}), ...r };
   }
   /** conversations put under a label (`to`: its name or id, null: none). `make`: that label is made where it is not there, as the person's page does */
@@ -60,6 +65,8 @@ function create({ tasks, called = (k) => k, mask = (t) => t, now = () => Date.no
     const w = at(T); if (!w.ok) return null; const k = w.here.find((x) => sameConversation(x, key)); if (!k) return null; const what = TREE.leadsWhat(w.tree, k), lid = LAB.lidOf(w.tree, k), l = lid && TREE.byId(w.tree, lid), led = what && what !== TREE.TOP ? TREE.byId(w.tree, what) : null;
     return { leads: what === TREE.TOP ? 'team' : led ? { id: led.id, name: led.name } : null, over: what === TREE.TOP ? w.here.filter((x) => x !== k) : led ? LAB.inside(w.tree, led.id).filter((x) => x !== k) : [], by: k === w.tree.lead ? null : LAB.leadOver(w.tree, k), chain: LAB.leadsOver(w.tree, k), of: ((x) => (x && x !== TREE.TOP ? (TREE.byId(w.tree, x) || {}).name : null))(k === w.tree.lead ? null : TREE.leadsWhat(w.tree, LAB.leadOver(w.tree, k))), label: l ? { id: l.id, name: l.name } : null };
   }
-  return { act, move, forNew, shown, placeOf };
+  /** does that label stand below this one, or is it the same */
+  const isUnder = (T, id, top) => { const w = at(T); return w.ok && TREE.isIn(w.tree, id, top); };
+  return { act, move, forNew, shown, placeOf, isUnder };
 }
 module.exports = { create };

@@ -1878,6 +1878,7 @@ export const SUITES = [
   { name: 'test-team-room-line', tier: 'fast', why: 'in-process · 1000 ms' }, // a team's lead hears once that room turns tight: what is news, the words, the two roads over the real ladder and gate
   { name: 'test-team-work', tier: 'fast', why: 'in-process · 680 ms' }, // the tasks of a team: one in hand, who judges, the book read back, who hears of it, one turn for all that was handed in, a red copy each
   { name: 'test-team-under', tier: 'fast', why: 'in-process · 640 ms' }, // the labels of a team: made, moved, joined; what the lead of one may and where it ends; its tasks, questions, spending; the book; a team without any; a red copy each
+  { name: 'test-team-layers', tier: 'fast', why: 'in-process · 700 ms' }, // what each layer of a team sets: who may, how far, an opening, a change and its taking back, whoever runs, the person's pick, room, the book, the command, the door; a red copy each
   { name: 'test-team-spent', tier: 'fast', why: 'in-process · 1500 ms' }, // what a team spent: the act, the agent's door and its words over the real turn log, ledger and Task Groups
   { name: 'test-member-hold-acts', tier: 'fast', why: 'in-process · 900 ms' },
   { name: 'test-member-hold-roads', tier: 'fast', why: 'in-process · 7000 ms' },

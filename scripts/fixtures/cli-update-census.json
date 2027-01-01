@@ -97,10 +97,10 @@
    "file": "src/team-opening.js",
    "keyedOn": "model",
    "needsReleaseOnOrdinaryUpdate": false,
-   "road": "an entry of the person's list that is a family's word takes every model of it, by src/model-family.js: a model of a new family is «cannot be told» there and refused by name, with what is allowed (the safe side), until that file knows the family",
+   "road": "an entry of the person's list that is a family's word takes every model of it, by src/model-family.js: a model of a new family is «cannot be told» there and refused by name, with what is allowed (the safe side), until that file knows the family; the first model of a label's list that a program has is found the same way, and one that is found nowhere is refused by name",
    "suite": "test-team-opening",
    "match": "family-of",
-   "sites": 3
+   "sites": 4
   },
   {
    "id": "team-opening-pair",

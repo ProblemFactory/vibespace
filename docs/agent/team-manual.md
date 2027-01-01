@@ -40,7 +40,9 @@ vibespace-team move <member>… --to <label> | none [--why "…"]
 vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--say "<its first task>" | --say-file <path>]
       [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
+vibespace-team set <member> --model follow | --effort follow | --mode follow
 vibespace-team set <member> --context all | none | <row>[,<row>…]
+vibespace-team set --label <label> | --team [--mode …] [--models <model>,…] [--effort …] [--context …] [--below yes | no] [--why "…"]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
@@ -458,6 +460,37 @@ ask again. You are told the answer, and open the member again when it is yes.
 - `folder_not_allowed`: a folder that is not in the lead's own.
 - `settings_not_allowed`: a folder with settings that run commands or allow some, where a member of another program could
   change them without asking.
+
+## What a layer sets
+
+The whole team is the top layer, each label stands in the one above it, and a conversation in its label. `set --team` and
+`set --label "<label>"` say how far whoever stands there may go:
+
+| Flag | What it says |
+|---|---|
+| `--mode` | the widest permission mode, as Claude calls them; of another program the widest that lets no more run unasked |
+| `--models a,b` | the models that may run there; the first is what a new one gets |
+| `--effort` | the highest effort; a new one begins at `high`, or lower where this says so |
+| `--context` | the most that is told automatically of the team's material: `all`, `none`, or rows |
+| `--below no` | no label is made below it |
+
+- **What nobody set follows the layer above, and the smallest holds.** The user's own word at a label takes the place of all that
+  comes from above it; the limits of the user for the team and the mode of its lead hold over all of it.
+- **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,
+  models, effort and material smaller for all in it, and put them back up to what was given. Whether labels are made below it is
+  the word of whoever leads above that label.
+- **It is said from a place.** It stands when another one leads there, and goes when the label stands below that place no more.
+- **Whoever runs is put under it at once** where its program takes that, without a turn; else from its next start on. When you take a
+  value back (`--effort follow`), or make it larger, each has again what it ran in before. So is what you picked for one member:
+  `set "Jam cook" --effort low --why "the recipe is known"`, and later `set "Jam cook" --effort follow`.
+- **What was picked for one alone stays with it** wherever it is moved, as far as its label lets it. What the user picked in its window
+  stands whatever a label says (`set_by_person`).
+- It stops nothing that works.
+
+`show` has what is set at each layer, and how far you may go yourself. Who set it, and by which right: `vibespace-why team:effort`
+(or `team:mode`, `team:models`, `team:told`, `team:below`).
+
+Refusals: `beyond`, `nothing_set` (nothing of yours stands there), `set_already`, `none_below`.
 
 ## What the person allows
 

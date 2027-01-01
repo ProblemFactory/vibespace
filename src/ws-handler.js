@@ -1680,7 +1680,7 @@ function registerWsHandler(wss, ctx) {
     const behind = sendUserInput && typeof sendUserInput.behind === 'function' ? sendUserInput.behind(data.sessionId, mode ? { mode: data.mode, nth } : {}) : null;   // (what was typed before it goes first)
     if (behind) { const went = await behind; gone = over(); if (gone) return gone; if (!went) return no('not_changed', 'something that was picked after it came first: nothing was changed'); const not = holds ? await holds() : null; gone = not || over(); if (gone) return gone; }
     if (mode && s.mode !== 'chat') return no('not_changeable', 'it runs in a terminal, and its permission mode is changed there alone');
-    if (mode) { PRESS.pressMode(s, data.sessionId, adapter, data.mode, undefined, { person: false, nth }); return { ok: true }; }
+    if (mode) { PRESS.pressMode(s, data.sessionId, adapter, data.mode, undefined, { person: data.person === true /* on the page of its team: src/server/team-values.js setOne */, nth }); return { ok: true }; }
     if (!PRESS.takesWish(s) || !(data.type === 'set-model' ? adapter?.formatSetModel : adapter?.formatSetEffort)) return no('not_changeable', `the ${data.type === 'set-model' ? 'model' : 'effort'} of a running ${s.backend} conversation cannot be changed here`);
     let refused = null; pressKnob({ send: (frame) => { let m = null; try { m = JSON.parse(String(frame)); } catch { } if (m && m.type === 'error' && !refused) refused = m; } }, data);   // (what is told later, that its record is not on the disk yet, is the journal's)
     return refused ? no(String(refused.code || 'not_changed'), String(refused.message || refused.error || 'it was not changed')) : { ok: true };

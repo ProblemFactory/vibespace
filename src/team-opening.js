@@ -36,7 +36,7 @@ function names(entry, place) {
   return place.one ? false : null;
 }
 /** the levels an effort may have under each bound; a word that stands in none of them is above */
-const UNDER = Object.freeze({ high: Object.freeze(['minimal', 'low', 'medium', 'high']), medium: Object.freeze(['minimal', 'low', 'medium']) });
+const STEPS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max']), UNDER = Object.freeze(Object.fromEntries(['low', 'medium', 'high', 'xhigh', 'max'].map((top) => [top, Object.freeze(STEPS.slice(0, STEPS.indexOf(top) + 1))])));
 
 const listed = (l) => l.map((x) => `"${x}"`).join(', ');
 /** one agent's models, in words */
@@ -64,6 +64,27 @@ function effortFits(row, agent, effort, { takes = null, fixed = null } = {}) {
   if (Array.isArray(takes) && !takes.length) return { ok: true, effort: null };
   const most = Array.isArray(takes) ? [...may].reverse().find((l) => takes.includes(l)) || null : top;
   return most ? { ok: true, effort: most, picked: true } : no('effort_too_high', `no effort that ${agent} takes lies at or under "${top}", the most the person allows in this team`);
+}
+// ── what the LAYER of a team lets one have (src/team-values.js), beside the person's limits: whoever leads says it, or the person at a label ──
+/** WHICH MODEL, BY THE LIST OF ITS LAYER → { ok: true, model } | { ok: false }. `model` null: none was named, and it is the first of the list that this program has. An empty list bounds nothing here: the caller asks only where a word was said */
+function layerModel(list, model, rows = null) {
+  if (!list.length) return { ok: true, model }; const has = (x) => { const r = rows ? rows.some((y) => y && y.id === x) : null; return r === null ? !!placeOf(x, null) : r || (!!familyOfModel(x) && rows.some((y) => y && familyOfModel(y.id) === familyOfModel(x))); };
+  if (!model) { const first = list.find(has); return first ? { ok: true, model: first, picked: true } : { ok: false }; }
+  const place = placeOf(model, rows); return list.some((e) => core(e) === core(model) || names(e, place) === true) ? { ok: true, model } : { ok: false };
+}
+/** AT WHICH EFFORT, UNDER THE HIGHEST OF ITS LAYER (`top`, null: no word there) → { effort: a level | '' as the program begins | null: nothing to say }. `want` '': none was picked: it begins at «high», or lower where the layer says so */
+function layerEffort(top, want, { takes = null, fixed = null } = {}) {
+  if (fixed || (Array.isArray(takes) && !takes.length)) return { effort: null }; if (!top) return { effort: want || '' };
+  const may = UNDER[top], most = want && may.includes(want) ? want : want ? top : may.includes('high') ? 'high' : top, under = UNDER[most] || [most]; return { effort: Array.isArray(takes) && !takes.includes(most) ? [...under].reverse().find((l) => takes.includes(l)) || null : most };
+}
+/** DOES WHAT WAS NAMED STAY WITHIN THE LAYER, AND WHAT DOES ONE GET THAT WAS NAMED NOTHING → { ok: true, model, effort } | a refusal. `layer`: { models?, effort? }, each { v, at }, as src/server/team-values.js answers it */
+function layerFits({ agent, model = null, effort = null, layer = {}, rows = null, takesOf = () => null, fixedOf = () => null, runsOn = null } = {}) {
+  let on = model || null; if (layer.models) {
+    const m = layerModel(layer.models.v, model || null, rows); if (!m.ok) return no('beyond', layer.models.v.length ? `${layer.models.at} has the models ${listed(layer.models.v)}${model ? `, and "${model}" is none of them` : `, and ${agent} has none of them: name another program`}` : `the models of ${layer.models.at} cannot be read, so nobody is opened there: set them anew`, { bound: layer.models.v }); on = m.model;
+  }
+  const runs = on || runsOn, fixed = fixedOf(runs), top = layer.effort ? layer.effort.v : null, high = (l) => top && !UNDER[top].includes(l), said = top && `${layer.effort.at} has the effort at ${top}`;
+  if (fixed && high(fixed)) return no('beyond', `${said}, and that model runs at "${fixed}" by its name`, { bound: top }); if (effort && high(effort)) return no('beyond', `${said}, and nobody gives more than that`, { bound: top });
+  return { ok: true, model: on, effort: top ? layerEffort(top, effort || '', { takes: takesOf(runs), fixed }).effort || null : effort || null };
 }
 /** on whose account. ONE THAT BILLS BY USE IS NEVER USED UNLESS THE PERSON SAID SO (`billed`): under «the one your settings give» as well, and one whose kind nobody can say counts as one. `named`: the opening named one; `type`: 'subscription' | 'billed' | 'beside', what stands in the person's own settings of the program pays for every start, whatever account it is given | null, not known | 'unread', nobody could look just now | 'none', the settings give none and no sign-in of the program's own is seen: of the named one, else of the one the settings give; `pool`: that is a pool, and one of its accounts is enough */
 function accountFits(row, agent, { named = false, type = null, pool = false } = {}) {
@@ -121,4 +142,4 @@ const elsewhere = (creator, machine) => (creator && creator._lineHere === true ?
 
 /** …and what a wake says besides: whoever wrote may not carry on the mode that the person picked by hand. A person's reply never meets it */
 const WAKE_CODES = Object.freeze([...START_CODES, 'set_by_person']);
-module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, folderFits, limitsSaid, broughtBack, SETTING_OF, withDoor, START_CODES, WAKE_CODES, elsewhere };
+module.exports = { UNDER, placeOf, names, modelFits, effortFits, accountFits, opening, layerModel, layerEffort, layerFits, folderFits, limitsSaid, broughtBack, SETTING_OF, withDoor, START_CODES, WAKE_CODES, elsewhere };

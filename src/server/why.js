@@ -15,7 +15,7 @@ const T = require('../trail.js'), { K, partsOf, safeKey } = T;
 const W = require('../why-words.js');
 const GM = require('../grant-model.js');
 const RIGHTS = require('../team-rights.js');
-const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), { TO_NOBODY } = TR;
+const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), VAL = require('../team-values.js'), { TO_NOBODY } = TR;
 const { SAME } = require('./team-manage.js');
 const { modeNotRead } = require('../resume-continuity.js');
 const { conversationOf, sameConversation } = require('../task-membership.js');
@@ -245,7 +245,12 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
     if (what === 'limits') return answer1(`the limits of ${own}: at most ${team.limits.most} members`, Object.keys(TT.trailPart(raw, id)).filter((k) => partsOf(k).head === 'limit'));
     if (what === 'hold') { const h = TR.heldOf(raw, tk.get(id).sessions || [], [F.key], Date.now()), late = h ? null : TR.holds(raw).find((x) => sameConversation(x.key, F.key)); if (late) { const r = [[{ depth: 0, k: K.hold(id, cid) }, { depth: 1, none: 'over' }]], a = await read(r); return a.ok ? { thing, holds: false, title: `${me} ${are(me)} on hold no more`, roads: laid(r, a, V, me) } : a; } return h ? answer1(`${me} ${are(me)} on hold ${h.until ? `until ${when(h.until)}` : 'until somebody lifts it'}`, [K.hold(id, cid)]) : over(`${me} ${are(me)} not on hold`, [`hold|${id}|`], `this record has no line that ${me} ever ${me === 'you' ? 'were' : 'was'}`); }
     if (what === 'material') { const c = TR.toldOf(raw, tk.get(id).sessions || [], [F.key]); return c ? answer1(`${me} ${are(me)} told ${c.off ? 'nothing' : 'a part'} of the material of ${own} by ${me === 'you' ? 'yourself' : 'itself'}`, [K.told(id, cid)]) : over(`${me} ${are(me)} told all of the material of ${own}`, [`told|${id}|`], 'nobody chose otherwise by this record'); }
-    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:label, team:limits, team:hold, team:material`);
+    if (Object.hasOwn(VAL.SAID, what)) {   // (what the layers of its team let it have, or what was picked for it alone: src/team-values.js)
+      const here = tk.get(id).sessions || [], tree = LAB.treeOf(team, here, sameConversation), m = tree.ones.find((x) => sameConversation(x.key, F.key)) || { lid: null }, x = ['below', 'models'].includes(what) ? VAL.atLayer(tree, m.lid, what) : VAL.hasOf(tree, m.key, what), said = VAL.SAID[what];
+      if (!x) return over(`${said} for ${me}: nobody set anything of it in ${own}`, [`team-value|${id}|`], 'by this record nobody did'); const at0 = x.word.at0, place = (p) => (p === 'you' || p === 'team' ? p : LAB.placeOf(p));
+      return answer1(`${said} for ${me} in ${own}: ${belt(VAL.valueSaid(what, x.v), 300)}`, [at0 === 'own' ? K.value(id, cid, what, 'own') : K.value(id, place(at0), what === 'model' ? 'models' : what, place(x.word.place)), ...(at0 !== 'own' && at0 !== 'team' && m.lid ? [K.under(id, cid)] : [])]);   // (…and who put it under that label)
+    }
+    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:label, ${Object.keys(VAL.SAID).map((k) => `team:${k}`).join(', ')}, team:limits, team:hold, team:material`);
   }
 
   async function aboutMode(F, V) {

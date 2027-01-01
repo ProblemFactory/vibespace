@@ -72,6 +72,9 @@ async function play(seed, steps) {
     tag: [3, () => { const all = tags(), how = all.length < 2 ? 'new' : r.of(['rename', 'move', 'move', 'away', 'back', 'join']), n = `Label ${fresh++}`, l = all.length ? r.of(all) : '', to = all.length ? r.of(all) : '', x = { new: { name: n, ...(all.length && r(2) ? { up: to } : {}) }, rename: { name: n }, move: { up: r(3) ? to : null }, join: { into: to } }[how] || {}; return tagging((L, me1) => L.act(T, me1, how, { ...(how === 'new' ? {} : { label: l }), ...x })); }],
     tag_lead: [5, () => { const all = tags(), w = r.of(['one', 'two', null]); return all.length ? tagging((L, me1) => L.act(T, me1, 'lead', { label: r.of(all), lead: w && key(CID[w]) })) : null; }], tag_put: [6, () => { const all = tags(), w = r.of(['one', 'two']); return all.length ? tagging((L, me1) => L.move(T, me1, { keys: [key(CID[w])], to: r(4) ? r.of(all) : null })) : null; }],
     rename: [3, () => { const w = r.of(IDS), now = next('a'), was = H.renamed(w, now); whose.set(now, w); goesBy(was, now); prev = state(); return 'quiet'; }],
+    // (what a layer sets, or is picked for one, and taken back: src/server/team-values.js)
+    tag_value: [7, async () => { const all = tags(), w = r(3) ? null : r.of(IN), p = P(), k = r.of(['effort', 'mode', 'below']), v = !r(4) ? null : { effort: r.of(['low', 'medium', 'high', 'max']), mode: r.of(['plan', 'acceptEdits', 'auto']), below: !!r(2) }[k], V = H.acts.values, label = all.length && r(3) ? r.of(all) : null, run = () => V.set(T, w ? key(CID[w]) : 'you', { label, values: { [k]: v } }); await (w ? by(w, run) : as(p, run)); return w ? agent(w) : who(p); }],
+    tag_pick: [3, () => { const w = r.of(['one', 'two']), a = r.of(IN.filter((z) => z !== w)), v = r(3) ? r.of(['low', 'medium', 'high']) : null, p = P(), me1 = r(2) ? a : null, run = () => H.acts.values.pick(T, me1 ? key(CID[a]) : 'you', key(CID[w]), { effort: v }); if (me1) by(a, run); else as(p, run); return me1 ? agent(a) : who(p); }],
   }, all = Object.entries(ACTS).filter(([k]) => seed > LABELS || !k.startsWith('tag')).flatMap(([k, [n]]) => Array(n).fill(k)), QS = [EXIT, 'channel-reach:account:fake-poll', ...groups.map((g) => `group:${g}`), 'manage:end', 'manage:give', 'manage:open', 'manage:report'];
   const miss = (x) => { if (wrong.length < 12) wrong.push(x); else wrong.more = (wrong.more || 0) + 1; };
   /** every key that stands, by the book: whose line, and when. `line`: another book than the real one (the RED below) */
@@ -116,6 +119,12 @@ async function play(seed, steps) {
 
 // ── ③ ──
 const SCENES = {
+  // what a layer of a team lets one have (src/server/team-values.js): who set it, at which layer, who put this one there; what was picked for it alone; and once nobody says anything of it, who took it back
+  async values(H, check) {
+    const { me, by, askA, acts, tasks, T, key, CID, settle, nap } = H, L = acts.labels, V = acts.values, say = (a) => `${a.holds} ${a.title} | ${a.says.join(' | ')}`, ask = () => askA('one', 'team:effort'); const none = await ask(); const made = await by('lead', () => L.act(T, key(CID.lead), 'new', { name: 'Masts' })); me(() => { void L.move(T, 'you', { keys: [key(CID.one)], to: made.label.id }); }); await settle(); await by('lead', () => V.set(T, key(CID.lead), { label: 'Masts', values: { effort: 'medium' } })); await settle(); const at = await ask();
+    check(!none.holds && /by this record nobody did/.test(say(none)) && at.holds && /^true the effort for you in "Harbour works": medium \| "Conversation lead" set the effort at the label "Masts"/.test(say(at)) && /the user put you under the label "Masts"/.test(say(at)), 'by its label: who set that there, by which right, and who put it under that label', { none, at });
+    await nap(3); const t = Date.now(); me(() => V.pick(T, 'you', key(CID.one), { effort: 'low' })); await settle(); const own = await ask(); me(() => V.pick(T, 'you', key(CID.one), { effort: null })); await by('lead', () => V.set(T, key(CID.lead), { label: 'Masts', values: { effort: null } })); await settle(); const gone = await ask(); check(own.holds && /low \| the user picked the effort for you/.test(say(own)) && own.steps[0].at >= t && !gone.holds && /^false the effort for you: nobody set anything of it/.test(say(gone)) && /"Conversation lead" took back the effort that was set at the label "Masts"/.test(say(gone)), 'what was picked for it alone comes first; once nobody says anything of it, who took it back', { own, gone }); void tasks;
+  },
   // whoever leads a label of a team (src/server/team-labels.js): by which label, who let it lead there, and who brought the first one in, or took the last one out
   async labels(H, check) {
     const { me, by, askA, acts, store, tasks, T, key, CID, settle, whyOver, nap } = H, L = acts.labels, said = (a) => a.says.join(' | '), ask = (why) => askA('one', 'manage:end', null, ...(why ? [why] : [])); const made = await by('lead', () => L.act(T, key(CID.lead), 'new', { name: 'Masts' })); await by('lead', () => L.move(T, key(CID.lead), { keys: [key(CID.two)], to: made.label.id })); await by('lead', () => L.act(T, key(CID.lead), 'lead', { label: made.label.id, lead: key(CID.one) })); await settle();
@@ -251,7 +260,7 @@ if (HOW === '--scene' || HOW === '--play') {
   process.stdout.write(`\n@@${J(out)}\n`); const { finish } = await import('./lib/why-world.mjs'); await finish(); process.exit(0);
 }
 const { ok, report } = checker();
-const SEEDS = [6, 298, 542, 520, 1050, 1056], jobs = [['--lives'], ...SEEDS.map((s) => ['--play', s]), ...Object.keys(SCENES).map((n) => ['--scene', n])], told = parts(import.meta.url, jobs);
+const SEEDS = [6, 298, 542, 520, 1050, 2010, 2047], jobs = [['--lives'], ...SEEDS.map((s) => ['--play', s]), ...Object.keys(SCENES).map((n) => ['--scene', n])], told = parts(import.meta.url, jobs);
 const got = await told, names = got.shift();
 console.log('① names');
 for (const [i, [name]] of LIVES.entries()) { const [a, b] = names.broke ? [] : names.is[i]; ok(!names.broke && a.asked > 6000 && a.wrong + b.wrong === 0 && a.lives + b.lives === 0, `${name}: every key that stands has the line that gave it, of every other one none says that it stands, and a start would write nothing`, names.broke ? names : { a, b }); }

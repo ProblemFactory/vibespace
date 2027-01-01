@@ -1202,7 +1202,7 @@ class TaskGroupManager {
   /** WHO IS TOLD (`keys`: the names it goes by), FOR WHAT IS LEFT OF THIS TURN (row B-5418, src/team-material.js): of a team, a member is told what was chosen for it: the text, the snapshot, the changes and the signature are all of the same rows then. Called behind the
    *  turn's read, which is the group's own and reads all of it for everybody; what a turn makes for others (_turnIs) is made whole */
   tellTo(...keys) { this._tellTo = keys.length ? keys : null; }
-  _choiceOf(t, keys = this._tellTo) { return keys && TR.isTeam(t) ? TR.toldOf(t.led, t.sessions, keys) : null; }
+  _choiceOf(t, keys = this._tellTo) { return keys && TR.isTeam(t) ? TR.toldHere(t.led, t.sessions, keys) : null; }
   _whole(fn) { const teller = this._tellTo; this._tellTo = null; try { return fn(); } finally { this._tellTo = teller; } }
   /** …is that one told nothing of this group by itself */
   toldNothing(tOrId, ...keys) { const c = this._choiceOf(this._groupOf(tOrId), keys); return !!c && !!c.off; }
