@@ -145,6 +145,8 @@ const FREE = 'free = (e) => !!e && !e.ho;', FREE_X = 'free = (e) => !!e;';   // 
 const AGAIN = '    const again = !!r && (r.ok || r.code === \'in_flight\') && comeBack(cid, passed);';   // the automatic one's own come-back
 const TAKES_ALL = copyOf(SP, [[FREE, FREE_X]], 'a hand-over takes what an answer holds');
 const NAMES = { press: 'the press', turn: 'the automatic one after a turn', resumed: 'the one of a resumed conversation' }, WHAT = { message: 'a message of the list', notice: 'a job\'s notice' };
+// (a frame that went out is followed by a look at what is left — capOver, for what the park held — and that look forgets what the frame took out of the list: a second road to the same end. NOT_ASKED cuts it, so that a copy without the first shows what the first is for)
+const NOT_ASKED = ['if (went ? leftOf(cid).length : !due) return;', 'if (went || !due) return;'];
 const OWED = { held: { kind: 'not-running' } }, STAYS_LEFT = ['if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }', 'if (false) set.delete(e); }'];
 /** one scene over a hub of its own; `minutes(n)`: n looks, a minute apart, each after the strip asked for the session's facts */
 const over = async (tag, S, fn, more = {}) => {
@@ -154,4 +156,4 @@ const over = async (tag, S, fn, more = {}) => {
 /** a message told by an answer, passed by at the turn's end (the chain that comes back stands), then that answer lost */
 const leftAlone = async (H, form) => { const s = H.goLive(); STORES.message.put(H, 'WORD-LEFT'); await H.answer(); H.deliver.armStashHandover(CID, 'inline-cap'); await H.turnEnds(); form(H.later.length === 1 && H.posts.length === 0, 'the held word is passed by and looked after'); lost(s); };
 
-export { ok, report, SP, WP, SH, DWO, TC, SG, JobManager, copyOf, until, CID, WID, MIN, dirOf, hub, STORES, oneOf, times, lost, ROADS, scene, run, AGAIN, TAKES_ALL, NAMES, WHAT, OWED, STAYS_LEFT, over, leftAlone };
+export { ok, report, SP, WP, SH, DWO, TC, SG, JobManager, copyOf, until, CID, WID, MIN, dirOf, hub, STORES, oneOf, times, lost, ROADS, scene, run, AGAIN, TAKES_ALL, NAMES, WHAT, OWED, STAYS_LEFT, NOT_ASKED, over, leftAlone };

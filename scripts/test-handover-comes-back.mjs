@@ -10,7 +10,7 @@
 //     that runs and takes no post is looked at twelve times, not for ever. REDS: each rule cut
 // Run: node scripts/test-handover-comes-back.mjs
 import './scratch.mjs';
-import { ok, report, SP, SH, copyOf, until, CID, MIN, STORES, oneOf, times, lost, run, AGAIN, OWED, STAYS_LEFT, over, leftAlone } from './lib/handover-claimed-world.mjs';
+import { ok, report, SP, SH, copyOf, until, CID, MIN, STORES, oneOf, times, lost, run, AGAIN, OWED, STAYS_LEFT, NOT_ASKED, over, leftAlone } from './lib/handover-claimed-world.mjs';
 
 console.log('⑦ what coming back must not cost');
 await run('⑦ handed back', async () => {
@@ -32,7 +32,7 @@ await run('⑦ handed back after a press', async () => {
     form(H.view.restoreHandedOver(CID, H.posts[0], { kind: 'notification' }) === 1, 'the agent hands the frame back, and its word waits again');
     await minutes(3); return { posts: H.posts.length, units: H.units.join(), left: STORES.message.all(H).length };
   });
-  const x = await go(SH), red = await go(copyOf(SP, [STAYS_LEFT], 'a word handed over stays left'));
+  const x = await go(SH), red = await go(copyOf(SP, [STAYS_LEFT, NOT_ASKED], 'a word handed over stays left'));
   ok(x.posts === 1 && x.units === 'stash-handover' && x.left === 1, 'a press hands over the word that was left, and the agent hands it back: no look posts it again', x);
   ok(red.posts === 2, 'RED CONTROL (what was handed over stays left): the next look posts it again, billed', red);
 });
