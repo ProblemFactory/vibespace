@@ -17680,6 +17680,8 @@ export default {
   "perm::Ask every time": "毎回聞く",
   "perm::Command needs your yes": "コマンドは許可が必要",
   "perm::Own setting": "自体の設定",
+  "Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.": "読めるようになるまで、権限モードを選んでいない新しい会話は慎重に始まります：Claude Code は毎回聞き、Antigravity は計画だけを立てます。",
+  "“{name}” asks every time: VibeSpace could not read your settings when it started. You can pick another permission mode for it.": "「{name}」は毎回聞きます：始まったとき、VibeSpace はあなたの設定を読めませんでした。別の権限モードを選べます。",
   "perm::Ask before a command": "コマンドの前だけ聞く",
   "perm::Plan only": "計画だけ",
   "perm::Stop what is risky": "危険なことは止める",

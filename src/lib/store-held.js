@@ -130,6 +130,8 @@ export function stripModel(list, { scratch: sc = null, unsaved: unsavedList = []
   const text = held.length === 1 ? storeHeldWords(held[0])
     : held.length > 1 ? t('VibeSpace cannot read {n} of its saved files right now — nothing is written over them (Details names them).', { n: held.length })
       : '';
+  // (主开发 r20030: the settings are among them: how a new conversation starts meanwhile, src/settings-held-strict.js)
+  const carefulText = held.some((h) => h.file === 'settings.json') ? t('Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.') : '';
   const scratchText = sc === 'held' ? t('This page is a scratch surface: windows opened here are not saved.')
     : sc === 'lifted' ? t('Your desktops can be read again — load them (the page reloads; windows opened here are not kept).') : '';
   const rows = held.map((h) => ({
@@ -145,7 +147,7 @@ export function stripModel(list, { scratch: sc = null, unsaved: unsavedList = []
   const stopTime = st ? (st.kind === 'known' ? st.since : st.savedAt) : null;
   const stopText = st ? storeStopWords(st, stopTime ? stampAt(stopTime) : '') : '';
   const quiet = !!st && st.kind === 'maynot' && !held.length && !unsaved.length && sc !== 'lifted' && sc !== 'held';
-  return { text, unsavedText, scratchText, stopText, stopKind: st ? st.kind : null, quiet, rows, scratch: sc, damaged: rows.some((r) => r.doors.length), unsaved: unsaved.map((u) => u.file) };
+  return { text, carefulText, unsavedText, scratchText, stopText, stopKind: st ? st.kind : null, quiet, rows, scratch: sc, damaged: rows.some((r) => r.doors.length), unsaved: unsaved.map((u) => u.file) };
 }
 
 const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
@@ -204,6 +206,7 @@ function draw() {
   const ic = el('span', 'shs-ic'); ic.innerHTML = (m.quiet ? UI_ICONS.info : UI_ICONS.alert) || '';
   line.append(ic);
   if (m.text) line.append(el('span', 'shs-text', m.text));
+  if (m.carefulText) line.append(el('span', 'shs-text shs-careful', m.carefulText));
   if (m.unsavedText) line.append(el('span', 'shs-text shs-unsaved', m.unsavedText));
   if (m.scratchText) line.append(el('span', 'shs-text shs-scratch', m.scratchText));
   if (m.stopText) line.append(el('span', `shs-text shs-stop shs-stop-${m.stopKind}`, m.stopText));

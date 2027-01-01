@@ -17681,6 +17681,8 @@ export default {
   "perm::Ask every time": "每次都问",
   "perm::Command needs your yes": "命令要你点头",
   "perm::Own setting": "自己的设置",
+  "Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans.": "在能读出来之前，没选权限方式的新对话都从严开：Claude Code 每次都问，Antigravity 只做计划。",
+  "“{name}” asks every time: VibeSpace could not read your settings when it started. You can pick another permission mode for it.": "“{name}”每次都会问你：它开始的时候，VibeSpace 读不出你的设置。你可以给它换一个权限方式。",
   "perm::Ask before a command": "跑命令前问",
   "perm::Plan only": "只做计划",
   "perm::Stop what is risky": "危险的会拦下",

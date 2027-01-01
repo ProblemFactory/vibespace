@@ -1126,7 +1126,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // the row that names no mode says what that comes to, as the New Session form does (./own-mode-row.js). Where Settings name a mode, that row is theirs and stays «Default»; so it does where the conversation goes on in the mode it was in
       if (!defaults.permission && tellsOwnMode(backend, { again: true, terminal: resumeMode !== 'chat' })) {
         const sel = permRow.querySelector('select'), first = [...sel.options].find((o) => !o.value);
-        if (first) ownModeAsk({ waitMs: 0 }).show({ backend, cwd: s.cwd || '', host: s.host || '', args: settings?.get(`${prefix}.defaultExtraArgs`) || '' }, ({ text, title }) => { first.textContent = text; first.title = title; });
+        if (first) ownModeAsk({ waitMs: 0 }).show({ backend, again: true, cwd: s.cwd || '', host: s.host || '', args: settings?.get(`${prefix}.defaultExtraArgs`) || '' }, ({ text, title }) => { first.textContent = text; first.title = title; });
       }
       // Account (billing identity) — local Claude sessions only. Resume with a
       // different account = the quota-escape hatch: subscription limit hit →

@@ -50,6 +50,7 @@ const RULES = Object.freeze({
   'share-fell': 'what it hung on went',
   'team-ceiling': 'it did more without asking than its lead may',
   'brought-back': 'it was brought back to go on',
+  'settings-unread': 'nobody could read the settings as it started, so it asks first',
   'browser-paused': 'its browser was taken over, so what waited there for a yes is out of date',
   'list-full': 'its list was full, and what was used the longest ago went',
   'access-ended': 'the access it stood on ended',

@@ -146,7 +146,9 @@ async function readClaudeLayers({ cwd = '', home = os.homedir(), configDir = '',
   return reads;
 }
 
-function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDir, codexCmdRef, telemetry } = {}) {
+/** the hold of the settings, as src/routes/persistence.js says it */
+const settingsUnread = () => { try { const R = require('../routes/persistence.js').router; return typeof R.settingsHeld === 'function' && !!R.settingsHeld(); } catch { return false; } };
+function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDir, codexCmdRef, telemetry, settingsHeld = settingsUnread } = {}) {
   /**
    * claude's rules, read from disk. `cwd` empty ⇒ the INSTANCE scope (no
    * project/local layers exist without a project).
@@ -369,10 +371,11 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
    * ONE READER EACH: a program whose setting lies in files is read for the folder as a fork and an automation key read it (fork-start.js ownSettingOf), another one by its own hook, in the home of the account (`ownMode`, src/harnesses/index.js).
    * NOTHING PICKED is «asks every time» for a chat of Claude Code alone: a terminal of it starts in Auto where it may, and so did some chats before 2.1.302 (the vendor's page, named at src/harness-settings-words.js OWN_MODE).
    */
-  async function modeNow({ backend = 'claude', cwd = '', host = '', accountId = '', terminal = false } = {}) {
+  async function modeNow({ backend = 'claude', cwd = '', host = '', accountId = '', terminal = false, again = false } = {}) {
     try {
       const h = harnesses.get(backend), at = cwd.replace(/^~(?=$|\/)/, os.homedir());
       if (host || !h || (at && !path.isAbsolute(at))) return null;
+      if (!again && settingsHeld()) { const mode = require('../settings-held-strict.js').strictValues()[`${backend}.defaultPermissionMode`] || require('./hand-mode.js').asksByName(backend); if (mode) return mode; }   // (what a new start that names none is in while nobody can read the settings: src/ws-create.js)
       if (typeof h.ownMode === 'function') {
         const id = accountId || require('./conversation-ops.js').openDefaults(backend, { accounts }).accountId || 'subscription', a = id === 'subscription' ? null : accounts.get(id);
         if (id !== 'subscription' && (!a || a.type !== 'subscription' || a.backend !== backend)) return null;   // (a pool: one account or another)
@@ -461,7 +464,7 @@ function create({ activeSessions, adapterRegistry, accounts, agentEnv, buffersDi
     });
     app.get('/api/permission-mode-now', ...mw, async (req, res) => {
       const q = (k) => (req.query[k] ? String(req.query[k]) : '');
-      res.json({ mode: await modeNow({ backend: q('backend') || 'claude', cwd: q('cwd'), host: q('host'), accountId: q('accountId'), terminal: q('mode') === 'terminal' }) });
+      res.json({ mode: await modeNow({ backend: q('backend') || 'claude', cwd: q('cwd'), host: q('host'), accountId: q('accountId'), terminal: q('mode') === 'terminal', again: q('again') === '1' }) });
     });
     // HUMAN-TRIGGERED ONLY (ruling 6). POST because it spawns a process — a
     // GET would be pre-fetchable by a browser and by every crawler that sees

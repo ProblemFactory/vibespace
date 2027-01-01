@@ -71,6 +71,7 @@ function howOpened(data, { saved = null, ran = null, laid = false } = {}) {
  *  a program that ran already, nor where no agent runs (a terminal, a sign-in) */
 function noteOpened(s, id, data, { who = null, via = null, under = [], saved = null, ran = null, laid = false, headless = false, lead = null } = {}) {
   if (!s || s._purpose || data.heldSid || data.keeperSid || data._wentInto || !capsOf(s.backend || 'claude').modeOrder) return [];
+  if (data._modeHeld) return noteMode(s, id, s._permissionMode || '', { who: WHO.hub('settings-unread'), via, from: null });   // (nobody named it: src/ws-create.js)
   const word = howOpened(data, { saved, ran, laid }), how = word === 'default' && who && (who.kind === 'key' || (who.kind === 'agent' && (who.key || !(data.resume && data.resumeId)))) ? 'named' : word, to = s._permissionMode || '';   // (what an agent opens, or a key, runs in the mode that it named or in the widest that its limits leave: no setting of the person's gave that. One that an agent's message brings back is in the mode that is saved with it, or in the settings', and the writer named none)
   if (lead && to) return noteMode(s, id, to, { who: WHO.hub('team-ceiling'), via, under: [K.mode(lead)], from: null });
   return noteMode(s, id, to, { who: !to ? WHO.program(id, s) : who || (headless ? WHO.hub('brought-back') : null), via, how, under, from: null, said: 'a start' });

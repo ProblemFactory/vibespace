@@ -11,7 +11,7 @@ const STRICT_WHILE_HELD = Object.freeze({
   // SAFETY ASKS: nothing is allowed for the person that they may have kept asking
   'permissions.bypassAnswersAsks': row('safety', false, "the CLI's own safety asks show their card — never answered allow"),
   'claude.allowAgentTools': row('safety', false, "the agent asks before VibeSpace's own tools"),
-  'claude.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
+  'claude.defaultPermissionMode': row('safety', '', "nothing is laid over a conversation that runs or is taken up again; a NEW start that names no mode names the one that asks (src/ws-create.js, src/server/hand-mode.js asksByName): which one its own setting is, nobody can say of a terminal"),
   'codex.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
   'opencode.defaultPermissionMode': row('safety', '', "the CLI's own mode: its asks are shown"),
   'antigravity.defaultPermissionMode': row('safety', 'plan', "none of its modes is a strict side; Plan is the most careful of them: it proposes before it edits, and a command can still change files. '' keeps no ask: since 1.5.7 a start that states no mode can run in the CLI's own Auto (B-2063 C)"),

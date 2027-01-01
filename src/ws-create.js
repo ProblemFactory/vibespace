@@ -1128,7 +1128,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             // THE SETTINGS HELD UNREAD (B-2063 C, 主开发 r15143): a new start that states no mode takes the strict word the other doors read
             // (src/settings-held-strict.js through the held view: Antigravity's is Plan, the others' is empty and fills nothing). With the
             // settings read nothing is filled: an unpicked mode stays unpicked. A resume, a fork and an adopted process keep their own.
+            // …AND CLAUDE CODE, whose own setting lies in files, names the mode that asks (主开发 r20030): a new start alone, never a restart, nor one whose own arguments name a mode.
             if (!data.permissionMode && !isResume && !data.fork && !data.keeperSid && settingsHeldNow()) data.permissionMode = instDefault('defaultPermissionMode') || undefined;
+            data._modeHeld = !data.permissionMode && !isResume && !data.fork && !data.keeperSid && !data.restartOf && settingsHeldNow() && !(adapter && typeof adapter.modeOfArgs === 'function' && adapter.modeOfArgs(extraArgs).mode) ? require('./server/hand-mode.js').asksByName(backend) : '';
+            if (data._modeHeld) data.permissionMode = data._modeHeld;
             data._modelOrigin = picks.model.origin;
             data._effortOrigin = picks.effort.origin;
             data._pickedAs = picks.model.value || '';   // 主开发 r15029: the model AS PICKED (an alias stays the alias): a provider's own row for it, resolved below, is the command, never the pick
@@ -2673,6 +2676,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (data._argsLeft && !(session.keeperSid && session.keeperSid !== id)) {
             const H = require('./server/hand-mode.js'), ARGS_LEFT = data.permissionMode && !data._modeNotKnown ? H.ARGS_LEFT : H.ARGS_LEFT_UNKNOWN, params = { name: String(session.name || '').slice(0, 80) || 'This conversation', args: String(data._argsLeft).slice(0, 120) };
             try { serverNotice?.(`mode-args-left-${backend}:${(!data.fork && data.resumeId) || id}`, ARGS_LEFT.replace(/\{(name|args)\}/g, (m, k) => params[k]), { level: 1, i18n: { key: ARGS_LEFT, params }, journal: `mode ${data.permissionMode || ''}` }); } catch { }
+          }
+          if (data._modeHeld) {   // …and a new one that asks because nobody could read the settings (above): why
+            const { MODE_HELD } = require('./server/hand-mode.js'), params = { name: String(session.name || '').slice(0, 80) || 'This conversation' };
+            try { serverNotice?.(`mode-held-${backend}:${id}`, MODE_HELD.replace('{name}', () => params.name), { level: 1, i18n: { key: MODE_HELD, params }, journal: `mode ${data._modeHeld}` }); } catch { }
           }
           // THE MODEL / EFFORT VERDICT's word (主开发 r5749 (5)): the pair this start did NOT send, said once a conversation, by name
           if (data._effortSaid && !data.keeperSid) {

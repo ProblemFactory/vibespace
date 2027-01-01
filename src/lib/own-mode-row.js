@@ -26,12 +26,12 @@ export function ownModeWords(backend, now, tr = t) {
 export function ownModeAsk({ ask = fetchJson, waitMs = 150 } = {}) {
   let key = '', now, timer = null, drawn = null;
   const drop = () => { clearTimeout(timer); key = ''; now = undefined; drawn = null; };
-  /** `at` = { backend, cwd ('' = no folder stands there yet), host, account, args, terminal }; `draw` is handed the words at once, and again when the hub has answered */
+  /** `at` = { backend, cwd ('' = no folder stands there yet), host, account, args, terminal, again: a conversation that is taken up again }; `draw` is handed the words at once, and again when the hub has answered */
   const show = (at, draw) => {
     const row = own(OWN_MODE, at.backend); if (!row) { drop(); return; }
     const handed = splitExtraArgs(at.args).some((w) => row.handed.some((f) => w === f || w.startsWith(`${f}=`)));
     if (at.host || handed || (row.of === 'folder' && !at.cwd)) { drop(); draw(ownModeWords(at.backend, at.host || handed ? null : undefined)); return; }
-    const q = new URLSearchParams({ backend: at.backend, mode: at.terminal ? 'terminal' : 'chat', ...(row.of === 'folder' ? { cwd: at.cwd } : { accountId: at.account || '' }) }).toString();
+    const q = new URLSearchParams({ backend: at.backend, mode: at.terminal ? 'terminal' : 'chat', ...(row.of === 'folder' ? { cwd: at.cwd } : { accountId: at.account || '' }), ...(at.again ? { again: '1' } : {}) }).toString();
     if (q !== key) {
       drop(); key = q;
       timer = setTimeout(async () => {

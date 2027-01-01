@@ -127,6 +127,8 @@ const silentLaw = (S) => {
     && /scratch surface: windows opened here are not saved/.test(m3.scratchText) && /can be read again/.test(m4.scratchText) && m0 === null,
     'the strip\'s model: one hold = its own sentence, several = how many (Details names each: file, kind, code); a DAMAGED store has its door (start empty, import a backup — the desktops: a rollback point too); the scratch surface says nothing it shows is saved, and at the lift that the desktops can be loaded; nothing held = no strip',
     J({ m1: m1.text, m2: m2.text, d: m2.rows.map((r) => r.doors) }));
+  const m5 = SH.stripModel([HELD('settings.json')]);
+  ok(m1.carefulText === '' && m5.carefulText === m2.carefulText && /^Until they can be read, a new conversation with no permission mode picked starts careful: Claude Code asks every time, Antigravity only plans\.$/.test(m5.carefulText) && read('src/lib/store-held.js').includes("if (m.carefulText) line.append(el('span', 'shs-text shs-careful', m.carefulText));"), 'where the settings are what cannot be read, alone or among others, the strip says too how a new conversation starts meanwhile', J({ m1: m1.carefulText, m5: m5.carefulText }));
   const CTL = await esmCopy('src/lib/store-held.js', anchored(read('src/lib/store-held.js'), "  if (!force && !saidRung(held) && !HELD.has(held.file)) { QUIET.set(held.file, { ...pick(held), rung: 'silent' }); return false; }   // R7: the silent rungs are never said (known, for a press)\n", '', 'silent gate'), 'silent-said');
   const rc = silentLaw(CTL);
   ok(rc.silentSaid === true && rc.afterSilent === true, 'CONTROL (the silent gate cut, in a copy): a hold in its silent rungs is SAID — every restart on slow storage puts the strip on every device (red)', J(rc));
