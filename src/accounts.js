@@ -4112,7 +4112,6 @@ class AccountManager {
     if (poolId) this._links.wrote(poolId, this._linkName(sessionId), to);
     if (poolId) this._linkRowed.delete(`${poolId}|${this._linkName(sessionId)}`);   // the beat compares it with the record again: a row the record could not take is written then, and a hand that moves the link back is seen
     try { this.slotTransitions.record({ sessionId, poolId, from, to, at, why }); } catch { }
-    try { if (this.onSlotMoved) this.onSlotMoved(); } catch { }   // (who counts real money hears that a conversation is billed elsewhere by now: src/server/team-pay.js)
   }
   /** B-87fd (3) (B), 主开发 r6417 / r6418: THE RECORD CARRIES THE HOLD. A local process of a pool whose harness cannot switch a login
    *  while it runs (capsOf(backend).hotSwitch not 'verified': codex) HOLDS the member it started on; that member is written to the

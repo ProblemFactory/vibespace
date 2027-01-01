@@ -168,6 +168,7 @@ class SlotTransitions {
     // B-87fd (3) (A), 主开发 r6417 / r6434: an UNPLACED row (the conversation, or the pool's default, has NO member since `at`; its `to`
     // is the removed member, kept so an older reader reads today's record) is never folded into the row before it, nor one after it into it
     if (prev && prev.to === to && !unplaced && !prev.unplaced && at - prev.at < DEDUP_MS && (!from || from === prev.to)) return null;
+    if (this.onMoved) setImmediate(this.onMoved);   // (who counts real money hears that a conversation is billed elsewhere by now: src/server/team-pay.js)
     const row = { sessionId: sessionId || null, poolId: poolId || null, from: from || null, to, at, ...(why ? { why: String(why).slice(0, 40) } : {}), ...(unplaced ? { unplaced: true } : {}), ...(seen ? { seen: true } : {}) };
     const st = this._st, line = JSON.stringify(row) + '\n';
     // a file whose last line was torn when it was read: this one starts on a line of its own, never glued onto it (the readers skip the empty line)
