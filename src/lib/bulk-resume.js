@@ -142,11 +142,11 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
       const door = g.rows[0] && g.rows[0].why === 'account-refused' ? capDoorWords(g.rows[0].reason).trim() : '';   // form two: where the person changes it
       if (door) { const d = el('div', 'dialog-hint'); toastWordsInto(d, door); li.appendChild(d); }   // the row's link drawn as its door
       const names = el('ul', 'resume-stopped-names');
-      const one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${t('until {time}', { time: stampAt(s.until, { now: Date.now(), words: true }) })}` : (s.name || s.id));
+      const at = (s) => (s.until ? stampAt(s.until, { now: Date.now(), words: true }) : ''), when = (s) => (s.why === 'walled' ? t('usage resets {time}', { time: at(s) }) : t('until {time}', { time: at(s) })), one = (s) => el('li', null, s.until ? `${s.name || s.id} — ${when(s)}` : (s.name || s.id));
       for (const x of byTeam(g.rows, teamOf)) {
         if (!x.team) { names.appendChild(one(x.row)); continue; }
-        // a team is one line, how many of it, and a press shows which
-        const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}`);
+        // a team is one line, how many of it, and a press shows which; the hour, where it is one for all of them (else each says its own)
+        const its = el('li', 'resume-stopped-team'), b = el('button', 'resume-stopped-fold'), ul2 = el('ul', 'resume-stopped-names'); b.type = 'button'; b.innerHTML = UI_ICONS.chevronRight; b.append(`${t('Team: {team}', { team: x.team.title })} · ${t('{n} sessions', { n: x.rows.length })}${at(x.rows[0]) && x.rows.every((s) => at(s) === at(x.rows[0])) ? ` — ${when(x.rows[0])}` : ''}`);
         const show = (on) => { ul2.hidden = !on; b.setAttribute('aria-expanded', String(on)); b.title = on ? t('Hide its members') : t('Show its members'); };
         ul2.append(...x.rows.map(one)); b.onclick = () => show(ul2.hidden); show(false); its.append(b, ul2); names.appendChild(its);
       }

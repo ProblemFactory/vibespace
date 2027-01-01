@@ -14,7 +14,7 @@ import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window
 import { refusedByName } from '../device-acts.js'; // PURE
 import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
-import { addFigures, goneName, memberName, teamLines, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
+import { addFigures, goneName, memberName, memberNote, teamLines, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
 
@@ -444,8 +444,8 @@ export function openUsageWindow(app, opts = {}) {
         // (the split joins the hover once the section has been on screen — B-f95d ②)
         withPivot('project:origin', renderGroup(t('By project'), d.groups.project, state, { path: true, originSplit: pivotMap(d, 'project:origin') })),
         renderGroup(t('By mode'), d.groups.mode, state, { small: true }),
-        renderHours(d),
-        renderWeekdays(d),
+        renderHours(d, state.metric),
+        renderWeekdays(d, state.metric),
         renderSessions(d, state, { limit: 12, pivotHere }),
       ].filter(Boolean)));
     } else {
@@ -1055,17 +1055,17 @@ function renderSessions(d, state, opts = {}) {
     tr.appendChild(tot);
     return tr;
   };
-  const label = (r, name, { lead = false } = {}) => (td) => {
-    const proj = r.project ? r.project.split('/').slice(-2).join('/') : '';
+  const label = (r, name, { lead = false, note = null } = {}) => (td) => {   // `note`: what a member's small line says in place of its folder (the title has that)
+    const proj = note !== null ? note : r.project ? r.project.split('/').slice(-2).join('/') : '';
     td.innerHTML = `<span class="usage-bar-label" title="${escHtml(r.key + (r.project ? '\n' + r.project : ''))}">${beIc(r.be)}${escHtml(name)}${lead ? `<span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>` : ''}</span>`
-      + (proj ? `<span class="usage-sess-proj" title="${escHtml(r.project)}">${escHtml(proj)}</span>` : '');
+      + (proj ? `<span class="usage-sess-proj" title="${escHtml(note !== null ? note : r.project)}">${escHtml(proj)}</span>` : '');
   };
   const added = (of) => Object.fromEntries(ORIGIN_ORDER.map((k) => [k, of.map((c) => c[k]).filter(Boolean)]).filter(([, l]) => l.length).map(([k, l]) => [k, addFigures(l)]));
   for (const r of rows) {
     if (!r.team) { tbl.appendChild(rowOf(r, piv[r.key] || {}, label(r, r.name || r.key.slice(0, 8)))); continue; }   // session-meta name for VibeSpace sessions
     // A TEAM IS ONE ROW; a press shows its members below it, a second one hides them
     const its = kin[r.key] || {}, tr = rowOf(r, piv[r.key] || {}, (td) => teamCell(td, r));
-    const lines = () => teamLines(r, val).map((l) => { const el = l.member ? rowOf(l.member, its[l.member.key] || {}, label(l.member, memberName(l.member, t), { lead: l.member.lead })) : rowOf(l.figures, added(l.members.map((m) => its[m.key] || {})), (td) => { td.innerHTML = `<span class="usage-bar-label usage-kin-gone">${escHtml(goneName(l, t))}</span>`; }); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); return el; });
+    const lines = () => teamLines(r, val).map((l) => { const el = l.member ? rowOf(l.member, its[l.member.key] || {}, label(l.member, memberName(l.member, t), { lead: l.member.lead, note: memberNote(l, t) })) : rowOf(l.figures, added(l.members.map((m) => its[m.key] || {})), (td) => { td.innerHTML = `<span class="usage-bar-label usage-kin-gone">${escHtml(goneName(l, t))}</span>`; }); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); return el; });
     tbl.appendChild(tr); teamPress(tr, r, { open: state.open, lines });
   }
   sec.appendChild(tbl);
@@ -1097,32 +1097,33 @@ function renderCache(d) {
   return sec;
 }
 
-function renderHours(d) {
+// (both by the measure that the switch above says, as every other part: they told tokens under «cost», and the first look of 2026-12-31 read it as money)
+function renderHours(d, metric) {
   const sec = section(t('By hour of day'));
   const rows = d.groups.hour || [];
   const by = {}; for (const r of rows) by[+r.key] = r;
-  const max = Math.max(...rows.map(r => r.totalTokens), 1);
+  const max = Math.max(...rows.map(r => barVal(r, metric))) || 1;
   const grid = document.createElement('div'); grid.className = 'usage-hours';
   for (let hEl = 0; hEl < 24; hEl++) {
-    const r = by[hEl]; const v = r ? r.totalTokens : 0;
+    const r = by[hEl]; const v = barVal(r, metric);
     const cell = document.createElement('div'); cell.className = 'usage-hour';
     cell.style.setProperty('--f', (v / max).toFixed(3));
-    cell.title = `${hEl}:00 — ${fmtNum(v)} ${t('tokens')}, ${fmtRowCost(r || {})}`;
+    cell.title = `${hEl}:00 — ${fmtNum(r ? r.totalTokens : 0)} ${t('tokens')}, ${fmtRowCost(r || {})}`;
     if (hEl % 6 === 0) cell.dataset.h = hEl + 'h';
     grid.appendChild(cell);
   }
   sec.appendChild(grid);
   return sec;
 }
-function renderWeekdays(d) {
+function renderWeekdays(d, metric) {
   const sec = section(t('By weekday'));
   const names = [t('Sun'), t('Mon'), t('Tue'), t('Wed'), t('Thu'), t('Fri'), t('Sat')];
   const rows = d.groups.weekday || [];
   const by = {}; for (const r of rows) by[+r.key] = r;
-  const max = Math.max(...rows.map(r => r.totalTokens), 1);
+  const max = Math.max(...rows.map(r => barVal(r, metric))) || 1;
   for (let i = 0; i < 7; i++) {
     const r = by[i] || { totalTokens: 0, cost: 0, requests: 0 };
-    sec.appendChild(barRow(names[i], r, max, 'totalTokens', { small: true }));
+    sec.appendChild(barRow(names[i], r, max, metric, { small: true }));
   }
   return sec;
 }

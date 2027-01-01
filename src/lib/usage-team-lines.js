@@ -9,11 +9,11 @@ export function addFigures(rows) {
   for (const f of ['unpricedRequests', 'unpricedTokens']) if (!out[f]) delete out[f];
   return { ...out, cacheHitRatio: out.totalInput ? out.cacheRead / out.totalInput : 0 };
 }
-/** THE LINES → [{ member, depth } | { gone: 'archived' | 'out', n, members, figures }]. `val`: what they are ranked by */
+/** THE LINES → [{ member, depth, by? } | { gone: 'archived' | 'out', n, members, figures }]. `val`: what they are ranked by · `by`: the member that opened it, whose line stands above */
 export function teamLines(row, val) {
   const all = (row && row.members) || [], here = all.filter((m) => !m.left), lead = here.find((m) => m.lead) || null, rest = here.filter((m) => m !== lead).sort((a, b) => val(b) - val(a)), has = new Set(rest.map((m) => m.key));
   const under = new Map(), top = []; for (const m of rest) if (m.by && m.by !== m.key && has.has(m.by)) under.set(m.by, [...(under.get(m.by) || []), m]); else top.push(m);
-  const out = lead ? [{ member: lead, depth: 0 }] : [], seen = new Set(), put = (m, depth) => { if (seen.has(m.key)) return; seen.add(m.key); out.push({ member: m, depth }); for (const k of under.get(m.key) || []) put(k, depth + 1); };
+  const out = lead ? [{ member: lead, depth: 0 }] : [], seen = new Set(), put = (m, depth, by) => { if (seen.has(m.key)) return; seen.add(m.key); out.push({ member: m, depth, ...(by ? { by } : {}) }); for (const k of under.get(m.key) || []) put(k, depth + 1, m); };
   for (const m of top) put(m, 0); for (const m of rest) put(m, 0);   // (two that are said to have opened each other still have a line)
   for (const gone of ['archived', 'out']) { const its = all.filter((m) => (gone === 'out' ? m.left && m.left !== 'archived' : m.left === gone)); if (its.length) out.push({ gone, n: its.length, members: its, figures: addFigures(its) }); }
   return out;
@@ -22,6 +22,9 @@ export function teamLines(row, val) {
 export const firstThree = (members, val) => [...(members || [])].filter((m) => val(m) > 0).sort((a, b) => val(b) - val(a)).slice(0, 3);
 /** how a team, and a member, is called: the same words in a table, a chart and a tip */
 export const teamName = (row, t) => { const w = t('Team: {team}', { team: row.name || row.key }); return row.team.deleted ? `${w} ${t('(deleted)')}` : row.team.archived ? `${w} ${t('(archived)')}` : w; };
+/** …and the small line under its name: of a team, that its figure is that of so many together; of one that a member opened, whose it is (a deeper line alone says it to nobody) */
+export const teamNote = (row, t) => t('{n} sessions together', { n: (row.members || []).length });
+export const memberNote = (line, t) => (line.by ? t('Opened by {name}', { name: memberName(line.by, t) }) : '');
 export const memberName = (m, t) => m.name || t('Unnamed conversation · {id}', { id: String(m.key).slice(0, 8) });
 export const goneName = (line, t) => (line.gone === 'archived' ? t('Archived: {n}', { n: line.n }) : t('In the team no more: {n}', { n: line.n }));
 /** `rows` cut to a list's length keep the one that was asked for (a press on a team in a chart leads to its row) */

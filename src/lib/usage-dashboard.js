@@ -8,8 +8,7 @@ import { escHtml, createPopover, showContextMenu, heldWordsOf } from './utils.js
 import { t } from './i18n.js';
 import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
 import { UI_ICONS } from './icons.js';
-import { windowTypeIcon } from './window-types.js';
-import { addFigures, firstThree, goneName, memberName, teamLines, teamName, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
+import { addFigures, firstThree, goneName, memberName, memberNote, teamLines, teamName, teamNote, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 
 /**
@@ -181,10 +180,10 @@ const rowCost = (r) => costWords(r, t, fmtCost, fmtTok, { pricesHeld: PRICES_HEL
 const PALETTE = ['var(--accent)', 'var(--green, #3fb950)', 'var(--yellow, #e5c07b)', 'var(--red, #e55)', 'var(--blue, #61afef)', 'var(--magenta, #c678dd)', 'var(--cyan, #56b6c2)', 'var(--text-dim)'];
 
 // ── A TEAM IS ONE ROW (the person's word of 2026-12-31) ──
-/** the first cell of a team's row in a table: the arrow, the sign of a team, and that it is one, with its name, in the words of the charts */
+/** the first cell of a team's row in a table: the arrow, that it is a team with its name, in the words of the charts, and of how many its figure is */
 export function teamCell(td, row) {
   const name = teamName(row, t);
-  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button><span class="usage-team-ic">${windowTypeIcon('team')}</span>${escHtml(name)}</span>`;
+  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(name)}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button>${escHtml(name)}</span><span class="usage-sess-proj">${escHtml(teamNote(row, t))}</span>`;
 }
 /** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted */
 export function teamPress(tr, row, { open, lines }) {
@@ -319,9 +318,11 @@ function resolveColor(el, varStr, alpha) {
   return `rgba(${r},${g},${b},${alpha})`;
 }
 
-function chartHolder(body, tall) {
+/** `names`: how many of them stand one below the other at the side: each is told (a bar without its name is nobody's), so the chart is as high as they need */
+function chartHolder(body, tall, names = 0) {
   const holder = document.createElement('div');
   holder.className = 'udash-chart' + (tall ? ' udash-chart-tall' : '');
+  if (names > 5) holder.style.height = `${90 + names * 15}px`;
   const canvas = document.createElement('canvas');
   holder.appendChild(canvas);
   body.appendChild(holder);
@@ -346,7 +347,7 @@ function commonOpts(mlist, colors, { horizontal, showLegend, raws = null } = {})
   const valueAxis = horizontal ? 'x' : 'y';
   const catAxis = horizontal ? 'y' : 'x';
   const scales = {
-    [catAxis]: { ticks: { color: colors.dim, autoSkip: true, maxTicksLimit: horizontal ? 20 : 12 }, grid: { display: false } },
+    [catAxis]: { ticks: { color: colors.dim, ...(horizontal ? { autoSkip: false } : { autoSkip: true, maxTicksLimit: 12 }) }, grid: { display: false } },
     pri: { axis: valueAxis, position: horizontal ? 'bottom' : 'left', beginAtZero: true,
       ticks: scaleTicks(mlist, units[0], colors), grid: { color: colors.grid } },
   };
@@ -378,7 +379,7 @@ function chartBars(body, rows, mlist, panel, data, teams = {}) {
   if (!rows.length) return empty(body);
   const dimMeta = DIMENSIONS().find((d) => d.key === panel.dim);
   const horizontal = !dimMeta?.seq; // categorical reads better horizontally
-  const canvas = chartHolder(body, horizontal && rows.length > 8);
+  const canvas = chartHolder(body, false, horizontal ? rows.length : 0);
   const colors = themeColors(canvas);
   const { idOf } = axisAssign(mlist), opts = commonOpts(mlist, colors, { horizontal, showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) });
   teamTips(opts, rows, { go: teams.go, metric: (ctx) => mlist[ctx.datasetIndex] || mlist[0] });
@@ -494,7 +495,7 @@ function chartSplit(body, data, panel, mlist, teams = {}) {
   const kept = sorted.slice(0, 6), rest = sorted.slice(6);
   const labMap = new Map((data.groups?.[panel.splitBy] || []).map((g) => [g.key, g.team ? teamName(g, t) : rowName(panel.splitBy, g.key, g.name)]));
   const horizontal = panel.chart === 'bars' && !dimMeta?.seq;
-  const canvas = chartHolder(body, rows.length > 20);
+  const canvas = chartHolder(body, rows.length > 20, horizontal ? rows.length : 0);
   const colors = themeColors(canvas);
   const stacked = panel.chart === 'bars';
   const mkData = (k) => rows.map((r) => valueOf(r.cells[k] || {}, m.key));
@@ -547,7 +548,7 @@ function chartTable(body, rows, mlist, panel, data, teams = {}) {
   for (const r of rows) {
     const tr = rowOf(r.raw, r.value, String(r.key)); tbl.appendChild(tr); if (!(r.raw && r.raw.team)) continue;
     teamCell(tr.firstElementChild, r.raw);
-    const lines = () => teamLines(r.raw, (x) => valueOf(x, keys[0])).map((l) => { const el = l.member ? rowOf(l.member, 0, memberName(l.member, t)) : rowOf(l.figures, 0, goneName(l, t)); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); if (l.member && l.member.lead) el.firstElementChild.insertAdjacentHTML('beforeend', ` <span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>`); return el; });
+    const lines = () => teamLines(r.raw, (x) => valueOf(x, keys[0])).map((l) => { const el = l.member ? rowOf(l.member, 0, memberName(l.member, t)) : rowOf(l.figures, 0, goneName(l, t)); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); const add = (html) => el.firstElementChild.insertAdjacentHTML('beforeend', html); if (l.member && l.member.lead) add(` <span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>`); if (l.by) add(`<span class="usage-sess-proj">${escHtml(memberNote(l, t))}</span>`); return el; });
     teamPress(tr, r.raw, { open: teams.open || new Set(), lines });
   }
   body.appendChild(tbl);
