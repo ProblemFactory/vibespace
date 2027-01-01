@@ -4,6 +4,7 @@
 //   ① one in hand, the others in line · ② who may, and nobody judges its own work · ③ handed in, sent back, taken · ④ put off, dropped, taken away · ⑤ a member that leaves, a chat that goes on under another name
 //   ⑥ the file: read back whole after a restart, a torn end, a read that fails is no empty book · ⑦ who hears of it · ⑧ one turn for all that was handed in: when nobody works, once an hour, never twice · ⑨ the turn log's question
 //   ⑩ a team without a task is told as before · ⑪ the command and its words · ⑫ what the page is told
+//   ⑬ nobody works any more, by the word of each of the four programs, through their real readers · ⑭ a turn that was not begun: written down, asked again, a chance as what kept it is over · ⑮ a changed id, over the two real stores · ⑯ a word of a later version, a secret, the row of the backlog, what was handed in before, the person's «not wanted any more»
 // Run: node scripts/test-team-work.mjs
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { mutantCopies } from './mutant-copy.mjs';
@@ -17,23 +18,24 @@ const require = createRequire(import.meta.url), file = (f) => path.join(REPO, f)
 const { ok, report } = checker(), say = console.log.bind(console), same = (a, b) => J(a) === J(b);
 process.env.HOME = scratchHome('work-home');
 const BF = 'src/team-task-book.js', WF = 'src/server/team-tasks.js', AF = 'src/server/team-acts.js';
-const BOOK = at(BF), WORK = at(WF), TA = at(AF), { TaskGroupManager } = at('src/task-groups.js'), { storeWriter } = at('src/store-writer.js');
+const BOOK = at(BF), WORK = at(WF), TR = at('src/team-record.js'), CLI = at('data/bin/vibespace-team'), TA = at(AF), { TaskGroupManager } = at('src/task-groups.js'), { storeWriter } = at('src/store-writer.js');
 const M = mutantCopies('team-work', REPO), without = (f, from, to, name) => M.load(f, anchored(text(f), from, to, name), name);
 /** the keeper over a changed copy of the rules */
 const over = (from, to, name) => { const f = M.write(BF, anchored(text(BF), from, to, name), name); return M.load(WF, anchored(text(WF), "require('../team-task-book.js')", `require(${J(f)})`, name), name); };
+const FACTS = at('src/server/turn-facts.js'), nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const scene = async (run) => { try { await run(); } catch (e) { ok(false, 'the scene runs to its end', String((e && e.stack) || e).split('\n').slice(0, 4).join(' | ')); } };
 const LEAD = 'claude:c-lead', ONE = 'claude:c-one', TWO = 'codex:c-two', FREE = 'claude:c-free', HOUR = 3600e3, turn = () => new Promise((r) => setImmediate(r));
 const NAMES = { [LEAD]: 'The lead', [ONE]: 'Prices', [TWO]: 'Pictures', [FREE]: 'Somebody' };
 
 let made = 0; const ends = [];
 /** ONE HUB with a team of a lead and two members */
-async function hub({ W = WORK, S = TaskGroupManager, dir = scratchDir(`work-${++made}`), clock = { t: Date.UTC(2026, 11, 31, 20) }, readFile } = {}) {
+async function hub({ W = WORK, O = {}, S = TaskGroupManager, dir = scratchDir(`work-${++made}`), clock = { t: Date.UTC(2026, 11, 31, 20) }, readFile } = {}) {
   const tg = new (S || TaskGroupManager)({ dataDir: dir, homeDir: path.join(dir, 'home') }), live = new Map(), keyOf = (s) => `${s.backend}:${s.id}`, x = { dir, clock, tg, live, sent: [], slots: new Map(), turns: [], logs: [], gate: () => ({ ok: true }) };
   for (const k of [LEAD, ONE, TWO]) live.set(`w-${k}`, { backend: k.split(':')[0], id: k.split(':')[1], name: NAMES[k], mode: 'chat', cwd: dir, runs: false });
   x.s = (k) => live.get(`w-${k}`); x.T = tg.teams()[0] || null; if (!x.T) { x.T = tg.createTeam({ title: 'Harbour works' }).id; for (const k of [LEAD, ONE, TWO]) tg.bind(x.T, k); tg.setTeamLead(x.T, LEAD); }
   const roads = { waits: (k, t, set) => { if (t === null) x.slots.delete(k); else x.slots.set(k, { t, set }); return true; }, unread: (k) => x.slots.has(k), wakes: async (k, t) => { const r = await x.gate(k, t); if (r.ok) x.turns.push([k, t]); return r; } };
-  x.w = W.create({ dataDir: dir, tasks: () => tg, sessions: () => live, keyOf, turnOf: (s) => (s.runs ? 'running' : 'idle'), nameOf: (k) => (x.s(k) || {}).name || NAMES[k] || null, roads, now: () => clock.t, log: (m) => x.logs.push(m), ...(readFile ? { readFile } : {}),
-    send: async (o) => { x.sent.push([o.from, o.to, o.text, !!o.wake]); return { ok: true, woke: o.wake ? [o.to] : [] }; } });
+  x.w = W.create({ dataDir: dir, tasks: () => tg, sessions: () => live, keyOf, turnOf: (s) => (s._reads ? FACTS.turnOf(s) : s.runs ? 'running' : 'idle'), restMs: 5, nameOf: (k) => (x.s(k) || {}).name || NAMES[k] || null, roads, now: () => clock.t, log: (m) => x.logs.push(m), ...(readFile ? { readFile } : {}),
+    send: async (o) => { x.sent.push([o.from, o.to, o.text, !!o.wake]); return { ok: true, woke: o.wake ? [o.to] : [] }; }, ...O });
   x.w.sweep(); ends.push(() => x.w.stop());
   x.acts = TA.create({ tasks: () => tg, verbs: {}, sessions: () => live, keyOf, agentFacts: () => null, realpath: async (p) => p, rowOf: () => ({ asks: 0, turn: 'idle' }), work: () => x.w, belt: (t, n) => String(t).slice(0, n), block: (t) => String(t) });
   x.do = async (by, verb, o = {}) => { clock.t += 1000; return x.w.act(x.T, by, verb, o); }; x.code = async (...a) => { const r = await x.do(...a); return r.ok ? 'done' : r.code; };
@@ -164,4 +166,57 @@ await scene(async () => {
   const h = await hub(); h.clock.t = Date.UTC(2026, 11, 31, 23, 30); await h.do(LEAD, 'new', { text: 'the prices', to: ONE }); await h.do(LEAD, 'new', { text: 'the list', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); const l = await h.w.list(h.T, { tz: 'UTC' }); ok(l.ok && l.lead === LEAD && l.tasks.length === 2 && l.tasks[0].name === '1 the prices' && l.tasks[0].state === 'waits' && l.tasks[0].waits.key === LEAD && l.tasks[1].by[0].name === 'Prices' && l.tasks[1].state === 'work', 'the open ones in the shape its list draws', l.tasks);
   await h.do(LEAD, 'accept', { ids: '1' }); const u = await h.w.list(h.T, { tz: 'UTC' }), t = await h.w.list(h.T, { tz: 'Asia/Tokyo' }); ok(same(u.days, [{ day: '2026-12-31', n: 1 }]) && same(t.days, [{ day: '2027-01-01', n: 1 }]), 'a day ends at the midnight of whoever looks', [u.days, t.days]); ok((await h.w.list(h.T, { tz: 'UTC', day: '2026-12-31' })).tasks[0].id === '1' && same((await h.w.list(h.T, { q: 'list' })).tasks, ['2']) && same((await h.w.list(h.T, { who: ONE })).tasks, ['2']), 'the finished ones of a day, and the ones that a word or a member finds');
 });
+say('⑬ nobody works any more, by the programs\' own word');
+/** THE REAL READER of each of the four programs, one record a piece; what the hub's other parts would answer stands aside */
+const STDOUT = at('src/server/stdout/index.js'), aside = (own = {}) => new Proxy(own, { get: (t, k) => (k in t ? t[k] : () => undefined) });
+const readers = STDOUT.createStdoutRegistry(aside({ activeSessions: new Map(), engine: aside({ _vsuPending: new Map(), usageEstimator: { noteLive() { } }, resolveUsageKey: () => '__global__', modelsMatch: () => false }), CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result']), _seenStreamTypes: new Set(), USAGE_SCANNER_PATH: '', hosts: null, usageHistory: null, pagesRef: {}, brainRef: null, deliverRef: null, permissionRulesRef: null, sbSeenFirst: () => false }));
+function readBy(s, program, proto) { const pty = { fns: [], onData(f) { this.fns.push(f); }, onExit() { }, write() { } }; Object.assign(s, { _reads: true, backend: program, buffer: '', clients: new Map(), claudeSessionId: s.id, backendSessionId: s.id, _webuiId: `w-${s.id}`, _sawFirstId: true, _normalizer: aside({ costState: () => null, status: () => ({}) }) }); readers.get(proto).attach(s, `w-${s.id}`, pty, aside({ readSessionMeta: () => ({}) })); return (rec) => { for (const f of pty.fns) f(`${JSON.stringify(rec)}\n`); }; }
+const iso = () => new Date().toISOString(), STATE = (id, state) => ({ type: 'system', subtype: 'session_state_changed', state, session_id: id }), NOTE = (id) => ({ type: 'system', subtype: 'status', status: null, session_id: id }), ACP = (kind, more) => ({ type: 'acp', kind, ts: iso(), timestamp: iso(), promptId: 'p-1', ...more }), EV = (type, more) => ({ type: 'event_msg', timestamp: iso(), payload: { type, turn_id: 't-1', ...more } });
+const WAYS = { claude: ['stream-json', (id) => [STATE(id, 'running')], (id) => [{ type: 'result', subtype: 'success', is_error: false, session_id: id, result: 'done' }, NOTE(id), NOTE(id), STATE(id, 'idle')]], codex: ['codex-events', () => [EV('task_started')], () => [EV('task_complete')]], antigravity: ['acp-events', () => [ACP('prompt_start')], () => [ACP('prompt_end', { stopReason: 'end_turn' })]], opencode: ['acp-events', () => [ACP('prompt_start')], () => [ACP('prompt_end', { stopReason: 'end_turn' })]] };
+/** one of that program hands in, and its turn ends record by record; the hub's own look once a second (server.js) is asked behind each → [how it read while it worked, turns behind its first record of the end, turns once it rests] */
+const byWord = async (program, { old = false } = {}) => {
+  const h = await hub(), [proto, begins, over1] = WAYS[program], s = h.s(ONE), say1 = readBy(s, program, proto); let last = '|'; const look = () => { const d = FACTS.turnDigest(h.live); if (d !== last) { last = d; if (!old) h.w.turnsMoved(); } };
+  for (const r of begins(s.id)) say1(r); look(); const ran = FACTS.turnOf(s); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(25); const mid = h.turns.length, out = [ran, mid];
+  let first = true; for (const r of over1(s.id)) { say1(r); if (first && old) await h.w.look(h.T); first = false; look(); await nap(12); } await nap(20); out.push(h.turns.length); return out;
+};
+await scene(async () => {
+  for (const p of Object.keys(WAYS)) { const got = await byWord(p); ok(same(got, ['running', 0, 1]), `${p}: its records one by one: no turn while it works, and one once it says that it rests`, got); }
+  const was = await byWord('claude', { old: true }); ok(was[2] === 0, 'RED (looked at with the turn\'s result, as it was): of Claude it is never begun, for that program says behind it that it rests', was);
+  ok(/if \(d !== lastTurns\) \{ lastTurns = d; broadcastActiveSessions\(\); require\('\.\/src\/server\/team-tasks\.js'\)\.current\(\)\?\.turnsMoved\(\); \}/.test(text('server.js')), 'the hub asks it there, in its one look a second at who runs');
+  // …and where the hub starts while all of them rest
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); h.s(ONE).runs = true; await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(20); h.w.stop(); ok(h.turns.length === 0, 'it stopped while somebody worked'); const g = await hub({ dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await nap(60); ok(g.turns.length === 1, 'the next start finds all of them at rest: one turn', g.turns);
+});
+
+say('⑭ a turn that was not begun');
+const refused = async (W) => { const h = await hub({ W }), why = []; h.gate = () => ({ ok: false, refused: 'spend', why: 'spend-control-reached' }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); why.push((await h.w.look(h.T) || {}).due ? 'waits' : 'asks'); h.clock.t += HOUR + 5000; h.gate = () => ({ ok: true }); const r = await h.w.look(h.T); why.push(r && r.turn, h.turns.length, h.slots.has(LEAD)); return why; };
+await scene(async () => {
+  const want = ['waits', true, 1, false], got = await refused(WORK); ok(same(got, want), 'the gate said no: it is asked again an hour later by the same gate, and what was handed in is news till then', got);
+  await red('a turn that was asked for counts as begun', () => over("if (l.did === 'untold') { const had", "if (0) { const had", 'asked-is-begun'), refused, want);
+  const h = await hub(); h.gate = () => ({ ok: false, why: 'limit' }); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); const l = h.lines().filter((x) => ['told', 'untold'].includes(x.did)); ok(same(l.map((x) => [x.did, x.why || null]), [['told', null], ['untold', 'limit']]) && h.slots.has(LEAD), 'it is written down with the reason, and the line waits for the next turn of whoever judges', l);
+  h.w.stop(); const g = await hub({ dir: h.dir, clock: h.clock }); g.slots.set(LEAD, { t: 'x', set: [] }); await nap(40); ok(g.turns.length === 0, 'a start within that hour asks nothing'); h.clock.t += HOUR; const r = await g.w.look(g.T); ok(r && r.turn === true && g.turns.length === 1, '…and goes on counting from there', r);
+  const c = await hub(); c.gate = () => ({ ok: false, why: 'limit' }); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); c.gate = () => ({ ok: true }); c.w.chance(); await nap(40); ok(c.turns.length === 1, 'what kept it is over: that is a chance at once, whatever is left of the hour'); c.w.chance(); await nap(30); ok(c.turns.length === 1, 'and one begun is one an hour all the same');
+  const q = await hub(); q.gate = () => ({ ok: false, unanswered: true }); await q.do(LEAD, 'new', { text: 'a', to: ONE }); await q.do(ONE, 'in', { ids: '1', text: 'done' }); await nap(30); ok(!q.lines().some((x) => x.did === 'untold') && q.lines().some((x) => x.did === 'told'), 'sent, and nobody can say whether it was read: it counts as begun, for it may have been one');
+});
+
+say('⑮ a changed id');
+/** the hook of a changed id over the two real stores, each told of the other as the hub wires it */
+const moved = async (early) => {
+  const h = await hub(), NEW = 'claude:c-one-9', GW = at('src/server/task-groups-wiring.js'); WORK.install(h.w); h.w.onChange((T) => h.tg.touched(T)); h.tg._onChange = () => h.w.sweep(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(LEAD, 'new', { text: 'b', to: ONE }); if (early) { const real = h.tg.rekeyConversation.bind(h.tg); h.tg.rekeyConversation = (...a) => { h.w.renamed(ONE, NEW); return real(...a); }; }
+  const s = h.s(ONE); s.claudeSessionId = s.backendSessionId = 'c-one-9'; s.id = 'c-one-9'; GW.followIdChange({ oldId: 'c-one', newId: 'c-one-9', session: s, copy: true }, { activeSessions: h.live, tasks: h.tg, keyOf: (x, id) => `claude:${id}`, log() { } }); await turn(); await turn(); WORK.install(null); return [h.hand(NEW), h.line(NEW), await h.code(NEW, 'in', { ids: '1', text: 'done' }), h.lines().some((l) => l.did === 'left')];
+};
+await scene(async () => {
+  const want = ['1', '2', 'done', false], got = await moved(false); ok(same(got, want), 'what it has in hand and in line goes along, and it hands it in under its new name; nobody left', got); const was = await moved(true); ok(was[0] === '' && was[2] === 'not_yours', 'RED (the tasks asked before the Task Groups have moved, as it was): they are nobody\'s', was);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); h.w.stop(); h.tg.rekeyConversation(ONE, 'claude:c-one-9'); const g = await hub({ dir: h.dir, clock: h.clock, O: { namesNow: (l) => l.map((x) => ({ id: x.id === 'c-one' ? 'c-one-9' : x.id })) } }); await nap(40); ok(g.hand('claude:c-one-9') === '1' && !g.lines().some((l) => l.did === 'left'), 'changed while that file was not read: by the list of the changed ids, before it is said that anybody left', g.lines().map((l) => l.did));
+});
+
+say('⑯ what else a reader found');
+await scene(async () => {
+  const B = BOOK.fresh(); BOOK.lay(B, BOOK.readLine('{"n":1,"at":1,"t":"1","did":"made","by":"claude:c-lead","text":"a"}')); const l = BOOK.readLine('{"n":7,"at":2,"did":"sung","by":"x"}'); BOOK.lay(B, l); ok(l.later === true && B.n === 7 && B.tasks.size === 1 && BOOK.readLine('{"did":"made"}') === null, 'a word of a later version: nothing of it is taken, and its number is used', B.n);
+  const h = await hub(); await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.w.sweep(); fs.appendFileSync(h.w.fileOf(h.T), '{"n":9,"at":9,"did":"sung","by":"x"}\n'); h.w.stop(); const g = await hub({ dir: h.dir, clock: h.clock }); await nap(30); await g.do(LEAD, 'new', { text: 'b', to: TWO }); await nap(20); const ls = g.lines(); ok(ls.some((x) => x.did === 'sung') && ls.filter((x) => x.n === 9).length === 1 && ls[ls.length - 1].n > 9 && g.logs.some((m) => /1 line of its tasks is of a later VibeSpace/.test(m)), 'it stays in the file as it is, is counted, and no line of this version takes its number', ls.map((x) => [x.n, x.did]));
+  const k = await hub(); await k.do(LEAD, 'new', { text: 'a', to: ONE }); await k.do(LEAD, 'later', { ids: '1', till: `Friday, with ${['sk', 'ant', 'api03', 'A'.repeat(40)].join('-')}` }); ok(!k.lines().some((x) => /sk-ant-api03-A{10}/.test(JSON.stringify(x))), 'the words of when are masked like all others', k.lines().map((x) => x.till).filter(Boolean));
+  const b = await hub(); b.tg.update(b.T, { backlogAdd: { text: 'the prices' } }); const row = b.tg.get(b.T).backlog[0].id, st = () => b.tg.get(b.T).backlog.find((r) => r.id === row).status || 'open'; await b.do(LEAD, 'new', { row, to: ONE }); await b.do(ONE, 'in', { ids: '1', text: 'x' }); await b.do(LEAD, 'accept', { ids: '1' }); const done = st(); await b.do(LEAD, 'back', { ids: '1', text: 'one is missing' }); ok(done === 'done' && st() === 'open', 'taken and then sent back, its row of the backlog is open again', [done, st()]);
+  const w = await hub(); await w.do(LEAD, 'new', { text: 'a', to: ONE }); await w.do(ONE, 'in', { ids: '1', text: 'half of it' }); await w.do(LEAD, 'give', { ids: '1', to: TWO }); const y = await w.w.why(w.T, '1'); ok(same((y.tasks[0].before || []).map((x) => [x.who.key, x.text]), [[ONE, 'half of it']]) && /what Prices had handed in before:\n\s+half of it/.test(CLI.whyWords(await w.acts.why({ tasks: '1' }, { sessionKey: TWO }))), 'given on, what was handed in of it before stands in `why`', y.tasks[0].before);
+  const left = [], p = await hub({ O: { roads: { waits: () => true, unread: () => true, wakes: async () => ({ ok: true }), leaves: (k1, t) => { left.push([k1, t]); return true; } } } }), typed = [], says = async (k1, t) => { typed.push([k1, t]); return { ok: true, sent: true }; }; await p.do(LEAD, 'new', { text: 'a', to: ONE }); await p.do(LEAD, 'new', { text: 'b', to: TWO }); p.s(TWO).runs = true; await p.do('you', 'drop', { ids: '1', says }); await p.do('you', 'drop', { ids: '2', says }); ok(left.length === 1 && left[0][0] === ONE && typed.length === 1 && typed[0][0] === TWO, 'the person wants it no more: one that works is told in its turn, one that rests with its next, and no turn is begun for that', [left, typed]);
+});
+
 for (const f of ends) f(); await turn(); report();

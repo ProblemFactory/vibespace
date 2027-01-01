@@ -188,7 +188,8 @@ Read several in one look: `vibespace-team why 3,4,7`. Then `task accept 3,4`, or
 as a message and has first in its line. Everybody in the team may read what came of any task.
 
 **You need no timer for it.** What was handed in to you stands in one line at your next turn, whatever began that. If you rest and nobody
-of the team works any more, VibeSpace begins one turn of yours for all of it, at most once an hour. Not while you are on hold or at a limit.
+of the team works any more, VibeSpace begins one turn of yours for all of it, at most once an hour. Not while you are on hold or at a limit:
+then it is asked again once that is over, or an hour later.
 
 **When a member is archived** or leaves the team, what it handed in stays to be judged, and what it still had is nobody's: `show` lists it
 with the name of who had it, and you give it on. `task later` puts one off without losing it, `task drop` ends one that nobody wants.

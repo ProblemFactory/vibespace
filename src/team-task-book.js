@@ -3,16 +3,16 @@
 //
 // A TASK IS WHAT ITS LINES SAY. Each act is one line, never changed; `fold` reads them from the first one on. Nothing else is kept of a task, so how it stood at any moment can be read back.
 //   { n, at, t: the task | [tasks], did, by: whose act, name: what that one was called then, … }
-//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · left { to } · moved { from, to } · told { to, woke }
+//   did     made { text, row } · given { to, toName, why } · begun { to } · joined { to, toName } · off { to, why } · in { text } · added { text } · taken { text } · back { text } · later { till, why } · again · dropped { why } · left { to } · moved { from, to } · told { to, woke } · untold { to, why }: that turn was not begun, and what it was for is news still
 // ONE IN HAND, THE OTHERS IN LINE BEHIND IT. Whoever has nothing in hand begins what it is given at once; else it lies in line, costs nothing, and begins when what is in hand was handed in, was taken away or is put off. What came back, and what was laid aside for another one, stands
 //   first in that line. So a turn is always of one task (src/server/turn-log.js), but for one that two have together.
 // WHAT IS HANDED IN LIES WITH WHOEVER JUDGES IT (`judgeOf`), and nobody judges what it made itself. It wakes nobody by itself.
 // WHOSE A TASK IS WHEN ITS MEMBER LEFT: nobody's (`left`), with the name of who had it, until somebody gives it on. Nothing of it is lost.
-// A WORD THAT CANNOT BE READ IS PASSED OVER, and never makes a task look further on than it is: a line of a later version changes nothing here.
+// A WORD THAT CANNOT BE READ IS PASSED OVER, and never makes a task look further on than it is. A line of a later version changes nothing here but the count: it stays in the file as it is, and no line of this version takes its number.
 
 const YOU = 'you';
 const STATES = Object.freeze(['none', 'work', 'waits', 'left', 'later', 'done', 'dropped']), ENDS = Object.freeze(['done', 'dropped']);
-const DID = Object.freeze(['made', 'given', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'moved', 'told']);
+const DID = Object.freeze(['made', 'given', 'begun', 'joined', 'off', 'in', 'added', 'taken', 'back', 'later', 'again', 'dropped', 'left', 'moved', 'told', 'untold']);
 const TEXT_MAX = 8000, WHY_MAX = 300, NAME_MAX = 120, OPEN_MAX = 500, AT_ONCE = 40;
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -26,7 +26,7 @@ const nameOf = (text) => { const l = words(text, TEXT_MAX).split('\n').map((x) =
 /** a line as the file has it → the line, or null: not one that this version can read */
 function readLine(text) {
   let l = null; try { l = JSON.parse(text); } catch { return null; }
-  return l && typeof l === 'object' && Number.isSafeInteger(l.n) && l.n > 0 && Number.isFinite(l.at) && DID.includes(l.did) ? l : null;
+  if (!l || typeof l !== 'object' || !Number.isSafeInteger(l.n) || l.n < 1) return null; return Number.isFinite(l.at) && DID.includes(l.did) ? l : { n: l.n, later: true };   // (a word of a later version: this one leaves it as it stands and goes on counting behind it, so that none of its own lines takes a number that was used)
 }
 const fresh = () => ({ n: 0, last: 0, tasks: new Map(), told: new Map() });
 /** a stretch of its life ends, another begins. `who`: whom it lies with, as that one was called then */
@@ -41,13 +41,14 @@ const held = (x, key) => x.have.find((w) => w.key === key) || null;
 /** ONE MORE LINE, laid on what the ones before it said */
 function lay(B, l) {
   if (l.n <= B.n) return B;   // (an append without an answer may stand twice)
-  B.n = l.n;
+  B.n = l.n; if (l.later) return B;
   if (l.did === 'moved') {
     if (!isKey(l.from) || !isKey(l.to)) return B;
     for (const x of B.tasks.values()) { for (const w of x.have) if (w.key === l.from) w.key = l.to; if (x.left && x.left.key === l.from) x.left.key = l.to; if (x.giver === l.from) x.giver = l.to; if (x.madeBy === l.from) x.madeBy = l.to; for (const y of x.life) for (const f of ['who', 'from']) if (y[f] && y[f].key === l.from) y[f] = { ...y[f], key: l.to }; }
     if (B.told.has(l.from)) { B.told.set(l.to, B.told.get(l.from)); B.told.delete(l.from); } return B;
   }
-  if (l.did === 'told') { if (isKey(l.to)) { const had = B.told.get(l.to) || { upTo: 0, woke: 0 }; B.told.set(l.to, { upTo: Math.max(had.upTo, l.n), woke: l.woke === true ? l.at : had.woke }); } return B; }
+  if (l.did === 'told') { if (isKey(l.to)) { const had = B.told.get(l.to) || { upTo: 0, woke: 0 }; B.told.set(l.to, { upTo: Math.max(had.upTo, l.n), woke: l.woke === true ? l.at : had.woke, was: { upTo: had.upTo, woke: had.woke } }); } return B; }
+  if (l.did === 'untold') { const had = isKey(l.to) && B.told.get(l.to); if (had && had.was) B.told.set(l.to, { ...had.was, no: l.at, why: typeof l.why === 'string' ? l.why : '' }); return B; }
   if (l.did === 'made') {
     const id = String(l.t), text = words(l.text, TEXT_MAX); if (!/^[1-9]\d{0,8}$/.test(id) || B.tasks.has(id) || !text) return B;
     const x = { id, name: nameOf(text), text, at: l.at, place: l.n, madeBy: l.by, row: typeof l.row === 'string' ? l.row : null, have: [], giver: null, state: 'none', since: l.at, backs: 0, result: null, left: null, till: null, inN: 0, life: [] };
@@ -55,7 +56,7 @@ function lay(B, l) {
   }
   const x = B.tasks.get(String(l.t)); if (!x) return B; const who = isKey(l.to) ? { key: l.to, name: l.toName || '' } : null;
   switch (l.did) {
-    case 'given': x.place = l.n; if (who) { x.have = [who]; x.giver = l.by; x.left = null; x.till = null; x.result = null; goes(x, 'none', l, who, { why: 'given', from: actor(l), ...(l.why ? { word: l.why } : {}) }); } else { x.have = []; x.giver = null; x.left = null; x.till = null; goes(x, 'none', l, actor(l)); } break;
+    case 'given': x.place = l.n; if (x.result && x.have[0]) x.before = [...(x.before || []), { text: x.result, who: { ...x.have[0] }, at: x.since }].slice(-5); if (who) { x.have = [who]; x.giver = l.by; x.left = null; x.till = null; x.result = null; goes(x, 'none', l, who, { why: 'given', from: actor(l), ...(l.why ? { word: l.why } : {}) }); } else { x.have = []; x.giver = null; x.left = null; x.till = null; goes(x, 'none', l, actor(l)); } break;
     case 'joined': if (who && !held(x, who.key)) { x.have.push(who); x.life.push({ s: 'work', at: l.at, to: null, n: l.n, who, why: 'joined' }); } break;
     case 'begun': { const w = who && held(x, who.key); if (!w || x.state !== 'none') break; for (const y of inHand(B, w.key)) if (y.have.length === 1) { y.place = -l.n; goes(y, 'none', l, w, { why: 'given' }); } goes(x, 'work', l, w); break; }
     case 'off': { const w = who && held(x, who.key); if (!w) break; x.have = x.have.filter((y) => y !== w); for (const y of x.life) if (y.to === null && y.who && y.who.key === w.key) y.to = l.at; x.life.push({ s: 'work', at: l.at, to: l.at, n: l.n, who: w, why: 'off', ...(l.why ? { word: l.why } : {}) }); if (!x.have.length) goes(x, 'none', l, actor(l)); break; }
@@ -158,7 +159,7 @@ function rowOf(x, team, called = () => '') {
   return { id: x.id, name: `${x.id} ${x.name}`, by: x.have.map(person), state: x.state === 'later' ? 'none' : x.state, since: x.since, lid: null, ...(judge ? { waits: judge === YOU ? { key: YOU, you: true, name: '' } : person({ key: judge }) } : {}), ...(x.left ? { left: person(x.left) } : {}), ...(x.backs ? { back: x.backs } : {}), ...(x.state === 'later' ? { later: true } : {}), ...(x.till ? { till: x.till } : {}), ...(x.row ? { row: x.row } : {}) };
 }
 /** …and all of one: its words, its course, what came of it */
-const wholeOf = (x, team, called) => ({ task: rowOf(x, team, called), text: x.text, life: x.life.map(({ n: _, ...y }) => y), ...(x.result ? { result: x.result } : {}), ...(x.word ? { said: { text: x.word } } : {}) });
+const wholeOf = (x, team, called) => ({ task: rowOf(x, team, called), text: x.text, life: x.life.map(({ n: _, ...y }) => y), ...(x.result ? { result: x.result } : {}), ...(x.before ? { before: x.before.map((y) => ({ text: y.text, who: y.who, at: y.at })) } : {}), ...(x.word ? { said: { text: x.word } } : {}) });
 /** the finished ones by the reader's day, the newest first → [{ day, tasks }] */
 function daysOf(B, zone) { const by = new Map(); for (const x of [...B.tasks.values()].filter((y) => y.state === 'done').sort((a, b) => b.since - a.since)) { const d = dayOf(x.since, zone); if (!by.has(d)) by.set(d, []); by.get(d).push(x); } return [...by].map(([day, tasks]) => ({ day, tasks })); }
 

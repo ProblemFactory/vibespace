@@ -207,7 +207,6 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
   const forkWaits = v.go && !!require('../claude-lock-capture.js').forkWaitingOn(activeSessions, e.oldId);   // row B-3a0a: whoever is left out by the old id stays out by a fork of it that has no id of its own yet
   const paidNow = () => { try { return pays ? pays(e.session) : null; } catch { return null; } };   // which account that run was started on, for what a person saved with it (7)
   const notedNow = () => { try { return noted ? noted(e.session, e.oldId, changes) : null; } catch (err) { notMoved.push(`an account that waits for its next start (${codeOf(err)})`); return null; } };   // …and what its note says of that: an account picked since, or put off, goes along too (row B-4e07)
-  if (v.go) { try { const T = require('./team-tasks.js').current(); if (T && from && to) T.renamed(from, to); } catch (err) { notMoved.push(`the tasks of a team (${codeOf(err)})`); } }   // what it has in hand goes along
   if (v.go) require('./turn-log.js').moved(e.session, e.oldId, e.newId);   // the turn log's own line: what a member spent goes on under its new id, for good
   const c = v.go && changes ? changes.add({ from: String(e.oldId), to: String(e.newId), program: from && from.endsWith(`:${e.oldId}`) ? from.slice(0, -String(e.oldId).length - 1) : null, at, forks: forks(), forkWaits, noted: notedNow(), pays: paidNow() }) : null;
   if (c && !changes.lasts()) notMoved.push('the list of changed ids (held: what a store that is held keeps under the old id is lost if this hub ends before the list reads)');
@@ -225,6 +224,8 @@ function followIdChange(ev, { activeSessions = new Map(), grants = null, tasks =
         notMoved.push(`Task Groups (${codeOf(err)}${later ? ', moves when it reads' : ''})`);
       }
     }
+    // what it has in hand in its team goes along: BEHIND the move of the Task Groups, for the tasks are somebody's only while that one is on the team's list, and BEFORE they tell (below). Where that list is held, the tasks follow as it reads (src/server/team-tasks.js settle)
+    { try { const T = require('./team-tasks.js').current(); if (T && g && from && to) T.renamed(from, to); } catch (err) { notMoved.push(`the tasks of a team (${codeOf(err)})`); } }
     const j = follow(); if (!j) notMoved.push('background jobs (their owners are not known yet or their records not read: they follow then; a hub that may only read the records moves none)'); else { if (j.jobs) n.jobs = j.jobs; if (j.notices) n.notices = j.notices; const left = j.unsaid && j.unsaid.get(String(e.oldId)); if (left) notMoved.push(`${left} background jobs (older than the list of the changed ids: they follow once the Task Groups can be asked)`); }
     // row B-3a0a: the message groups, by the bare ids (a member is a conversation, whatever program it runs); BEFORE what waits: a wake a group held goes on once its group says that the conversation does
     if (messageGroups) {

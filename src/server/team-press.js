@@ -59,6 +59,9 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 /** can a chat of it be told something while it runs? `caps`: src/backend-caps.js */
 const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
 
+/** WHAT THIS HUB ANSWERS OF A TEAM beside its members and limits, a word a part: the page draws a part where its word is here, for a team that has nothing of it yet looks the same as a hub that does not know it */
+const KNOWS = Object.freeze(['tasks']);
+
 /**
  * @param {object} o
  * @param {() => object|null} o.tasks      the Task Group store (src/task-groups.js)
@@ -171,7 +174,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   async function state(id) {
     if (!teamIn('a team', id).ok) return teamIn('a team', id); const [more, asks, accounts] = await Promise.all([wider(id), beside(id), paidBy()]), h = teamIn('a team', id); if (!h.ok) return h; const { raw, team } = h, here = Array.isArray(raw.sessions) ? raw.sessions : [], byHand = picked(id);
     const S = RIGHTS.standing(team, here), members = here.map((key) => { const m = team.members.find((r) => sameConversation(r.key, key)) || {}, hit = liveOf(key), wide = more.find((x) => x.key === key); return { key, name: (hit && hit.s.name) || nameOf(key) || null, lead: key === team.lead, runs: !!hit, ...(m.for ? { for: m.for } : {}), ...(m.by ? { by: m.by } : {}), ...(m.goneOn ? { goneOn: m.goneOn } : {}), ...(wide ? { more: wide.unknown ? 'unknown' : true } : {}), ...(byHand.includes(key) ? { picked: true } : {}), ...(hit && hit.s.mode === 'terminal' ? { terminal: true } : {}), ...(asks.includes(key) ? { asks: true } : {}), ...(TR.toldOf(raw.led, here, [key]) ? { told: TR.toldOf(raw.led, here, [key]).off ? 'none' : 'some' } : {}), ...(key === team.lead ? {} : { rights: managing.rowsFor(S, key) }) }; });
-    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members } };
+    return { ok: true, team: { id, title: raw.title, archived: !!raw.archived, ...(team.making ? { making: true } : {}), knows: KNOWS, lead: team.lead, limits: team.limits, stamp: stampOf(team), folders: team.folders, seen: team.seen.map(({ agent, folder, at }) => ({ agent, folder, at })), taken: TR.takesPlace(raw.led, here, (k) => !!liveOf(k)).length, accounts, members } };
   }
   /** `base`: the stamp of the limits the page read. Nobody who is there goes by it: it holds for what comes next */
   async function limits(id, { limits: next, base } = {}) {
