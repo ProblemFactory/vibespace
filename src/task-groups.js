@@ -110,7 +110,7 @@ const os = require('os');
 const { readExactSync, readWholeSync } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const TC = require('./task-context.js'); // PURE: the Context table's rows, resolution, derivations, budget plan (lane task-group-context)
 const { pickColorSeq } = require('./task-color-seq');
-const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
+const { folderOf, insideFolder, membersWithout, onOtherMachine, memberFolders, folderOnHost, startAnswer, LEFT_MAX, leftKey, leftMarks, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, laterMove, laterBound, laterName, laterMoves, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, LATER_MAX, conversationOf, sameConversation, memberNames, startStands, leftUnarchived, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts } = require('./task-membership.js'); // PURE (lane open-task-binds): THE folder rule (a folder includes itself; a glob tail is the recursive switch) — the bundle's panel asks the same one
 const { keysOf } = require('./id-changes.js'); // PURE (row B-f2a0): the two names of a conversation whose id changed
 const { markOut, markReading, markNot, splitGroups, holdsMark } = require('./grant-model.js'); // PURE (row B-96a4): an archived group's id in a grant's list
 const TR = require('./team-record.js'); // PURE (row B-5418): a team's record, the group's field `led`
@@ -4290,6 +4290,8 @@ class TaskGroupManager {
    *  which has every change first (src/server/id-changes-store.js) and which this store follows: the two say the same → in that order { id, at, by? }, or null at the place of one that list cannot say (a name
    *  older than its oldest entry); null: it says nothing of any */
   ownersListed(list) { return this._ids ? this._ids.called(list) : null; }
+  /** what ids were called that changed, and until when → [{ was, now, at }], by the bare ids, the earliest first: whose an older use of the accounts is (src/team-people.js) */
+  namesBefore() { return laterMoves(this._state.later); }
   ownerIdsNow(list) { return this.ownersNow(list).map((o) => o.id); }
   /** …an id change is kept there → was it news (a `webui:<id>` is no such name) */
   _laterMoved(from, to, at = Date.now()) {

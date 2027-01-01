@@ -127,10 +127,16 @@ class Book {
     if (at > this.seen) this.seen = at;
   }
   _sort() { if (this._sorted) return; for (const l of this.bySid.values()) { l.sort((a, b) => a.at - b.at); l.forEach((x, i) => { x.i = i; x.row = x.end === 'refused' ? (i > 0 && l[i - 1].row) || x : null; }); } this._sorted = true; }
+  /** THE IDS THAT CHANGED BEFORE THIS LOG BEGAN, by the list that the Task Groups keep of them: [{ was, now, at }], the earliest first. From its beginning on the log has each of them itself, so those of the list are left out */
+  older(moves) {
+    const l = (moves || []).filter((m) => m.at < this.born), had = new Map();
+    l.forEach((m, i) => had.set(m.was, [...(had.get(m.was) || []), { n: i - l.length, at: m.at, now: m.now }]));   // (in front of the log's own, which count from 1)
+    for (const [was, its] of had) this.nowIs.set(was, [...its, ...(this.nowIs.get(was) || [])]);
+  }
   /** the conversation that what `sid` did at `at` belongs to now: a cleared one goes on under a new id with all it did until then. Taken up again
    *  later, it is a conversation of its own */
   memberOf(sid, at = -Infinity) {
-    let s = String(sid), last = 0, m;
+    let s = String(sid), last = -Infinity, m;
     while ((m = (this.nowIs.get(s) || []).find((x) => x.n > last && x.at >= at))) { s = m.now; last = m.n; }   // (each step a later line of the log: a way back ends)
     return s;
   }

@@ -387,6 +387,9 @@ function laterDoubtBy(map, key, by) {
   const heard = laterOf(map, key).filter((x) => !x[2] && x[1] < by), all = [0, ...heard.map((x) => x[1] + 1)].map((at) => laterDoubt(map, key, at) || (heard.length ? { maybe: [laterName(map, key, at)], lost: false } : null)).filter(Boolean);
   return all.length ? { maybe: [...new Set(all.flatMap((x) => x.maybe))], lost: all.some((x) => x.lost) } : null;
 }
+/** THE CHANGES THEMSELVES, by the bare ids → [{ was, now, at }], the earliest first: for what was done under an id until then (src/team-people.js, src/turn-lines.js `older`). One that was learned from the records says neither when it was nor that the
+ *  conversation went over at all (laterSeed), so it is not among them */
+const laterMoves = (map) => Object.keys(map || {}).flatMap((k) => laterOf(map, k).filter((x) => !x[2]).map(([to, at]) => ({ was: conversationOf(k), now: conversationOf(to), at }))).filter((m) => m.was && m.now && m.was !== m.now).sort((a, b) => a.at - b.at);
 /** does the list lead from `key` to `to`, by any of the changes it names, one after the other? (laterName follows the first of them alone) */
 function laterReaches(map, key, to) {
   const met = new Set(), todo = [[key, 0]];
@@ -598,5 +601,5 @@ const ROOT_ROW = /^(?:[^:/\s]+::)?(?:\/\.?)+$/;
 function isRootRow(p) { return ROOT_ROW.test(String(p == null ? '' : p).trim()); }
 
 module.exports = { folderOf, insideFolder, onOtherMachine, membershipCwds, keepRealCwds, birthBindVerdict, birthBindOwed, birthBindKept, birthBindWithout, startAnswer, begunNotKept, startBack, startCarried, startGoesOn, startFact, startGroupsOf, earlyFact, membersWithout, memberFolders, folderOnHost, isRootRow,
-  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, leftNamesOf, laterMove, laterBound, laterName, laterSince, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
+  LEFT_MAX, LEFT_ARCHIVED_MAX, LEFT_NAMES_MAX, LATER_MAX, leftKey, leftMarks, leftNamesOf, laterMove, laterBound, laterName, laterMoves, laterSince, laterSpelled, laterCalled, laterBehind, laterDoubt, laterDoubtBy, laterSeed, ownerSince, ownerIds, ownerUntil, ownerBorn, jobNames, jobRenamed, standsSince, heldFor, noticeNames, leftWith, leftWithout, leftRekey, leftIndex, leftOutOf, memberVerdict,
   conversationOf, sameConversation, memberNames, startStands, startAskedAt, leftUnarchived, askedAs, liveIdOf, isMemberOf, bareNamer, claudeName, repairedMembers, repairCounts };
