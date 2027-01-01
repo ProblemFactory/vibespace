@@ -980,7 +980,7 @@ class UserTodoManager {
       .sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
       .filter((i, k) => k < RESOLVED_TAIL || (now - (i.resolvedAt || 0)) < RESOLVED_RECENT_MS)
       .slice(0, RESOLVED_SNAPSHOT_MAX).map(rowOf);
-    const resolved = tailOf((i) => !TQ.withLead(i)), overThere = tailOf(TQ.withLead);
+    const endedThere = (i) => TQ.withLead(i) && i.resolvedBy !== TQ.WITH_MEMBER, resolved = tailOf((i) => !endedThere(i)), overThere = tailOf(endedThere);   // (what was closed unanswered as its member was put away the person may read, wherever it lay)
     if (overThere.length) withLead.resolvedWithLead = overThere.map(previewOf);   // row B-5418: …and the ones that ended there: the person never had them, so they are no «Recently resolved» of theirs
     // a resolved item's detail rides as a PREVIEW (previewOf): the tail is history, and
     // 250 × 8 000 chars per broadcast is not a price every client pays for it
@@ -1027,6 +1027,12 @@ class UserTodoManager {
     const at = this._now(); it.status = 'done'; it.resolvedAt = at; it.resolvedBy = 'lead';
     it.leadAnswer = TQ.answerOf({ by, name, at, text: belt.maskForSink(String(text), { dataDir: path.dirname(this._file), message: true }) });
     this._save(); this._notify(); this._emitStatus([it], 'lead'); return it;
+  }
+  /** …and it is closed unanswered, for whoever leads puts its member away (src/server/team-questions.js closeWith): the end says who (`by`, `name`) and with whom (`member`), in one write for all of them → the ids that were open */
+  closeWithMember(ids, who) {
+    this._refuseUnread('closing questions');
+    const at = this._now(), went = []; for (const id of new Set(ids)) { const it = this.get(id); if (!it || it.status !== 'open' || !TQ.inWords(it)) continue; it.status = 'dismissed'; it.resolvedAt = at; it.resolvedBy = TQ.WITH_MEMBER; it.resolvedFact = TQ.closedWith(who); went.push(it); }
+    if (went.length) { this._save(); this._notify(); this._emitStatus(went, TQ.WITH_MEMBER, true); } return went.map((i) => i.id);
   }
   setJudged(id, judged) {
     this._refuseUnread('recording a judgment');   // B-44f3

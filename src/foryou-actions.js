@@ -965,6 +965,8 @@ function settledWords(item, t = fmt, kind = null) {
   if (by === 'expired' || by === 'ask-expired') return isDecisionRow(item) ? t('expired · the agent can ask again') : t('expired');   // r2: a decision's end
   if (by === HIDDEN_BY) return t('hidden — nothing was decided');   // r3: a pointer the person hid
   if (by === 'agent') return t('withdrawn by the agent');
+  if (by === 'lead') return t('answered by the lead of its team');   // row B-5418
+  if (by === 'with-member') return t('closed by the lead of its team, unanswered');   // …and its member put away
   if (by === 'handed-back') return t('handed back');
   if (by === 'conversation-gone') return t('the conversation ended before you answered');
   if (by === 'went-on') return t('its window went on with another conversation before you answered');   // row B-8656

@@ -28,6 +28,11 @@ function normalizeLies(x) {
 }
 /** the answer of whoever leads as it is kept on the question. The member has it whole, as a message; a longer one is cut here, and says so */
 const answerOf = ({ by, name = null, text: words, at }) => ({ by: String(by).slice(0, 200), name: text(name, 200), text: clip(String(words), ANSWER_MAX), at });
+/** HOW A QUESTION ENDED THAT WENT WITH ITS MEMBER: whoever leads put that one away, and nobody answered it. `resolvedBy` says this word, and the record who it was and with whom; the hour is the item's own */
+const WITH_MEMBER = 'with-member';
+const closedWith = ({ by, name = null, member = null }) => ({ by: String(by).slice(0, 200), name: text(name, 200), member: text(member, 200) });
+/** was it asked in words, so that words can answer it? An ask that carries an act is a card, and so is whatever else a program files: those are the person's alone */
+const inWords = (item) => !!item && item.kind !== 'notice' && !item.action && !item.jobId && (item.via === 'ask' || !!item.lies);
 /** does this item lie with a lead: then it is no item of the person's */
 const withLead = (item) => !!item && !!item.lies && item.lies.with === 'lead';
 
@@ -93,4 +98,4 @@ function waitsWith(lies, item) {
   return lies.with === 'lead' ? `you wait for your lead, not for the user: what you wrote is before your lead as a question${q}${item && isUrgent(item.urgency) ? ', and it was woken for it' : '. It is read there at its next turn; --urgency high wakes your lead'}. The answer comes to you as a message` : `you wait for the user, for ${WHY_SAID[lies.why]}`;
 }
 
-module.exports = { waitsWith, answerOf, WHYS, REST_MS, isUrgent, normalizeLies, withLead, cannotHear, goesTo, movesOn, toLead, byRight, overFor, answered, filedWith, WHY_SAID };
+module.exports = { WITH_MEMBER, closedWith, inWords, waitsWith, answerOf, WHYS, REST_MS, isUrgent, normalizeLies, withLead, cannotHear, goesTo, movesOn, toLead, byRight, overFor, answered, filedWith, WHY_SAID };

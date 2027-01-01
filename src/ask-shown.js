@@ -84,6 +84,7 @@ const ROW_SHOWN_OUTSIDE = Object.freeze({
   resolvedBy: 'how it ended: the status says whether it is open (a re-stamp of an ended item asks nothing new)',
   resolvedFact: 'the end its producer recorded: the status says whether it is open',
   reply: 'the reply that answered it: written only with its end (the status)',
+  leadAnswer: 'the answer of whoever leads its team (row B-5418): written only with its end (the status)',
   detailTruncated: 'the snapshot\'s preview mark, not the item\'s: the digest is of the WHOLE item',
   by: 'who filed it: set at its filing, a re-file never moves it',
   plugin: 'which plugin filed it: set at its filing, a re-file never moves it',

@@ -39,7 +39,7 @@ vibespace-team set <member> --context all | none | <row>[,<row>…]
 vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
-vibespace-team archive <member> [--force]
+vibespace-team archive <member> [--force] [--with-questions]
 vibespace-team spent [<member>] [--since <time>] [--by task,account,model,day,starter] [--turns [--limit <n>]]
 vibespace-team show [<member>] --use [--json]
 vibespace-team give <member> (<what> | --sharing)
@@ -174,6 +174,9 @@ vibespace-team pass ut-3f9a1c2b7d "I would say yes: it is the last thing before 
 - Only whoever leads does either (`no_right`). `question_over`: it was answered, or taken back; nothing was sent. `question_unclear`:
   write its number whole.
 - A member with an open question is not put away (`asks_open`): the refusal names the question by its id, `vibespace-team show` has its words.
+  Answer it, or put the member away with it (`archive <member> --with-questions`) where nobody needs the answer any more.
+- `show` also lists what a member put before the person by its right, or before it had a lead to ask. Only the person answers those
+  (`with_the_user`).
 
 For a member:
 
@@ -398,8 +401,14 @@ through its lead.
 - `resume` brings it back, in at most what the lead may do by now, and it waits for a message. It ends a hold as well. **What the person ended only
   the person brings back** (`ended_by_person`). `mode_not_known`, `no_mode_fits`: nothing says what it may do without asking
   here, and nothing was started; the person says so by picking a mode for it.
-- `archive` ends it and puts it away, and its place is free. It waits while the member has an open question to the person
+- `archive` ends it and puts it away, and its place is free. It waits while the member has a question open, with you or with the person
   (`asks_open`).
+- `archive --with-questions` closes them with it, unanswered: for a member whose work is over, also one that the person ended. Whoever
+  leads may say it, and nobody else (`no_right`). The answer tells you what each one was: read it, for one may still be yours to settle.
+  The person finds each in the record, with your name, the member's and the hour. A permission or a sign-in the member had asked for is
+  over with its program, and nothing is granted. What you asked yourself stays.
+  Where something stays that only the person closes (a request to read a mailbox, a running job's question), the member is ended and not
+  archived (`asks_not_dismissed`, with its id): say the same command again once it is answered.
 
 Archive a member whose work is done. Stop one that will be needed again.
 

@@ -258,10 +258,13 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     })), left = r && r.ok && r.sessionId ? folderOf(r.sessionId) : null; return left ? { ...r, folder: left, ...lifted } : r && off ? { ...r, ...lifted } : r;
   }
 
-  async function archive({ member, force = false } = {}, caller) {
-    const t = target(caller, member, 'end'); if (!t.ok) return t;
-    const r = await verbs['conversations.archive']({ target: t.key, ...(force ? { force: true } : {}) }, ctxOf(caller, t.w, 'end', t.key)); if (r && r.ok) log(`${t.w.T}: ${t.w.me} archived ${t.key}`);
-    return owesAnswer(r, t.w, t.key);
+  /** `with-questions`: what it has open is closed with it, unanswered (src/server/team-questions.js closeWith), which whoever leads may say and nobody else, asked again as it is done; the answer says what it was, also where the archive itself came no further */
+  async function archive({ member, force = false, 'with-questions': along = false } = {}, caller) {
+    const t = target(caller, member, 'end'); if (!t.ok) return t; const may = along ? asLead(caller) : t; if (!may.ok) return may;
+    const shut = { questions: [], cards: [] }, name = nameNow(t.key), closeAsks = (ids) => { const c = asLead(caller).ok ? questions().closeWith(t.w.T, t.w.me, t.key, ids, name) : { changed: [], decisions: [], questions: [], cards: [] }; shut.questions.push(...c.questions); shut.cards.push(...c.cards); return c; };
+    const r = await verbs['conversations.archive']({ target: t.key, ...(force ? { force: true } : {}), ...(along ? { resolveAsks: true } : {}) }, ctxOf(caller, t.w, 'end', t.key, along ? { closeAsks } : {})); if (r && r.ok) log(`${t.w.T}: ${t.w.me} archived ${t.key}`);
+    const closed = { ...(shut.questions.length ? { questions: shut.questions } : {}), ...(shut.cards.length ? { cards: shut.cards } : {}) };
+    return { ...owesAnswer(r, t.w, t.key, along ? null : conversationOf(t.key)), ...closed, ...(Object.keys(closed).length ? await questions().written() : {}) };
   }
 
   /** WHAT IS SAID OF A MEMBER, WHAT IT IS TOLD BY ITSELF, AND WHAT IT RUNS IN. The words are one right, the team's material another (src/server/team-tells.js), the model, the effort and the mode a third. All that was asked for is judged before any of it is done, and once more before each part: a change waits
@@ -322,9 +325,11 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   async function answer({ question = '', text = '', 'no-wake': quiet = false } = {}, caller) { const w = asLead(caller); return w.ok ? questions().answer(w.T, w.me, { question, text, quiet }) : w; }
   async function pass({ question = '', text = null } = {}, caller) { const w = asLead(caller); return w.ok ? questions().pass(w.T, w.me, { question, text }) : w; }
   /** …and what keeps a member from being ended or put away: a question of it that lies with whoever leads, by its id and the command that answers it. Its words are not in the sentence: a refusal stays in a conversation after the member's chat is cleared */
-  function owesAnswer(r, w, key) {
-    if (!r || r.ok || !['asks_open', 'subject_busy'].includes(r.code)) return r; const its = (questions().open(w.T, key, false) || []).filter((q) => q.with === 'lead'); if (!its.length) return r;
-    const first = its[0]; return { ...r, why: `${r.why}. ${its.length === 1 ? 'A question of it waits' : `${its.length} questions of it wait`} for whoever leads: ${its.map((q) => q.id).join(', ')} (vibespace-team show has the words). Answer it first: vibespace-team answer ${first.id} "..."` };
+  function owesAnswer(r, w, key, away = null) {
+    if (!r || r.ok || !['asks_open', 'subject_busy'].includes(r.code)) return r; const all = questions().open(w.T, key, false) || [], its = all.filter((q) => q.with === 'lead'), ways = [];
+    if (its.length) ways.push(`${its.length === 1 ? 'A question of it waits' : `${its.length} questions of it wait`} for whoever leads: ${its.map((q) => q.id).join(', ')} (vibespace-team show has the words). Answer it first: vibespace-team answer ${its[0].id} "..."`); else if (all.length) ways.push('vibespace-team show has the words');
+    if (away && r.code === 'asks_open') ways.push(`${w.me === w.team.lead ? 'Or' : 'Whoever leads may'} put it away with what it has open: vibespace-team archive ${away} --with-questions. That closes it unanswered, with the lead's name on the record, and says what it was`);   // (`away`: how it is named there)
+    return ways.length ? { ...r, why: [r.why, ...ways].join('. ') } : r;
   }
   /** a refusal of the message groups, as this door says one */
   const theirNo = (r) => no(String(r.code || 'failed').replace(/-/g, '_'), belt(r.error || 'the message groups gave no reason', 700));

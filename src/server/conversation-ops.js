@@ -1383,7 +1383,7 @@ function forDeps(own) { return opsOver(() => ({ ...shared, ...(own || {}) })); }
  *                         is still live, then archives it exactly as the sidebar's 归档 does (`archive(sessionKey)` = the
  *                         persistence router's ONE archived-list write, broadcast to every client); a target whose turn is
  *                         running ⇒ subject_busy unless `force`; a target with OPEN For-you asks (`asksOf`) ⇒ asks_open naming
- *                         them unless `resolveAsks` dismisses them, after the end (the memory law: never archive a worker with open
+ *                         them unless `resolveAsks` dismisses them (a team's own way to: `ctx.closeAsks`), after the end (the memory law: never archive a worker with open
  *                         asks); already in the archived list and nothing live to end ⇒ already_archived. A target that is
  *                         not live is resolved by `deadOf(target)` (its session key, name and Task Groups from the stores).
  * The opener's reach is the ENGINE's fact (the store's `opened` rows — persisted, so it survives a hub restart; the Map this
@@ -1671,7 +1671,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (f.s && ctx.team) { const is = reach(targetOf({ conversationId: f.conversationId, webuiId: f.id, groups: f.groups, ...unknownOf(f), ...require('./groups-hold.js').fact() }, f.inherited !== undefined ? f.inherited : lineageOfIds(f.groups || []))); if (!is || !is.ok) return notYet((is && is.code) || 'no_right', (is && is.why) || 'whoever asked for it may not do that any more'); }   // row B-5418: the end took its time, and the right may be gone by now
       let left = idsOf(open);
       if (open.length && args.resolveAsks) {
-        let failed = '', owners = []; try { const d = resolveAsks(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.code) || 'an error'}`; }
+        let failed = '', owners = []; try { const d = (ctx.closeAsks || resolveAsks)(idsOf(open), by) || {}; resolved = d.changed || []; owners = d.decisions || []; } catch (e) { failed = `: ${(e && e.code) || 'an error'}`; }
         left = left.filter((id) => !resolved.includes(id));
         if (left.length && !listed) return notYet('asks_not_dismissed', `${asksWords(left)} could not be dismissed${failed}${left.some((id) => owners.includes(id)) ? " — a decision closes by the owner's own answer alone" : ''}; ask again once ${left.length === 1 ? 'it is' : 'they are'} closed`, { asks: left });
       }

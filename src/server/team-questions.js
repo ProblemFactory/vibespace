@@ -6,6 +6,7 @@
  *            waits for the turn it has anyway. A message that does not go out, or an urgent one that wakes nobody: the question is the person's, at once
  *   board    a waiting state with no question beside it is one, of its own words; the question that follows takes its place
  *   answer, pass   whoever leads answers it (the member is woken for that, unless --no-wake), or passes it on to the person, whose reply goes straight to the member
+ *   closeWith   a member that whoever leads puts away takes its questions with it: closed unanswered, by that name and with that member. What only the person can answer is over with the program that asked
  *   sweep    what waits is looked at anew at each change of the session list, at a start of VibeSpace, and every half minute while something waits: the lead is gone, stands at its limit, rests for half an hour, or another one leads. It moves a card and starts no turn.
  *            A lead that is away for a moment (a restart, another account) is not gone: that counts after two minutes (GRACE_MS)
  *   THE PERSON'S ANSWER IS TOLD TO WHOEVER LEADS TOO (`over`), at its next turn: it would lead on without knowing.
@@ -109,10 +110,16 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
 
   // ── WHAT WHOEVER LEADS DOES WITH IT (src/server/team-acts.js has asked that it leads) ──
   const ofTeam = (u, T) => u.idsWhere((i) => i.lies && i.lies.team === T).map((id) => u.get(id));
+  /** …and the open ones of its members that never lay with a lead: put before the person by a right, or before there was a lead to ask */
+  function asksOf(T) {
+    const u = todos(), tk = store(), t = u && tk ? tk.get(T) : null, lead = t && tk.ledOf(T) && tk.ledOf(T).lead; if (!t) return [];
+    const here = (t.sessions || []).filter((k) => !sameConversation(k, lead)); return here.length ? u.forSession(here).filter((i) => !i.lies && TQ.inWords(i)) : [];
+  }
   function find(T, word) {
     const u = todos(); if (!u) return no('not_ready', 'the list of questions is not read yet: nothing was done, ask again in a moment');
     const w = String(word || '').trim().replace(/^#/, '').toLowerCase(), all = ofTeam(u, T), hits = all.filter((i) => i.id === w), some = hits.length ? hits : w.length >= 6 ? all.filter((i) => i.id.startsWith(w)) : [];
     if (some.length > 1) return no('question_unclear', `"${line(word, 80)}" means ${some.length} questions: name one whole`);
+    const other = some.length ? null : asksOf(T).find((i) => i.id === w); if (other) return no('with_the_user', `${other.id} was put before the user, and only the user answers it: nothing was done`);
     if (!some.length) { const open = all.filter((i) => i.status === 'open'); return no('no_question', `there is no question "${line(word, 80)}" in this team${open.length ? `: open are ${open.slice(0, 20).map((i) => i.id).join(', ')}` : ', and none is open'}`); }
     const it = some[0]; return it.status === 'open' ? { ok: true, u, it } : no('question_over', `${it.id} is over already: ${{ lead: 'it was answered from here', reply: 'the user answered it', user: 'the user closed it', agent: 'the member took it back' }[it.resolvedBy] || 'it was closed'}. Nothing was sent`);
   }
@@ -138,8 +145,24 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   /** what is open in the team, for `show`: whoever leads sees all of it, another one its own → [{ id, from, text, detail?, urgent?, at, with, why? }] */
   function open(T, me, leads) {
     const u = todos(); if (!u) return null;
-    return ofTeam(u, T).filter((i) => i.status === 'open' && (leads || sameConversation(i.sessionKey, me))).map((i) => ({ id: i.id, from: i.sessionKey, text: line(i.text, 500), ...(i.detail ? { detail: PT.toAgentText(i.detail.slice(0, 2000), { kind: 'block' }) } : {}), ...(i.options ? { options: i.options.map((o) => line(o, 60)) } : {}), ...(TQ.isUrgent(i.urgency) ? { urgent: true } : {}), at: new Date(i.createdAt).toISOString(), with: i.lies.with, ...(i.lies.why ? { why: i.lies.why } : {}) }));
+    return [...ofTeam(u, T).filter((i) => i.status === 'open'), ...asksOf(T)].filter((i) => leads || sameConversation(i.sessionKey, me)).map(rowOf);
   }
+  const rowOf = (i) => ({ id: i.id, from: i.sessionKey, text: line(i.text, 500), ...(i.detail ? { detail: PT.toAgentText(i.detail.slice(0, 2000), { kind: 'block' }) } : {}), ...(i.options ? { options: i.options.map((o) => line(o, 60)) } : {}), ...(TQ.isUrgent(i.urgency) ? { urgent: true } : {}), at: new Date(i.createdAt).toISOString(), with: i.lies ? i.lies.with : 'person', ...(i.lies && i.lies.why ? { why: i.lies.why } : {}) });
+
+  /** A MEMBER THAT IS PUT AWAY TAKES ITS QUESTIONS WITH IT. The archive asks it behind the end of the program, for `ids`: what that conversation has open by then. What it asked in words is closed by the name of whoever leads, and told back in its words. What it did not
+   *  ask in words (a permission, a sign-in, a card) is no lead's to answer, and is over with the program that asked: nothing is granted, and its door hears of the end as of any other. What a door will not have ended so, a running job's question, and one that an answer is on
+   *  its way for stay open. `name`: what the member was called while it ran; else as it was called when it asked → { changed, decisions: stays the person's, questions: as `show` has them, cards } */
+  function closeWith(T, me, key, ids, name = null) {
+    const u = todos(), out = { changed: [], decisions: [], questions: [], cards: [] }; if (!u) return out;
+    const its = ids.map((id) => u.get(id)).filter((i) => i && i.status === 'open' && !busy.has(i.id) && sameConversation(i.sessionKey, key)), asked = its.filter(TQ.inWords), rows = asked.map(rowOf);
+    const shut = u.closeWithMember(asked.map((i) => i.id), { by: me, name: nameNow(me), member: name || asked.map((i) => i.sessionName).find(Boolean) || nameNow(key) }); out.questions = rows.filter((r) => shut.includes(r.id));
+    for (const i of its) {
+      if (TQ.inWords(i)) continue; let why = i.jobId ? 'a job asks it' : null; if (!why) { try { u.setStatus(i.id, 'done', 'ask-over'); } catch (e) { why = errWord(e); } }
+      const is = u.get(i.id); if (is && is.status === 'open') { out.decisions.push(i.id); log(`${T}: ${i.id} stays open beside the end of its member (${why || 'its door keeps it'})`); } else out.cards.push({ id: i.id, text: line(i.text, 300) });
+    }
+    out.changed = [...shut, ...out.cards.map((c) => c.id)]; if (shut.length) log(`${T}: ${me} put ${key} away, and ${shut.length} open question${shut.length === 1 ? '' : 's'} with it`); return out;
+  }
+  const written = async () => { const u = todos(); return u ? landed(u) : {}; };
 
   /** THE PERSON ANSWERED ONE, OR IT WAS TAKEN BACK: whoever leads its member hears it at its next turn, at no cost. Of every question of a member, also one that a right put before the person */
   function over(item, { status, by } = {}) {
@@ -169,11 +192,11 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   Promise.resolve(begun()).then(() => { ready = true; from = now(); const u = userTodos(); if (u && u.isHeldUnread?.()) u.whenRead(sweep, 'the questions that lie with a lead'); else sweep(); }, () => { ready = true; });
   userTodos()?.onStatus?.(over);
 
-  return { put, asked, board, answer, pass, open, sweep, stop };
+  return { put, asked, board, answer, pass, open, closeWith, written, sweep, stop };
 }
 
 /** what the two doors ask where nothing is wired (a suite, a hub that starts): every question is the person's, as ever */
-const NONE = Object.freeze({ put: () => null, asked: async (item) => ({ woke: false, item }), board: async () => null, open: () => null, sweep: () => { } });
+const NONE = Object.freeze({ put: () => null, asked: async (item) => ({ woke: false, item }), board: async () => null, open: () => null, closeWith: () => ({ changed: [], decisions: [], questions: [], cards: [] }), written: async () => ({}), sweep: () => { } });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;

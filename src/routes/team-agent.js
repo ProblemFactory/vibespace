@@ -18,7 +18,7 @@ const TAKES = Object.freeze({
   stop: Object.freeze({ member: 'text', turn: 'yes', force: 'yes' }),
   hold: Object.freeze({ member: 'text', until: 'text', why: 'text' }),
   resume: Object.freeze({ member: 'text' }),
-  archive: Object.freeze({ member: 'text', force: 'yes' }),
+  archive: Object.freeze({ member: 'text', force: 'yes', 'with-questions': 'yes' }),
   report: Object.freeze({ to: 'text', text: 'message', files: 'files' }),
   answer: Object.freeze({ question: 'text', text: 'message', 'no-wake': 'yes' }),
   pass: Object.freeze({ question: 'text', text: 'message' }),

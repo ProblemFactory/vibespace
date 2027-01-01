@@ -34,6 +34,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
         reset: when its account's week begins anew · <time>: 22:00, 90m, 6h, 3d, or a moment · resume (or no --until): until you lift it
   vibespace-team resume <member>                      brings it back, and ends its hold
   vibespace-team archive <member> [--force]           ends it and puts it away
+        --with-questions: what it has open is closed with it, unanswered, and you read what it was; for whoever leads
   vibespace-team give <member> <what>                 lets it use what you may use yourself: nobody is asked, and it goes when you lose it
   vibespace-team give <member> --sharing              it may let others use what it has again
   vibespace-team take <member> <what> [--not]         takes back what you gave it (its lead: whatever was shared with it); --not: not for this one, whoever gives it
@@ -67,7 +68,7 @@ const VERBS = Object.freeze({
   stop: { words: ['member'], need: 1, flags: { turn: 'yes', force: 'yes' } },
   hold: { words: ['member'], need: 1, flags: { until: 'text', why: 'text' } },
   resume: { words: ['member'], need: 1, flags: {} },
-  archive: { words: ['member'], need: 1, flags: { force: 'yes' } },
+  archive: { words: ['member'], need: 1, flags: { force: 'yes', 'with-questions': 'yes' } },
   give: { words: ['member', 'what'], need: 1, flags: { sharing: 'yes', over: 'text', pass: 'yes' } },
   take: { words: ['member', 'what'], need: 1, flags: { not: 'yes', 'no-sharing': 'yes', over: 'text', pass: 'yes' } },
   report: { words: ['to', 'text'], need: 1, flags: { 'text-file': 'file', file: 'path' } },
@@ -149,6 +150,9 @@ const givenWords = (r) => `${r.name} may ${mayWords(r.may, { names: quoted })}${
 const takenWords = (r) => [`${r.name}: ${r.took.map((a) => `manage:${a}`).join(', ')} ${r.pass ? (list(r.still).length ? 'is not passed on by that word any more' : 'is not to be passed on any more') : `is taken back${r.over ? ` over ${r.over.map((n) => (n === 'own' ? 'whom it opens itself' : quoted(n))).join(', ')}` : ''}`}`,
   list(r.still).length ? `it may still ${mayWords(r.still, { names: quoted })}` : null, list(r.fell).length ? `with it went what others had by it: ${r.fell.map(quoted).join(', ')}` : null, list(r.less).length ? `others had it by it and have it over fewer now: ${r.less.map(quoted).join(', ')}` : null].filter(Boolean).join('\n  ');
 const idOf = (key) => String(key || '').slice(String(key || '').indexOf(':') + 1);
+/** what was closed with a member that was put away: its questions in their words, set in, and the cards that are over with its program */
+const wentWith = (r) => [...(list(r.questions).length ? ['closed with it, and nobody answered:', ...r.questions.map((q) => `  ${q.id}, ${q.with === 'lead' ? 'which waited for you' : 'which was before the user'}, since ${String(q.at).slice(0, 16)}Z:\n${[q.text, q.detail].filter(Boolean).join('\n').split('\n').map((l) => `      ${l}`).join('\n')}`)] : []),
+  ...(list(r.cards).length ? ['over with its program, and nothing was granted:', ...r.cards.map((c) => `  ${c.id}  ${c.text}`)] : [])].join('\n');
 /** what an act that was done answers */
 const doneWords = {
   open: (r) => `opened "${r.name}" (${r.sessionKey || 'no id yet'}): ${said(r.agent, r.model || 'the model of the settings', r.effort && `effort ${r.effort}${r.effortPicked ? ' (the most the person allows)' : ''}`, `mode ${r.mode}${r.modePicked ? ' (the widest that fits under its lead)' : ''}`, r.cwd)}`,
@@ -157,7 +161,7 @@ const doneWords = {
   hold: (r) => [`${r.target} is on hold ${r.until ? `until ${r.until.said}${r.how === 'reset' ? ', when its account begins anew' : ''}` : 'until vibespace-team resume lifts it'}${r.again ? ' (it was already: this is what holds now)' : ''}. ${r.runs ? 'It finishes the turn it is in; then' : 'It does not run now;'} nothing starts there by itself, and what comes for it is kept.`,
     r.alone ? 'Its program is not told: a timer, a goal or a helper of its own, or a message that waits in its queue already, may still start a turn there. vibespace-team stop ends that; it stays on hold.' : null].filter(Boolean).join('\n'),
   resume: (r) => (r.lifted ? 'its hold is over; ' : '') + (r.already ? `${r.sessionKey} runs already` : r.queued ? `it waits in the line of resumes${Number.isFinite(r.position) ? `, at place ${r.position}` : ''}: vibespace-team show says when it runs` : `brought back ${r.sessionKey || r.target || ''}. It waits for a message: vibespace-msg send <its id> "…" --wake`),
-  archive: (r) => `archived ${r.sessionKey || r.target || ''}`,
+  archive: (r) => [`archived ${r.sessionKey || r.target || ''}`, wentWith(r)].filter(Boolean).join('\n'),
   give: (r) => (r.manage ? givenWords(r) : r.sharing ? `${r.name} may let others use what it has${r.already ? ' already' : ' again'}` : [r.lifted ? `${r.name}: ${r.what} is not kept from it any more` : null, r.why ? `you did not share it yourself: ${r.why}` : r.already ? `${r.name} may use ${r.what} already: ${fromWords(r.from)}` : `${r.name} may use ${r.what} from now on, as you do${r.less ? ' but for Full trust: what is sensitive still asks the user' : ''}; when you lose it, so does ${r.name}. Tell it: vibespace-msg send ${idOf(r.member)} "…"`].filter(Boolean).join('\n  ')),
   take: (r) => (r.manage ? takenWords(r) : r.sharing === false ? `${r.name} lets nobody else use what it has${r.already ? ': that was said before' : ` from now on, and what it had shared is gone for the others${goneWith(r)}`}` : `${r.not ? `${r.what} is not for ${r.name}${r.already ? ': that was said before' : ', whoever gives it'}` : `${r.name}: ${r.what} is taken back (${list(r.took).map((k) => `shared by ${k.name}`).join(', ')})`}${r.still === null ? '\n  whether it may use it all the same cannot be told now' : list(r.still).length ? `\n  IT MAY USE IT ALL THE SAME: ${fromWords(r.still)}${r.not ? '. What the user gave it by name only the user takes' : ''}` : ''}${r.raw ? `\n  IT HAS THE RAW API OF THAT ACCOUNT, which reaches every chat of it, this one too: ${r.raw}` : ''}${goneWith(r)}`),
   answer: (r) => `answered ${r.question}: ${r.woke ? `"${r.name}" was woken with it (one billed turn)` : `"${r.name}" reads it at its next turn`}${r.late ? '. Its question was over by then: it has another answer beside yours' : ''}`,
@@ -261,7 +265,7 @@ async function run(argv, { call, out, err, read, there }) {
   const c = parse(argv, { ...(read ? { read } : {}), ...(there ? { there } : {}) }); if (c.help) { out(USAGE); return argv.length ? 0 : 1; } if (c.error) { err(`${TOOL}: ${c.error}; nothing was sent\n${USAGE}`); return 2; }
   const slow = ['open', 'resume', 'stop', 'hold', 'archive', 'answer'].includes(c.verb), r = await call('POST', `/api/agent/team/${c.verb}`, c.args, slow ? { cls: 'wake' } : ['history', 'uses', 'room', 'spent'].includes(c.verb) ? { cls: 'read', ms: 30000 } : {});
   if (r.unanswered) { err(`${TOOL}: the hub did not answer (${r.unanswered}); ${['show', 'history', 'uses', 'room', 'spent'].includes(c.verb) ? 'ask again' : c.verb === 'report' ? 'whether it was said is not known: look with vibespace-msg read <the group> before you say it again' : 'whether it was done is not known: look with vibespace-team show before you ask again'}`); return r.expired ? 124 : 3; }
-  const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}`); return 1; }
+  const d = r.data || {}; if (!d.ok) { err(`${TOOL}: refused [${d.code || 'failed'}]: ${d.error || 'no reason was given'}${d.did ? `\n  done before that: ${Object.entries(d.did).map(([k, v]) => `${k} ${v}`).join('; ')}` : ''}${wentWith(d) ? `\n${wentWith(d)}` : ''}`); return 1; }
   if (['show', 'history', 'uses', 'room', 'spent'].includes(c.verb)) { out(c.json ? JSON.stringify(d, null, 2) : { show: showWords, history: historyWords, uses: useWords, room: roomWords, spent: spentWords }[c.verb](d)); return 0; }
   out(doneWords[c.verb](d)); if (d.notOnDisk) out('  it stands, and is not on the disk yet: VibeSpace writes it by itself');
   if (c.verb !== 'open') return 0;
