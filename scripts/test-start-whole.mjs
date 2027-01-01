@@ -4,11 +4,12 @@
 // EVERY FIELD IS HELD AGAINST ITSELF. What may differ stands in MAY with its reason; a new field is compared without anybody having to think of it.
 // HEAVY: a server and four programs (stand-ins; no program of a vendor is started). RED CONTROLS: the comparison itself.
 import { freePorts, vncEnv } from './scratch.mjs';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
+import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
 import { checker } from './lib/check.mjs';
 const require = createRequire(import.meta.url), REPO = path.resolve(new URL('..', import.meta.url).pathname), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms, step = 100) => { const end = Date.now() + ms; for (;;) { const v = await fn(); if (v || Date.now() > end) return v; await sleep(step); } };
@@ -27,7 +28,9 @@ const MAY = {
 };
 
 // ── the programs: one stand-in, which speaks as each of the four ──
-const root = mintRoot('start-whole'), homeOf = (name) => { const HOME = path.join(root, name); for (const d of ['.claude/projects', '.claude/sessions', '.codex', '.config', '.vibespace', 'proj', '.gemini']) fs.mkdirSync(path.join(HOME, d), { recursive: true }); return HOME; };
+const root = mintRoot('start-whole'), REAL = ['claude', 'codex', 'gemini', 'agy', 'opencode'], PATH = [path.join(root, 'bin'), pathWithout(REAL)].join(':');
+/** a home whose login shells say the same search path behind whatever the machine's own profile lays: none of its programs is in reach */
+const homeOf = (name) => { const HOME = path.join(root, name); fs.mkdirSync(HOME, { recursive: true }); for (const f of ['.profile', '.bash_profile', '.zprofile', '.zlogin']) fs.writeFileSync(path.join(HOME, f), `export PATH='${PATH}'\n`); for (const d of ['.claude/projects', '.claude/sessions', '.codex', '.config', '.vibespace', 'proj', '.gemini']) fs.mkdirSync(path.join(HOME, d), { recursive: true }); return HOME; };
 const STAND = path.join(root, 'stand.cjs'), C = 'c0000000-0000-4000-8000-000000000001', CL = 'f01d0000-0000-4000-8000-0000000000a1', CX = '019b0000-0000-7000-8000-0000000000a1';
 fs.writeFileSync(STAND, `#!${process.execPath}
 const fs = require('fs'), K = process.env.STAND_KIND, args = process.argv.slice(2), out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
@@ -56,15 +59,21 @@ process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >
   if (K === 'agy') begins('', JSON.stringify(m)); } });
 if (K === 'agy') out({ event: 'init', conversation_id: CO, init: { cwd: process.cwd(), tools: [], permission_mode: 'own' } });
 `, { mode: 0o755 });
-const cmd = (k) => { const f = path.join(root, 'stand-' + k); fs.writeFileSync(f, `#!/bin/sh\nSTAND_KIND=${k} exec '${process.execPath}' '${STAND}' "$@"\n`, { mode: 0o755 }); return f; };
-const CMDS = { CLAUDE_CMD: cmd('cc'), CODEX_CMD: cmd('cx'), OPENCODE_CMD: cmd('acp'), ANTIGRAVITY_CMD: cmd('agy') }, CHATS = ['claude', 'codex', 'opencode', 'antigravity', 'claude asks', 'codex asks', 'opencode asks'], PROGRAMS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
+const BIN = path.join(root, 'bin'), lay = (at, k) => { fs.mkdirSync(BIN, { recursive: true }); fs.writeFileSync(at, `#!/bin/sh\nSTAND_KIND=${k} exec '${process.execPath}' '${STAND}' "$@"\n`, { mode: 0o755 }); return at; };
+const CMDS = { CLAUDE_CMD: lay(path.join(BIN, 'claude'), 'cc'), CODEX_CMD: lay(path.join(BIN, 'codex'), 'cx'), OPENCODE_CMD: lay(path.join(BIN, 'opencode'), 'acp'), ANTIGRAVITY_CMD: lay(path.join(BIN, 'agy'), 'agy') }, CHATS = ['claude', 'codex', 'opencode', 'antigravity', 'claude asks', 'codex asks', 'opencode asks'], PROGRAMS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity' };
+
+// NO PROGRAM OF THIS MACHINE IS IN REACH: looked at before anything is started, on the path that is handed on and on the one that each login shell here says for itself
+const env = { ...strippedEnv(), ...(await vncEnv()), ...CMDS, PATH, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '', NO_AUTO_UPDATE: '1' };
+standInsOnly({ names: ['claude', 'codex', 'gemini', 'agy', 'opencode'], searchPath: env.PATH, roots: [root] });
+{ const HOME = homeOf('home-asked'), says = ['/bin/bash', '/bin/dash', '/usr/bin/zsh', '/bin/sh'].filter((f) => fs.existsSync(f)).map((sh) => (/^VS=(.+)$/m.exec(execFileSync(sh, ['-lc', 'printf "\\nVS=%s\\n" "$PATH"'], { env: { ...env, HOME }, encoding: 'utf8', timeout: 9000 })) || [])[1] || '');
+  if (!says.length || says.some((p) => !p)) throw new Error('the search path of a login shell here was not read: nothing was started'); standInsOnly({ names: REAL, searchPath: [PATH, ...says], roots: [root] }); }
 
 // ── a hub over a tree of its own ──
 const treeOf = (name, edit = null) => {
   const wt = path.join(root, name); execSync(`git worktree add --detach ${wt} HEAD`, { cwd: REPO, stdio: ['ignore', 'ignore', 'pipe'] });
   for (const f of ['src', 'public', 'server.js', 'package.json', path.join('data', 'bin'), 'docs']) { fs.rmSync(path.join(wt, f), { recursive: true, force: true }); fs.cpSync(path.join(REPO, f), path.join(wt, f), { recursive: true }); } fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(wt, 'node_modules')); edit?.(wt); return wt;
 };
-const env = { ...strippedEnv(), ...(await vncEnv()), ...CMDS, VIBESPACE_SKIP_AGENT_HOOKS: '1', VIBESPACE_PASSWORD: '' }; let logs = 0;
+let logs = 0;
 const hubOn = async (tree, port, HOME) => { const h = startHub({ root, tree, port, env: { ...env, HOME }, log: `hub-${++logs}` }); if (!await h.ready({ ms: 90000 })) { ok(false, 'the hub answers', h.log().slice(-3000)); report(); process.exit(1); } return h; };
 const page = async (port) => { const ws = new WS(`ws://127.0.0.1:${port}/ws`), frames = []; ws.on('message', (d) => { try { frames.push(JSON.parse(d)); } catch { } }); await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej); }); return { ws, frames, say: (m) => ws.send(J(m)), got: (f, ms = 20000) => until(() => frames.find(f), ms) }; };
 const rowsOf = (p) => { const f = [...p.frames].reverse().find((x) => x.type === 'active-sessions'); return (f && f.sessions) || []; };
