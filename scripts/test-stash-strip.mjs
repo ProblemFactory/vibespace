@@ -2078,15 +2078,15 @@ console.log('⑥ wiring pins');
   // ENTRY POINT of a change of held notices and says for every writer that calls it — the write, the drain, the restore, and the drop at
   // the drain (_judgeHeldView: r972 gave it its say — its frame went before, its strip did not); the merge, the records' read again and
   // the announce say directly. Each site ONCE, directly or through the entry point; the say is written only in the entry point and the
-  // direct sites; the entry point is called only by the sites this table names — eleven in all (row B-1ec1 slice C's archive answer the eighth, r16128's mark the ninth;
+  // direct sites; the entry point is called only by the sites this table names — twelve in all (row B-1ec1 slice C's archive answer the eighth, r16128's mark the ninth;
   // 主开发 r16197, the tenth: a notice that goes on with its conversation to another id, _noticeMoves, says BOTH queues, the one it leaves and the one it comes to; and the
-  // eleventh, _waitsOn: For you's item about the old id is closed, at once or only when For you can be read again, long after the move's own say, and the look that says it about the new id is asked for here)
+  // eleventh, _waitsOn: For you's item about the old id is closed, at once or only when For you can be read again, long after the move's own say, and the look that says it about the new id is asked for here; the twelfth, dropConversation: what waited for a conversation that a person deleted goes with it)
   const SAY = /this\.d\.onStash\?\.\(cid\)/g, VIA = /this\._notifsChanged\(/g, ENTRY = '  _notifsChanged(cid, payload = null) {';
   // row B-1ec1 slice C (主开发 r14721 point 3): the ARCHIVE's FIRST ANSWER (_archiveFirstLanded) judges the notices that waited for it and
   // says each waiting conversation's strip directly — the records' read again's twin for the archive read off the loop: the eighth
   // 主开发 r16128: THE MARK OF A FRAME THAT WAS NEVER ANSWERED FOR (noteUnanswered) changes what the page says about the notices it carried,
   // through the entry point: the ninth; the move of a notice to another id (r16197) the tenth, and it says two
-  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', archive: '  _archiveFirstLanded(held) {', announce: '  announceOwedWakes() {', unanswered: '  noteUnanswered(cid, entries) {', move: '  _noticeMoves(n, from, to, at = 0) {', waitsOn: '  _waitsOn(cid) {' }, TWO = new Set(['move']);   // the site of two queues says twice
+  const SAYS = { write: '  _stashNotif(cid, job, ev, reason, {', drain: '  drainNotifs(cid, only = null) {', restore: '  restoreNotifs(cid, items) {', drop: '  _judgeHeldView(cid) {', merge: '  async _notifsRetry() {', records: '  async _unreadRetry(which) {', archive: '  _archiveFirstLanded(held) {', announce: '  announceOwedWakes() {', unanswered: '  noteUnanswered(cid, entries) {', move: '  _noticeMoves(n, from, to, at = 0) {', waitsOn: '  _waitsOn(cid) {', gone: '  dropConversation(ids) {' }, TWO = new Set(['move']);   // the site of two queues says twice
   const ONE_LINE = new Set(['announce']);   // a method written on its own line: its site is that line
   const bodyOf = (src, k, head) => { const i = src.indexOf(head), j = i < 0 ? -1 : src.indexOf(ONE_LINE.has(k) ? '\n' : '\n  }\n', i); return i < 0 || j < 0 ? null : src.slice(i, j); };
   const sitesOf = (src) => {
@@ -2098,7 +2098,7 @@ console.log('⑥ wiring pins');
   };
   const live = sitesOf(jb);
   ok((cd.match(/stashChanged\(cid\)/g) || []).length >= 3 && gateOf(/stashEntries,/.test(cd)) && gateOf(live.ok) && Object.keys(SAYS).length === 11 && verdictOf(/peekNotifs\(cid\)/.test(jb)),
-    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore, the drop at the drain, the mark of a frame never answered for (r16128), the move to another id (both queues) and what goes on waiting under that id through its ONE entry point (r972), the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, eleven in all', live);
+    'the ladder\'s stash and the jobs stash each say every write, every drain and every restore — the jobs stash by site: the write, the drain, the restore, the drop at the drain, the mark of a frame never answered for (r16128), the move to another id (both queues) and what goes on waiting under that id through its ONE entry point (r972), as does what goes with a deleted conversation, the merge at the lift, the records\' read again, the archive\'s first answer (row B-1ec1 slice C) and the boot\'s announce of the conversations owed a wake (their strips show what the boot read) directly — once each, twelve in all', live);
   {
     // CONTROLS (line 148's side cure; r2071): the by-site count refuses a say the table does not name — directly or through the entry
     // point, in any method — and an entry point that no longer says
