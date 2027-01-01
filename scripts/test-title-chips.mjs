@@ -234,17 +234,21 @@ console.log('§3b what was measured goes with its words (row B-5418): a window m
     const quiet = { querySelector: () => null, querySelectorAll: () => [] }, el = () => ({ textContent: OLD, dataset: {}, parentElement: null }), own = el(), tab = el(), wm = Object.create(WM.prototype);
     const host = { id: 'h', title: 'Host', titleSpan: el(), titleBar: { ...quiet, querySelector: (q) => (/\.tab-item\[data-win-id="w"\] \.tab-label$/.test(q) ? tab : null) } }, alone = { id: 'a', title: OLD, titleSpan: own, titleBar: quiet }, grouped = { id: 'w', title: OLD, titleSpan: el(), titleBar: quiet, _tabChain: { tabs: ['h', 'w'] } };
     Object.assign(wm, { windows: new Map([['a', alone], ['h', host], ['w', grouped]]), _notify() {} });
-    const seen = [own, tab, grouped.titleSpan].map((x) => wm._titleWidths(x).full);
+    const all = [own, tab, grouped.titleSpan], words = (w) => all.filter((x) => JSON.stringify(x._fitT || null).includes(w)).length, seen = all.map((x) => wm._titleWidths(x).full), asMeasured = words(OLD), twice = wm._titleWidths(own) === own._fitT;
     wm.setTitle('a', NOW); wm.setTitle('w', NOW); await new Promise((r) => setTimeout(r, 20));
-    return { seen, held: [own, tab, grouped.titleSpan].filter((x) => JSON.stringify(x).includes(OLD)).length, drawn: [own, tab, grouped.titleSpan].every((x) => x.textContent === NOW), again: wm._titleWidths(own).full };
+    const held = words(OLD), left = all.filter((x) => x._fitT).length, again = wm._titleWidths(own).full, kept = own._fitT; own.textContent = [...NOW].reverse().join('');
+    return { seen, twice, asMeasured, held, left, drawn: all.every((x) => x === own || x.textContent === NOW), again, anew: wm._titleWidths(own) !== kept, now: words(NOW) };
   };
   const { WindowManager } = await import('../src/lib/window.js');
   const now = await keeps(WindowManager);
-  ok(now.seen.every((w) => w === OLD.length * TEXT_PX) && now.drawn && now.held === 0 && now.again === NOW.length * TEXT_PX, 'measured, then named anew with nothing under it ⇒ no element holds the old words: a window of its own, a tab\'s label, a grouped window\'s own title; the new ones are measured afresh', now);
-  const a = "    win.titleSpan._fitT = null;", b = 'tabEl._fitT = null; ';
-  const { WindowManager: WO } = await import(MUT.write('src/lib/window.js', editAnchor(editAnchor(src, a, '', 'src/lib/window.js'), b, '', 'src/lib/window.js'), 'keeps-the-old-words'));
-  const before = await keeps(WO);
-  ok(before.drawn && before.held === 3, 'CONTROL — a copy that lets the measure stand keeps the cleared words on all three, though nothing draws them', before);
+  ok(now.seen.every((w) => w === OLD.length * TEXT_PX) && now.twice && now.asMeasured === 0 && now.now === 0, 'a title that was measured is kept as two widths and a short number, never as its words: a window of its own, a tab\'s label, a grouped window\'s own title', now);
+  ok(now.drawn && now.held === 0 && now.left === 0 && now.again === NOW.length * TEXT_PX, 'measured, then named anew with nothing under it ⇒ what was measured is gone from all three, and the new words are measured afresh', now);
+  ok(now.anew, '…and other words of the same length are measured again (the short number is theirs)', now);
+  const a = "    win.titleSpan._fitT = null;", b = 'tabEl._fitT = null; ', c = 'label._fitT = { mark, font, full, min };', d = 'if (c && c.mark === mark && c.font === font) return c;', patch = (pairs, tag) => MUT.write('src/lib/window.js', pairs.reduce((s, [x, y]) => editAnchor(s, x, y, 'src/lib/window.js'), src), tag);
+  const { WindowManager: W1 } = await import(patch([[a, ''], [b, ''], [c, 'label._fitT = { text, font, full, min };'], [d, 'if (c && c.text === text && c.font === font) return c;']], 'keeps-the-old-words')), { WindowManager: W2 } = await import(patch([[a, ''], [b, '']], 'keeps-what-it-measured'));
+  const before = await keeps(W1), half = await keeps(W2);
+  ok(before.drawn && before.asMeasured === 3 && before.held === 3, 'CONTROL — a copy that keeps the words it measured, and lets them stand, holds the cleared ones on all three though nothing draws them (the first form of this measure)', before);
+  ok(half.drawn && half.left === 3 && half.held === 0, 'CONTROL — a copy that lets the measure stand alone leaves no words, but a number of what was cleared', half);
 }
 
 console.log('§4 wiring pins');

@@ -31,6 +31,7 @@
 // caught when reverted before r6) and the sidebar's change guard dropping a named clear (r5 ②) — round 2 goes RED on
 // exactly those surfaces (the Job input window's title, the taskbar's copy of it, Session Properties' history, the
 // sidebar card's history) and stays clean everywhere else.
+// …and, in that same bundle, a title's measure as it first was, keeping the words it measured (row B-5418): the look at the measures sees them.
 // Requires google-chrome (SKIP without). VS_SHOT_DIR=<dir> saves screenshots.
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -324,6 +325,18 @@ const saveLayout = async (P) => {
   await sleep(1200);
   return r > 0;
 };
+// row B-5418: A TITLE IS MEASURED where its window covers another (is there room for «Covers 2 windows» beside it), and measured again only while it does. What was measured is kept on the element
+// that draws the title, and there alone a word can stand that nothing draws: both ways are walked, the window that goes on covering and the one that was laid under the others meanwhile
+const JOBT = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')`, COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
+const jobMeasured = async (P, { under = false, label = '' } = {}) => {
+  await P.evalJs(`app.wm.focusWindow(${JOBT}.id); true`);
+  const measured = await P.waitFor(`!${COVERS}.hidden && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.full > 0`, 6000);
+  if (under) await P.evalJs(`(() => { const j = ${JOBT}; for (const w of [...app.wm.windows.values()]) if (w !== j) app.wm.focusWindow(w.id); return true; })()`);
+  const as = under ? await P.waitFor(`${COVERS}.hidden`, 6000) : true;
+  check(`${label}(the title that names the job was measured while its window covered another${under ? ', and the window covers none as the clear comes' : ', as it goes on doing'})`, gateOf(measured) && gateOf(as), [measured, as]);
+};
+/** how many titles (a window's, a tab's) keep the round's word in what was measured of them */
+const keptMeasure = (P, r) => P.evalJs(`((parts) => { const w = parts.join('-'); return [...document.querySelectorAll('.window-title, .tab-label')].filter((e) => JSON.stringify(e._fitT || null).includes(w)).length; })(${J(PARTS[r])})`);
 const layoutsHave = (r) => { try { return fs.readFileSync(path.join(DATA, 'layouts.json'), 'utf8').includes(S[r]); } catch { return false; } };
 const userStateHas = (r) => { try { return fs.readFileSync(path.join(DATA, 'user-state.json'), 'utf8').includes(S[r]); } catch { return false; } };
 /** a V8 heap snapshot of the page (the snapshot takes a full GC first): does any REACHABLE string hold the sentinel? */
@@ -512,6 +525,7 @@ try {
   await page(P2, { lang: 'zh' });
   check('client 2 (zh) replays the windows (task log, detail, jobs, job input, channels, group, properties, For you)', verdictOf(await P2.waitFor(`['openTaskLog', 'openTaskDetail', 'openJobs', 'openJobInteract', 'openChannels', 'openChannel', 'openSessionProps', 'openInbox'].every((a) => [...app.wm.windows.values()].some((w) => w._openSpec && w._openSpec.action === a))`, 20000)),
     await P2.evalJs(`[...app.wm.windows.values()].map((w) => w._openSpec && w._openSpec.action)`));
+  await front(P2, t2.id); await jobMeasured(P2);   // row B-5418: …its job window over others, where it stays as the clear comes (client 1's is laid under them all)
   // client 2 arms the OTHER guard: its Task Group detail window's title field focused (one focus per page — client 1's is on the select)
   check('client 2: the Task Group detail window\'s title field is focused, non-empty (its render\'s typing guard armed)', verdictOf(await P2.waitFor(`(() => { const w = [...app.wm.windows.values()].find((x) => x._openSpec && x._openSpec.action === 'openTaskDetail'); const i = w && w.element.querySelector('.task-detail-title'); if (i) i.focus(); return !!i && document.activeElement === i && !!i.value; })()`, 8000)));
   await front(P1, target.id);
@@ -535,14 +549,8 @@ try {
   await sleep(400);
   check('verify r7: a press on another window closed the For-you popup — and a closed popup holds no rows (a clear while it is closed has nothing there to miss)', verdictOf(await P1.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); return !!p && p.classList.contains('hidden') && !p.querySelector('.ut-item'); })()`)), pp);
 
-  // row B-5418: A TITLE IS MEASURED where its window covers another (how much room the words «Covers 2 windows» may take), and measured again only while it does. The window whose title names
-  // the job is raised over the others here and then laid under them all: what was measured stands for the old title, and nothing will ask for it again. The heap is read for it below
-  const JOBT = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')`, COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
-  await P1.evalJs(`app.wm.focusWindow(${JOBT}.id); true`);
-  const measured = await P1.waitFor(`!${COVERS}.hidden && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.text === ${JOBT}.title`, 6000);
-  await P1.evalJs(`(() => { const j = ${JOBT}; for (const w of [...app.wm.windows.values()]) if (w !== j) app.wm.focusWindow(w.id); return true; })()`);
-  const under = await P1.waitFor(`${COVERS}.hidden`, 6000);
-  check('(the title that names the job was measured while its window covered another, and the window covers none as the clear comes)', gateOf(measured) && gateOf(under), [measured, under]);
+  await jobMeasured(P1, { under: true });
+  check('(client 2\'s job window covers another as the clear comes)', gateOf(await P2.evalJs(`!${COVERS}.hidden`)));
 
   console.log('② the owner clears the five records (one request per kind, the status history entry last)');
   check('setup: an earlier status broadcast reached both pages (the owner set another session\'s status)', (await statusBroadcastFirst()).success === true);
@@ -571,6 +579,7 @@ try {
     const holding = files.filter((f) => { try { return fs.readFileSync(f).includes(S.A); } catch { return false; } }).map((f) => path.relative(DATA, f));
     check(`AFTER: an incident captured now (its scene snapshot names every window by title) holds no word (${files.length} files)`, !!id && files.length > 0 && holding.length === 0, { id, holding });
   }
+  check('AFTER (row B-5418): nothing that was measured of a title keeps the word, on either client: a window laid under the others since, and one that goes on covering', await keptMeasure(P1, 'A') === 0 && await keptMeasure(P2, 'A') === 0, [await keptMeasure(P1, 'A'), await keptMeasure(P2, 'A')]);
   const heap = await heapHolds(P1, 'A');
   check(`AFTER — client 1's JS HEAP (a V8 snapshot after a full GC, ${Math.round(heap.bytes / 1048576)} MB): nothing the product reaches holds the word${heap.browserOnly ? ` (${heap.browserOnly} string(s) held only by Chrome's layout cache of a detached element)` : ''}`, !heap.holds, heap.chains);
   // client 2 is a BACKGROUND tab: no frame has laid it out since its re-render, and Blink's own layout cache (the
@@ -614,7 +623,13 @@ try {
   check('CONTROL: the anchor (the sidebar\'s change guard admitting a named clear) is present once', tsrc.split(GUARD).length === 2);
   const tmut = tsrc.replace(GUARD, 'const cleared = [];');
   MUT.write(STP, tmut, 'sidebar-guard-drops-clear', { esm: true });
-  await buildBundle([{ rel: JP, contents: mutated }, { rel: SPP, contents: smut }, { rel: STP, contents: tmut }]);
+  // …and a title's measure as it first was (row B-5418): it keeps the words it measured, and they stand as the title changes
+  const WJ = 'src/lib/window.js', FIRST = [['    win.titleSpan._fitT = null;', ''], ['tabEl._fitT = null; ', ''], ['label._fitT = { mark, font, full, min };', 'label._fitT = { text, font, full, min };'], ['if (c && c.mark === mark && c.font === font) return c;', 'if (c && c.text === text && c.font === font) return c;']];
+  const wsrc = fs.readFileSync(path.join(repo, WJ), 'utf8');
+  check('CONTROL: the anchors (what is kept of a title that was measured, and that it goes with its words) are present once each', gateOf(FIRST.every(([a]) => wsrc.split(a).length === 2)));
+  const wmut = FIRST.reduce((s, [a, b]) => s.replace(a, b), wsrc);
+  MUT.write(WJ, wmut, 'title-measure-keeps-words', { esm: true });
+  await buildBundle([{ rel: JP, contents: mutated }, { rel: SPP, contents: smut }, { rel: STP, contents: tmut }, { rel: WJ, contents: wmut }]);
   await reload(P1);
   await reload(P2);
   await openSurfaces(P1, 'B');
@@ -624,6 +639,7 @@ try {
   await sleep(1500);
   const beforeB = await census(P1, 'B');
   check('CONTROL: BEFORE, the patched bundle draws the word on every surface too', verdictOf(EXPECT_B.every((s) => surfaces(beforeB).includes(s))), { missing: EXPECT_B.filter((s) => !surfaces(beforeB).includes(s)) });
+  await jobMeasured(P1, { under: true, label: 'CONTROL: ' });
   await statusBroadcastFirst();
   await sleep(1200);
   const rb = await clearAll('B', 'CONTROL: ');
@@ -639,6 +655,10 @@ try {
   check('CONTROL: …while the layout file stays wordless all the same (the server\'s choke point keeps the record, whatever a client draws)', gateOf(await saveLayout(P1)) && !layoutsHave('B'));
   const heapB = await heapHolds(P1, 'B');
   check('CONTROL: …and the HEAP judge sees it too — the product reaches the word (the window\'s title), so excluding Chrome\'s layout cache hides nothing the page holds', verdictOf(heapB.holds), { browserOnly: heapB.browserOnly });
+  // the job window's listener is cut in this bundle: its own job's word makes it draw the cleared title, and what was measured of the old one stands
+  await P1.evalJs(`${relayBroadcastJs(`{ type: 'jobs-updated', id: ${J(JOB.B)} }`, "app.ws.globalHandlers")}; true`);
+  const named = await P1.waitFor(`!${JOBT}.title.includes(${J(PARTS.B[1])})`, 8000);
+  check('CONTROL (row B-5418): a title that names the job no more, and what was measured of it still does: the look at the measures sees it', gateOf(named) && await keptMeasure(P1, 'B') >= 1, [named, await keptMeasure(P1, 'B')]);
   console.log('⑦ 2.369.204 — client 2 (zh): the Task log scrolled past the live 500 into the archive; a clear of an archived entry');
   await front(P2, t2.id);
   const LOGW = `[...app.wm.windows.values()].find((w) => w._taskLogId === ${J(W_ARC)})`;

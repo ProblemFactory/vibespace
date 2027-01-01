@@ -2154,7 +2154,7 @@ class WindowManager {
   setTitle(id, t) {
     const win = this.windows.get(id); if (!win) return;
     if (win.title === t) return; // no-op guard: called per 5s identity sync for every window
-    win.titleSpan._fitT = null;   // what _titleWidths kept of the words before goes with them: a bar that covers nothing any more is not measured again, and the name of a record that was cleared would stay in the page
+    win.titleSpan._fitT = null;   // what _titleWidths kept goes with the words it measured: a bar that covers nothing any more is not measured again
     win.title = t; win.titleSpan.textContent = t; if (win.titleSpan.dataset) win.titleSpan.dataset.name = headName(t);
     // Update tab label if in a chain
     if (win._tabChain) {
@@ -2486,21 +2486,25 @@ class WindowManager {
     return out;
   }
 
+  /** What stands for a title that was measured: its length and a short number made of it, never its words. What is kept on an element outlives what the element draws, and a record that was
+   *  cleared is nowhere in the page (row B-5418). */
+  _titleMark(text) { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193); return `${text.length}:${h >>> 0}`; }
+
   /** The title's natural width and the width that shows its first TITLE_MIN_CHARS characters + the
    *  ellipsis (layout px, the label's own computed font; +2 px for the box's rounding). */
   _titleWidths(label) {
-    const text = label.textContent || '';
+    const text = label.textContent || '', mark = this._titleMark(text);
     const cs = getComputedStyle(label);
     const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     const c = label._fitT;
-    if (c && c.text === text && c.font === font) return c;
+    if (c && c.mark === mark && c.font === font) return c;
     const ctx = (this._chipMeasureCtx ||= document.createElement('canvas').getContext('2d'));
-    if (!ctx) return { text, font, full: 0, min: 0 };
+    if (!ctx) return { mark, font, full: 0, min: 0 };
     ctx.font = font;
     const full = Math.ceil(ctx.measureText(text).width);
     const minText = titleMinText(text);
     const min = minText === text.replace(/\s+/g, ' ').trim() ? full : Math.ceil(ctx.measureText(minText).width) + 2; // a title that short shows whole
-    label._fitT = { text, font, full, min };
+    label._fitT = { mark, font, full, min };
     return label._fitT;
   }
 
