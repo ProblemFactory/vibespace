@@ -2511,7 +2511,8 @@ class AccountManager {
       // (r5260) ONE RULE FOR BOTH WIPES: the removal's own wipe also asks the links' fresh read — a link that still names the folder,
       // or one that cannot be read, keeps it (owed, said), as the retry's does
       if (owedRow && !kept) { const reading = this._linksReading(id); if (reading) { kept = { pools: reading, codes: [] }; owedRow.pools = reading; } }
-      if (kept) console.warn(`[pool] a removed member's sign-in folder is KEPT: ${kept.pools} pool(s) could not be moved off it (${kept.codes.join(', ') || 'a link still names it or cannot be read'}) — its links still read it`);   // B-e381: names no account
+      if (!kept) { const no = this._setAside(this._acctBackend(a), id); if (no) { kept = { pools: 0, codes: [no] }; console.warn(`[accounts] a removed account's folder is KEPT: its conversations could not be set aside (${no}); it is tried again with the next removal`); } }   // row B-333c
+      if (kept && !kept.pools) { /* said above */ } else if (kept) console.warn(`[pool] a removed member's sign-in folder is KEPT: ${kept.pools} pool(s) could not be moved off it (${kept.codes.join(', ') || 'a link still names it or cannot be read'}) — its links still read it`);   // B-e381: names no account
       else { try { fs.rmSync(this._acctDir(this._acctBackend(a), id), { recursive: true, force: true }); } catch { } }
       if (owedRow && !kept && this._folderState(this._acctDir(this._acctBackend(a), id)).gone) this._dropKept(id);   // B-e381 (r4680): wiped — nothing owed («gone» only on no such file)
     }
@@ -2598,6 +2599,14 @@ class AccountManager {
     for (const x of this._state.accounts) { try { const p = this.memberProviderOf(x.id); if (this._providerKeyOf(p) === code) return p; } catch { } }
     return { id: code };
   }
+  /** (row B-333c) BEFORE AN ACCOUNT's FOLDER IS WIPED: the conversations that its program keeps in there are set aside (its store's `setAside`: Antigravity's alone stand there) → null · the code why they could not be: then that folder stays, without its sign-in, owed as one that could not be wiped */
+  _setAside(harness, id, dir = this._acctDir(harness, id)) {
+    let st = null; try { st = harnessOf(harness).store; } catch { } if (!st || typeof st.setAside !== 'function') return null;
+    try { st.setAside(dir, id, this.dataDir); return null; } catch (e) {
+      const auth = (this._credsOf(harness) || {}).authFile; if (typeof auth === 'string') try { fs.rmSync(path.join(dir, auth), { force: true }); } catch (e1) { console.warn(`[accounts] the sign-in in a removed account's folder that stays could not be removed (${(e1 && e1.code) || 'error'}); it is tried again with the folder`); }   // (the folder stays for its conversations alone: nobody reads it by a link any more, that was asked just before)
+      return (e && e.code) || 'error';
+    }
+  }
   /** (r5260) a folder's state, read without following a link: «gone» ONLY on no such file; any other failure is «unread» (kept, said) */
   _folderState(dir) { try { fs.lstatSync(dir); return { there: true }; } catch (e) { return e && e.code === 'ENOENT' ? { gone: true } : { unread: (e && e.code) || 'error' }; } }
   /** one owed wipe, tried: (law 4) that ONE folder, by the id and harness the row holds — a row whose folder is already gone is
@@ -2615,6 +2624,7 @@ class AccountManager {
       const failed = this._healPoolsAfterRemoval(row.id, heal);   // the removal's own road
       const reading = this._linksReading(row.id);
       if (failed.length || reading) { row.pools = Math.max(failed.length, reading); row.tried = Date.now(); return { kept: { pools: row.pools, codes: [...new Set(failed.map((f) => f.code))] } }; }
+      const no = this._setAside(row.harness, row.id); if (no) { row.tried = Date.now(); return { kept: { pools: 0, codes: [no] } }; }   // row B-333c
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { row.tried = Date.now(); return { kept: { pools: 0, codes: [(e && e.code) || 'error'] } }; }
       const after = this._folderState(dir);
       if (!after.gone) { row.tried = Date.now(); return { kept: { pools: 0, codes: [after.unread || 'still-there'] } }; }

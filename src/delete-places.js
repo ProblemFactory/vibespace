@@ -18,7 +18,7 @@ const GOES = Object.freeze({
   'remote-own': goes([], 'what VibeSpace itself left on a paired machine for its windows: files dropped into it, the output of its program there'),
   'remote-copies': goes(['remote-jsonl.write', 'remote-jsonl-meta.write', 'remote-sessions-cache.write'], 'the copies of a paired machine\'s transcript, of its helpers\', and its row in that machine\'s last list'),
   windows: goes(['heard-marks.write', 'session-meta.write', 'journal-head.write', 'exit-tomb.write', 'kept-copy.write'], 'the files of every window it had: ring, side file, pictures, kept head, a typed message too long for the line, the last words of an end, its stopped record, how far each was heard'),
-  'own-lines': goes([], 'what VibeSpace kept of it itself (data/own-lines): behind the windows\' files, for it is made of them, and a page that shows the conversation asks for that'),
+  'own-lines': goes([], 'what VibeSpace kept of it itself (data/own-lines; data/agy-kept, as its account was removed): behind the windows\' files, for it is made of them, and a page that shows the conversation asks for that'),
   records: goes([], 'the record that VibeSpace made of those lines, behind them for the same reason, beside data/ on the machine\'s own disk'),
   handed: goes([], 'messages handed to a running turn, and their pictures'),
   rewinds: goes(['file-checkpoint-chains.write'], 'the copies of the person\'s files from before a rewind, and the lines it took back'),

@@ -370,7 +370,7 @@ import { require, waitEverySave, pass, fail, ck } from './pool-auto-world.mjs'; 
           const r1 = await run({ resume: true, resumeId: CR, accountId: SP });
           ck(`unit B small cure (主开发 r7488) THE REAL LOOKUP: a root whose stat fails by a planted error beside a root that holds a copy answers that root UNREAD (${Jx(direct)}), and the bound resume is REFUSED BY NAME (resume-holder-unknown, «cannot be told yet»), nothing spawns — never the other root's copy`,
             !!direct && Jx(direct.holders) === Jx(['agy-aaaaaa']) && Jx(direct.unread) === Jx(['agy-bbbbbb']) && !!r1.err && r1.err.code === 'resume-holder-unknown' && /cannot be told yet/.test(r1.err.message) && r1.spawned.length === 0, r1.err);
-          const swallow = MW.load('src/agy-discover.js', an(agySrc, /      catch \(e\) \{ if \(!missing\(e\)\) unread\.push\(r\.accountId\); \}[^\n]*\n/, '      catch { }\n', 'stat swallowed'), 'agy-swallow');
+          const swallow = MW.load('src/agy-discover.js', an(agySrc, /      catch \(e\) \{ if \(none\(e\)\) continue;[^\n]*unread\.push\(r\.accountId\); \}[^\n]*\n/, '      catch { }\n', 'stat swallowed'), 'agy-swallow');
           MB_HOLDERS.set(CR, viaLookup(swallow.holdersOf));
           const r1r = await run({ resume: true, resumeId: CR, accountId: SP });
           ck('unit B small cure RED (r7488): a lookup that swallows the failed stat as «no copy» lands the resume on the other root\'s copy (Home) — a stale history resumed and billed', !r1r.err && r1r.spawned.length === 1 && !!r1r.live[0] && r1r.live[0]._accountId === sH, { err: r1r.err && r1r.err.code });

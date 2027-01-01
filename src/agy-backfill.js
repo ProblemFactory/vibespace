@@ -64,14 +64,14 @@ const PARSE_SLICE_MS = 8;      // the transcript's lines are parsed in slices th
 const LIVE_AFTER_MS = 60000;   // a live row's grace: the new wrapper's own look (AGY_WEBUI_SUB_LOOK_MS) ends first
 const MAX_SPAWNS = 64;         // per session (acp-subagents MAX_SUBS)
 
-/** The store's HOME for a session: its named Google account's root (<data>/agy-subs/<id>) or this machine's login;
+/** The store's HOME for a session: its named Google account's root (<data>/agy-subs/<id>), what was set aside of one that was removed (`kept:<id>`: src/agy-aside.js), or this machine's login;
  *  null = none here (another machine's conversation, an account whose root is gone — never another login's store). */
 function homeOf(session, { dataDir = null, stat = true } = {}) { // stat false (B-299b A1: the worker's road): the root is not asked on the main thread — a gone root reads nothing there
   if (!session || (session.host && session.host !== 'local')) return null;
   const id = accountOf(session);
   if (id == null || id === '') return os.homedir();
-  if (typeof id !== 'string' || !/^agy-[0-9a-f]{6,32}$/.test(id)) return null;
-  const dir = path.join(dataDir || path.join(__dirname, '..', 'data'), 'agy-subs', id);
+  const it = typeof id === 'string' && /^(kept:)?(agy-[0-9a-f]{6,32})$/.exec(id); if (!it) return null;
+  const dir = path.join(dataDir || path.join(__dirname, '..', 'data'), it[1] ? 'agy-kept' : 'agy-subs', it[2]);
   if (!stat) return dir;
   try { return fs.statSync(dir).isDirectory() ? dir : null; } catch { return null; }
 }
@@ -395,9 +395,9 @@ const historyInflight = new Map();
  *  resume asks (src/agy-discover.js `holdersOf`): conversation → its account, null: this machine's own login. A home that could not be read changes nothing */
 const heldBy = new Map(), HELD_MOST = 500;
 async function findHolder(id, dataDir) {
-  let h = null; try { h = await require('./agy-discover').holdersOf(id, dataDir || undefined); } catch { /* as it was known */ } if (!h) return;
+  let h = null; try { h = await require('./agy-discover').holdersOf(id, dataDir || undefined); } catch { /* as it was known */ } if (!h) return; if (!h.holders.length && !h.unread.length && h.kept.length) h.holders = h.kept;   // (no account has it, and VibeSpace set it aside)
   let one = h.holders.includes(null) ? null : h.holders[0]; if (h.holders.length > 1) for (const a of h.holders) { const home = homeOf({ _accountId: a }, { dataDir, stat: false }); if (home && await storeReader(home).linesFrom(AS.storePaths(id).transcript, 0, 0)) { one = a; break; } }   // (a move that broke off between its two steps: the one that has the words)
-  if (h.holders.length) { heldBy.delete(id); heldBy.set(id, one); if (heldBy.size > HELD_MOST) heldBy.delete(heldBy.keys().next().value); } else if (!h.unread.length) heldBy.delete(id);
+  if (h.holders.length) { heldBy.delete(id); heldBy.set(id, one); if (heldBy.size > HELD_MOST) heldBy.delete(heldBy.keys().next().value); } else if (!h.unread.length && !h.keptUnread) heldBy.delete(id);
 }
 /** …a window's own, or, of a reader that says none at all, the one that holds it */
 const accountOf = (session) => (!session ? null : '_accountId' in session ? session._accountId || null : heldBy.get(convIdOf(session)) || null);

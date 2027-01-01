@@ -209,7 +209,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
 const sourceOf = (program) => { try { const from = require('../harnesses').get(program).store?.recordFrom; return from === 'file' ? from : from === 'lines' && makesOf(program) !== null ? from : null; } catch { return null; } };
 /** …of a program whose own transcript fills what our lines have not: where that may stand, asked at each making (of a window that runs in its account's home, where the asking says which that is) → { by, homes } | { no } | null: it has none */
 const fillOf = async (w, window, dataDir) => { let store = null; try { store = require('../harnesses').get(w.program).store; } catch { return null; } return store && typeof store.recordFill === 'function' ? store.recordFill(w.conv, { dataDir, ...(window && w.account !== undefined ? { account: w.account } : {}) }) : null; };
-const nowhere = (fill) => !!fill && Array.isArray(fill.homes) && !fill.homes.length;
+const nowhere = (fill) => !!fill && (fill.kept === true || (Array.isArray(fill.homes) && !fill.homes.length));
 /** …and may a window be drawn from it? */
 const keepsOf = (program) => sourceOf(program) === 'lines';
 /** …and may there be one of it? A program that is not known now (its plugin is off) had one perhaps */

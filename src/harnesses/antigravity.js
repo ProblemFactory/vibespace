@@ -335,6 +335,9 @@ const creds = {
   },
 };
 
+/** the files of one conversation, in the accounts' folders, or in those that VibeSpace set aside (there a second state of it may lie beside the first: src/agy-aside.js). Folders that cannot be listed are not «none» */
+const filesIn = (kept) => ({ home: '.gemini/antigravity-cli', homes: async (dataDir) => { const D = require('../agy-discover'), roots = await D.rootsOf(dataDir); if (roots.unread.includes(kept ? D.KEPT : D.SUBS)) throw Object.assign(new Error('the folders of the accounts could not be listed'), { code: 'roots-unread' }); return roots.filter((r) => !!r.kept === kept).map((r) => path.join(r.home, '.gemini', 'antigravity-cli')); }, globs: (id) => [`conversations/${id}.db`, `conversations/${id}.db-*`, `brain/${id}`, ...(kept ? [`brain/${id}-again*`] : [])], itself: (id) => [`conversations/${id}.db`], below: (id) => `brain/${id}/.system_generated/subagents`, shared: ['title'] });
+
 module.exports = {
   id: 'antigravity',
   label: 'Antigravity CLI',
@@ -365,12 +368,17 @@ module.exports = {
   store: {
     // what the program keeps of one conversation (row B-333c: src/program-files.js), in each account's folder: its database, and the folder with its transcripts, messages and long answers. Each helper it began is a conversation of its own that no list shows: named in that
     // folder (`below`), it goes with it. The title stands in one index for all of them, which is the program's, and stays
-    ownFiles: { home: '.gemini/antigravity-cli', homes: async (dataDir) => (await require('../agy-discover').rootsOf(dataDir)).map((r) => path.join(r.home, '.gemini', 'antigravity-cli')), globs: (id) => [`conversations/${id}.db`, `conversations/${id}.db-*`, `brain/${id}`], below: (id) => `brain/${id}/.system_generated/subagents`, shared: ['title'] },
+    ownFiles: filesIn(false),
+    asideFiles: filesIn(true),   // …and where VibeSpace set them aside (src/agy-aside.js): its own by then, so they go with a deletion whatever is said of the program's (src/server/conversation-delete-wiring.js)
     // THE LIST (lane dead-socket-keeps-chat-meta): every account root's own index (conversation_summaries.db) — a title and
     // the last write per conversation, read by a child (src/agy-discover.js); a stopped one resumes with its row's account
     discover: (opts) => require('../agy-discover').discover({ ...(opts || {}), harnessId: 'antigravity' }),
     // 主开发 r7105 (B3): the accounts that HOLD a conversation, by its own file in each account root (a pool's resume lands only on one)
     holders: (id) => require('../agy-discover').holdersOf(id),
+    // row B-333c: its conversations stand in the folder of their account. Before that is wiped they are set aside (src/accounts.js), and how many that are is asked first
+    setAside: (home, id, dataDir) => require('../agy-aside').setAside(home, id, dataDir),
+    asideForget: (ids, dataDir) => require('../agy-aside').forget(ids, dataDir),   // …and the titles of those that a person deletes go out of the index there
+    countOf: (accountId, opts) => require('../agy-discover').countOf(accountId, opts),
     // agy keeps conversations in its own sqlite (~/.gemini/antigravity-cli/conversation_summaries.db) — no per-
     // conversation file to locate; the wrapper journal is the history (the ACP rule) — read with the cards of subs that
     // already ran under a wrapper older than the cards (src/agy-backfill.js, the cards' addendum) and, before the
@@ -387,10 +395,11 @@ module.exports = {
     keepsHead: true,
     // row B-333c: a conversation's record is made of the lines VibeSpace has of it, by the reader that says what those lines made; its history is opened from that
     recordFrom: 'lines', recordMakes: 'antigravityLines',
-    // …and its transcript fills the places that none of our lines have (src/agy-record-source.js). IN WHOSE HOME IT STANDS: of a window that runs in its account's; of a conversation that nobody runs in those of the accounts that hold it, as its resume asks (`holders`). Where that could not be read there is no record now: «not read» is no «there is none». No home at all: agy does not have it any more (its account was removed here, and its folder with it)
+    // …and its transcript fills the places that none of our lines have (src/agy-record-source.js). IN WHOSE HOME IT STANDS: of a window that runs in its account's; of a conversation that nobody runs in those of the accounts that hold it, as its resume asks (`holders`). Where that could not be read there is no record now: «not read» is no «there is none». No home at all: agy does not have it any more. `kept`: its account was removed here, and VibeSpace set its conversations aside (src/agy-aside.js): they are read there, and nobody can go on with them
     recordFill: async (conv, { account, dataDir } = {}) => {
       const homeOf = (id) => AGY_BACKFILL.homeOf({ _accountId: id }, { dataDir, stat: false }); if (account !== undefined) return { by: 'agy', homes: [homeOf(account)].filter(Boolean) };
-      const h = await require('../agy-discover').holdersOf(conv, dataDir); return !h ? null : !h.holders.length && h.unread.length ? { no: 'storage' } : { by: 'agy', homes: h.holders.map(homeOf).filter(Boolean) };
+      const h = await require('../agy-discover').holdersOf(conv, dataDir); if (!h) return null; const its = h.holders.length ? h.holders : h.kept; if (!its.length && (h.unread.length || h.keptUnread)) return { no: 'storage' };
+      return { by: 'agy', homes: its.map(homeOf).filter(Boolean), ...(its === h.kept && its.length ? { kept: true } : {}) };
     },
     // the pre-read hook (S3): the conversation's transcript read ONCE, async, kept bounded — the reader splices the steps
     // before the ring from it (never a synchronous read on the attach path); opts.session names the account's root. B-299b
