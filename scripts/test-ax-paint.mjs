@@ -70,7 +70,7 @@ function templateButtons(src) {
     const rest = inner.replace(ICON, '').replace(/<[^>]+>/g, '').replace(/\s+/g, '');
     const iconOnly = !/[\p{L}\p{N}]/u.test(rest) && !/\$\{/.test(rest);   // no letters/digits and no other interpolation = nothing to name it by
     if (!iconOnly) continue;
-    out.push({ line: src.slice(0, m.index).split('\n').length, attrs: attrs.replace(/\s+/g, ' ').trim(), inner: inner.replace(/\s+/g, ' ').trim(), named: /\b(?:title|aria-label|aria-labelledby)=/.test(attrs) });
+    out.push({ line: src.slice(0, m.index).split('\n').length, attrs: attrs.replace(/\s+/g, ' ').trim(), inner: inner.replace(/\s+/g, ' ').trim(), named: /\b(?:title|aria-label|aria-labelledby)=/.test(attrs) || /\$\{(?:tip|named)\(/.test(attrs) });   // (`tip(…)` and `named(…)` of src/lib/team-bits.js write the aria-label: ② asks them below)
   }
   return out;
 }
@@ -115,6 +115,7 @@ function census(dir) {
   console.log(`  census: ${tRows.length} icon-only template buttons (${tRows.map((r) => `${r.f}:${r.line}`).join(', ')}) + ${dRows.length} DOM-built (${dRows.map((r) => `${r.f}:${r.line} ${r.id}`).join(', ')})`);
   ok(tRows.length + dRows.length >= 5, `② the census is non-vacuous (${tRows.length + dRows.length} icon-only buttons across src/lib)`);
   ok(tBad.length === 0, `② every icon-only template <button> carries title= or aria-label= (${tBad.length} unnamed)`, tBad.map((r) => `${r.f}:${r.line} <button ${r.attrs}>`).join('\n    '));
+  { const bits = fs.readFileSync(path.join(repo, 'src/lib/team-bits.js'), 'utf8'), writes = (name) => new RegExp(`${name} = \\(words\\) => \`[^\`]*aria-label="\\$\\{escHtml\\(words\\)\\}"`).test(bits); ok(writes('tip') && writes('named') && !writes('onward'), '② the two helpers that name a button of a team\'s window write its aria-label'); }
   ok(dBad.length === 0, `② every DOM-built icon-only button sets .title or aria-label (${dBad.length} unnamed)`, dBad.map((r) => `${r.f}:${r.line} ${r.id}`).join('\n    '));
   // NEGATIVE CONTROL — the classifier itself: an unnamed icon-only button, a named one, a button with text
   const fx = 'x = `<button class="a">${UI_ICONS.copy}</button><button class="b" title="${escHtml(t(\'Copy\'))}">${UI_ICONS.copy}</button><button class="c">${UI_ICONS.copy}<span>${escHtml(t(\'Copy\'))}</span></button><button class="d">&#9776;</button>`;\n'

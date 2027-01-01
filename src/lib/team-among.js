@@ -6,6 +6,7 @@ import { clockOf, dateOf } from './page-time.js';
 import { clearedText } from './record-clear-ui.js';
 import { lastWordsBody } from './last-words-view.js';
 import { t } from './i18n.js';
+import { iconEl } from './team-cast.js';
 
 const PAGE = 120, AT_END = 48;
 /** what a lead answered a member's program: that is between the two */
@@ -23,7 +24,7 @@ export function amongOf(app, team, { people, nameOf, about, signal }) {
     const high = list.scrollHeight, top = list.scrollTop; no = null; if (before || !records) more = !!r.more; { const ids = new Set(r.records.map((x) => x.id)); records = [...(records || []).filter((x) => !ids.has(x.id)), ...r.records.map(kept)].sort((a, b) => a.at - b.at); } draw(); if (before) list.scrollTop = top + list.scrollHeight - high;
   }
   function chips() {
-    const all = people(), sig = JSON.stringify([who, all]); if (sig === drawn) return; drawn = sig; const one = (key, name, dot) => { const b = btn('', () => { who = key === null ? [] : who.includes(key) ? who.filter((k) => k !== key) : [...who, key]; draw(); list.scrollTop = list.scrollHeight; }, 'among-chip'), on = key === null ? !who.length : who.includes(key); if (dot) { const d = el('span', 'team-dot'); d.dataset.does = dot; b.appendChild(d); } b.appendChild(el('span', '', name)); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); return b; };
+    const all = people(), sig = JSON.stringify([who, all]); if (sig === drawn) return; drawn = sig; const one = (key, name, dot) => { const b = btn('', () => { who = key === null ? [] : who.includes(key) ? who.filter((k) => k !== key) : [...who, key]; draw(); list.scrollTop = list.scrollHeight; }, 'among-chip'), on = key === null ? !who.length : who.includes(key); if (dot) { const d = el('span', 'team-dot'); d.dataset.does = dot; b.append(d, iconEl(key)); } b.appendChild(el('span', '', name)); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('on', on); return b; };
     const was = bar.scrollLeft; bar.replaceChildren(one(null, t('Everybody')), ...all.map((p) => one(p.key, p.name, p.dot || 'off'))); bar.scrollLeft = was;
   }
   function said(r) {
@@ -40,7 +41,7 @@ export function amongOf(app, team, { people, nameOf, about, signal }) {
     for (const r of mine) {
       const d = new Date(r.at).toDateString(); if (d !== day) { day = d; head = null; out.push(el('div', 'chat-said-day', dateOf(r.at, { words: true }))); }
       if (r.kind === 'event') { head = null; const x = el('div', 'among-event'); x.append(el('span', 'chat-said-at', clockOf(r.at)), el('span', '', (EVENTS[r.event] || (() => ''))(r))); out.push(x); continue; }
-      const to = r.all ? t('Whole team') : r.room || r.to.map((k) => nm(k, r)).join(t(', ')), h = `${r.from} ${to}`; if (h !== head) { head = h; const b = el('div', 'among-head'); b.append(el('b', '', nm(r.from, r)), el('span', 'among-arrow', '→'), el('span', 'among-to', to)); out.push(b); } out.push(said(r));
+      const to = r.all ? t('Whole team') : r.room || r.to.map((k) => nm(k, r)).join(t(', ')), h = `${r.from} ${to}`; if (h !== head) { head = h; const b = el('div', 'among-head'); b.append(iconEl(r.from), el('b', '', nm(r.from, r)), el('span', 'among-arrow', '→'), ...(!r.all && !r.room && r.to.length === 1 ? [iconEl(r.to[0])] : []), el('span', 'among-to', to)); out.push(b); } out.push(said(r));
     }
     if (!mine.length) out.push(el('div', 'empty-hint', who.length ? t('Nothing was said between them yet.') : t('They have not said anything to each other yet.'))); list.replaceChildren(...out); if (was) list.scrollTop = list.scrollHeight;
   }

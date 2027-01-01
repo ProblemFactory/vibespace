@@ -159,6 +159,13 @@ export function dateOf(ms, { full = false, words = false, now = Date.now() } = {
 const MONTH = Object.freeze({ year: 'numeric', month: 'long' });
 /** A month by its name and its year. The middle of it is the same month in every zone. */
 export function monthName(year, month) { return fmt(MONTH).format(new Date(Date.UTC(year, month - 1, 15, 12))); }
+/** WHEN SOMETHING COMES THAT COMES WITHIN THE WEEK (an allowance that begins anew): today its hour, else the day of the week in a word («Sun», «周日»); further off, or past, its date. A date in a head of a few words
+ *  had the year in it at the turn of a year. */
+const WEEKDAY_LONG = Object.freeze({ weekday: 'long' });
+export function comesOn(ms, { now = Date.now() } = {}) {
+  const n = valid(ms); if (n == null) return ''; const a = dayParts(n), b = dayParts(now), days = (Date.UTC(a.y, a.m - 1, a.d) - Date.UTC(b.y, b.m - 1, b.d)) / 864e5, l = resolveLang();
+  return days === 0 ? clockOf(n) : days > 0 && days < 7 ? fmt(l === 'ja' ? WEEKDAY_LONG : WEEKDAY, l).format(new Date(n)) : dateOf(n, { now, words: true });
+}
 /** The time only. */
 export function clockOf(ms, { seconds = false } = {}) {
   const n = valid(ms);

@@ -2897,6 +2897,7 @@ console.log('\n㉑ a plan WITHOUT a 5-hour window (lane no-5h-window)');
         ['src/harnesses/antigravity-wall.js', 'antigravity\'s wall signal NAMES the window its stated reset can be (≤ 5 h ⇒ the 5h one) — a producer of ONE window; it reads no stored 5h window (lane agy-wall-signal)'],
         ['src/auto-resume-signal.js', 'statedBuckets skips a missing bucket; an arm on a bucket the snapshot does not state waits its own timer'],
         ['src/server/auto-resume.js', 'B-9a24 U2 noteLanesOffered spells a wait\'s OWN lane from its bucket (fiveHour → plan:5h); a reading that measured no 5h row opens no 5h wait (offerSnapshot: lane-not-measured) — the wait keeps its own reset'],
+        ['src/lib/team-room.js', 'the accounts of a team, out of the lines of account-lines.js: one without a 5h limit among them has none here (`five: null`), and then its week alone says how it stands'],
         ['src/lib/account-lines.js', 'put() lays nothing for a bucket that is no object: an account without a 5h window has no 5h limit among its limits'],
         ['src/lib/usage-meter.js', 'has5h / fiveHourAbsent: no 5h donut or row without a 5h window; «5-hour limit lifted (<time>)» for a tombstoned one; codex keeps its own pair'],
         ['src/lib/manage-agents.js', 'has5h: no 5h donut without one, its place says so; hostOwnReading for the 4 machine-login gates; onDemandUsageView maps a stated 5h only'],

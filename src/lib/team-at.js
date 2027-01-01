@@ -6,6 +6,7 @@ import { scanAts } from '../channel-groups.js';
 import { imeOwnsKey } from './chat-enter-keys.js';
 import { t } from './i18n.js';
 import { showToast } from './utils.js';
+import { iconEl } from './team-cast.js';
 
 /** `people`: [{ key, name, lead, off: it does not run, so a word to everybody passes it by, starts: named by itself it is started and gets it, together?: { name, keys } the one with whoever it opened for itself, held: its lead put it on hold }], `all`: the word for everybody
  *  → { to: [keys, the lead first], everybody, named: [keys] whoever of them is named by itself, off: [keys] whoever is meant and gets nothing now, held: [keys] …because it is on hold } ; nobody named: { to: [] }
@@ -42,7 +43,7 @@ export function reachOf(input, { people, self, send, signal }) {
   const lit = (i, see) => { sel = i; [...rows.children].forEach((r, k) => { r.classList.toggle('on', k === i); r.setAttribute('aria-selected', String(k === i)); }); const e = rows.children[i]; if (see && e) { if (e.offsetTop < rows.scrollTop) rows.scrollTop = e.offsetTop; else if (e.offsetTop + e.offsetHeight > rows.scrollTop + rows.clientHeight) rows.scrollTop = e.offsetTop + e.offsetHeight - rows.clientHeight; } rest(); };
   function draw() {
     rows.replaceChildren(...list.map((r, i) => {
-      const b = el('div', 'said-at-row'), d = el('span', 'team-dot'); b.setAttribute('role', 'option'); if (r.all || r.some) d.classList.add('is-all'); else d.dataset.does = r.dot || 'off'; b.append(d, el('b', '', r.all ? t('{all} · {n} of them', { all: r.name, n: r.n }) : r.name)); if (r.lead) b.appendChild(el('span', 'session-card-badge badge-team-lead', t('Lead'))); if (!r.all && !r.some) b.append(el('span', 'said-at-for', r.for || ''), el('span', 'said-at-does', r.does || ''));
+      const b = el('div', 'said-at-row'), d = el('span', 'team-dot'); b.setAttribute('role', 'option'); if (r.all || r.some) d.classList.add('is-all'); else d.dataset.does = r.dot || 'off'; b.append(d, ...(r.key && !r.all && !r.some ? [iconEl(r.key)] : []), el('b', '', r.all ? t('{all} · {n} of them', { all: r.name, n: r.n }) : r.name)); if (r.lead) b.appendChild(el('span', 'session-card-badge badge-team-lead', t('Lead'))); if (!r.all && !r.some) b.append(el('span', 'said-at-for', r.for || ''), el('span', 'said-at-does', r.does || ''));
       b.onpointermove = (e) => { const was = moved; moved = { x: e.clientX, y: e.clientY }; if (was && (was.x !== moved.x || was.y !== moved.y) && sel !== i) lit(i); }; b.onpointerdown = b.onmousedown = (e) => e.preventDefault(); b.onclick = () => pick(i); return b;   // (the box keeps the keys. Picked as the press ends: picked as a finger came down, the list was gone before its click, and that fell on the picture behind it, and nobody could scroll a long list)
       // (one row is lit, by whatever touched the list last; a list that comes up under a still pointer is touched by nobody)
     })); lit(sel, true);

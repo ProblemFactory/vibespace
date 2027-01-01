@@ -263,6 +263,8 @@ export const CENSUS = [
   ['team-among.js', 'tabindex', 'widget', 'row B-5418: what the members say to each other, a list (-1), as the talk\'s'],
   ['team-at.js', 'combobox', 'text', 'row B-5418: the chat\'s own message box, told that a list of names stands over it'],
   ['team-talk.js', 'tabindex', 'widget', 'row B-5418: a room\'s list of lines (-1), as the channel window\'s'],
+  ['team-members.js', 'input', 'text', 'row B-5418: the field that finds a name'],
+  ['team-panel.js', 'tabindex', 'control', 'row B-5418: the panel itself (-1, so that Escape closes it)'],
   ['team-window.js', 'input', 'text', 'row B-5418: the team\'s name'],
   ['team-window.js', 'select', 'choice', 'row B-5418: the group it belongs to, another lead'],
   ['team-window.js', 'textarea', 'text', 'row B-5418: roughly what the team does'],

@@ -1,0 +1,55 @@
+// WHO IS IN A TEAM, AS THIS PAGE HAS IT NOW, AND THE ONE FORM IN WHICH EVERY PART OF ITS WINDOW DRAWS A CONVERSATION (row B-5418; the owner, 2026-12-31 19:37 PT: «这个界面我第一眼看是完全不理解的»).
+//   A CONVERSATION (`convHtml`): the icon of its program stands directly before its name, always, and what it does now stands beside it in words, by the one reading of every place (./conv-now.js). Whoever leads has the word for it, the same as in the list at the left.
+// What one is called and what it does is read from the page's own list, and what the hub alone knows of it (who opened it, its rights) from GET /api/teams/:id.
+import { escHtml } from './utils.js';
+import { t, tc } from './i18n.js';
+import { num } from './page-time.js';
+import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
+import { busy, paintNow, waits } from './conv-now.js';
+import { sameConversation } from '../task-membership.js';
+
+const backendOf = (key) => String(key || '').split(':')[0] || 'claude';
+
+/** what one of them does, in the few kinds that a list of them goes by → 'you' | 'work' | 'stopped' | 'away' | 'rest' */
+export const isOf = (m) => (waits(m.now) ? 'you' : busy(m.now.does) ? 'work' : m.now.does === 'stopped' || m.now.does === 'away' ? m.now.does : 'rest');
+/**
+ * THE TEAM NOW → { app, id, lead, members: everybody of it, whoever leads first, the others in the order of the team, which stands still, all: { now, works, waits }, who(key) }; a member's `now` is what it does (../conv-now.js).
+ * `facts`: the team as GET /api/teams/:id gave it; `called(m)`: what one is called here. One look at the lists for one drawing
+ */
+export function castOf(app, facts, called) {
+  const sb = app.sidebar, listed = (key) => (sb._allSessions || []).find((s) => sameConversation(sb._memberKey(s), key)) || null, said = ((sb._taskById(facts.id) || {}).led || {}).members || [];
+  const all = facts.members.map((f) => { const s = listed(f.key), r = said.find((x) => sameConversation(x.key, f.key)) || {}; return { key: f.key, s, facts: f, name: called(f), lead: !!f.lead, away: !!s && sb.isArchived(s), for: f.for || '', by: f.by || null, at: r.at || 0, backend: (s && s.backend) || backendOf(f.key), cwd: (s && s.cwd) || '', runs: f.runs, now: s ? sb._nowOf(s) : { does: f.runs ? 'on' : 'stopped', at: null } }; });
+  const members = [...all.filter((m) => m.lead), ...all.filter((m) => !m.lead)];
+  return { app, id: facts.id, lead: members.find((m) => m.lead) || null, members, all: { now: members.length, works: members.filter((m) => isOf(m) === 'work').length, waits: members.filter((m) => isOf(m) === 'you') }, who: (key) => members.find((m) => sameConversation(m.key, key)) || null };
+}
+
+/** so many of a team, in words, and in the ONE word that the list at the left has for them too (three who looked once found «members», «conversations» and «sessions» for the same thirty) */
+export const membersWords = (n) => (n === 1 ? tc('team', '{n} member', { n: num(n) }) : tc('team', '{n} members', { n: num(n) }));
+/** the word of whoever leads the team, the same as on its card in the list */
+export const leadBadge = () => `<span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>`;
+/** the icon of its program: it stands directly before a name, and nowhere by itself */
+const icons = new Map(); export const iconHtml = (m) => { const k = m.backend || backendOf(m.key); if (!icons.has(k)) icons.set(k, `<span class="tw-ic" role="img" aria-label="${escHtml(getBackendMeta(k).label)}">${(createBackendIconHtml(k) || '').replace(/ (title|aria-label)="[^"]*"/g, '')}</span>`); return icons.get(k); };   // (made once a program: a list asks for it at every drawing)
+/** …the same as an element, for the parts of the window that are not written as text (the talk) */
+export const iconEl = (key) => { const x = document.createElement('span'); x.innerHTML = iconHtml({ key }); return x.firstElementChild || x; };
+/** …AND ITS NAME BEHIND IT. `act` '': no press; `lead`: it is said that it leads the team */
+export const convHtml = (m, { act = 'p-conv', lead = false } = {}) => {
+  // ui-words: the name of an element of the page, not a word on it
+  const el = act ? 'button type="button"' : 'span'; return `<${el} class="tw-conv"${act ? ` data-act="${act}"` : ''} data-key="${escHtml(m.key || '')}">${iconHtml(m)}<span class="tw-nm">${escHtml(m.name || '')}</span></${act ? 'button' : 'span'}>${lead ? leadBadge() : ''}`;
+};
+/** what one asks the person, as the press that leads there, and the word that says so (of a question alone two of two asked where it is answered) */
+export const askedHtml = (question) => `<span>${escHtml(question)}</span><b>${escHtml(tc('team', 'Answer'))}</b>`;
+/** the place of its state in a line that is written as text, and what stands in it now: painted by the one hand that paints it everywhere. `brief`: without how long one works or rests, for what is asked of a list is who works; the panel of one says it. A press on one that waits for the person leads to what it waits for */
+export const nowSlot = (m) => `<span class="tw-now" data-now="${escHtml(m.key)}"></span>`;
+/** WHAT COMES NEXT OF ITSELF, behind the state in the panel of one (`nextSlot`): «at rest» and «stopped» alone were two words for one thing to most of six who looked once. Of one at work nothing, and of one that has an hour the state says it */
+const NEXT = { rests: (c, m) => (m.now.until ? '' : tc('team', 'a message sets it to work')), stopped: () => tc('team', 'takes up work once it is resumed'), lead: (c) => (c.lead ? tc('team', 'till {name} answers', { name: c.lead.name }) : ''), queue: (c, m) => (m.now.until || m.now.limit ? '' : tc('team', 'goes on once it is let go on')) };
+/** …one that is stopped and has a question open says that it waits for the person, and is stopped all the same */
+export const nextWords = (c, m) => { const is = m && !m.away ? (!m.runs && waits(m.now) ? 'stopped' : m.now.does) : ''; return Object.hasOwn(NEXT, is) ? NEXT[is](c, m) : ''; }, nextSlot = (m) => `<span class="tw-next" data-next="${escHtml(m.key)}"></span>`;
+export function fillNow(c, root, { brief = true } = {}) { for (const el of root.querySelectorAll('[data-now]')) { const m = c && c.who(el.dataset.now); if (!m) { el.replaceChildren(); el._now = ''; continue; } const n = m.now; paintNow(el, n, { brief, press: waits(n) && m.s ? () => c.app.sidebar._toWhatWaits(m.s) : null }); } for (const el of root.querySelectorAll('[data-next]')) { const words = nextWords(c, c && c.who(el.dataset.next)); if (el.textContent !== words) el.textContent = words; } }
+
+/** AN ARCHIVE TAKEN BACK BRINGS IT BACK INTO ITS TEAM TOO: as the archive lands the hub takes whoever does not run off the team's list, and nothing puts one on it again as the mark goes («审查», 2027-01-01: pressed for a stopped one, it was out of the archive and gone from its team).
+ *  Looked at for a moment, for the hub may take it off only now; and it ends once this page's own list has it again, for a chat that is opened sooner is of no team and stands by itself (./team-talk.js seatFor) */
+export async function backAgain(app, teamId, key, { looks = 8, everyMs = 400 } = {}) {
+  const sb = app.sidebar, row = () => (sb._allSessions || []).find((s) => sameConversation(sb._memberKey(s), key)) || key, inIt = () => ((sb._taskById(teamId) || {}).sessions || []).some((k) => sameConversation(k, key)); let asked = false;
+  if (sb.isArchived(row())) sb.toggleArchive(row());
+  for (let n = 0; n < looks; n++) { await new Promise((r) => setTimeout(r, everyMs)); if (inIt()) { if (asked) return; } else if (!asked) { asked = true; n = 0; await sb._taskBind(teamId, row()); } }
+}

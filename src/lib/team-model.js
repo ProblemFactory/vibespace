@@ -47,8 +47,6 @@ export const asListed = (status) => (status && status.past ? null : status && st
 /** …the turn of a row of what runs, as the hub's list has it: a terminal's says «idle» there whatever it does, for nobody follows it (src/server/turn-facts.js turnKnown). A row that is not on this page's list yet says nothing */
 export const turnOf = (w) => (!w ? '' : w.mode === 'chat' ? w.turn || 'idle' : null);
 export { calledOf };   // (what one of a team is called: src/session-name.js, for the hub lays out the chart by the same names)
-/** WHOEVER WAITS FOR THE PERSON STANDS FIRST, the others behind it in the order they have; in place. `waits(row)` */
-export function waitsFirst(rows, waits) { const at = new Map(rows.map((s) => [s, waits(s) ? 0 : 1])); return rows.sort((a, b) => at.get(a) - at.get(b)); }
 
 // ── THE LIMITS, AS A FORM HOLDS THEM ──
 /** …a copy that may be changed: what is not named has its usual value, and each program of `agents` has a row */

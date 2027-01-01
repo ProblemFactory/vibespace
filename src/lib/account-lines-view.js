@@ -17,4 +17,6 @@ const OWN = [['claude', '_usageGlobal', '__global__'], ['codex', '_usageCodexGlo
 /** …and those of every other machine (`app._machineOwn`, from the page's last look at each: { host, name, backend }), that machine being named: a subscription is one, wherever somebody signed in */
 export const ownSignIns = (app) => [...OWN.filter(([, at]) => { const x = app[at] || {}; return x.loggedIn && !x.accountId; }).map(([backend, , id]) => ({ id, own: true, name: t(billingRow(backend).cliLogin), type: 'subscription', backend, loggedIn: true })),
   ...(app._machineOwn || []).map((x) => ({ id: `${x.host}:${x.backend}`, own: true, host: x.host, name: x.name, type: 'subscription', backend: x.backend, loggedIn: true }))];
+/** on whose allowance a program of this computer runs that was given no account: the account of the list that its own sign-in is, or that sign-in by itself (`ownSignIns`) → its id | null: it has none, or the page does not know */
+export const ownIdOf = (app, backend) => { const [, at, id] = OWN.find(([b]) => b === backend) || [], x = (at && app[at]) || {}; return x.loggedIn ? x.accountId || id : null; };
 export const linesOf = (app, now, unread, held) => accountLines({ accounts: [...ownSignIns(app), ...(((app._accounts || {}).accounts) || [])], usageOf: (a) => usageOn(app, a), unread, held, now, pair: estDisplayPair });

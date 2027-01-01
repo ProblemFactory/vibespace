@@ -419,6 +419,7 @@ const I_RECV = {
   'src/rate-limit-capture.js|e': ['error', 'r13008 (2): the capture\'s catch — its error field, which the engine\'s lane and demotion lines and the weekly-lanes unfold\'s report print'],
   'src/server/channels-wiring.js|e': ['error', 'row B-5418: the teams\' rooms that were not settled, in the journal by the error\'s CODE, else its NAME; never its message'],
   'src/server/room-starts.js|r': ['error', 'row B-5418: why a member was not started by what the person wrote to it, as the start itself answered it (src/server/inbox-reopen.js, the ladder): a refusal\'s own sentence, no word of any message'],
+  'src/lib/team-window.js|m': ['session', 'row B-5418: a conversation\'s name'],
   'src/routes/team-agent.js|e.constructor': ['error', 'row B-5418: an act of an agent in its team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/routes/teams.js|e.constructor': ['error', 'row B-5418: an act of the person on a team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/server/mounts-plugins-wiring.js|e': ['error', 'row B-5418: with whom a member\'s request lies was not told to the pages, in the journal by the error\'s CODE, else its NAME; never its message'],

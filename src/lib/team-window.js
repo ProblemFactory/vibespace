@@ -1,22 +1,22 @@
-// A TEAM'S WINDOW (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design; the owner's words of 2026-12-31): the one place of a team, one window each. Four parts, by name at its head: the talk (./team-talk.js), its members, its chart (./team-chart-view.js), and its settings,
+// A TEAM'S WINDOW (row B-5418; 主开发 r18278 / r18281 / r18288 after the owner's picture, lane bl-design; the owner's words of 2026-12-31): the one place of a team, one window each. Four parts, by name at its head: the talk (./team-talk.js), its members (./team-members.js, and beside them the panel of one: ./team-panel.js), its chart (./team-chart-view.js), and its settings,
 // which hold from the moment they are changed. What the group is (its name, where it belongs, what it is about) is read from the page's own list and written by the group's own door; who is in it, the limits and what the person allowed is asked of
-// GET /api/teams/:id, at the opening and whenever the group or one of its conversations moved.
+// GET /api/teams/:id, at the opening and whenever the group or one of its conversations moved. At the right of the head stands what the accounts have left that the team runs on (./team-room.js).
 // WHAT THE PERSON DOES WITH A MEMBER is what a conversation's card does, by the same doors (./session-card.js): open, stop, resume, archive. WHO LEADS is changed here alone, over the one this page showed.
-import { escHtml, fetchJson, showConfirmDialog, showToast } from './utils.js';
+import { escHtml, fetchJson, showConfirmDialog, showContextMenu, showToast } from './utils.js';
 import { t, tc } from './i18n.js';
 import { registerWindowType, svgIcon16 } from './window-types.js';
-import { runCommand } from './contributions.js';
+import { menuItems, runCommand } from './contributions.js';
 import { rowContext } from './session-card.js';
 import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsStand, placeNow, turnOf, waitsFirst } from './team-model.js';
+import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsStand, placeNow } from './team-model.js';
 import { groupsListed, parentsField } from './group-picker.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
-import { askRights, managesSome, rightChips, speaksFirst } from './team-managing.js';
+import { askRights, managesSome, speaksFirst } from './team-managing.js';
 import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
@@ -25,9 +25,14 @@ import { convNow, nowWords } from './conv-now.js';
 import { answerLine, answersOf, onAnswers } from './lead-asks.js';
 import { techFoldHtml } from './plain-words.js';   // THE door of a fold
 import { clockOf } from './page-time.js';
+import { backAgain, castOf, fillNow, isOf } from './team-cast.js';
+import { columnsIn, listHtml, membersHtml } from './team-members.js';
+import { panelOf } from './team-panel.js';
+import { accountsHtml, accountsNow, farNow, roomBox } from './team-room.js';
+import { pressOn, sayUndo } from './team-bits.js';
 
 const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
-const LIST_MS = 300;   // a burst of lists is one look
+const LIST_MS = 300, EDGE = 28, PANEL = 336, SHEET = 760;   // a burst of lists is one look · what stands beside the columns of the members · as wide the panel of one is, and up to this width of the window it lies over them as a sheet (public/style.css has both)
 const url = (id, tail = '') => `/api/teams/${encodeURIComponent(id)}${tail}`;
 const ask = (id, tail, body, method = 'POST') => fetchJson(url(id, tail), { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const option = (value, words, { on = false, off = false } = {}) => `<option value="${escHtml(value)}"${on ? ' selected' : ''}${off ? ' disabled' : ''}>${escHtml(words)}</option>`;
@@ -74,6 +79,26 @@ export async function setLead(app, facts, key) {
   showToast(t('“{name}” leads the team now', { name: nameOf(app, { key: r.lead || key }) })); return true;
 }
 
+const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
+/** IS ANYTHING LOST OR CUT SHORT AS IT IS ARCHIVED: it is at work, or a right goes with it. Then it is asked first, and the press says so with its dots. (`runs`: one that is stopped with its question open does nothing that could go on) */
+const archiveAsks = (app, m) => !!m.s && ((m.runs && ['work', 'you'].includes(isOf(m))) || !!(app.sidebar._awayWords?.([m.s]) || []).length);
+/** WHAT A PRESS IN THE PANEL DOES WITH ONE OF A TEAM, by the same doors as its card (./session-card.js). `moved()`: the page reads the team again */
+async function memberDoes(app, facts, m, name, { moved }) {
+  const sidebar = app.sidebar, { id } = facts, s = m.s; if (['rights', 'told'].includes(name) && sidebar._taskById(id)?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
+  if (name === 'rights') return askRights({ teamId: id, member: m.facts, name: m.name, others: facts.members.filter((x) => !x.lead && !sameConversation(x.key, m.key)).map((x) => ({ key: x.key, name: nameOf(app, x) })), nameOf: (key) => nameOf(app, facts.members.find((x) => sameConversation(x.key, key)) || { key }), moved });
+  if (name === 'told') return askTold({ teamId: id, member: m.key, name: m.name, moved });
+  if (!s) return name === 'archive' ? void sidebar.toggleArchive(m.key) : void showToast(t('“{name}” is not on this page’s list of conversations now', { name: m.name }), { type: 'error' });   // (one that ended before its first turn: its program kept no record and no list has it, so it is archived by its name)
+  const x = rowContext(app, s); if (name === 'resume') return app.resumeSession(s.sessionId, s.cwd, x.customName || s.name, { ...x.agentOpts });
+  if (name === 'out') { if (await showConfirmDialog({ title: t('Take {name} out of the team?', { name: m.name }), message: [t('Its conversation goes on by itself.'), ...(sidebar._rightsAwayWords?.([s]) || [])], confirmText: tc('team', 'Take out') }) && await sidebar._taskUnbind(id, s)) moved(); return undefined; }
+  const away = sidebar.isArchived(s), lost = name === 'archive' && !away ? sidebar._awayWords?.([s]) || [] : [];
+  if (name === 'archive' && !away && !lost.length && archiveAsks(app, m) && !(await showConfirmDialog({ title: t('Archive {name}?', { name: m.name }), message: [t('What it does now goes on until you stop it. It can be brought back any time.')], confirmText: t('Archive') }))) return undefined;
+  // (in the words of the press that led here: «ends, and goes on when you resume it», and then «the process will be killed» in red, turned three of three readers back)
+  if (name === 'stop') x.endSays = { title: t('Stop it'), message: [t('{name} stops here. Its work stands still until you resume it.', { name: m.name }), t('What it runs in the background ends too.')], confirmText: t('Stop it'), danger: false };
+  await runCommand(COMMAND[name], x); moved();
+  // (a right that went with it does not come back, and that was asked before: of such a one nothing is offered that would not bring it back as it was)
+  if (name === 'archive' && !away && !lost.length && sidebar.isArchived(s)) sayUndo(t('{name} is archived', { name: m.name }), () => backAgain(app, id, m.key).then(moved)); return undefined;
+}
+
 const windowIs = (app, id) => [...app.wm.windows.values()].find((w) => w._teamId === id) || null, FAR_MS = 100, FAR_TRIES = 30;
 /** ITS WINDOW WAITS ON A DESKTOP THAT THIS PAGE HAS NOT BUILT (a page just loaded has built the one on show alone) → where, or null. A second window here would part the team from the chats that sit in the first */
 export const waitsFar = (app, id) => (windowIs(app, id) ? null : app.desktopManager?.heldElsewhere?.((w) => (w.openSpec?.action === 'openTeam' || w.openSpec?.action === 'openTeamTalk') && w.openSpec.teamId === id) || null);
@@ -101,12 +126,17 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const stood = guest || (key && windowOf(app, key)), box = stood && !stood._tabChain && !stood.isMinimized && !stood._hiddenByDesktop ? stood.element : null, whole = !!box && stood.isMaximized; if (key) room = key.slice(key.indexOf(':') + 1);
   const win = app.wm.createWindow({ title: task()?.title || t('Team'), type: 'team', syncId, openSpec, ...(box && !whole ? inPlaceOf({ x: box.offsetLeft, y: box.offsetTop, width: box.offsetWidth, height: box.offsetHeight }, SIZE, app.wm._workspaceBox?.()) : SIZE) }); if (whole) { app.wm.witnessGeometry(win.id); app.wm.toggleMaximize(win.id); } win._teamId = id;
   const root = document.createElement('div'); root.className = 'team-w';
-  root.innerHTML = '<div class="team-w-top"><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-head"></div></div><div class="team-w-body"></div>'; win.content.appendChild(root);
-  const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body');
+  root.innerHTML = '<div class="team-w-top"><div class="sidebar-subtabs team-w-tabs" role="tablist"></div><div class="team-w-head"></div></div><div class="team-w-note" role="note"></div><div class="team-w-mid"><div class="team-w-body"></div></div>'; win.content.appendChild(root);
+  const head = root.querySelector('.team-w-head'), tabs = root.querySelector('.team-w-tabs'), body = root.querySelector('.team-w-body'), mid = root.querySelector('.team-w-mid'), noteAt = root.querySelector('.team-w-note');
   let named = at === 'settings' ? row : null, facts = null, no = null, known = false, turn = 0, closed = false, timer = null, sheet = null, chart = null;   // `facts`: the hub's answer; `no`: why there is none; `known`: it stood on this page's list, which hears of a new one a moment after the hub's answer; `sheet`: the settings as they are drawn, kept while something else stands there, with what was typed in them; `chart`: the picture, kept likewise; `named`: the one of the settings that a link asked for (src/internal-link.js), till it is shown
 
-  // what each may use (./team-uses.js), under its line where it was asked for; where it was given by name is that conversation's Properties
-  const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (anew) { if (at === 'members') body._html = null; else chart?.anew(); } draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
+  // what each may use (./team-uses.js), behind a press in its panel, and beside its card on the chart; where it was given by name is that conversation's Properties
+  const uses = usesOf(id, { press, leadOf: () => facts && facts.lead, drawn: (anew) => { if (at === 'members') return panel.used(); if (anew) chart?.anew(); return draw(); }, props: (key) => { const s = rowOf(sidebar, key); if (s) return app.openSessionProps(s, { section: 'may-use' }); return openChatOf(app, key, nameOf(app, facts.members.find((m) => m.key === key) || { key })); } });
+
+  /** who is in it now, as this page has it (./team-cast.js) | null: not known yet */
+  const cast = () => (facts ? castOf(app, facts, (m) => nameOf(app, m)) : null);
+  /** THE PANEL of one of them, beside the members */
+  const panel = panelOf({ cast, uses, says: (m) => saysOf(m.facts, { panel: true }), does: (m, name) => memberDoes(app, facts, m, name, { moved: read }), asks: (m) => archiveAsks(app, m), open: (m) => openRow(app, m.s), card: (m, p) => showContextMenu(p.x, p.y, menuItems('session-card', { ...rowContext(app, m.s), card: null, event: { clientX: p.x, clientY: p.y } })), moved: () => { root.classList.toggle('paneled', !!panel.sel()); if (at === 'members') draw(); } }); mid.append(panel.el);
 
   // the talk stands from the window's beginning to its end, whichever part is shown: whoever sits in it is a window (./team-talk.js)
   const talk = talkOf(app, win, id, { room, laid, comes, takes: !!key, guest, spec: openSpec, shows: at === 'talk' }); root.appendChild(talk.el); win._teamTalk = talk;
@@ -133,43 +163,47 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   };
   /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something. Of one that is archived and runs both, too: it runs on under that mark, which a resume does not take back either. (Its dot stays quiet) */
   const wordsOf = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s), n = nowOf(m), runs = m.runs; return [away ? t('archived') : runs || n.does === 'stopped' ? null : t('stopped'), (runs || !away) && !(away && n.does === 'stopped') ? nowWords(n) : null].filter(Boolean).join(' · '); };
-  const inWord = (m) => `<span class="team-w-does">${escHtml(wordsOf(m))}</span>`;
   /** …said anew in place as it moves, and each while, for the times go on: nothing else of the list does */
-  const finer = () => { if (!facts || body.hidden) return; if (at === 'members') for (const e of body.querySelectorAll('[data-key] .team-w-does')) { const key = e.closest('[data-key]').dataset.key, m = facts.members.find((x) => x.key === key), words = m ? wordsOf(m) : '', dot = e.closest('.team-w-m')?.querySelector('.team-dot'); if (m && e.textContent !== words) e.textContent = words; if (m && dot && !sidebar.isArchived(rowOf(sidebar, key) || {})) dot.dataset.does = doing(m) || 'off'; } else if (at === 'chart') chart?.follow(); };
+  const finer = () => { if (!facts || body.hidden) return; heads(); if (at === 'members') { fillNow(cast(), body); panel.finer(); } else if (at === 'chart') chart?.follow(); };
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
-  const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
   const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && m.runs ? press('stop', t('Stop')) : s && !away ? press('resume', t('Resume')) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
   const rowsOfTeam = () => task() || {}, ledOpen = new Set(); onAnswers(() => { body._html = null; draw(); }, win._listenerCtl.signal);
-  /** what is to be said of one, under its line and beside its card */
-  const saysOf = (m) => {
+  /** what is to be said of one, in its panel (`panel`: what stands there in a form of its own is left out) and beside its card on the chart */
+  const saysOf = (m, { panel: inPanel = false } = {}) => {
     const says = []; if (m.lead) return '';
     if (m.more) says.push(`<div class="team-w-says">${m.more === 'unknown' ? escHtml(t('In which permission mode it runs is not known here, so it may do more without asking you than its lead.')) : `${escHtml(t('It may do more without asking you than its lead, until its next start.'))} ${press('restart', t('Restart now'))}`}</div>`);
     if (m.picked) says.push(`<div class="team-w-says">${escHtml(t('You picked its permission mode by hand, and that stands, whatever its lead may do.'))}</div>`);
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
-    if (toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
+    if (!inPanel && toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
     for (const q of app.sessionAsks?.withLead?.(m.key) || []) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Asks the lead: {question}', { question: q }))}</div>`);   // (…none of the person's, who may read all of it here)
     const asks = (rowsOfTeam().led || {}).asks; for (const r of (asks ? asks.rows : []).filter((x) => x.with === 'lead' && sameConversation(x.key, m.key)).slice(0, 1)) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Its program asks whether it may, and the lead has it: {time}', { time: clockOf(r.since) }))}</div>`);
     { const l = answersOf(rowsOfTeam(), m.key); says.push(techFoldHtml(l.map((a) => answerLine(t, a)), { summary: t('What the lead answered its program for you: {n}', { n: l.length }), open: ledOpen.has(m.key), className: 'team-w-says team-w-answers' })); }   // (each of them can be looked up: what, yes or no, when; none of them = no fold)
-    if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
+    if (!inPanel && m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
     return says.join('');
   };
-  function memberHtml(m, on) {
-    const s = rowOf(sidebar, m.key), does = doing(m), away = !!s && sidebar.isArchived(s), acts = `${doesTo(m)}${uses.button(m)}`;
-    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(m)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${saysOf(m)}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
-  }
   /** what holds while the lead is stopped: a right that a member was given does not hang on whether the lead runs */
   const leadStops = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m)).map((m) => nameOf(app, m)); return some.length ? t('The lead is stopped. Until it runs again, only who has a right to it opens, directs or ends members: {names}', { names: some.join(t(', ')) }) : t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'); };
   /** …and while it runs in a terminal: nobody opens members or changes a mode then, for that is held to the lead's own, and what a member has a right to end it ends */
   const leadTyped = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m, ['end'])).map((m) => nameOf(app, m)); return some.length ? t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens members or changes their mode, and only who has a right to it stops or archives them: {names}', { names: some.join(t(', ')) }) : t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'); };
   const NOBODY_LEADS = () => t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.');
-  function membersHtml() {
-    const lead = facts.members.find((m) => m.lead), on = live(), rest = waitsFirst(facts.members.filter((m) => !m.lead), (m) => doing(m) === 'waits');
-    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(lead)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(leadStops())}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(leadTyped())}</div>` : ''}${uses.html(lead)}</div>`
-      : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(NOBODY_LEADS())}</span>${press('swap', t('Choose a lead…'))}</div>`;
-    return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
-  }
+  /** WHAT IS TO BE SAID OF THE WHOLE TEAM over its members, and the press that mends it: nobody leads it, its lead is stopped, or runs in a terminal, where it leads nobody (the chart says it in its own room) */
+  const noteHtml = () => { const lead = facts.members.find((m) => m.lead); return task()?.archived ? '' : !lead ? `<span>${escHtml(NOBODY_LEADS())}</span>${press('swap', t('Choose a lead…'))}` : !lead.runs ? `<span>${escHtml(leadStops())}</span>${rowOf(sidebar, lead.key) ? press('resume-lead', t('Resume')) : ''}` : lead.terminal ? `<span>${escHtml(leadTyped())}</span>` : ''; };
+  // ── the members ──
+  let found = '', only = false, cols = 0, told = '';   // `only`: those at work alone, till the press again or till nobody works any more
+  /** as wide as the members may be: where the panel of one has room beside them it takes its part, and they stand in as many columns as are left (laid over the last one, with the others pushed aside, two of two missed whoever had gone out of sight, the lead among them) */
+  const beside = () => !!panel.sel() && mid.clientWidth > SHEET, room1 = () => mid.clientWidth - EDGE - (beside() ? panel.el.offsetWidth || PANEL : 0);
+  /** the one that the panel is of is brought into sight, once: above it, where it is a sheet over them */
+  const covers = () => {
+    const is = panel.sel() || '', sheet = !!is && !beside(); mid.style.setProperty('--tw-under', sheet ? `${panel.el.offsetHeight + 12}px` : ''); if (is === told) return; told = is; const one = is && body.querySelector('.tw-row.sel'); if (!one) return;
+    const z = mid.getBoundingClientRect().width / mid.offsetWidth || 1, at = one.getBoundingClientRect(), of = body.getBoundingClientRect(), down = at.bottom - (sheet ? panel.el.getBoundingClientRect().top : of.bottom), up = at.top - of.top; if (down > 0) body.scrollTop += Math.ceil(down / z) + 6; else if (up < 0) body.scrollTop += Math.floor(up / z) - 6;
+  };
+  /** the names that are looked for: the list alone is written anew, for the hand is in the field above it */
+  const relist = () => { const c = cast(), old = body.querySelector('.tw-cols'); if (!c || !old) return; const made = document.createElement('div'); made.innerHTML = listHtml(c, { cols, sel: panel.sel(), q: found, works: only }); old.replaceWith(made.firstElementChild); fillNow(c, body); body._html = null; };
+  body.addEventListener('input', (e) => { if (!e.target.matches('[data-find]')) return; found = e.target.value.trim(); relist(); covers(); });
+  body.addEventListener('contextmenu', (e) => { if (at === 'members') panel.menu(e); });
+  const sized = new ResizeObserver(() => { if (!closed && at === 'members' && columnsIn(room1()) !== cols) draw(); }); sized.observe(mid);
 
   /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, and what the members' part does */
   const picture = () => {
@@ -218,31 +252,35 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     return { el, follow, resend: (k) => SEND[k](), mark: (row) => (ed ? ed.mark(row) : null) };
   }
 
+  /** THE HEAD: what is wrong with it, and what the accounts have left that it runs on. Where it runs on none that this page knows, to which Task Groups it belongs, which stands in its settings too */
+  let accounts = null; const heads = () => {
+    const g = task(); if (!g) return; const up = parentsStand(g, (p) => sidebar._taskById(p)).map((p) => sidebar._taskById(p)), runsOn = facts && !g.archived ? accountsHtml(accountsNow(app, cast())) : '';
+    put(head, `${up.length && !runsOn ? `<span class="team-w-of">${escHtml(groupsListed(up))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}${runsOn}`); accounts?.draw();
+  };
   function draw() {
     if (closed) return; const g = task(), v = windowVerdict(g, { loaded: sidebar._tasksLoaded, unread: sidebar._tasksUnread }); known = known || !!g; if (v === 'gone' && known) { app.wm.closeWindow(win.id); return; }
-    const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); body.hidden = said; talk.el.hidden = !said;
-    if (g) {
-      app.wm.setTitle(win.id, g.title); const up = parentsStand(g, (p) => sidebar._taskById(p)).map((p) => sidebar._taskById(p));
-      put(head, `${up.length ? `<span class="team-w-of">${escHtml(groupsListed(up))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
-    }
+    const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); mid.hidden = said; body.hidden = said; talk.el.hidden = !said;
+    if (g) { app.wm.setTitle(win.id, g.title); heads(); }
     was = seen();
     put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}</button>`).join(''));
+    root.dataset.at = at; put(noteAt, !wait && at === 'members' ? noteHtml() : ''); panel.el.classList.toggle('off', !!wait || at !== 'members');
     const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
     if (said) return void talk.follow();
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
-    if (at === 'members') { put(body, `<div class="team-w-members">${membersHtml()}</div>`); finer(); return; }
+    if (at === 'members') { const c = cast(); if (!c.all.works) only = false; cols = columnsIn(room1()); put(body, membersHtml(c, { cols, sel: panel.sel(), q: found, only })); fillNow(c, body); panel.draw(); covers(); return; }
     if (pic) { chart = chart || picture(); if (chart.el.parentNode !== body) { body._html = null; body.replaceChildren(chart.el); } chart.follow(); chart.shown(true); return; }
     sheet = sheet || settings(); if (sheet.el.parentNode !== body) { body._html = null; body.replaceChildren(sheet.el); } sheet.follow(); if (named && facts) { const k = named; named = null; requestAnimationFrame(() => { const b = closed ? null : sheet.mark(k); if (!b) return; const c = body.getBoundingClientRect(), r = b.getBoundingClientRect(); body.scrollTop += r.top - c.top - Math.max(0, (body.clientHeight - r.height) / 2); }); }   // (a frame later: it may have been put away till now. The page behind the window never scrolls by it)
   }
 
   // ── what a press does ──
-  const setTab = (k, one = null) => { at = k; named = one; if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
+  const setTab = (k, one = null) => { at = k; named = one; if (k !== 'members') panel.close(); if (k === TABS[0]) delete openSpec.tab; else openSpec.tab = k; draw(); talk.shown(k === 'talk'); };
   let asks = false; const once = async (fn) => { if (asks) return; asks = true; try { if (await fn()) read(); } finally { asks = false; } };   // (who leads: one question at a time, the hub is asked before it opens)
-  const COMMAND = { stop: 'session.terminate', archive: 'session.toggleArchive', restart: 'session.restart' };
   async function act(name, el) {
     if (name.startsWith('tab-')) { setTab(name.slice(4)); return at === 'talk' ? talk.pressed() : undefined; } if (name === 'again') return read(); if (name === 'unarchive') return void sidebar._taskUpdate(id, { archived: false }).then(() => read()); if (!facts) return undefined;
     const holds = el.closest('[data-key]'), key = holds && holds.dataset.key;
     if (name === 'back') { const r = await ask(id, '/folders', { folder: holds.dataset.folder, ...(holds.dataset.agent ? { agent: holds.dataset.agent } : {}) }, 'DELETE'); if (!r || !r.ok) showToast(teamNo(r), { type: 'error' }); return read(); }
+    if (name === 'works') { only = !only; body.scrollTop = 0; return draw(); } if (name.startsWith('p-')) return panel.act(name, el); if (name === 'room') { accounts = roomBox(el, () => accountsNow(app, cast()), () => farNow(app, cast())); return undefined; }
+    if (name === 'resume-lead') { const s = rowOf(sidebar, facts.lead), c = s && rowContext(app, s); return s ? app.resumeSession(s.sessionId, s.cwd, c.customName || s.name, { ...c.agentOpts }) : undefined; }
     if (name.startsWith('c-')) return chart.act(name, el); if (name === 'uses' || name.startsWith('use-')) return uses.act(name, el);
     if (['swap', 'lead', 'rights', 'told'].includes(name) && task()?.archived) return void showToast(teamNo({ code: 'team_away' }), { type: 'error' });
     if (name === 'rights') { const m = facts.members.find((x) => x.key === key); return m && !m.lead ? askRights({ teamId: id, member: m, name: nameOf(app, m), others: facts.members.filter((x) => !x.lead && x !== m).map((x) => ({ key: x.key, name: nameOf(app, x) })), nameOf: called, moved: read }) : undefined; }
@@ -256,13 +294,13 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     await runCommand(COMMAND[name], c); return undefined;
   }
   root.addEventListener('toggle', (e) => { const d = e.target, key = d.classList?.contains('team-w-answers') && d.closest('[data-key]')?.dataset.key; if (key) ledOpen[d.open ? 'add' : 'delete'](key); }, true);   // (the list stays open as it is drawn anew)
-  root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && root.contains(b) && !b.disabled) act(b.dataset.act, b); });
+  root.addEventListener('click', (e) => { const b = pressOn(e, '[data-act]'); if (b && root.contains(b) && !b.disabled) act(b.dataset.act, b); });
 
   // ── what moves it ──
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   app.ws.onGlobal(heard); convNow(app).on(finer, win._listenerCtl.signal); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
-  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
+  const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); sized.disconnect(); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); talk.begin(); return win;   // (whoever the talk opens comes by the one rule, which asks this window for its parts: it is whole by now)
 }
 

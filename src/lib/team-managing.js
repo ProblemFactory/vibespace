@@ -1,13 +1,14 @@
-// WHAT ONE OF A TEAM MAY DO TO THE OTHERS, ON THE TEAM'S OWN PAGE (row B-5418; 主开发 r18278 after the owner's picture, lane bl-design): the chips under a member, and the form behind «Change its rights…».
+// WHAT ONE OF A TEAM MAY DO TO THE OTHERS, ON THE TEAM'S OWN PAGE (row B-5418; 主开发 r18278 after the owner's picture, lane bl-design): the lines in its panel, and the form behind «Change its rights…».
 // The hub says how it stands (GET /api/teams/:id, `rights` of each member: src/server/team-manage.js rowsFor) and is asked to save it (POST …/rights): ALL that this member has from the lead's place, over the stamp of
 // what was read. What another member gave it stands beside, each with a press that takes it back (DELETE …/rights): it hangs on that member and is no row of this form.
 //   A LIST WITH NOBODY TICKED gives nothing, and the form says so where it stands.
 //   CHANGED ELSEWHERE MEANWHILE, nothing is saved: what the person changed here stays as it was ticked, with what stands now beside it, and every other line is drawn as it stands. Whoever came, left or leads since is on the lists as it is now.
 import { createModalShell, escHtml, fetchJson, showToast } from './utils.js';
 import { lateFocus, startNow } from './late-focus.js';
-import { t, resolveLang } from './i18n.js';
+import { t, tc, resolveLang } from './i18n.js';
 import { teamNo } from './team-words.js';
 import { OWN, ACTS, TO_NOBODY } from './team-model.js';
+import { row, table } from './team-bits.js';
 
 const list = (l) => (Array.isArray(l) ? l : []), free = (act) => TO_NOBODY.includes(act), and = (l) => l.join(resolveLang() === 'en' ? ', ' : '、');
 /** each right: its name, and what has to be said beside it */
@@ -31,10 +32,12 @@ export function rightsList(m, nameOf) {
   const r = m.rights || {}, one = (x, by) => ({ name: rightName(x.act), over: free(x.act) ? '' : reach(x.over, nameOf), pass: !!x.pass, by });
   return [...list(r.rows).map((x) => one(x, null)), ...list(r.by).map((x) => one(x, nameOf(x.by)))];
 }
-/** THE CHIPS of one member: a right each, with whom it is over, whose it is where another member gave it, and whether it may be passed on; none is said too */
-export function rightChips(m, nameOf) {
-  const chip = (x) => `<span class="team-w-chip">${escHtml([x.name, x.over, x.by ? t('from “{name}”', { name: x.by }) : '', x.pass ? t('may pass it on') : ''].filter(Boolean).join(' · '))}</span>`, all = rightsList(m, nameOf).map(chip);
-  return `<div class="team-w-chips">${all.join('') || `<span class="team-w-none">${escHtml(t('Manages nobody'))}</span>`}</div>`;
+/** WHAT ONE MAY DO TO THE OTHERS, for its panel: a line for whom, and behind it what it may do there, whose a right is where another member gave it, and whether it may be passed on; that it is nothing is said too. What it may do toward the person is a line of its own.
+ *  (As chips that began with the act, «… · the whole team», three of three read them under «Whom it may direct» as what others may do to this one; and with whom before the act, that head left two of two to find out what the right half is) */
+export function rightRows(m, nameOf) {
+  const by = new Map(), you = [], says = (l) => l.map((x) => `<span class="team-w-may">${escHtml(x)}</span>`).join(''), whom = tc('team', 'What it may do to the others');
+  for (const x of rightsList(m, nameOf)) { const l = x.over ? by.get(x.over) || by.set(x.over, []).get(x.over) : you; l.push([x.name, x.by ? t('from “{name}”', { name: x.by }) : '', x.pass ? t('may pass it on') : ''].filter(Boolean).join(' · ')); }
+  return (by.size ? `<h4>${escHtml(whom)}</h4>${table([...by].map(([k, l]) => row(k, says(l))))}` : table([row(whom, escHtml(tc('team', 'nothing')))])) + table(you.length ? [row(tc('team', 'Toward you'), says(you))] : []);
 }
 /** may it open, direct or end others by a right of its own? `acts`: one of these */
 export const managesSome = (m, acts = ['open', 'end', 'set']) => [...list((m.rights || {}).rows), ...list((m.rights || {}).by)].some((x) => acts.includes(x.act));

@@ -71,5 +71,7 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
   }
   /** the members there are now: what stood open for one that is gone goes with it */
   const only = (keys) => { for (const key of open.keys()) if (!keys.includes(key)) open.delete(key); };
-  return { button, html, has: (key) => open.has(key), show, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
+  /** …the names of the things, for one line (./team-panel.js); null: not read yet */
+  const words = (key) => { const d = open.get(key)?.data; return d ? list(d.things).map(thingWords) : null; };
+  return { button, html, words, has: (key) => open.has(key), show, act, heard, only, drop() { closed = true; clearTimeout(timer); try { sync?.off('grants', '*', onGrant); } catch { /* none */ } } };
 }

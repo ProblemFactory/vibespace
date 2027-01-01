@@ -189,7 +189,7 @@ export function registerSessionCardMenu() {
     run: async (c) => {
       const s = c.s;
       const wg = await wakeGrantDoor(windowRowOf(c.app, s));   // piece 7: the jobs and schedules it owns, each with the person's grant to resume it later (none owned ⇒ today's confirm)
-      const ok = await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: c.displayName }), confirmText: tr('Terminate'), danger: true, extra: wg ? wg.node : null });
+      const ok = await showConfirmDialog({ title: tr('Terminate Session'), message: tr('Terminate session "{name}"? The running agent process will be killed.', { name: c.displayName }), confirmText: tr('Terminate'), danger: true, ...(c.endSays || {}), extra: wg ? wg.node : null });   // (`endSays`: of one of a team, in the words of the press that led here, ./team-window.js memberDoes)
       if (!ok) return;
       if (wg) await wg.save();   // the grants first: a schedule that fires right after the end reads them
       if (windowOf(s)) c.app.endConversation(windowOf(s), undefined, { endTree: true });   // B-70f9 ②: a person's Terminate — the kill, then the notice of its running jobs · B-c134: it ends the background tree
