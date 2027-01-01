@@ -18256,6 +18256,7 @@ export default {
   "Cancel the request to use the page’s other way in, or sign in on your own device. A kept passkey signs in by this profile’s passkey settings; a new one is registered only after you allow it.": "リクエストを取り消すと、ページの別のログイン方法か、自分のデバイスでのサインインが使えます。保存済みのパスキーはこのプロファイルのパスキー設定に従ってサインインし、新しいパスキーはあなたが許可した後にだけ登録されます。",
   "Passkey settings…": "パスキーの設定…",
   // lane ui-needs-a-button (pick 4): acts, install dead ends, the editor, company words
+  "Not reloaded: you typed meanwhile, and your text stays": "再読み込みしませんでした。その間に入力があったため、入力した内容はそのまま残っています",
   "Another program changed this file on disk": "ディスク上のこのファイルが別のプログラムで変更されました",
   "Cache on a network filesystem with no local disk to move it to — the cache needs a local folder": "キャッシュがネットワークファイルシステム上にあり、移せるローカルディスクがありません — キャッシュにはローカルのフォルダーが必要です",
   "Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}": "マウントプログラムは VibeSpace 付属の旧版 {runs} です：固定版 {pin} をインストールできませんでした — {why}",

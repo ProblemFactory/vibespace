@@ -18257,6 +18257,7 @@ export default {
   "Cancel the request to use the page’s other way in, or sign in on your own device. A kept passkey signs in by this profile’s passkey settings; a new one is registered only after you allow it.": "取消这个请求后，可以用网页的其他登录方式，或在你自己的设备上登录。已保存的通行密钥按这个配置的通行密钥设置登录；新的通行密钥只有在你允许后才会注册。",
   "Passkey settings…": "通行密钥设置…",
   // lane ui-needs-a-button (pick 4): acts, install dead ends, the editor, company words
+  "Not reloaded: you typed meanwhile, and your text stays": "没有重新读入：这期间你又打了字，你的字都留着",
   "Another program changed this file on disk": "磁盘上的这个文件已被其他程序修改",
   "Cache on a network filesystem with no local disk to move it to — the cache needs a local folder": "缓存位于网络文件系统上，且没有本地磁盘可迁移——缓存需要一个本地文件夹",
   "Its mount program is VibeSpace's own older copy {runs}: the pinned {pin} could not be installed — {why}": "其挂载程序是 VibeSpace 自带的旧版 {runs}：固定版本 {pin} 未能安装 — {why}",

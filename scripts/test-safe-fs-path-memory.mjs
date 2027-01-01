@@ -1546,6 +1546,7 @@ console.log('①p r2006 / r2198 / r2221 / r2222 (the save\'s laws): A one write 
   const reloadWhileOut = async (body) => { const calls = []; const ed = { _saveOut: true, _reloading: false, editorView: {}, modified: true, filePath: '/scratch-b23e5/dead/notes.md', saveIndicator: { textContent: '', style: {} } };
     const fn = new Function('t', 'fetch', 'showConfirmDialog', 'stillSavingWords', 'fsErrorText', 'ATTENDED_HEADERS', 'EditorSelection', `return async function (opts = {}) {\n${body}\n};`)(tt, async (u) => { calls.push(u); return { json: async () => ({ content: 'x' }) }; }, async () => { calls.push('asked'); return true; }, stillSavingWords, fsErr, H, { cursor: () => ({}) });
     await fn.call(ed, {}).catch(() => {}); return { calls: calls.length, words: ed.saveIndicator.textContent }; };
+  const J3 = JSON.stringify, MOVED = (ce.match(/\n  _docMoved\(update\) \{\n([\s\S]*?)\n  \}\n/) || [])[1], typed = (out) => { const ed = { modified: false, _saveOut: out, saveIndicator: { textContent: '', style: {} } }; new Function('t', `return function (update) {\n${MOVED}\n};`)(tt).call(ed, { docChanged: true }); return ed.modified && ed.saveIndicator.textContent; };   // a letter typed, by the editor's own step
   const RLAW = (RELOAD || '').split('\n').find((l) => l.startsWith('    if (this._saveOut) {')) || '';
   const GUARD = (ce.match(/this\.winInfo\.onCloseRequest = \(o\) => \{\n([\s\S]*?)\n    \}; \}/) || [])[1];
   const guardWhileOut = (body) => { const asked = []; const ed = { modified: true, _saveOut: true, filePath: '/scratch-b23e5/dead/notes.md', winInfo: { id: 'w1' }, app: { wm: { requestClose() {} } }, saveIndicator: { textContent: '', style: {} } };
@@ -1571,7 +1572,7 @@ console.log('①p r2006 / r2198 / r2221 / r2222 (the save\'s laws): A one write 
       && !!gNow && gNow.go === false && gNow.asked === 0 && gNow.words === STILL && !!gR && gR.asked === 1
       && !!dNow && dNow.go === false && dNow.saves === 0 && dNow.asked === 0 && dNow.closed === 0 && dNow.said === STILL && !!dR && dR.saves === 1
       && !!cwNow && cwNow.signals === 1 && cwNow.saves === 0 && !!cwR && cwR.signals === 0 && cwR.saves === 1
-      && ce.includes("self.saveIndicator.textContent = self._saveOut ? '● ' + t('Saving…') : '● ' + t('Unsaved');"),
+      && J3([typed(true), typed(false)]) === J3(['● Saving…', '● Unsaved']),
     `LAW C (lifted): while a save is out, the Reload, the code editor's ✕ and the save-and-close doors (the standalone Ctrl+G window's close) each send nothing, ask nothing and say «${STILL}»; typing keeps the saving word; a close while a save is out waits on it and tells the terminal when it landed (★14); REDs (each line cut): the Reload reads the file; the ✕ asks by the mark; the doors save again; the close does not wait (the terminal never told)`, { rlNow, rlR, gNow, gR, dNow, dR, cwNow, cwR });
   // (4) THE Ctrl+G PANE — its save LIFTED with its declarations; closePane, the lock and the hub stand in
   const doSaveBody = (ee.match(/\n      const doSave = async \(\) => \{\n([\s\S]*?)\n      \};\n\n      saveBtn\.onclick = doSave;/) || [])[1];

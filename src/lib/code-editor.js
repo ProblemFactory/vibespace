@@ -405,9 +405,7 @@ class CodeEditor {
             { key: 'Shift-Alt-f', run: () => { self.format(); return true; } },
           ]),
           // the dirty mark is t('Unsaved') — not t('Modified'): that row is the file list's «修改时间» column (lane ui-language)
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged && !self._reloading) { self.modified = true; self.saveIndicator.textContent = self._saveOut ? '● ' + t('Saving…') : '● ' + t('Unsaved'); self.saveIndicator.style.color = 'var(--yellow)'; }   // r2221 LAW C: typing while a save is out keeps the saving word, the mark beside it
-          }),
+          EditorView.updateListener.of((update) => self._docMoved(update)),
           ...(this._isReadOnly ? [EditorState.readOnly.of(true)] : []),
         ],
       }),
@@ -478,6 +476,12 @@ class CodeEditor {
     } catch {}
   }
 
+  /** The text moved: it is not what the disk has, unless it is the disk's own that is being laid (`_laying`). A read that is out marks nothing off: what is typed meanwhile is the person's (主开发 r20098) */
+  _docMoved(update) {
+    if (!update.docChanged || this._laying) return;
+    this.modified = true; this.saveIndicator.textContent = this._saveOut ? '● ' + t('Saving…') : '● ' + t('Unsaved'); this.saveIndicator.style.color = 'var(--yellow)';   // r2221 LAW C: typing while a save is out keeps the saving word, the mark beside it
+  }
+
   _startFreshnessWatch() {
     if (this._freshTimer || this._isReadOnly) return;
     const check = async () => {
@@ -487,7 +491,7 @@ class CodeEditor {
         const info = await res.json();
         const m = info && !info.error && info.modified ? new Date(info.modified).getTime() : 0;
         if (!m || m <= this._diskMtime || m <= (this._diskKept || 0)) return;
-        if (this.modified) { this._diskSeen = m; this._diskChip.style.display = ''; }
+        this._diskSeen = m; if (this.modified) this._diskChip.style.display = '';
         else await this.reloadFromDisk({ auto: true });
       } catch {}
     };
@@ -513,18 +517,25 @@ class CodeEditor {
       if (!ok) return;
     }
     this._reloading = true;
+    const view = this.editorView, was = view.state.doc, saves = this._saveSeq || 0;   // what stands in the box as the read begins
     try {
       // B-23e5: a PRESSED reload (the button, the disk chip) is a person's press — marked; the freshness watch's `{auto}` reload never
       const res = await fetch(`/api/file/content?path=${encodeURIComponent(this.filePath)}${this._host ? '&host=' + encodeURIComponent(this._host) : ''}`, opts.auto ? undefined : { headers: ATTENDED_HEADERS });
       const data = await res.json();
       if (data.error) throw new Error(fsErrorText(data));
       const content = data.content || '';
-      const view = this.editorView;
+      if (this.editorView !== view) return;   // closed meanwhile
+      // TYPED WHILE THE READ WAS OUT (主开发 r20098): that text stays, unsaved, and is never laid over, whoever asked for the read. Where the disk has another one than this box was opened with, the line above says so, with both ways on (a save of this box since: the disk has that)
+      if (!view.state.doc.eq(was)) {
+        if (content !== this._savedText && (this._saveSeq || 0) === saves) this._diskChip.style.display = '';
+        this._formatStatus(t('Not reloaded: you typed meanwhile, and your text stays'), 'var(--yellow)', 6000);
+        return;
+      }
       const prevScroll = view.scrollDOM.scrollTop;
       const prevHead = Math.min(view.state.selection.main.head, content.length);
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content }, selection: EditorSelection.cursor(prevHead) });
+      this._laying = true; try { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: content }, selection: EditorSelection.cursor(prevHead) }); } finally { this._laying = false; }
       view.scrollDOM.scrollTop = prevScroll;
-      this.modified = false; this._saveUnknown = false; this._unknownLine.style.display = 'none';   // r2299 A3: reloaded — the standing line goes
+      this.modified = false; this.saveIndicator.textContent = ''; this._savedText = content; this._saveUnknown = false; this._unknownLine.style.display = 'none';   // r2299 A3: reloaded — the standing line goes
       this._diskChip.style.display = 'none';
       if (this._previewing) this._renderPreviewNow();
       this._formatStatus('⟳ ' + t('Reloaded from disk'), 'var(--green)', 2000);
