@@ -3183,7 +3183,7 @@ class UsageHistory {
   _teamSaid(team) { return { name: team.title || null, project: null, team: { id: team.id, ...(team.archived ? { archived: true } : {}), ...(team.deleted ? { deleted: true } : {}) } }; }
   _memberSaid(team, m) {
     const row = (team.members || []).find((x) => x.key === m.key) || {}, meta = this._lastMetaMap || {}, said = [m.key, ...m.sids].map((id) => meta[id] && meta[id].name).find(Boolean);
-    return { key: m.key, name: row.name || said || null, be: m.be || 'claude', project: m.project, ...(team.lead === m.key ? { lead: true } : {}), ...(row.by ? { by: row.by } : {}), ...(row.left ? { left: true } : {}) };
+    return { key: m.key, name: row.name || said || null, be: m.be || 'claude', project: m.project, ...(team.lead === m.key ? { lead: true } : {}), ...(row.by ? { by: row.by } : {}), ...(row.left ? { left: row.left } : {}) };
   }
 
   // ── THE CELLS' FOLD (row B-360d unit 1; the design read w0r2kz4cb, laws 2–4): aggregate()'s answer from the cells — every

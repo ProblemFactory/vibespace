@@ -2,7 +2,7 @@
 /**
  * A TEAM IS ONE ROW WHERE THE USAGE IS SHOWN BY CONVERSATION (the person's word of 2026-12-31). PURE: whose a request is, by its conversation and its time, out of the stretches that src/team-people.js gives. src/usage-history.js
  * asks it as it folds the ledger; the hub's own facts of the teams come from src/server/usage-teams.js as plain data, for the fold may run in a worker.
- *   a team = { id, title, archived?, deleted?, lead: a member's id | null, members: [{ key: its id, name, by: who opened it | null, left? }], spans: [{ sid, key, from, till }] }
+ *   a team = { id, title, archived?, deleted?, lead: a member's id | null, members: [{ key: its id, name, by: who opened it | null, left?: 'archived' | 'out' }], spans: [{ sid, key, from, till }] }
  * What lies outside of every stretch stays a row of its own conversation: nothing is guessed.
  */
 const ROW = 'team:';

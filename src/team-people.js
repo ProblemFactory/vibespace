@@ -9,14 +9,14 @@
 const { sameConversation, conversationOf, leftMarks, leftNamesOf } = require('./task-membership.js');
 
 /** the members of the team, each with every id that it had in it, and from when on it counts → { keyOf(cid), came(key), sure(key): is that known, openedBy(key, me) } · `left`: who was of it and is no more → key → when it left, 0 = nobody can say
- *  · `ids`: id → key. `members`: the rows of its record (src/team-record.js read), `here`: the group's list, `left`: its marks of who left */
+ *  · `how(key)`: 'archived', or 'out': it was taken out · `ids`: id → key. `members`: the rows of its record (src/team-record.js read), `here`: the group's list, `left`: its marks of who left */
 function peopleOf({ members = [], here: list = [], left: marked = [], createdAt = 0 } = {}) {
   const goes = new Map(members.filter((m) => m.goneOn).map((m) => [conversationOf(m.key), m.goneOn])), end = (key) => { let k = key; for (let i = 0; i < 20 && goes.has(conversationOf(k)); i++) k = goes.get(conversationOf(k)); return k; }, here = (k) => list.find((x) => sameConversation(x, k)) || null;
-  const marks = leftMarks(marked), left = new Map(), out = (key) => { const k = [...left.keys()].find((x) => sameConversation(x, key)) || key; if (!left.has(k)) { const m = marks.find((x) => leftNamesOf(x).some((y) => sameConversation(y, k))); left.set(k, m ? Number(m.at) || 0 : 0); } return k; }, last = (key) => { const k = end(key); return here(k) || out(k); };
+  const marks = leftMarks(marked), left = new Map(), how = new Map(), out = (key) => { const k = [...left.keys()].find((x) => sameConversation(x, key)) || key; if (!left.has(k)) { const m = marks.find((x) => leftNamesOf(x).some((y) => sameConversation(y, k))); left.set(k, m ? Number(m.at) || 0 : 0); how.set(k, m && m.by === 'archive' ? 'archived' : 'out'); } return k; }, last = (key) => { const k = end(key); return here(k) || out(k); };
   for (const m of marks) if (!m.k.startsWith('webui:')) last(m.k);
   const ids = new Map([...list, ...left.keys()].map((k) => [conversationOf(k), k])), came = new Map(), opener = new Map(), made = Number(createdAt) || 0;
   for (const m of members) { const k = last(m.key); ids.set(conversationOf(k), k); ids.set(conversationOf(m.key), k); if (m.at) came.set(k, Math.min(came.get(k) || Infinity, m.at)); if (m.by && !opener.has(k)) opener.set(k, m.by); }
-  return { ids, left, keyOf: (cid) => ids.get(String(cid)) || null, came: (k) => came.get(k) || made, sure: (k) => came.has(k), openerOf: (k) => { const by = opener.get(k); return by ? last(by) || by : null; }, openedBy: (k, me) => { const by = opener.get(k); return !!by && sameConversation(last(by) || by, me); } };
+  return { ids, left, how: (k) => how.get(k) || null, keyOf: (cid) => ids.get(String(cid)) || null, came: (k) => came.get(k) || made, sure: (k) => came.has(k), openerOf: (k) => { const by = opener.get(k); return by ? last(by) || by : null; }, openedBy: (k, me) => { const by = opener.get(k); return !!by && sameConversation(last(by) || by, me); } };
 }
 
 /** THE SAME AS STRETCHES OF TIME: which conversation's requests are the team's, from when to when (both ends in it), and whose → [{ sid, key, from, till }]. `until`: when the team itself ended (it was archived or deleted), `before`: what ids
@@ -35,10 +35,10 @@ function movesOf(list) {
   return { all, now: (id, at = -Infinity) => { let s = String(id), last = -1, m; while ((m = (by.get(s) || []).find((x) => x.n > last && x.at >= at))) { s = m.now; last = m.n; } return s; } };
 }
 
-/** A TEAM AS ITS USE IS COUNTED, in plain data and by the bare ids → { id, title, lead, members: [{ key, as: its name with its program («claude:<id>»), by: who opened it | null, left? }], spans: [{ sid, key, from, till }] }. `raw`: the group as the store has it, `led`: its record as it holds (src/team-record.js read) */
+/** A TEAM AS ITS USE IS COUNTED, in plain data and by the bare ids → { id, title, lead, members: [{ key, as: its name with its program («claude:<id>»), by: who opened it | null, left?: 'archived' | 'out' }], spans: [{ sid, key, from, till }] }. `raw`: the group as the store has it, `led`: its record as it holds (src/team-record.js read) */
 function teamOf(raw, led, { until = Infinity, before = [] } = {}) {
   const P = peopleOf({ members: led.members, here: raw.sessions, left: raw.left, createdAt: raw.createdAt }), idOf = (k) => (k ? conversationOf(k) : null);
-  return { id: raw.id, title: raw.title, lead: idOf(led.lead), members: [...new Set(P.ids.values())].map((k) => ({ key: idOf(k), as: k, by: idOf(P.openerOf(k)), ...(P.left.has(k) ? { left: true } : {}) })), spans: spansOf(P, { until, before }).map((s) => ({ ...s, key: idOf(s.key) })) };
+  return { id: raw.id, title: raw.title, lead: idOf(led.lead), members: [...new Set(P.ids.values())].map((k) => ({ key: idOf(k), as: k, by: idOf(P.openerOf(k)), ...(P.left.has(k) ? { left: P.how(k) } : {}) })), spans: spansOf(P, { until, before }).map((s) => ({ ...s, key: idOf(s.key) })) };
 }
 /** when a team that is put away ended: an older release did not write that down, and then it is when the group was last changed */
 const endOf = (raw) => (raw.archived ? Number(raw.archivedAt) || Number(raw.updatedAt) || 0 : Infinity);

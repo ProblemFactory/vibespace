@@ -7,6 +7,9 @@ Chart.register(LineController, BarController, DoughnutController, LineElement, P
 import { escHtml, createPopover, showContextMenu, heldWordsOf } from './utils.js';
 import { t } from './i18n.js';
 import { num } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
+import { UI_ICONS } from './icons.js';
+import { windowTypeIcon } from './window-types.js';
+import { firstThree, goneName, memberName, teamLines, teamName, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, sumParts, keepUnpriced, pricesHeldOf } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 
 /**
@@ -177,12 +180,39 @@ const rowCost = (r) => costWords(r, t, fmtCost, fmtTok, { pricesHeld: PRICES_HEL
 
 const PALETTE = ['var(--accent)', 'var(--green, #3fb950)', 'var(--yellow, #e5c07b)', 'var(--red, #e55)', 'var(--blue, #61afef)', 'var(--magenta, #c678dd)', 'var(--cyan, #56b6c2)', 'var(--text-dim)'];
 
+// ── A TEAM IS ONE ROW (the person's word of 2026-12-31) ──
+/** the first cell of a team's row in a table: the arrow, the sign of a team and its name. `sub`: «Team» below it, where the other rows have their folder */
+export function teamCell(td, row, { sub = false } = {}) {
+  const name = teamName(row, t, { plain: true });
+  td.innerHTML = `<span class="usage-bar-label usage-team" title="${escHtml(teamName(row, t))}"><button type="button" class="usage-fold" aria-expanded="false">${UI_ICONS.chevronRight}</button><span class="usage-team-ic">${windowTypeIcon('team')}</span>${escHtml(name)}</span>` + (sub ? `<span class="usage-sess-proj">${escHtml(t('Team'))}</span>` : '');
+}
+/** …and its press: the whole row, or the arrow by a keyboard. `open`: the teams that are unfolded, by their key (the window keeps it over a repaint) · `lines()`: the rows below it, drawn as they are first wanted */
+export function teamPress(tr, row, { open, lines }) {
+  tr.classList.add('usage-team-row'); tr.dataset.team = row.key; const arrow = tr.querySelector('.usage-fold'); let kin = null;
+  const show = (on) => {
+    if (on && !kin) { kin = lines(); tr.after(...kin); } for (const el of kin || []) el.hidden = !on;
+    tr.classList.toggle('is-open', on); arrow.setAttribute('aria-expanded', String(on)); const words = on ? t('Hide its members') : t('Show its members'); arrow.title = words; arrow.setAttribute('aria-label', `${teamName(row, t)}: ${words}`);
+  };
+  tr.onclick = () => { if (String(window.getSelection?.() || '')) return; const on = !open.has(row.key); if (on) open.add(row.key); else open.delete(row.key); show(on); };   // (words being marked with the mouse are no press)
+  show(open.has(row.key));
+}
+/** of a cross with the conversations down its side: a team's key → its member's key → that one's cells */
+export const memberCells = (d, key) => Object.fromEntries(((d && d.pivots && d.pivots[key]) || []).filter((r) => r.members).map((r) => [r.key, Object.fromEntries(r.members.map((m) => [m.key, m.cells || {}]))]));
+/** IN A CHART NOTHING UNFOLDS: the tip of a team names the three that used most, and its press leads to its row in the table. `rows[i].raw`: the usage row behind category i · `of(i, dataset)`: the members as that bar or slice has them, `metric(ctx)`: by what */
+function teamTips(opts, rows, { go, metric, of = (i) => (rows[i] && rows[i].raw && rows[i].raw.members) || [] }) {
+  const teamAt = (i) => rows[i] && rows[i].raw && rows[i].raw.team ? rows[i].raw : null; if (!rows.some((r, i) => teamAt(i))) return;
+  opts.plugins.tooltip.callbacks.afterLabel = (ctx) => { if (!teamAt(ctx.dataIndex)) return undefined; const m = metric(ctx); return firstThree(of(ctx.dataIndex, ctx.datasetIndex), (x) => valueOf(x, m.key)).map((x) => `${memberName(x, t)}: ${m.key === 'cost' ? rowCost(x) : m.fmt(valueOf(x, m.key))}`); };
+  if (!go) return;
+  opts.onClick = (e, els) => { const row = els && els[0] ? teamAt(els[0].index) : null; if (row) go(row.key); };
+  opts.onHover = (e, els) => { const el = e.native && e.native.target; if (el && el.style) el.style.cursor = els && els[0] && teamAt(els[0].index) ? 'pointer' : ''; };
+}
+
 function metricOf(key) { return METRICS().find((m) => m.key === key) || METRICS()[0]; }
 
 // Rows for a panel: dimension group rows sorted by the metric (sequential
 // dims keep their natural order), value derived per row. cacheHitRatio isn't
 // summed in group rows — derive it from the token fields.
-function panelRows(data, panel) {
+function panelRows(data, panel, asked = null) {
   const dim = DIMENSIONS().find((d) => d.key === panel.dim);
   const mkeys = panelMetrics(panel);
   const first = mkeys[0];
@@ -191,14 +221,14 @@ function panelRows(data, panel) {
     return [{ key: t('Total'), raw: totals, value: valueOf(totals, first), values: mkeys.map((k) => valueOf(totals, k)) }];
   }
   let rows = (data.groups?.[panel.dim] || []).map((r) => ({
-    key: rowName(panel.dim, r.key, r.name), raw: r, value: valueOf(r, first), values: mkeys.map((k) => valueOf(r, k)), // closure F28: one namer for every renderer
+    key: r.team ? teamName(r, t) : rowName(panel.dim, r.key, r.name), raw: r, value: valueOf(r, first), values: mkeys.map((k) => valueOf(r, k)), // closure F28: one namer for every renderer
   }));
   const mode = effectiveSort(panel, dim);
   if (!dim.seq) {
     // Top-N is a RANKING concept — always cut by value, then order the
     // survivors per the panel's sort (name order alphabetizes the top N).
     rows.sort((a, b) => b.value - a.value);
-    rows = first === 'cost' ? keepUnpriced(rows, panel.topN || 8) : rows.slice(0, panel.topN || 8);   // B-d578 P1-b: an unknown price is not the smallest bill
+    rows = withAsked(first === 'cost' ? keepUnpriced(rows, panel.topN || 8) : rows.slice(0, panel.topN || 8), rows, panel.chart === 'table' ? asked : null);   // B-d578 P1-b: an unknown price is not the smallest bill
     sortRowsBy(rows, mode, (r) => r.value);
   } else {
     sortRowsBy(rows, mode, (r) => r.value);
@@ -344,13 +374,14 @@ function commonOpts(mlist, colors, { horizontal, showLegend, raws = null } = {})
   };
 }
 
-function chartBars(body, rows, mlist, panel) {
+function chartBars(body, rows, mlist, panel, data, teams = {}) {
   if (!rows.length) return empty(body);
   const dimMeta = DIMENSIONS().find((d) => d.key === panel.dim);
   const horizontal = !dimMeta?.seq; // categorical reads better horizontally
   const canvas = chartHolder(body, horizontal && rows.length > 8);
   const colors = themeColors(canvas);
-  const { idOf } = axisAssign(mlist);
+  const { idOf } = axisAssign(mlist), opts = commonOpts(mlist, colors, { horizontal, showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) });
+  teamTips(opts, rows, { go: teams.go, metric: (ctx) => mlist[ctx.datasetIndex] || mlist[0] });
   new Chart(canvas, {
     type: 'bar',
     data: {
@@ -363,15 +394,16 @@ function chartBars(body, rows, mlist, panel) {
         [horizontal ? 'xAxisID' : 'yAxisID']: idOf(m.unit),
       })),
     },
-    options: commonOpts(mlist, colors, { horizontal, showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) }),
+    options: opts,
   });
 }
 
-function chartLine(body, rows, mlist) {
+function chartLine(body, rows, mlist, panel, data, teams = {}) {
   if (!rows.length) return empty(body);
   const canvas = chartHolder(body);
   const colors = themeColors(canvas);
-  const { idOf } = axisAssign(mlist);
+  const { idOf } = axisAssign(mlist), opts = commonOpts(mlist, colors, { showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) });
+  teamTips(opts, rows, { go: teams.go, metric: (ctx) => mlist[ctx.datasetIndex] || mlist[0] });
   new Chart(canvas, {
     type: 'line',
     data: {
@@ -388,11 +420,11 @@ function chartLine(body, rows, mlist) {
         yAxisID: idOf(m.unit),
       })),
     },
-    options: commonOpts(mlist, colors, { showLegend: mlist.length > 1, raws: rows.map((r) => r.raw || null) }),
+    options: opts,
   });
 }
 
-function chartPie(body, rows, mlist) {
+function chartPie(body, rows, mlist, panel, data, teams = {}) {
   if (!rows.length) return empty(body);
   const m = mlist[0]; // a donut is single-metric by nature — first metric wins
   const top = rows.slice(0, 7);
@@ -402,6 +434,14 @@ function chartPie(body, rows, mlist) {
   const total = parts.reduce((s2, r) => s2 + r.value, 0) || 1;
   const canvas = chartHolder(body);
   const colors = themeColors(canvas);
+  const opts = {
+      responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, cutout: '58%',
+      plugins: {
+        legend: { position: 'right', labels: { color: colors.text, boxWidth: 9, boxHeight: 9, font: { size: 10 } } },
+        tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${m.key === 'cost' && parts[ctx.dataIndex]?.raw ? rowCost(parts[ctx.dataIndex].raw) : m.fmt(ctx.parsed)} · ${Math.round((ctx.parsed / total) * 100)}%` } },
+      },
+    };
+  teamTips(opts, parts, { go: teams.go, metric: () => m });
   new Chart(canvas, {
     type: 'doughnut',
     data: {
@@ -412,13 +452,7 @@ function chartPie(body, rows, mlist) {
         borderWidth: 0,
       }],
     },
-    options: {
-      responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, cutout: '58%',
-      plugins: {
-        legend: { position: 'right', labels: { color: colors.text, boxWidth: 9, boxHeight: 9, font: { size: 10 } } },
-        tooltip: { callbacks: { label: (ctx) => `${ctx.label}: ${m.key === 'cost' && parts[ctx.dataIndex]?.raw ? rowCost(parts[ctx.dataIndex].raw) : m.fmt(ctx.parsed)} · ${Math.round((ctx.parsed / total) * 100)}%` } },
-      },
-    },
+    options: opts,
   });
 }
 
@@ -436,17 +470,17 @@ function rowName(dim, key, name) {
   return String(key);
 }
 
-function chartSplit(body, data, panel, mlist) {
+function chartSplit(body, data, panel, mlist, teams = {}) {
   const m = mlist[0];
   const pv = data.pivots?.[`${panel.dim}:${panel.splitBy}`];
   if (!pv || !pv.length) return empty(body);
   const dimMeta = DIMENSIONS().find((d) => d.key === panel.dim);
   const numericKeys = panel.dim === 'hour' || panel.dim === 'weekday';
   // lane ui-plain-words usage-3: a row is NAMED like the unsplit chart's (the groups' own names) — never a raw session id
-  const dimNames = new Map((data.groups?.[panel.dim] || []).map((g) => [g.key, g.name || (panel.dim === 'origin' ? originLabel(g.key) : '')]));
+  const rowBy = new Map((data.groups?.[panel.dim] || []).map((g) => [g.key, g])), dimNames = new Map([...rowBy].map(([k, g]) => [k, g.team ? teamName(g, t) : g.name || (panel.dim === 'origin' ? originLabel(g.key) : '')]));
   const labelOf = (k) => dimNames.get(k) || rowName(panel.dim, k, '');
   let rows = pv.map((r) => ({
-    key: r.key, label: labelOf(r.key), cells: r.cells, raw: sumParts(Object.values(r.cells)),
+    key: r.key, label: labelOf(r.key), team: (rowBy.get(r.key) || {}).team || null, members: r.members || [], cells: r.cells, raw: sumParts(Object.values(r.cells)),
     total: Object.values(r.cells).reduce((s2, c) => s2 + valueOf(c, m.key), 0),
   }));
   const smode = effectiveSort(panel, dimMeta);
@@ -458,7 +492,7 @@ function chartSplit(body, data, panel, mlist) {
   for (const r of rows) for (const [k, c] of Object.entries(r.cells)) totalsByS[k] = (totalsByS[k] || 0) + valueOf(c, m.key);
   const sorted = Object.keys(totalsByS).sort((a, b) => totalsByS[b] - totalsByS[a]);
   const kept = sorted.slice(0, 6), rest = sorted.slice(6);
-  const labMap = new Map((data.groups?.[panel.splitBy] || []).map((g) => [g.key, rowName(panel.splitBy, g.key, g.name)]));
+  const labMap = new Map((data.groups?.[panel.splitBy] || []).map((g) => [g.key, g.team ? teamName(g, t) : rowName(panel.splitBy, g.key, g.name)]));
   const horizontal = panel.chart === 'bars' && !dimMeta?.seq;
   const canvas = chartHolder(body, rows.length > 20);
   const colors = themeColors(canvas);
@@ -490,6 +524,9 @@ function chartSplit(body, data, panel, mlist) {
   const opts = commonOpts([m], colors, { horizontal, showLegend: true });
   // All datasets share ONE metric — tooltip names the SERIES, not the metric.
   opts.plugins.tooltip.callbacks.label = (ctx) => { const raw = m.key === 'cost' ? ctx.dataset.raws?.[ctx.dataIndex] : null; return `${ctx.dataset.label}: ${raw ? rowCost(raw) : m.fmt(horizontal ? ctx.parsed.x : ctx.parsed.y)}`; };
+  // (a team in a cross: each part of its bar has its own three. Where the conversations are the series there is no figure of a member, and none is told)
+  const nameOf = (r, k) => { const g = (rowBy.get(r.key) || {}).members || []; return (g.find((x) => x.key === k) || {}).name || null; }, partOf = (r, j) => r.members.map((x) => ({ key: x.key, name: nameOf(r, x.key), ...(j < kept.length ? x.cells[kept[j]] || {} : sumParts(rest.map((k) => x.cells[k]))) }));
+  teamTips(opts, rows.map((r) => ({ raw: r })), { go: teams.go, metric: () => m, of: (i, j) => partOf(rows[i], j) });
   if (stacked) {
     const catAxis = horizontal ? 'y' : 'x';
     opts.scales[catAxis].stacked = true;
@@ -498,16 +535,21 @@ function chartSplit(body, data, panel, mlist) {
   new Chart(canvas, { type: stacked ? 'bar' : 'line', data: { labels: rows.map((r) => String(r.label)), datasets }, options: opts });
 }
 
-function chartTable(body, rows, mlist, panel) {
+function chartTable(body, rows, mlist, panel, data, teams = {}) {
   if (!rows.length) return empty(body);
   const tbl = document.createElement('table');
   tbl.className = 'udash-table';
   // Selected metrics ARE the columns; a lone metric gets requests+cost context.
   const keys = panelMetrics(panel);
   const cols = keys.length > 1 ? keys : [...new Set(['requests', keys[0] === 'cost' ? 'totalTokens' : 'cost', keys[0]])];
-  tbl.innerHTML = `<tr><th></th>${cols.map((c) => `<th>${escHtml(metricOf(c).label)}</th>`).join('')}</tr>`
-    + rows.map((r) => `<tr><td class="udash-td-key" title="${escHtml(String(r.key))}">${escHtml(String(r.key))}</td>`
-      + cols.map((c) => `<td class="udash-td-num">${escHtml(c === 'cost' && r.raw ? rowCost(r.raw) : metricOf(c).fmt(r.raw ? valueOf(r.raw, c) : r.value))}</td>`).join('') + '</tr>').join('');
+  tbl.innerHTML = `<tr><th></th>${cols.map((c) => `<th>${escHtml(metricOf(c).label)}</th>`).join('')}</tr>`;
+  const rowOf = (raw, value, words) => { const tr = document.createElement('tr'); tr.innerHTML = `<td class="udash-td-key" title="${escHtml(words)}">${escHtml(words)}</td>` + cols.map((c) => `<td class="udash-td-num">${escHtml(c === 'cost' && raw ? rowCost(raw) : metricOf(c).fmt(raw ? valueOf(raw, c) : value))}</td>`).join(''); return tr; };
+  for (const r of rows) {
+    const tr = rowOf(r.raw, r.value, String(r.key)); tbl.appendChild(tr); if (!(r.raw && r.raw.team)) continue;
+    teamCell(tr.firstElementChild, r.raw);
+    const lines = () => teamLines(r.raw, (x) => valueOf(x, keys[0])).map((l) => { const el = l.member ? rowOf(l.member, 0, memberName(l.member, t)) : rowOf(l.figures, 0, goneName(l, t)); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); if (l.member && l.member.lead) el.firstElementChild.insertAdjacentHTML('beforeend', ` <span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>`); return el; });
+    teamPress(tr, r.raw, { open: teams.open || new Set(), lines });
+  }
   body.appendChild(tbl);
 }
 
@@ -520,7 +562,7 @@ function empty(body) {
 
 // ── Panel + grid rendering ──
 
-export function renderDashboard(container, data, panels, { onChange, pivotHere = null, partial = false }) {   // partial: B-cdad — an early answer, «so far» on every panel
+export function renderDashboard(container, data, panels, { onChange, pivotHere = null, partial = false, teams = {} }) {   // partial: B-cdad — an early answer, «so far» on every panel · teams: { open: the unfolded ones, asked: one whose row is to be shown, go(key): a press on one in a chart }
   PRICES_HELD = pricesHeldOf(data);   // r3748 should: set for THIS paint before any figure of it is worded (renderPanel sets it again)
   const grid = document.createElement('div');
   grid.className = 'udash-grid';
@@ -528,7 +570,7 @@ export function renderDashboard(container, data, panels, { onChange, pivotHere =
   // styles (var(--accent) etc.) — in a detached tree they resolve to nothing
   // and every chart renders black (real regression).
   container.appendChild(grid);
-  panels.forEach((panel, idx) => renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial));
+  panels.forEach((panel, idx) => renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial, teams));
   const add = document.createElement('button');
   add.className = 'udash-add';
   add.textContent = '+ ' + t('Add panel');
@@ -537,7 +579,7 @@ export function renderDashboard(container, data, panels, { onChange, pivotHere =
   container.appendChild(grid);
 }
 
-function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial = false) {
+function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partial = false, teams = {}) {
   const mlist = panelMetrics(panel).map(metricOf);
   const dimMeta = DIMENSIONS().find((d) => d.key === panel.dim);
   const card = document.createElement('div');
@@ -584,12 +626,12 @@ function renderPanel(grid, data, panels, panel, idx, onChange, pivotHere, partia
     // B-f95d ②: no pivot in the answer yet ⇒ the window's pivotHere drew the
     // wait note and asks for it once this panel is on screen
     if (pivotHere && !pivotHere(`${panel.dim}:${panel.splitBy}`, body)) return;
-    chartSplit(body, data, panel, mlist);
+    chartSplit(body, data, panel, mlist, teams);
     unpricedNote(card, data, mlist);
     return;
   }
-  const rows = panelRows(data, panel);
-  ({ stat: chartStat, bars: chartBars, line: chartLine, pie: chartPie, table: chartTable }[panel.chart] || chartBars)(body, rows, mlist, panel, data);
+  const rows = panelRows(data, panel, teams.asked);
+  ({ stat: chartStat, bars: chartBars, line: chartLine, pie: chartPie, table: chartTable }[panel.chart] || chartBars)(body, rows, mlist, panel, data, teams);
   unpricedNote(card, data, mlist);
 }
 // A COST PANEL SAYS WHAT IT LEAVES OUT (B-d578 P1-b): its figures are the PRICED part; when the window's range holds a

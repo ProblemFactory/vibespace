@@ -4,7 +4,7 @@
 // efficiency, hour/weekday activity, top sessions. Opened from ⚙ → Usage.
 import { t } from './i18n.js';
 import { num, stampAt } from './page-time.js'; // lane ui-language: the ONE formatter of a time / number a person reads
-import { renderDashboard, PRESETS, destroyCharts, panelPivots, ORIGIN_COLS, ORIGIN_ORDER, ORIGIN_META } from './usage-dashboard.js';
+import { renderDashboard, PRESETS, destroyCharts, panelPivots, teamCell, teamPress, memberCells, ORIGIN_COLS, ORIGIN_ORDER, ORIGIN_META } from './usage-dashboard.js';
 import { showContextMenu } from './utils.js';
 import { escHtml, fetchJson, showToast, copyText, heldWordsOf } from './utils.js';
 import { createBackendIconHtml, getBackendMeta } from './agent-meta.js';
@@ -14,6 +14,7 @@ import { asksByItself, owesAsk } from './late-focus.js'; // row B-0577: a window
 import { refusedByName } from '../device-acts.js'; // PURE
 import { ledgerNoteEl, ledgerNote, ledgerLoadingOf, isEarlyPartial, exportOf, soonerOf, ownAsks, harvestUnreadWords } from './usage-ledger-note.js'; // B-9428 r4: a partial / as-of answer says so under the totals; ledger-boot-load follow-up: LOADING is a state
 import { tailOf } from './account-tails.js'; // B-ba7d: a usage row carries no key tail — the person's read does
+import { addFigures, goneName, memberName, teamLines, withAsked } from './usage-team-lines.js'; // PURE: a team is one row, and what stands below it when it is unfolded
 import { costWords, unpricedOf, unpricedModels, priceKeyOf, keepUnpriced, alsoPrices, rateProblem, pricesTornWords, pricesHeldOf, usageCsvLines, pricesHeldInLists } from './usage-cost-words.js'; // PURE (B-d578 P1-b): a cost with an unknown part says so
 import { onHeldLists } from './held-lists.js'; // r3837 (1): the family's own signal — the window follows the prices' hold
 
@@ -134,6 +135,8 @@ export function openUsageWindow(app, opts = {}) {
     acctOptions: null, // account rows from the last UNFILTERED load — the chip set must not shrink while filtered
     device: '',        // DEVICE filter: '' all · 'local' · a host id (2.128.0)
     deviceOptions: null, // host rows union (like acctOptions)
+    open: new Set(),   // the teams whose row is unfolded, by their key
+    asked: null, back: false,   // a team that was pressed in a chart: the table shows its row, unfolded; `back`: that press left the panels
     held: new Set(),   // B-f95d ②: the pivots a panel on screen asked for — every load carries them
     asking: false,     // one only=pivots ask at a time
     pivotErr: null,    // a failed ask: the waiting panels say so (Retry), nothing re-asks by itself
@@ -161,6 +164,12 @@ export function openUsageWindow(app, opts = {}) {
   // The dashboard's saved panels (or the default preset) — split-series
   // panels declare 2-D pivots (bounded ones ride the load, the rest are asked
   // for on screen — B-f95d ②).
+  /** A TEAM PRESSED IN A CHART leads to its row, unfolded: in the panels' own table by conversation where there is one, else in the classic view's, which has a way back */
+  const toTeam = (key) => {
+    state.open.add(key); state.asked = key;
+    if (state.view === 'dash' && !currentPanels().some((p) => p.dim === 'session' && p.chart === 'table')) { state.view = 'classic'; state.back = true; }
+    render();
+  };
   const currentPanels = () => {
     const saved = app.settings.get('usage.dashboard');
     return Array.isArray(saved) && saved.length ? saved : PRESETS().overview.panels;
@@ -339,7 +348,7 @@ export function openUsageWindow(app, opts = {}) {
     // arrives because its panel was scrolled into view must not throw the window
     // back to the top (B-f95d ②). A view switch starts at the top.
     const was = root.querySelector('.usage-body');
-    const keepTop = was && state.paintedView === state.view ? was.scrollTop : 0;
+    const keepTop = was && state.paintedView === state.view ? was.scrollTop : 0; if (state.view !== 'classic') state.back = false;
     state.paintedView = state.view;
     destroyCharts(root); // Chart.js instances must not outlive their canvases
     for (const io of state.seen.splice(0)) io.disconnect();
@@ -452,10 +461,12 @@ export function openUsageWindow(app, opts = {}) {
           render();
         },
         partial: isEarlyPartial(d),   // B-cdad: «so far» on every panel of an early answer
+        teams: { open: state.open, asked: state.asked, go: toTeam },
         pivotHere,
       });
     }
     body.appendChild(renderFooter(d));
+    if (state.asked) { const row = [...body.querySelectorAll('[data-team]')].find((el) => el.dataset.team === state.asked), to = row || body.querySelector('.usage-sec-session'); if (to) queueMicrotask(() => to.scrollIntoView({ block: row ? 'center' : 'start' })); if (row) { row.classList.add('is-asked'); state.asked = null; } }   // (its table waits for its split until it is on screen: then the next paint has the row)
     for (const k of [...state.held]) if (!drawn.has(k)) state.held.delete(k);
   };
   const withPivot = (key, sec) => { pivotHere(key, sec, { note: false }); return sec; };
@@ -497,6 +508,8 @@ export function openUsageWindow(app, opts = {}) {
 const customDays = (state) => state.custom || (state.data?.clock?.days?.from ? state.data.clock.days : { from: '', to: '' });
 function renderControls(app, state, load, rerender) {
   const bar = document.createElement('div'); bar.className = 'usage-controls';
+  const toPanels = () => { const back = document.createElement('button'); back.className = 'usage-btn usage-back'; back.textContent = '← ' + t('Back to dashboard'); back.onclick = () => { state.view = 'dash'; state.back = false; load(); }; return back; };   // (load: a bounded split of a panel rides it)
+  if (state.view === 'classic' && state.back) bar.appendChild(toPanels());
   if (state.view === 'pricing') {
     const back = document.createElement('button'); back.className = 'usage-btn'; back.textContent = '← ' + t('Back to dashboard');
     back.onclick = () => { state.view = 'dash'; rerender(); };
@@ -1003,9 +1016,9 @@ function renderOrigin(d, state) {
 // stacked share bar per row. The panel dashboard has no chart for a 2-D cross
 // with fixed columns, which is why this one is built by hand.
 function renderSessions(d, state, opts = {}) {
-  const sec = section(t('By session'));
+  const sec = section(t('By session')); sec.classList.add('usage-sec-session');
   if (state.metric === 'cost' && PRICES_HELD) d = { ...d, groups: { ...d.groups, session: tokensFirst(d.groups.session) } };   // r3837: held — ranked by tokens
-  const rows = state.metric === 'cost' ? keepUnpriced(d.groups.session, opts.limit || 12) : (d.groups.session || []).slice(0, opts.limit || 12);   // B-d578 P1-b: an unknown price stays in view
+  const all = d.groups.session || [], rows = withAsked(state.metric === 'cost' ? keepUnpriced(all, opts.limit || 12) : all.slice(0, opts.limit || 12), all, state.asked);   // B-d578 P1-b: an unknown price stays in view
   if (!rows.length) { sec.appendChild(emptyLine()); return sec; }
   // the origin columns ARE the session×origin pivot: until it is here the
   // section says so and asks once on screen (B-f95d ②)
@@ -1019,14 +1032,12 @@ function renderSessions(d, state, opts = {}) {
     + ORIGIN_COLS.map(k => `<th style="color:${M[k].color}">${escHtml(M[k].label)}</th>`).join('')
     + `<th>${escHtml(t('Total'))}</th>`;
   tbl.appendChild(head);
-  for (const r of rows) {
-    const cells = piv[r.key] || {};
+  const val = (r) => barVal(r, metric), kin = memberCells(d, 'session:origin');
+  /** one row: whose it is (`first`: that cell, drawn), its cells by origin, its figures */
+  const rowOf = (r, cells, first) => {
     const tr = document.createElement('tr');
-    const name = r.name || r.key.slice(0, 8); // session-meta name for VibeSpace sessions
-    const proj = r.project ? r.project.split('/').slice(-2).join('/') : '';
     const td = document.createElement('td'); td.className = 'usage-sess-name';
-    td.innerHTML = `<span class="usage-bar-label" title="${escHtml(r.key + (r.project ? '\n' + r.project : ''))}">${beIc(r.be)}${escHtml(name)}</span>`
-      + (proj ? `<span class="usage-sess-proj" title="${escHtml(r.project)}">${escHtml(proj)}</span>` : '');
+    first(td);
     td.appendChild(originStack(cells, metric));
     tr.appendChild(td);
     for (const k of ORIGIN_COLS) {
@@ -1042,7 +1053,20 @@ function renderSessions(d, state, opts = {}) {
     tot.textContent = originText(r, metric);
     tot.title = `${fmtRowCost(r)} · ${fmtNum(r.totalTokens)} ${t('tokens')} · ${r.requests} ${t('req')}` + (costOfRow(r).note ? '\n' + costOfRow(r).note : '');
     tr.appendChild(tot);
-    tbl.appendChild(tr);
+    return tr;
+  };
+  const label = (r, name, { lead = false } = {}) => (td) => {
+    const proj = r.project ? r.project.split('/').slice(-2).join('/') : '';
+    td.innerHTML = `<span class="usage-bar-label" title="${escHtml(r.key + (r.project ? '\n' + r.project : ''))}">${beIc(r.be)}${escHtml(name)}${lead ? `<span class="session-card-badge badge-team-lead">${escHtml(t('Lead'))}</span>` : ''}</span>`
+      + (proj ? `<span class="usage-sess-proj" title="${escHtml(r.project)}">${escHtml(proj)}</span>` : '');
+  };
+  const added = (of) => Object.fromEntries(ORIGIN_ORDER.map((k) => [k, of.map((c) => c[k]).filter(Boolean)]).filter(([, l]) => l.length).map(([k, l]) => [k, addFigures(l)]));
+  for (const r of rows) {
+    if (!r.team) { tbl.appendChild(rowOf(r, piv[r.key] || {}, label(r, r.name || r.key.slice(0, 8)))); continue; }   // session-meta name for VibeSpace sessions
+    // A TEAM IS ONE ROW; a press shows its members below it, a second one hides them
+    const its = kin[r.key] || {}, tr = rowOf(r, piv[r.key] || {}, (td) => teamCell(td, r, { sub: true }));
+    const lines = () => teamLines(r, val).map((l) => { const el = l.member ? rowOf(l.member, its[l.member.key] || {}, label(l.member, memberName(l.member, t), { lead: l.member.lead })) : rowOf(l.figures, added(l.members.map((m) => its[m.key] || {})), (td) => { td.innerHTML = `<span class="usage-bar-label usage-kin-gone">${escHtml(goneName(l, t))}</span>`; }); el.className = 'usage-kin'; el.style.setProperty('--deep', String(l.depth || 0)); return el; });
+    tbl.appendChild(tr); teamPress(tr, r, { open: state.open, lines });
   }
   sec.appendChild(tbl);
   return sec;

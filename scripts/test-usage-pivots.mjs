@@ -109,7 +109,7 @@ const judge = (w, d) => {
   if (!/qs\.set\('only', 'pivots'\);/.test(askP) || !/if \(gen !== state\.gen\) return;/.test(askP) || !/missing\.map\(\(k\) => \[k, got\.pivots\[k\] \|\| \[\]\]\)/.test(askP)) bad.push('the ask is not only=pivots / not dropped when a load overtook it / can re-ask an unanswered key');
   if (!/new IntersectionObserver\(/.test(w) || !/if \(!state\.pivotErr\) onScreen\(el, \(\) => \{ state\.held\.add\(key\); askPivots\(\); \}\);/.test(w)) bad.push('the ask is not tied to the panel being on screen');
   if (!/if \(opts\.pivotHere && !opts\.pivotHere\('session:origin', sec\)\) return sec;/.test(w) || !/withPivot\('project:origin', renderGroup\(/.test(w) || !/renderSessions\(d, state, \{ limit: 12, pivotHere \}\)/.test(w)) bad.push('a classic section draws a cross without asking for it');
-  if (!/if \(pivotHere && !pivotHere\(`\$\{panel\.dim\}:\$\{panel\.splitBy\}`, body\)\) return;\n\s*chartSplit\(body, data, panel, mlist\);/.test(d) || !/pivotHere,\n\s*\}\);/.test(w)) bad.push('a split panel draws without asking for its pivot');
+  if (!/if \(pivotHere && !pivotHere\(`\$\{panel\.dim\}:\$\{panel\.splitBy\}`, body\)\) return;\n\s*chartSplit\(body, data, panel, mlist, teams\);/.test(d) || !/pivotHere,\n\s*\}\);/.test(w)) bad.push('a split panel draws without asking for its pivot');
   if (!/for \(const k of \[\.\.\.state\.held\]\) if \(!drawn\.has\(k\)\) state\.held\.delete\(k\);/.test(w)) bad.push('a held pivot nobody draws any more is never let go (it would ride every load)');
   return bad;
 };

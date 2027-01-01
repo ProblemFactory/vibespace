@@ -57,10 +57,11 @@ export function usageCsvLines(d, t = (s) => s) {
   const short = !!(d && d.walk);
   const anyUnknown = unpricedOf((d && d.totals) || {}) !== null;
   const lines = [['dimension', 'key', 'name', 'type', 'requests', 'sessions', 'input', 'cacheWrite', 'cacheRead', 'output', 'totalTokens', 'estCost', ...(anyUnknown ? ['unpricedTokens'] : []), ...(held ? ['prices'] : []), ...(short ? ['partial'] : [])].join(',')];
-  for (const [dim, rows] of Object.entries((d && d.groups) || {})) {
-    for (const r of rows) {
+  for (const [dim0, rows] of Object.entries((d && d.groups) || {})) {
+    // (a team is one line of `session`, as in the window, and the lines of `member` below it say what each of its members used: adding up `session` still makes the total)
+    for (const [dim, r] of rows.flatMap((x) => [[dim0, x], ...(x.members || []).map((m) => ['member', m])])) {
       const u = unpricedOf(r);
-      lines.push([dim, csvq(r.key), csvq(r.name || ''), r.type || '', r.requests, r.sessions, r.input, r.cacheWrite, r.cacheRead, r.output, r.totalTokens, held || (u && u.requests >= r.requests) ? '' : r.cost.toFixed(4), ...(anyUnknown ? [u ? u.tokens : 0] : []), ...(held ? [csvq(t("prices not known"))] : []), ...(short ? [csvq(t("without the newest usage"))] : [])].join(','));
+      lines.push([dim, csvq(r.key), csvq(r.name || ''), r.type || (r.team ? 'team' : ''), r.requests, r.sessions, r.input, r.cacheWrite, r.cacheRead, r.output, r.totalTokens, held || (u && u.requests >= r.requests) ? '' : r.cost.toFixed(4), ...(anyUnknown ? [u ? u.tokens : 0] : []), ...(held ? [csvq(t("prices not known"))] : []), ...(short ? [csvq(t("without the newest usage"))] : [])].join(','));
     }
   }
   return lines;

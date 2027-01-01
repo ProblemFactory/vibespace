@@ -483,6 +483,16 @@ html, body {
 .usage-sess-proj { display: block; font-size: 9px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-sess-v { text-align: right; padding-left: 8px !important; font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
 .usage-sess-total { color: var(--text); font-weight: 500; }
+.usage-team-row { cursor: pointer; }
+.usage-team-row:hover > td { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.usage-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: -3px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-dim); font-size: 11px; cursor: pointer; }
+.usage-fold svg { transition: transform var(--transition); }
+.usage-team-row.is-open .usage-fold svg { transform: rotate(90deg); }
+.usage-team-ic { flex: none; display: inline-flex; color: var(--accent); }
+.usage-team-ic svg { width: 13px; height: 13px; }
+.usage-kin > td:first-child { padding-left: calc(18px + var(--deep, 0) * 16px) !important; }
+.usage-kin-gone { color: var(--text-dim); }
+.udash-table .usage-team { font-size: inherit; }
 .usage-hours { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; height: 60px; }
 .usage-hour { background: color-mix(in srgb, var(--accent) calc(var(--f) * 90% + 8%), var(--bg)); border-radius: 2px; height: 100%; position: relative; min-height: 4px; }
 .usage-hour[data-h]::after { content: attr(data-h); position: absolute; bottom: -13px; left: 0; font-size: 8px; color: var(--text-dim); }
