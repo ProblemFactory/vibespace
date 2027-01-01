@@ -23,6 +23,10 @@ const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-ca
 
 const protocol = 'codex-events';
 
+/** IS THE THREAD'S NAME, AS ITS WRAPPER SAYS IT, NEWS? Each of its records says it, and a wrapper that was started with a made-up name has no other. Where Codex's own file of names called the thread something since (src/server/session-brain.js `noteTitle`), only another word than its last one is: else the name went to and fro with each record and each list */
+const wordsOf = new WeakMap();
+function newsOfName(session, name) { const last = wordsOf.get(session); wordsOf.set(session, name); return session.name !== name && !(session._cliTitle && session._nameExplicit !== true && (last === undefined || last === name)); }
+
 /** 主开发 r5164 (2) / r5176 / r5235, a silence of the release: on every road of a hand-back (the ladder's own stash, a hand-over's restore,
  *  the re-stash) the entry is the ONLY copy of the frame a wrapper handed back — a stash whose file is not current (a held list, a failed
  *  write: its own health) is said by name in the journal, with its bound, never a path (the file system's code) */
@@ -174,7 +178,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
             if (idVerdict) require('../../copied-from.js').idAdopted(session, idWas, nextThreadId, idVerdict);   // row B-9bf6 r11365 K2: after the adoption
           }
           if (nextThreadId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
-          if (nextThreadName && session.name !== nextThreadName) {
+          if (nextThreadName && newsOfName(session, nextThreadName)) {
             session.name = nextThreadName;
             changed = true;
           }
@@ -449,4 +453,4 @@ function create({ engine, deliverRef, permissionRulesRef }) {
   }
   return { protocol, attach };
 }
-module.exports = { protocol, create };
+module.exports = { protocol, create, newsOfName };

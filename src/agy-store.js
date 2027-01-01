@@ -222,7 +222,8 @@ const WRITE_TOOLS = /^(write_file|write_to_file|edit_file|replace_file_content|m
 const pathArg = (a) => str(decodeScalar(a && (a.Path || a.TargetFile || a.AbsolutePath || a.path || a.file_path))); // lane agy-card-details: the store road's value is a JSON-encoded string — a quoted path broke the artifacts reader
 
 /** WHICH CALL A RESULT IS OF. agy's transcript names none: a planner's answer has its calls, and each GENERIC step behind it is the result of the next one, in the calls' order (1.5.25's measured shape). But a call may have NO result: a person stops the turn, and the next line is what they
- *  typed (seen in real transcripts, mostly with the planner's step DONE, 主开发 r19974). Such a call is over with its turn: carried on, it took the next turn's first result, and every tool's card behind it had the name and the arguments of the one before. `pending`: the calls with no result yet, in
+ *  typed (seen in real transcripts, mostly with the planner's step DONE, 主开发 r19974). Such a call is over with its turn: carried on, it took the next turn's first result, and every tool's card behind it had the name and the arguments of the one before.
+ *  (That a result came BEHIND what they typed, while a tool still ran, was looked for in real transcripts on 2027-01-01 and not seen: 主开发 r20076. Seen one day, a result in front of the next planner's answer would be that tool's.) `pending`: the calls with no result yet, in
  *  order, the reader's own; `calls`: what stands there for this step's (none: the calls themselves) → a GENERIC step's call, or null. THE ONE PLACE that pairs them, for a chat's older steps, its helpers' starts and a helper's own view */
 function callFor(pending, step, calls = null) {
   if (step.type === 'PLANNER_RESPONSE') pending.push(...(calls || step.toolCalls || [])); else if (step.type === 'USER_INPUT') pending.length = 0; else if (step.type === 'GENERIC') return pending.shift() || null;
