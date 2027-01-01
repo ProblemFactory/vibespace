@@ -134,7 +134,7 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
   const r = await list; if (!drawnFor(body)) return;
   const rows = [...sharedOf(r)].sort((x, y) => byName(x.label, y.label)), sec = document.createElement('section'); sec.className = 'prog-card prog-keys'; sec.dataset.program = '';
   const head = document.createElement('div'); head.className = 'prog-head';
-  head.innerHTML = `<div class="prog-id" title="${escHtml(t('One key can serve several agents'))}"><span class="prog-mark">${UI_ICONS.plug}</span><b>${escHtml(t('Third-party models'))}</b></div><span class="prog-money"></span>`;
+  head.innerHTML = `<div class="prog-id" title="${escHtml(t('One key can serve several agents'))}"><span class="prog-mark">${UI_ICONS.plug}</span><b>${escHtml(t('Third-party models'))}</b></div>`;
   const add = iconButton({ icon: UI_ICONS.plus, tip: t('Add a third-party model…'), cls: 'acct-add' }), acts = document.createElement('span'); acts.className = 'prog-acts'; acts.append(add); head.append(acts);
   // (B-f276 family) providers.json HELD — the list is UNREAD, never «no provider»: said where the person meets it
   if (r && r.unread) { sec.append(head, Object.assign(document.createElement('div'), { className: 'empty-hint empty-hint-inline acct-providers-held', textContent: t('VibeSpace cannot read its list of model providers right now — no provider is lost, nothing is written over it and no conversation is started on another one. It reads the list again by itself in a few minutes.') })); body.appendChild(sec); return; }

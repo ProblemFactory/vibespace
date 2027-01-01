@@ -5,7 +5,7 @@
 //   ③ THE SMALL WINDOW OF A PROGRAM, opened by a key, has the keys, and gives them back
 //   ④ A MACHINE'S OWN SIGN-IN THAT IS AN ACCOUNT OF THE LIST says on that account's row what is wrong with it (a key helper that is billed in its place), and no star says that conversations start on it; a sign-in whose program was taken off keeps its line
 //   ⑤ SOMEBODY ELSE'S SIGN-IN on another machine is not «done»: whose it is, in the toast and in the account's own words
-//   ⑥ MONEY: what a removed key was billed stays in the sum of the keys; «Today» and «7 days» are the hub's own days in the Usage window too; a default that is a key has nothing to refresh
+//   ⑥ THE USAGE WINDOW: «Today» and «7 days» are the hub's own days in the Usage window too; a default that is a key has nothing to refresh
 //   ⑦ TWO REFUSALS name what failed; «Cancel» in the second question of a new key stores nothing
 //   ⑧ NOT KNOWN IS NOT «NOT INSTALLED»: no «Install» where a machine's login shell gave no answer
 // No hub, no vendor, no agent program. Run: node scripts/test-agents-page-acts.mjs
@@ -92,12 +92,8 @@ console.log('⑤ somebody else\'s sign-in on another machine');
   ok(/gpu \(signed in there as somebody\.else@example\.com\)/.test(w.words) && !/somebody/.test(w.short), 'and at the head of that account\'s «…»', w);
 }
 
-console.log('⑥ money');
+console.log('⑥ the Usage window');
 {
-  const AM = await import(url('src/lib/account-money.js')), span = (rows) => ({ from: 1e12, to: 1e12 + 1, totals: rows.reduce((o, r) => ({ cost: o.cost + r.cost, requests: o.requests + r.requests, unpricedRequests: 0 }), { cost: 0, requests: 0 }), groups: { account: rows }, since: 0 }), r = (key, cost) => ({ key, cost, requests: 3, totalTokens: 1, unpricedRequests: 0 });
-  const rows = [r('sub-1', 100), r('pv-stands00', 2), r('pv-removed0', 1.92), r('acct-removed', 0.5)], st = { at: 1e12, clock: { today: { day: '2026-12-31', from: 0, until: 9e15 } }, got: { today: span([]), week: span(rows) }, whole: true }, f = AM.moneyFacts(st, { keys: [{ id: 'pv-stands00' }] }), none = AM.moneyFacts(st, { keys: [] });
-  ok(Math.abs(f.billed.cost - 4.42) < 1e-9 && f.billed.n === 3 && Math.abs(none.billed.cost - 4.42) < 1e-9, 'a key that was removed was billed all the same: the sum of the keys holds it, as the sum of all does', [f.billed, none.billed]);
-  const Red = await import(copy('src/lib/account-money.js', anchored(read('src/lib/account-money.js'), 'keys = [...keys, ...gone.map((id) => ({ id }))];', '', 'the keys of the list alone'), 'gone-keys')); ok(Red.moneyFacts(st, { keys: [] }).billed === null, 'RED (the keys of the list alone): what is left reads as if the plans had covered it');
   // the Usage window names the hub's days, and computes no midnight
   const UW = read('src/lib/usage-window.js'), ask = (text, range) => { const block = cut(text, 'const RANGES = [', '];') + '];', query = cut(text, '  const filterQuery = () => {', '\n  };') + '\n  };'; const names = []; return new Function('t', 'DAY', 'QUARTER_MS', 'state', `${/const startOfToday/.test(text) ? cut(text, 'const startOfToday', '\n') : ''}\n${block}\n${query}\nreturn filterQuery().toString();`)((x) => x, 864e5, 9e5, { range, custom: null, ...names }); };
   ok(ask(UW, 'today') === 'span=today' && ask(UW, '7d') === 'span=week' && /^from=\d+$/.test(ask(UW, '30d')), '«Today» and «7 days» are asked by their names: one word, one figure, on both pages and in every time zone', [ask(UW, 'today'), ask(UW, '7d'), ask(UW, '30d')]);

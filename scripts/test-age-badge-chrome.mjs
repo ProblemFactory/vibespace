@@ -70,7 +70,7 @@ window.ready = true;`;
   await bundle('before.js', [stub, fullWords]);
   const html = (js, css, lang) => `<!doctype html><html data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="/${css}"><style>body{background:var(--bg-window);padding:16px;margin:0}</style></head><body>
 <footer id="taskbar"><div id="taskbar-items"></div><div id="taskbar-tray"><div id="taskbar-usage" class="taskbar-usage"></div></div></footer><div id="usage-popup" class="usage-popup hidden"></div>
-<div style="height:24px"></div><section class="prog-card" data-program="claude" style="width:341px"><div class="acct-list"><div class="acct-key-row" id="rrow"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-name">Work Max</span></span><span class="acct-flags"></span><span class="acct-usage-cell" id="rcell"></span><span class="acct-days"></span><span class="acct-money-cell"></span><span class="acct-key-actions"></span></div></div></section>
+<div style="height:24px"></div><section class="prog-card" data-program="claude" style="width:341px"><div class="acct-list"><div class="acct-key-row" id="rrow"><span class="acct-type-icon"></span><span class="acct-key-main"><span class="acct-key-name">Work Max</span></span><span class="acct-flags"></span><span class="acct-usage-cell" id="rcell"></span><span class="acct-paid"></span><span class="acct-key-actions"></span></div></div></section>
 <script>localStorage.setItem("vibespace.lang", ${JSON.stringify(lang)})</` + `script><script src="/${js}"></` + `script></body></html>`;
   fs.writeFileSync(path.join(dir, 'www/after.css'), CSS);
   fs.writeFileSync(path.join(dir, 'www/before.css'), CSS.replace(CURE, SHIPPED));

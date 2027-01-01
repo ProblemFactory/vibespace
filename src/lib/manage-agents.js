@@ -39,7 +39,7 @@ import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from '.
 import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
 import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js'; // row B-6631: who set a value, and when: one sign beside it
 import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolMarksSlot, poolPress, programCard, programMark, programMarks, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
-import { askDays, askMoney, drawMoney } from './account-money-view.js';
+import { askMoney, askSplit, drawMoney } from './account-money-view.js';
 import { linesOf } from './account-lines-view.js'; // row B-6631: what each account used, in money
 import { isOld, memberIdsOf, pctWords } from './account-lines.js';
 import { familyOfScopedBucket } from '../model-family.js'; // PURE: a limit of one family of models alone
@@ -1281,16 +1281,16 @@ export function installManageAgents(App, ctx = {}) {
     keepNoteField();
     this._accountMoney?.({ byItself: true });
   },
-  /** …AND WHAT EACH USED, IN MONEY (src/lib/account-money-view.js): drawn with them; asked of the hub's own ledger at a person's opening or refresh, by itself only where no figures are here (`byItself`: drawn from what is here).
+  /** …AND WHAT EACH KEY WAS BILLED, with the strip over the cards (src/lib/account-money-view.js): drawn with them; asked of the hub's own ledger at a person's opening or refresh, by itself only where no figures are here (`byItself`: drawn from what is here).
    *  `box.__machine`: which machine that page shows, null = all of them */
   _accountMoney(o = {}) {
-    const boxes = () => { try { return [...document.querySelectorAll('.acct-money')]; } catch { return []; } }, of = (box) => (box.__machine === undefined ? null : box.__machine), draw = () => {
+    const boxes = () => { try { return [...document.querySelectorAll('.acct-strip')]; } catch { return []; } }, of = (box) => (box.__machine === undefined ? null : box.__machine), draw = () => {
       for (const box of boxes()) try {
         const rows = [...box.parentElement.querySelectorAll('.prog-card .acct-key-row')], here = new Set(rows.map((r) => (r.dataset.machine ? `${r.dataset.machine}:${r.closest('.prog-card').dataset.program}` : r.dataset.id)));
-        drawMoney(box, this, { rows, cards: [...box.parentElement.querySelectorAll('.prog-card')], lines: linesKnown(this).filter((l) => of(box) === null || here.has(l.id)), machine: of(box), at: box.__name || '', away: !!box.__away, ...((its) => ({ asks: its.length, out: its.out }))(needRows(box.parentElement)), crown: ROSTER_ICONS.CROWN, key: ROSTER_ICONS.KEY });
-      } catch (e) { console.error('[agents] what the accounts used could not be drawn', e); }
+        drawMoney(box, this, { rows, lines: linesKnown(this).filter((l) => of(box) === null || here.has(l.id)), machine: of(box), at: box.__name || '', ...((its) => ({ asks: its.length, out: its.out }))(needRows(box.parentElement)) });
+      } catch (e) { console.error('[agents] the strip and what the keys were billed could not be drawn', e); }
     };
-    const all = () => { draw(); for (const box of boxes()) askDays(this, { machine: of(box), alive: () => boxes().length > 0, draw }); };   // (the days of each count of the money, once)
+    const all = () => { draw(); for (const box of boxes()) askSplit(this, { machine: of(box), alive: () => boxes().length > 0, draw }); };   // (once for each count of the money)
     if (boxes().length) askMoney(this, { ...o, alive: () => boxes().length > 0, draw: all });
     all();
   },
@@ -3598,8 +3598,8 @@ export function installManageAgents(App, ctx = {}) {
         if (one && st.error && !ownOf(b.key).keys) continue;   // (of a machine that has not answered since this page opened the hub knows one thing: what it read of its Claude sign-in)
         const known = view.filter((m) => { const s = factsOf(m).status; return s && (s.error || s[b.key]); }); if (!known.length) continue;   // (a machine that says nothing of a program is no machine without it)
         const newest = newestOf(b, machines), its = known.map((m) => ({ m, ...actsOf(b, m, newest) })), here = its.filter((x) => (x.info && x.info.installed) || x.unsure || (x.away && (factsOf(x.m).status || {}).error && !b.localOnly)), solo = its.length === 1 ? its[0] : null, absent = !here.length && its.every((x) => x.away || !x.own || x.own.state === 'absent' || (!solo && x.own.state === 'not-found'));   // (an install that is over and brought nothing: with several machines on show the card keeps its «Install», beside the terminal that says why; it stood there with a «0» and no way to begin anew)
-        const card = programCard(body, b.key), row = document.createElement('div'), left = document.createElement('div'), acts = document.createElement('span'), money = document.createElement('span'), notes = document.createElement('div'), starts = b.ownSignIns ? null : this._startsWith(base, b.key);
-        row.className = 'prog-head'; left.className = 'prog-id'; acts.className = 'prog-acts'; money.className = 'prog-money'; notes.className = 'prog-notes'; card.classList.toggle('is-absent', absent);
+        const card = programCard(body, b.key), row = document.createElement('div'), left = document.createElement('div'), acts = document.createElement('span'), notes = document.createElement('div'), starts = b.ownSignIns ? null : this._startsWith(base, b.key);
+        row.className = 'prog-head'; left.className = 'prog-id'; acts.className = 'prog-acts'; notes.className = 'prog-notes'; card.classList.toggle('is-absent', absent);
         const on = here.filter((x) => !x.away && (x.info || {}).installed), run = its.find((x) => x.run && x.run.runs !== false) || null, ended = its.find((x) => x.run && x.run.runs === false) || null;
         left.innerHTML = `${programMark(b.key)}<b>${escHtml(b.label)}</b><span class="prog-can"></span>`;
         const button = (x, cls = '') => iconButton({ ...x, cls: cls + (x.busy ? ' is-busy' : ''), act: x.act });
@@ -3673,7 +3673,7 @@ export function installManageAgents(App, ctx = {}) {
         } });
         // ONE ⟳ (HUMAN-CLICK-initiated only, §ban-safety: never wire this to any timer), at the figures that it asks for: over the page it looked as if it asked for all of them
         if (billingRow(b.key).usage === 'accounts' && (its.some((x) => x.mine && x.mine.in) || accountsOf(b.key).some((a) => a.type === 'subscription' && !a.pooled))) left.append(iconButton({ icon: UI_ICONS.refresh, cls: 'agents-refresh-all', tip: t('Refresh Claude usage') + ' · ' + t('Asks Anthropic once for each Claude sign-in on this page, only when you press it. No other program is asked.'), act: (btn) => this._refreshAllQuota(btn, page, { view }) }));
-        row.append(left, money, acts); card.append(row, notes);
+        row.append(left, acts); card.append(row, notes);
         for (const pop of document.querySelectorAll(`.prog-pop[data-program="${b.key}"]`)) if (pop.__page === page) fillAll(pop);   // (one that stands open says what is so now)
         await renderRoster(b, card, { absent, add: (x) => { add = x; if (!folded) acts.append(iconButton({ icon: UI_ICONS.plus, tip: x.tip, cls: 'acct-add', act: (btn) => x.open(btn.getBoundingClientRect()) })); } }, starts);
         if (stale()) return;
@@ -3774,7 +3774,7 @@ export function installManageAgents(App, ctx = {}) {
           { label: t('Re-check the programs'), title: t('Looks at each machine again: which programs are there, and who is signed in'), action: recheck },
           { label: t('All usage…'), action: () => { done(); this.openUsage(); } }, { separator: true }, { label: t('Machines, in Remote…'), title: t('Add a machine, or see its link and who may use it'), action: remote }]) });
         tools.append(marks.el, more); tabs.append(tools);
-        const money = document.createElement('div'); money.className = 'acct-money'; money.__machine = chosen ? chosen.id : null; money.__name = chosen ? chosen.name : ''; money.__away = !!chosen && chosen.up === false; money.onclick = (e) => { if (e.target.closest('[data-need]')) { nextNeed(body); return; } if (e.target.closest('.acct-money-all')) { done(); this.openUsage({ range: e.target.closest('.is-week, .is-paid, .acct-days') ? '7d' : 'today' }); } /* (what is pressed is what opens: today, or the seven days) */ }; stand(money); this._accountMoney({ byItself });
+        const strip = document.createElement('div'); strip.className = 'acct-strip'; strip.__machine = chosen ? chosen.id : null; strip.__name = chosen ? chosen.name : ''; strip.onclick = (e) => { if (e.target.closest('[data-need]')) nextNeed(body); else if (e.target.closest('.figs-door')) { done(); this.openUsage(); } }; stand(strip); this._accountMoney({ byItself });
         if (machines.length < 2) body.style.removeProperty('--mach-h'); else stand(machineLine({ signal: renderCtl.signal, list: machines, chosen: chosen ? chosen.id : null, pick: (id) => { localStorage.setItem('vibespace.agentsMachine', id === null ? 'all' : id || 'local'); refresh({ redraw: true }); }, more: (m, btn) => pageMenu(btn.getBoundingClientRect(), [
           ...[m.home ? null : signinWords((this._machineSignins || {})[m.id])].filter(Boolean).map((w) => ({ ...w, action: () => { done(); openMachineApps(this, m); } })),
           ...toolsOf(m).map((x) => ({ label: t('VibeSpace integration…'), action: () => x.act(btn) })),
