@@ -116,7 +116,7 @@ const CALL_KINDS = Object.freeze(['command', 'helper', 'other']);
 /** lane touch-chip-cause r2: the TOOLS whose call is a `helper` — another agent running under this session's token
  *  (claude's Agent / Task, codex's Sub-agent card): classified by the tool's NAME, never by an input field (a WebFetch
  *  carries a `prompt` and runs nothing). */
-const HELPER_TOOLS = Object.freeze(['Agent', 'Task', 'Sub-agent']);
+const HELPER_TOOLS = Object.freeze(['Agent', 'Task', 'Sub-agent', 'Workflow', 'Agent Wait']);
 /** lane touch-chip-cause r3: WHAT RUNS NOTHING ELSE — ONE table, three families: the SHELL's own builtins that run no
  *  other program (`set -e`, `[[ … ]]`, `export X=1`, `read`, `cd`, r6: `kill` — a signal, no program …), the tools that read or write FILES and run nothing
  *  (cat / grep / jq / git over files …), and the product's own STATUS CLIs (the owner's `vibespace-status working

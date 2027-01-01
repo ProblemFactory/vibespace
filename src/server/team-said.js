@@ -6,7 +6,6 @@
  *   write    the person's words, from the one box of the team, to whoever they name: typed in the chat of each of them by the road of every typed word (./private-rooms.js say), a stopped one started first as by a reply in For you. One that is put away or whose conversation is over gets nothing, and is named.
  *            ONE THAT ITS LEAD PUT ON HOLD gets what the person writes to it by its name, and that ends the hold; what goes to everybody passes it over (r19835).
  * A NEW WORD IS THERE AT ONCE. Each chat's own changes (`heard`) go into a running fold of it, and the pages that look at that team (`watch`, by their socket) are told the turn that changed, at most every TELL_MS. A team nobody looks at costs one look at a set.
- * WHAT EACH OF THEM DOES NOW, for a place that shows no words (the board, the team's page): the same reading, of the end of each chat, told at most every GLANCE_MS and only where it is another than before (`talk-now`).
  * WHAT THE PERSON SENT FROM HERE is remembered for a while (`sends`): it stands in the talk at once, though whoever it went to is only being started, and of one to several a page can say of whom no word of it is known yet; behind a restart it is told by the same words standing in several chats at the same time.
  */
 const SAID = require('../talk-said.js');
@@ -15,13 +14,13 @@ const { chipAsksOf } = require('../helper-ask.js');
 const { OWNER } = require('../channel-groups.js');
 const BEGINS = require('./prompt-begins.js');
 
-const TELL_MS = 160, GLANCE_MS = 1000, GLANCE_CARDS = 80, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · …and what each does now, and the cards at the end of a chat that is read from · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
+const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
  *  `speaks(team, cid)`: may that one speak to the person unasked? null: nobody can say now · `heldNow(key)`: is that conversation on hold in its team · `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
 function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, speaks = () => null, heldNow = (key) => require('./member-holds.js').heldNow(null, key), now = () => Date.now(), later = setTimeout, warn = () => {} }) {
-  const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), quiet = new Map(), folds = new WeakMap(), due = new Map(), glances = new Map(), dueNow = new Set(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → the sockets that ask what each does now, with what they were told · the teams about to be told that · team → what went to several
+  const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), quiet = new Map(), folds = new WeakMap(), due = new Map(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → what went to several
 
   /** WHAT ONE MARKED FOR THE PERSON THAT MAY NOT SPEAK TO THEM UNASKED (src/to-user.js) is told as whatever else it says last in such a turn. Of one that is put away nobody can say what it might do then */
   const allowed = (team, r, turns) => (turns.some((t) => t.said && t.said.to) && !r.archived && speaks(team, r.cid) === false ? turns.map((t) => (t.said && t.said.to ? { ...t, said: { ...t.said, to: undefined } } : t)) : turns);
@@ -80,22 +79,11 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   }
 
   // ── a new word ──
-  function watch(ws, team, on, now = false) { if (now) return glance(ws, team, on); let set = looks.get(team); if (!on) { set?.delete(ws); if (set && !set.size) looks.delete(team); return; } if (!set) looks.set(team, set = new Set()); if (set.has(ws)) return; set.add(ws); ws.once('close', () => watch(ws, team, false)); }
+  function watch(ws, team, on) { let set = looks.get(team); if (!on) { set?.delete(ws); if (set && !set.size) looks.delete(team); return; } if (!set) looks.set(team, set = new Set()); if (set.has(ws)) return; set.add(ws); ws.once('close', () => watch(ws, team, false)); }
   function tell(team, msg) { const set = looks.get(team); if (!set) return; const text = JSON.stringify({ team, ...msg }); for (const ws of set) if (ws.readyState === 1) try { ws.send(text); } catch { /* (its close takes it off) */ } }
-  /** WHAT THEY DO NOW, of whoever runs here: { key: { does, at } }, out of the end of each chat */
-  function doing(team) {
-    const out = {}; for (const r of rooms(team) || []) { const s = r.archived ? null : privateRooms.liveOf(r.backend, r.cid); if (!listed(s)) continue; const list = s._normalizer.messages, n = nowOf(s, SAID.of(list.length > GLANCE_CARDS ? list.slice(-GLANCE_CARDS) : list)).now; out[r.key] = { does: n.does, at: n.at || n.since || null }; }
-    return out;
-  }
-  function glance(ws, team, on) {
-    let set = glances.get(team); if (!on) { set?.delete(ws); if (set && !set.size) glances.delete(team); return; } if (!set) glances.set(team, set = new Map()); if (!set.has(ws)) { set.set(ws, ''); ws.once('close', () => glance(ws, team, false)); } glanced(team);
-  }
-  function glanced(team) { const set = glances.get(team); if (!set) return; const text = JSON.stringify({ type: 'talk-now', team, states: doing(team) }); for (const [ws, had] of set) if (had !== text && ws.readyState === 1) { set.set(ws, text); try { ws.send(text); } catch { /* (its close takes it off) */ } } }
   /** one change of a chat's list, or of its turn (`op` null) */
   function heard(id, session, op) {
-    if ((!looks.size && !glances.size) || !listed(session)) return; const cid = cidOf(session), team = cid && teamOf(cid); if (!team) return;
-    if (glances.has(team) && !dueNow.has(team)) { dueNow.add(team); later(() => { dueNow.delete(team); try { glanced(team); } catch (e) { warn(`[team-said] what a team does was not told (${(e && (e.code || e.name)) || 'an error'})`); } }, GLANCE_MS)?.unref?.(); }
-    if (!looks.has(team)) return;
+    if (!looks.size || !listed(session)) return; const cid = cidOf(session), team = cid && teamOf(cid); if (!team || !looks.has(team)) return;
     const had = folds.get(session); if (had && op && had.n === session._normalizer && had.list === had.n.messages) {
       if (op.op === 'create') { if (op.at === undefined && had.fold.n === cardsOf(had.n) - 1) SAID.take(had.fold, BEGINS.cardOf(session, op.message)); }   // (one laid between two others: the fold is made anew, for its count does not fit)
       else if (op.op === 'edit') { const c = had.n.messageIndex?.get(op.id); if (c && c.role === 'user') had.fold.n = -1; else if (c) SAID.mend(had.fold, c); } else if (op.op === 'move') had.fold.n = -1; else if (op.op === 'meta' && op.subtype === 'rewound') folds.delete(session);   // (a person's card that changed: it was read, taken back, run by itself. The fold is made anew under the same names)

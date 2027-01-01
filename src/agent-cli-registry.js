@@ -83,10 +83,10 @@ const CAPS = Object.freeze({ summary: 140, sessionStart: 3160, reminder: 1200 })
 const ROWS = Object.freeze([
   {
     name: 'vibespace-status', topic: 'status', manual: 'status-manual.md', gate: 'status',
-    summary: 'your session\'s LIVE state on the user\'s board (working / needs-input / blocked / review / done), set the moment it changes',
+    summary: 'what the user cannot see of your session: it is stuck or waits for them, has something to look at, is done (that it works is seen by itself)',
     teach: {
-      sessionStart: () => 'Your live state on the board, the MOMENT it changes: `vibespace-status working|review|done`; a waiting state needs both flags — `vibespace-status blocked --reason "what you\'re waiting on" --detail "options + your recommendation" --urgency high` (or needs-input). Manual: `vibespace-docs status`.',
-      reminder: () => 'vibespace-status <state> — keep your board state honest',
+      sessionStart: () => 'That you work is seen by itself; say the rest the MOMENT it is so: `vibespace-status done|review`; waiting needs both flags — `vibespace-status blocked --reason "what you\'re waiting on" --detail "options + your recommendation" --urgency high` (or needs-input). Manual: `vibespace-docs status`.',
+      reminder: () => 'vibespace-status <blocked|needs-input|review|done> — only what nobody can see: that you work is seen by itself',
     },
   },
   {

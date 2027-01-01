@@ -11,6 +11,7 @@
 const { typedOn, endOf, rowHow, saysOn, textOf, wordsOn } = require('./private-room.js');
 const { mayBe } = require('./to-user.js');
 const { QUEUE_CHIPS } = require('./queue-chips.js');
+const { callKindOf } = require('./channel-touch.js');   // PURE: what a step is, by the one table of the programs' names for it
 
 /** what became of a held word that no turn has taken: these stand by themselves; one that was sent again or taken off the page stands nowhere */
 const GONE = new Set(['resent', 'dismissed']), APART = new Set(Object.keys(QUEUE_CHIPS).filter((s) => !GONE.has(s) && s !== 'steered' && s !== 'stopped'));
@@ -22,6 +23,8 @@ const EMPTY_RE = /^\s*(?:No response requested\.?|\(no content\))\s*$/i;
 const empty = (n = 0, keep = TURNS_KEPT) => ({ turns: [], open: false, shut: false, n, from: n, keep });
 /** the newest turn that runs or ran: a word that waits is none */
 const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
+/** what a step is: 'command' | 'helper' | 'other'. A command's follow-up (its output asked for, its end) carries no line of its own; a program whose helpers have no mark says «other» */
+const kindOf = (c) => { const its = Array.isArray(c.content) && c.content[0] && c.content[0].input; return c.collapseKind === 'bash' || /^(BashOutput|KillShell|Terminal)$/.test(c.toolName || '') ? 'command' : callKindOf({ name: c.toolName || '', collapseKind: c.collapseKind || null, command: c.toolName === 'Bash' ? (its && its.command) || 'sh' : '' }); };
 const turnOf = (c, at, mine, idx) => ({ id: c.id || `t${at}`, at, idx, mine, typed: [], said: null, was: null, until: null, steps: 0, tool: null, seen: at });
 /** what began it, for whoever looks at the whole of it: a message of another conversation (its name), a job, a timer … */
 const beganBy = (c) => (c.originKind === 'peer-message' ? { by: 'agent', name: c.peerFrom || '' } : c.originKind ? { by: c.originKind } : null);
@@ -63,7 +66,7 @@ function take(s, c) {
   if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else ends(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
   const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
-  if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
+  if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', kind: kindOf(c), card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
   return words(s, t, c);
 }
 /** WHY A TURN ENDED, by the row that a program's reader writes for it (`row`, which src/lib/notice-words.js rowWords puts in the page's language) → { at, card, text, row } | null. A hook that failed, a note, a goal that was refused end no turn, and «interrupted» is the person's own stop */
@@ -203,7 +206,7 @@ function requestOf(p) {
 function nowOf(s, { works, asks = [], waits = 0 } = {}) {
   const t = last(s), need = asks.filter((a) => a.open); if (works && waits) return { does: 'you', since: waits, at: waits }; if (!works) return need.length ? { does: 'you', since: need[need.length - 1].at } : { does: 'rests', since: t ? t.until || t.seen : null };
   if (!t) return { does: 'thinks', since: null }; const since = t.at; if (t.said && t.said.writes) return { does: 'writes', since, at: t.said.at };
-  if (t.tool && !t.tool.done) return { does: /^(Agent|Task|Workflow|spawn_agent|wait)$/i.test(t.tool.name) ? 'helpers' : /^(Bash|BashOutput|Terminal)$/.test(t.tool.name) ? 'runs' : 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
+  if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
 }
 
 module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, withSends, onItsWay, reportOf, isFor, linesOf, firstLine, requestOf, nowOf };

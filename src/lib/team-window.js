@@ -11,7 +11,7 @@ import { enterRow } from './resume-pacer.js';
 import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { doesNow, formOf, inPlaceOf, isTeam, limitsFrom, mostFrom, parentsFor, placeNow, turnOf, waitsFirst } from './team-model.js';
+import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsFor, placeNow, turnOf, waitsFirst } from './team-model.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
@@ -20,7 +20,7 @@ import { askTold, toldWords } from './team-telling.js';
 import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
 import { talkOf, windowOf } from './team-talk.js';
-import { nowOfTeam } from './team-now.js';
+import { convNow, nowWords } from './conv-now.js';
 
 const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
@@ -32,11 +32,11 @@ const press = (act, words, cls = '') => `<button type="button" class="agent-btn 
 export const rowOf = (sidebar, key) => (sidebar._allSessions || []).find((s) => sameConversation(sidebar._memberKey(s), key)) || null;
 export const nameOf = (app, m) => { const s = rowOf(app.sidebar, m.key), team = app.sidebar._teamOf?.(m.key); return (team && app.sidebar._teamCalls(team, s, m.key, m.name)) || (s && rowContext(app, s).displayName) || m.name || m.key; };   // (one of a team never by its folder, ./team-model.js calledOf)
 
-/** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js doesNow), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
+/** WHAT THE PAGE'S LIST SAYS OF THE CONVERSATION `key` NOW → { does (./team-model.js kindOfNow), now: its state (../conv-now.js), turns: its turn runs, asks: its open questions, at: 'live' | 'terminal' | 'stopped' | '' where this page does not have it, webuiId } */
 export function stands(app, key) {
-  const sidebar = app.sidebar, s = rowOf(sidebar, key); if (!s) return { does: null, turns: false, asks: 0, at: '', webuiId: null };
-  const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), at = placeNow(s, w), runs = at !== 'stopped' && s.status !== 'external', asks = app.sessionAsks?.count?.(s) || 0;
-  return { does: doesNow({ runs, turn: turnOf(w), state: sidebar.getSessionStatus(s)?.state, asks }), turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at, webuiId: id || null };
+  const sidebar = app.sidebar, s = rowOf(sidebar, key); if (!s) return { does: null, now: null, turns: false, asks: 0, at: '', webuiId: null };
+  const id = liveIdOf(s), w = id && (sidebar._webuiSessions || []).find((x) => x.id === id), at = placeNow(s, w), asks = app.sessionAsks?.count?.(s) || 0;
+  const now = sidebar._nowOf(s); return { does: kindOfNow(now.does), now, turns: !!w && w.mode === 'chat' && w.turn === 'running', asks, at, webuiId: id || null };
 }
 /** its own window, as its card opens it */
 const openRow = (app, s) => { const c = rowContext(app, s); return s.status === 'stopped' ? runCommand('session.viewHistory', c) : s.status === 'tmux' ? runCommand('session.viewTmux', c) : s.webuiId && !s.runsIn ? runCommand('session.focusWindow', c) : enterRow(app, s, c.displayName); };
@@ -115,7 +115,8 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   }
   const agents = () => app._nsAgents?.() || [], models = (a) => app.getSessionOptions(a).models || [];
   const live = () => new Map((sidebar._webuiSessions || []).map((s) => [s.id, s]));
-  const doing = (m, on) => { const s = rowOf(sidebar, m.key); return doesNow({ runs: m.runs, turn: turnOf(s && on.get(liveIdOf(s))), state: s ? sidebar.getSessionStatus(s)?.state : null, asks: s ? app.sessionAsks?.count?.(s) || 0 : 0 }); };
+  /** what one does now, by the one reading of every place (sidebar `_nowOf`); of one that this page's list does not have, what the hub said of the team */
+  const nowOf = (m) => { const s = rowOf(sidebar, m.key); return s ? sidebar._nowOf(s) : { does: m.runs ? 'on' : 'stopped', at: null }; }, doing = (m) => kindOfNow(nowOf(m).does);
   /** what moved of its conversations since the last look: the hub is asked again only for that */
   const seen = () => { const on = live(); return JSON.stringify((facts ? facts.members : []).map((m) => { const s = rowOf(sidebar, m.key), w = s && on.get(liveIdOf(s)); return [m.key, s && s.status, w && w.turn, w && w.permissionMode, !!s && sidebar.isArchived(s)]; })); };
   let was = '[]', stale = false;   // (`stale`: the accounts changed, so of what kind the ones are that the settings give may be another by now)
@@ -126,12 +127,11 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
     if (el._html === html) return; el._html = html; const on = document.activeElement, act = on && el.contains(on) ? on.dataset.act : null, key = act ? on.closest('[data-key]')?.dataset.key : null; el.innerHTML = html; if (!act) return;
     [...el.querySelectorAll('[data-act]')].find((b) => b.dataset.act === act && (b.closest('[data-key]')?.dataset.key || null) === (key || null))?.focus();
   };
-  const DOES = { waits: () => t('waits for you'), works: () => t('at work'), rests: () => t('has nothing to do'), runs: () => t('runs in a terminal'), on: () => t('Running') };
   /** how one stands, in a word; of one that is stopped both: that it is, and that it asked something. Of one that is archived and runs both, too: it runs on under that mark, which a resume does not take back either. (Its dot stays quiet) */
-  const wordsOf = (does, away, runs) => [away ? t('archived') : runs ? null : t('stopped'), does && (runs || !away) ? DOES[does]() : null].filter(Boolean).join(' · ') || t('Running');
-  const inWord = (does, away, runs) => `<span class="team-w-does">${escHtml(wordsOf(does, away, runs))}</span>`;
-  /** WHICH WORK IT IS, of whoever works (./team-now.js): laid over the words that stand, in place, for it moves by the second and nothing else of the list does */
-  const nowOf = nowOfTeam(app, id), finer = () => { if (at !== 'members' || !facts || body.hidden) return; const on = live(); for (const e of body.querySelectorAll('[data-key] .team-w-does')) { const key = e.closest('[data-key]').dataset.key, m = facts.members.find((x) => x.key === key); if (!m) continue; e._usual = e._usual ?? e.textContent; const words = nowOf.say(key, doing(m, on)) || e._usual; if (e.textContent !== words) e.textContent = words; } };
+  const wordsOf = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s), n = nowOf(m), runs = m.runs; return [away ? t('archived') : runs || n.does === 'stopped' ? null : t('stopped'), (runs || !away) && !(away && n.does === 'stopped') ? nowWords(n) : null].filter(Boolean).join(' · '); };
+  const inWord = (m) => `<span class="team-w-does">${escHtml(wordsOf(m))}</span>`;
+  /** …said anew in place as it moves, and each while, for the times go on: nothing else of the list does */
+  const finer = () => { if (!facts || body.hidden) return; if (at === 'members') for (const e of body.querySelectorAll('[data-key] .team-w-does')) { const key = e.closest('[data-key]').dataset.key, m = facts.members.find((x) => x.key === key), words = m ? wordsOf(m) : '', dot = e.closest('.team-w-m')?.querySelector('.team-dot'); if (m && e.textContent !== words) e.textContent = words; if (m && dot && !sidebar.isArchived(rowOf(sidebar, key) || {})) dot.dataset.does = doing(m) || 'off'; } else if (at === 'chart') chart?.follow(); };
   /** one of this team by its key, as the page calls it */
   const called = (key) => nameOf(app, facts.members.find((m) => sameConversation(m.key, key)) || { key });
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
@@ -149,8 +149,8 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
     return says.join('');
   };
   function memberHtml(m, on) {
-    const s = rowOf(sidebar, m.key), does = doing(m, on), away = !!s && sidebar.isArchived(s), acts = `${doesTo(m)}${uses.button(m)}`;
-    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(does, away, m.runs)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${saysOf(m)}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
+    const s = rowOf(sidebar, m.key), does = doing(m), away = !!s && sidebar.isArchived(s), acts = `${doesTo(m)}${uses.button(m)}`;
+    return `<li class="team-w-m" data-key="${escHtml(m.key)}"><span class="team-dot" data-does="${(!away && does) || 'off'}" aria-hidden="true"></span><div class="team-w-who">${byName(m)}${inWord(m)}${m.for ? `<div class="team-w-for">${escHtml(m.for)}</div>` : ''}${rightChips(m, called)}${saysOf(m)}</div><div class="team-w-acts">${acts}</div>${uses.html(m)}</li>`;
   }
   /** what holds while the lead is stopped: a right that a member was given does not hang on whether the lead runs */
   const leadStops = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m)).map((m) => nameOf(app, m)); return some.length ? t('The lead is stopped. Until it runs again, only who has a right to it opens, directs or ends members: {names}', { names: some.join(t(', ')) }) : t('The lead is stopped: until it runs again, nobody opens, directs or ends the members.'); };
@@ -158,15 +158,15 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   const leadTyped = () => { const some = facts.members.filter((m) => !m.lead && managesSome(m, ['end'])).map((m) => nameOf(app, m)); return some.length ? t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens members or changes their mode, and only who has a right to it stops or archives them: {names}', { names: some.join(t(', ')) }) : t('The lead runs in a terminal now, and only a chat leads: until it is resumed as a chat, or another one leads, nobody opens, directs or ends the members.'); };
   const NOBODY_LEADS = () => t('Nobody leads this team. Its members stay as they are, and nobody opens, directs or ends them until somebody leads.');
   function membersHtml() {
-    const lead = facts.members.find((m) => m.lead), on = live(), rest = waitsFirst(facts.members.filter((m) => !m.lead), (m) => doing(m, on) === 'waits');
-    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(doing(lead, on), false, lead.runs)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(leadStops())}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(leadTyped())}</div>` : ''}${uses.html(lead)}</div>`
+    const lead = facts.members.find((m) => m.lead), on = live(), rest = waitsFirst(facts.members.filter((m) => !m.lead), (m) => doing(m) === 'waits');
+    const ended = !!lead && !lead.runs, top = lead ? `<div class="team-w-led" data-key="${escHtml(lead.key)}"><span class="badge-team-lead session-card-badge">${escHtml(t('Lead'))}</span>${byName(lead)}${inWord(lead)}${ended && rowOf(sidebar, lead.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}${uses.button(lead)}${ended ? `<div class="team-w-says" role="note">${escHtml(leadStops())}</div>` : lead.terminal ? `<div class="team-w-says" role="note">${escHtml(leadTyped())}</div>` : ''}${uses.html(lead)}</div>`
       : `<div class="team-w-led team-w-nobody" role="note"><span>${escHtml(NOBODY_LEADS())}</span>${press('swap', t('Choose a lead…'))}</div>`;
     return `${top}${rest.length ? `<ul class="team-w-list">${rest.map((m) => memberHtml(m, on)).join('')}</ul>` : `<div class="empty-hint">${escHtml(t('No members yet'))}</div>`}<p class="team-w-hint">${escHtml(t('The lead sees to them, and you can do it yourself any time. At most {n} members; archived ones do not count.', { n: facts.limits.most }))}</p>`;
   }
 
   /** the chart: made at its first showing. Beside a card stand its presses: the talk with it, and what the members' part does */
   const picture = () => {
-    const stateOf = (m) => { const s = rowOf(sidebar, m.key), does = doing(m, live()), away = !!s && sidebar.isArchived(s); return { does: away ? null : does, words: wordsOf(does, away, m.runs) }; };
+    const stateOf = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return { does: away ? null : doing(m), words: wordsOf(m) }; };
     const whereOf = (key) => { const s = rowOf(sidebar, key); return s ? [uiName(s.backend || 'claude'), s.cwd].filter(Boolean) : []; }, isNow = (was, is) => was.startsWith('webui:') && (sidebar._webuiSessions || []).some((w) => w.id === was.slice(6) && (w.backendSessionId || w.claudeSessionId) === is.slice(is.indexOf(':') + 1));
     const actsOf = (m) => `${press('open', tc('team', 'Talk'))}${m.lead ? `${!m.runs && rowOf(sidebar, m.key) ? press('resume', t('Resume')) : ''}${press('swap', t('Change the lead…'))}` : doesTo(m)}`;
     const note = () => { const lead = facts.members.find((m) => m.lead); return !lead ? `<span>${escHtml(NOBODY_LEADS())}</span> ${press('swap', t('Choose a lead…'))}` : lead.runs && !lead.terminal ? '' : `<span>${escHtml(lead.runs ? leadTyped() : leadStops())}</span>`; };
@@ -258,7 +258,7 @@ export function openTeam(app, id, { syncId, tab, room = null, laid = false, come
   // ── what moves it ──
   const look = () => { if (!timer) timer = setTimeout(() => { timer = null; if (closed) return; if (stale || seen() !== was) { stale = false; read(); } draw(); }, LIST_MS); };
   const heard = (msg) => { if (msg.type === 'tasks-updated') { if (touches(msg, id)) read(); else if (metaChanged(msg)) draw(); } else if (msg.type === 'accounts-updated') { stale = true; look(); } else if (['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
-  app.ws.onGlobal(heard); nowOf.on(finer, win._listenerCtl.signal); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
+  app.ws.onGlobal(heard); convNow(app).on(finer, win._listenerCtl.signal); win._teamTab = setTab; const unhear = sidebar.hearList(look);   // (whoever stops leaves the running ones at once, and comes back as a stopped one with a later list)
   const before = win.onClose; win.onClose = () => { closed = true; clearTimeout(timer); chart?.drop(); uses.drop(); app.ws.offGlobal(heard); unhear(); before?.(); };
   draw(); read(); talk.begin(); return win;   // (whoever the talk opens comes by the one rule, which asks this window for its parts: it is whole by now)
 }

@@ -10,6 +10,10 @@
 // THE OWNER'S RULING: a turn that bookkept itself (status, task progress /
 // backlog, ask — the routes stamp `s._bookkeptAt`) stops free, however long it
 // ran. That rule is FIRST; the old time rule follows in its old order.
+// WHETHER IT WORKS IS SEEN, NOT ASKED (the owner, 2026-12-31; src/conv-now.js). An agent is told no more to report `working`, which used to free a
+// long turn that set it at its start; so two rules more free a turn, or that change would cost turns instead of saving them: one that was
+// short (`short-turn`: under the staleness threshold) left nothing to write down, and one whose conversation wrote anything down within the
+// cooldown (`kept-lately`) keeps itself. No fact that is missing frees anything: without a start or a stamp the old rules stand.
 // The turn's start = the last person / machine input (`_userInputAt`,
 // `_machineInputAt`). A session with neither (a restored session, a terminal
 // turn the ws did not stamp) gets the old rule only — a missing fact is never a
@@ -18,7 +22,7 @@
 
 const MIN = 60 * 1000;
 // the closed `why` set; BLOCKING = the two that answer block:true
-const STOP_NUDGE_WHYS = Object.freeze(['bookkept-this-turn', 'cooldown', 'fresh-status', 'never-answered', 'stale', 'no-turn-start']);
+const STOP_NUDGE_WHYS = Object.freeze(['bookkept-this-turn', 'short-turn', 'kept-lately', 'cooldown', 'fresh-status', 'never-answered', 'stale', 'no-turn-start']);
 const STOP_NUDGE_BLOCKING = Object.freeze(['stale', 'no-turn-start']);
 
 const at = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
@@ -33,6 +37,8 @@ function turnStartOf(s) {
 function stopNudgeVerdict({ now, turnStartedAt, bookkeptAt, statusAt, lastNudgeAt, nudgesUnanswered, staleMin, cooldownMin, maxUnanswered } = {}) {
   const start = at(turnStartedAt), kept = at(bookkeptAt), status = at(statusAt), last = at(lastNudgeAt);
   if (start != null && kept != null && kept >= start) return { block: false, why: 'bookkept-this-turn' };
+  if (start != null && staleMin > 0 && now - start < staleMin * MIN) return { block: false, why: 'short-turn' };
+  if (start != null && kept != null && cooldownMin > 0 && now - kept < cooldownMin * MIN) return { block: false, why: 'kept-lately' };
   if (cooldownMin > 0 && last != null && now - last < cooldownMin * MIN) return { block: false, why: 'cooldown' };
   if (staleMin > 0 && status != null && now - status < staleMin * MIN) return { block: false, why: 'fresh-status' };
   if (status == null && maxUnanswered > 0 && (Number(nudgesUnanswered) || 0) >= maxUnanswered) return { block: false, why: 'never-answered' };

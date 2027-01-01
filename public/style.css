@@ -5848,6 +5848,27 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .sess-state-chip.sess-state-urgent { animation: task-attn-pulse 1.2s ease-in-out infinite; font-weight: 700; }
 /* Synthesized (observed by VibeSpace) vs declared (agent/user-set): dashed + dim */
 .sess-state-chip.sess-state-derived { border-style: dashed; opacity: 0.8; }
+/* WHAT A CONVERSATION DOES NOW (src/lib/conv-now.js): one state a row, the same word and the same sign everywhere. Who works stands out, who rests is pale, who waits for the person is the only one that is filled */
+.now-chip { border-color: transparent; background: none; padding: 0 2px; gap: 4px; font-size: calc(10px * var(--ui-font-scale, 1)); line-height: 16px; color: var(--text-dim); cursor: default; }
+.now-chip .chip-icon { display: inline-flex; } .now-chip .chip-icon svg { width: 11px; height: 11px; }
+.now-chip .now-long { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.now-chip .now-long::before { content: '·'; content: '·' / ""; margin-right: 4px; }
+.now-chip.is-busy { color: var(--green); }
+.now-chip.is-busy .now-sign { animation: now-breathes 2.4s ease-in-out infinite; }
+.now-chip[data-does="you"] { color: var(--yellow, #e5c07b); background: color-mix(in srgb, var(--yellow, #e5c07b) 18%, transparent); padding: 0 6px; font-weight: 600; }
+.now-chip[data-does="queue"], .now-chip[data-does="away"] { color: var(--yellow, #e5c07b); }
+.now-chip.is-press { cursor: pointer; } .now-chip.is-press:hover { filter: brightness(1.12); }
+.now-chip[data-does="you"] .now-long, .now-chip[data-does="queue"] .now-long { color: inherit; opacity: .8; }
+.session-item-card.tags-icon .now-chip .now-long { display: none; }
+.now-words { flex: 0 1 auto; min-width: 0; max-width: 46%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(10px * var(--ui-font-scale, 1)); color: var(--text-dim); }
+.now-words[hidden], .now-remark[hidden] { display: none; } .session-item-card.tags-icon .now-words { display: none; }
+.now-remark { display: inline-flex; flex: none; color: var(--text-secondary); } .now-remark svg { width: 12px; height: 12px; } .now-remark[data-sign="stuck"] { color: var(--red, #e55); }
+@keyframes now-breathes { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .now-chip.is-busy .now-sign { animation: none; } }
+@container (max-width: 420px) { .now-words { display: none; } }
+@container (max-width: 190px) { .now-chip .now-long { display: none; } }
+.session-item-card[hidden] { display: none; }
+.team-busy { color: var(--green); } .team-busy[aria-pressed="true"] { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--green) 16%, transparent); }
 .session-status-pop { padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
 .session-status-pop-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary); justify-content: space-between; }
 .session-status-pop-row select, .session-status-pop-row input {

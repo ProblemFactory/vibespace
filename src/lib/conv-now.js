@@ -1,0 +1,47 @@
+// WHAT EACH CONVERSATION DOES NOW, ON THE PAGE: one store, one set of words, one sign for each, for every place that says it (the list, a team's fold, its page and chart, its talk, the task bar, the board). The verdict is PURE (../conv-now.js).
+// The hub tells what it reads out of the ends of the conversations that run here (`conv-now`, whole at first and then what moved), while a place that shows them is open; without it the list's own facts give the plainer word.
+import { t, tc } from './i18n.js';
+import { escHtml } from './utils.js';
+import { clockOf, stampAt } from './page-time.js';
+import { busy, doesOf, remarkOf } from '../conv-now.js';
+export { busy, doesOf, remarkOf };
+
+const MIN = 60e3, TICK_MS = 20e3, svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+/** the states: the word, the sign. The same in all places; the narrow ones keep the sign and say the word at the pointer */
+const NOW = {
+  writes: [() => tc('does', 'Writing'), svg('<path d="M3 13l.7-2.8 7-7 2.1 2.1-7 7L3 13zM9.4 4.5l2.1 2.1"/>')], thinks: [() => tc('does', 'Thinking'), svg('<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>')],
+  runs: [() => tc('does', 'Running a command'), svg('<path d="M3 4.5L6.5 8 3 11.5M8.5 12H13"/>')], works: [() => tc('does', 'Working'), svg('<circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/>')],
+  helpers: [() => tc('does', 'Waiting for helpers'), svg('<circle cx="8" cy="4" r="1.8"/><circle cx="3.8" cy="12" r="1.6"/><circle cx="12.2" cy="12" r="1.6"/><path d="M8 5.8v2.4M3.8 10.4V8.2h8.4v2.2"/>')], on: null,
+  you: [() => tc('does', 'Waits for you'), svg('<path d="M8 2.2a3.8 3.8 0 0 0-3.8 3.8c0 3.6-1.4 4.6-1.4 4.6h10.4s-1.4-1-1.4-4.6A3.8 3.8 0 0 0 8 2.2zM6.8 13a1.3 1.3 0 0 0 2.4 0"/>')], queue: [() => tc('does', 'Held'), svg('<path d="M4.5 2.5h7M4.5 13.5h7M5.2 2.5c0 3 5.6 3.4 5.6 5.5s-5.6 2.5-5.6 5.5M10.8 2.5c0 3-5.6 3.4-5.6 5.5s5.6 2.5 5.6 5.5"/>')],
+  rests: [() => tc('does', 'At rest'), svg('<path d="M12.8 9.6A5.4 5.4 0 0 1 6.4 3.2a5.4 5.4 0 1 0 6.4 6.4z"/>')], stopped: [() => tc('does', 'Stopped'), svg('<rect x="4" y="4" width="8" height="8" rx="1.2"/>')],
+  terminal: [() => tc('does', 'Open in a terminal'), svg('<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.4L6.6 8l-1.8 1.6M8.2 10h2.6"/>')], away: [() => tc('does', 'Not reached'), svg('<path d="M2.5 6.5a8 8 0 0 1 11 0M4.7 9a5 5 0 0 1 6.6 0M8 12.2h.01M3 13L13 3"/>')],
+}; NOW.on = NOW.works;
+const SIGN = { stuck: [() => tc('remark', 'It says it is stuck'), svg('<path d="M8 2.2l6 10.6H2L8 2.2zM8 6.4v3M8 11.2h.01"/>')], asks: [() => tc('remark', 'It says it needs an answer'), svg('<circle cx="8" cy="8" r="5.8"/><path d="M6.4 6.4a1.6 1.6 0 1 1 2.3 1.5c-.5.3-.7.6-.7 1.1M8 11.2h.01"/>')], look: [() => tc('remark', 'It says there is something to look at'), svg('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.7"/>')], done: [() => tc('remark', 'It says it is done'), svg('<path d="M3 8.6l3.2 3.2L13 5"/>')] };
+
+export const wordOf = (does) => (NOW[does] ? NOW[does][0]() : ''), signOf = (does) => (NOW[does] ? NOW[does][1] : '');
+/** how long, from a minute on: «3 min», «2 h 5 min», «4 d» */
+export function sinceWords(ms) { const m = Math.floor(ms / MIN); return !(m >= 1) ? '' : m < 60 ? t('{n} min', { n: m }) : m < 48 * 60 ? (m % 60 && m < 600 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{n} h', { n: Math.floor(m / 60) })) : t('{n} d', { n: Math.floor(m / 1440) }); }
+/** an hour of today by its clock, any other with its day */
+const hourOf = (at, clock = Date.now()) => (new Date(at).toDateString() === new Date(clock).toDateString() ? clockOf(at) : stampAt(at, { now: clock }));
+/** …the whole of it, in words: «Running a command · 3 min» */
+export function nowWords(n, clock = Date.now()) { return [wordOf(n.does), n.until && n.until > clock ? tc('does', n.latest ? 'till {time} at the latest' : 'till {time}', { time: hourOf(n.until, clock) }) : n.at && n.does !== 'away' && n.does !== 'terminal' ? sinceWords(clock - n.at) : ''].filter(Boolean).join(' · '); }
+
+/** THE STATE IN `chip`, by its sign and its words; `press`: where one goes that waits for the person */
+export function paintNow(chip, n, { press = null } = {}) {
+  const [word, ...more] = nowWords(n).split(' · '), html = `<span class="chip-icon now-sign">${signOf(n.does)}</span><span class="chip-text">${escHtml(word)}</span>${more.length ? `<span class="now-long">${escHtml(more.join(' · '))}</span>` : ''}`;
+  chip.classList.add('sess-state-chip', 'now-chip'); chip.dataset.does = n.does; chip.classList.toggle('is-busy', busy(n.does)); if (chip._now !== html) { chip._now = html; chip.innerHTML = html; } chip.dataset.tip = nowWords(n); chip.style.display = '';
+  chip.onclick = press ? (e) => { e.stopPropagation(); press(); } : null; chip.classList.toggle('is-press', !!press); if (press) { chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); press(); } }; } else { chip.removeAttribute('role'); chip.removeAttribute('tabindex'); chip.onkeydown = null; } return chip;
+}
+/** …and what its agent says of itself, beside it: a sign of its own, its words at the pointer */
+export function paintRemark(el, r) { const s = r && r.sign && SIGN[r.sign]; el.hidden = !s; el.className = 'now-remark'; el.dataset.sign = s ? r.sign : ''; el.innerHTML = s ? s[1] : ''; const tip = s ? [s[0](), r.words, r.at ? hourOf(r.at) : ''].filter(Boolean).join(' · ') : ''; el.dataset.tip = tip; el.setAttribute('aria-label', tip); el.setAttribute('role', 'img'); return el; }
+
+const stores = new WeakMap();
+/** → { hub(key): what the hub read of it, or null · on(fn, signal): told at each change, and each while, for the times go on; asked of the hub while somebody listens } */
+export function convNow(app) {
+  const had = stores.get(app); if (had) return had; const heard = new Set(); let states = new Map(), timer = null;
+  const watch = (on) => app.ws?.send({ type: 'conv-now-watch', on }), tell = () => { for (const fn of [...heard]) fn(); };
+  app.ws?.onGlobal?.((m) => { if (m.type !== 'conv-now') return; if (m.whole) states = new Map(); for (const [k, v] of Object.entries(m.states || {})) if (v) states.set(k, v); else states.delete(k); tell(); });
+  app.ws?.onStateChange?.((up) => { if (up && heard.size) watch(true); });   // (the hub's note of this page went with the socket)
+  const it = { hub: (key) => states.get(key) || null, on(fn, signal) { const first = !heard.size; heard.add(fn); if (first) { watch(true); timer = setInterval(tell, TICK_MS); } signal?.addEventListener('abort', () => { if (heard.delete(fn) && !heard.size) { clearInterval(timer); states = new Map(); watch(false); } }); } };
+  stores.set(app, it); return it;
+}

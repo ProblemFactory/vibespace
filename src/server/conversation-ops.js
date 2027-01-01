@@ -2046,6 +2046,7 @@ const ANSWER = new Set(['assistant', 'tool']);
 const spokenIn = (mm) => !!mm && Array.isArray(mm.messages) && mm.messages.some((m) => m && ANSWER.has(m.role));
 /** the first answer in a chat that began here: from here on it has a file, and its record says so */
 function heard(id, session, op) {
+  require('./conv-now.js').current()?.heard(id, session);   // what it does now, for whoever looks at a list of conversations
   require('./team-said.js').current()?.heard(id, session, op);   // row B-5418: what is said in a team, for whoever looks at it now
   require('./marked-midway.js').current()?.heard(id, session, op);   // …and what an agent marked for the person, where its turn goes on behind it
   if (!session._unsaid || op.op !== 'create' || !op.message || !ANSWER.has(op.message.role)) return;

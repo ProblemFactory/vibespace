@@ -12,6 +12,7 @@ import { requestPre } from './chat-renderers.js';
 import { needsOf, recordsOf } from '../foryou-actions.js';
 import { notLookedWords } from './reader-words.js';
 import { CHAT_PICTURES_MAX, mdImageUrl, pictureEnding } from './md-images.js';
+import { wordOf } from './conv-now.js';
 
 const AT_END = 48, TICK_MS = 1000, MANY_CUT = 160;
 /** so long, as a person says it */
@@ -19,7 +20,7 @@ export function longOf(ms) { const s = Math.max(0, Math.round(ms / 1000)); retur
 /** how long a turn took */
 const tookOf = (turn) => { const ms = (turn.until || turn.seen || 0) - turn.at; return ms >= 1000 ? longOf(ms) : ''; };
 /** what one of them does now, in words */
-export const doesWords = (n) => ({ writes: t('Writing the answer'), thinks: t('Thinking'), runs: t('Running a command'), works: t('Working'), helpers: t('Waiting for its helpers'), you: t('Waits for you'), rests: t('At rest') }[n && n.does] || '');
+export const doesWords = (n) => wordOf(n && n.does);
 const dayOf = (at) => new Date(at).toDateString();
 /** why something of somebody's is not here (src/server/private-rooms.js `unread`) */
 const UNREAD = { 'not-looked': notLookedWords, machine: () => t('The machine it runs on does not answer now.'), 'no-file': () => t('The record of its chat is not there any more.'), unreadable: () => t('Its chat could not be read just now.') };

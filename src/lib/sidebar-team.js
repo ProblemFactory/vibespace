@@ -8,9 +8,10 @@ import { showConfirmDialog, showToast } from './utils.js';
 import { showContextMenu } from './utils.js';
 import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
-import { blocksOf, calledOf, doesNow, isMaking, isTeam, lineOf, turnOf, waitsFirst } from './team-model.js';
+import { heldOf } from '../team-record.js';
+import { blocksOf, calledOf, isMaking, isTeam, turnOf } from './team-model.js';
+import { busy, convNow, doesOf } from './conv-now.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
-import { nowOfTeam } from './team-now.js';
 
 const foldKey = (id) => 'team:' + id;
 /** a row by the name the list highlights it by (sidebar.js highlightSession) */
@@ -36,7 +37,7 @@ export function installSidebarTeam(Sidebar) {
   proto._teamFaces = function (team, sessions) {
     const at = this._membersOf(team, sessions), key = team.led.lead || null, members = []; let lead = null;
     for (const [name, { s }] of at) if (key && sameConversation(name, key)) lead = s; else if (s) members.push(s);
-    this._teamSort(members); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
+    this._teamSort(members, team); const out = new Set([...at].filter(([name, { s }]) => !s && !(key && sameConversation(name, key))).map(([name]) => name));
     return { team, lead, members, all: lead ? [lead, ...members] : members, hidden: out.size && sessions !== this._allSessions ? (this._allSessions || []).filter((s) => out.has(this._memberKey(s)) && !this.isArchived(s)) : [], names: [...at.keys()] };
   };
   /** WHO STANDS IN THE BLOCK OF A GROUP, by both boards → { teams: the faces of the teams drawn in it (itself, where it is one), members: the group's own as _membersOf has them, own: their rows, all: everybody of the block }. `own` and
@@ -47,21 +48,32 @@ export function installSidebarTeam(Sidebar) {
   };
   /** WHOEVER IS DRAWN IN A TEAM OF A BLOCK IS NOT DRAWN BESIDE IT AGAIN, though the group's own list names it too: one that ran there before it led or joined, which no list takes out → the rest of `rows` */
   proto._besideTeams = (rows, faces) => { const there = new Set(faces.flatMap((f) => f.all)); return there.size ? rows.filter((s) => !there.has(s)) : rows; };
-  /** what its line says of the members now: the hub's turn of each that runs, the state it declared, the questions it left in For you */
-  proto._teamLine = function (members) {
-    const live = this._liveById(); return lineOf(members.map((s) => this._memberDoes(s, live)));
+  /** WHAT A ROW OF THE LIST DOES NOW → { does, at, until? } (PURE ../conv-now.js doesOf): the one reading for its card, for its team's line, for what a filter keeps. By the hub's word where it has one (./conv-now.js), else by what the list knows itself */
+  proto._nowOf = function (s) {
+    if (this._liveAs !== this._webuiSessions) { this._liveAs = this._webuiSessions; this._liveBy = this._liveById(); } const w = this._liveBy.get(liveIdOf(s)), mode = w ? w.mode : s.webuiMode, turn = turnOf(w);
+    const n = doesOf({ status: s.status, terminal: s.status === 'tmux' || mode === 'terminal', says: s.says || null, turn: turn || '', hub: convNow(this.app).hub(this._memberKey(s)), hold: this._heldOf(this._memberKey(s)), limit: s.stoppedBy && typeof s.stoppedBy === 'object' ? s.stoppedBy : null, asks: this.app.sessionAsks?.count?.(s) || 0, askedAt: this.app.sessionAsks?.since?.(s) || null, away: s.remoteState === 'unreachable' || s.remoteState === 'agent-held', endedAt: s.startedAt || null });
+    return n.at || n.does !== 'rests' ? n : { ...n, at: Number(s.startedAt) || null };   // (at rest since before the hub began: by the time of its record)
   };
+  /** its team's hold on it now (the team's own record, which every page has) → { at, until } | null */
+  proto._heldOf = function (key) { const team = this._teamOf(key); return team ? heldOf(team.led, team.sessions, [key], Date.now()) : null; };
+  /** …and what it waits for, which is one press away: its question in For you, else its own chat, where a step waits to be allowed */
+  proto._toWhatWaits = function (s) { const team = this._teamOf(this._memberKey(s)); if (this.app.sessionAsks?.show?.(s)) return; if (team) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); else [...(this.listEl?.querySelectorAll('.session-item-card') || [])].find((c) => c._row === s)?.click(); };
+  /** the states moved, or a while went by: every card that is drawn says its own anew, and the lines that count them */
+  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); };
+  /** …asked of the hub from the first draw on */
+  proto._nowHeard = function () { if (this._nowCtl || typeof this.app.ws?.onGlobal !== 'function') return; this._nowCtl = new AbortController(); convNow(this.app).on(() => this._nowMoved(), this._nowCtl.signal); };
+  proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s).does); return { n: all.length, busy: all.filter(busy).length, waits: all.filter((d) => d === 'you').length }; };
   proto._liveById = function () { return new Map((this._webuiSessions || []).map((s) => [s.id, s])); };
-  proto._memberDoes = function (s, live) { return doesNow({ runs: s.status === 'live' || s.status === 'tmux', turn: turnOf(live.get(liveIdOf(s))), state: this.getSessionStatus(s)?.state, asks: this.app.sessionAsks?.count?.(s) || 0 }); };
-  /** the order of a team's members: whoever waits for the person first, then as every list (in place) */
-  proto._teamSort = function (rows) { const live = this._liveById(); this._sortSessions(rows); return waitsFirst(rows, (s) => this._memberDoes(s, live) === 'waits'); };
+  proto._memberDoes = function (s) { return this._nowOf(s).does; };
+  /** the order of a team's members is the team's own: who came first stands first, whatever one of them does now, so that no row moves under the hand (in place) */
+  proto._teamSort = function (rows, team = null) { const at = new Map(((team && team.led.members) || []).map((m, i) => [m.key, i])), of = (s) => at.get(this._memberKey(s)) ?? 1e6; return team ? rows.sort((a, b) => of(a) - of(b)) : rows; };
   /** what one of a team is called there (./team-model.js calledOf). `s`: its row on this list, or null; `name`: what somebody else calls it → '' for a lead of whom nothing is known: its card says the ordinary thing */
   proto._teamCalls = function (team, s, key = this._memberKey(s), name = '') {
     const talk = (this._teamTalks() || {}).groups, said = (Array.isArray(talk) ? talk : []).find((g) => g.team === team.id), id = key.slice(key.indexOf(':') + 1);
     return calledOf({ s, custom: this.getCustomName?.(s) || '', said: name || said?.members?.find((m) => m.member === id)?.name || '', key, for: (team.led.members || []).find((m) => sameConversation(m.key, key))?.for || '' }) || (team.led.lead && sameConversation(team.led.lead, key) ? '' : tr('Member {id}', { id: id.slice(0, 6) }));
   };
   /** STRAIGHT TO WHAT IT WAITS FOR: its question in For you, else its own chat (or terminal), where a step waits to be allowed */
-  proto._toItsQuestion = function (team, s) { if (!this.app.sessionAsks?.show?.(s)) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); };
+  proto._toItsQuestion = function (team, s) { this._toWhatWaits(s); };
 
   /** ITS BLOCK. `drop(el, id, mark)`: the list's own drop target, where it has one; `then`: its members stand in another order, a status word of one having moved it (sidebar-status.js) */
   proto._teamBlock = function (faces, { drop = null, then = null } = {}) {
@@ -70,29 +82,25 @@ export function installSidebarTeam(Sidebar) {
     const lines = card.querySelector('.session-card-lines'), head = div('team-head');
     // (the marks stand on the team's own lines, which wrap: beside the name they took all of its room in a list of the usual width)
     if (lead) head.appendChild(chip('badge-team-lead', tr('Lead'), tr('It opens, directs and ends the members of this team'))); head.appendChild(div('session-card-sub team-name', tr('Team: {team}', { team: team.title }))); lines?.appendChild(head);
-    const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)), marks = {}, mark = (cls, words, tip, press = null) => { const had = marks[cls]; if (!words) { had?.remove(); delete marks[cls]; } else if (!had) { const made = marks[cls] = press ? button(`session-card-badge ${cls}`, words, press) : chip(cls, words, tip); made.dataset.tip = tip; if (press) made.setAttribute('aria-label', tip); fold.after(made); } else { if (had.textContent !== words) had.textContent = words; if (had.dataset.tip !== tip) { had.dataset.tip = tip; if (press) had.setAttribute('aria-label', tip); } } };
+    const row = div('team-row'), fold = button('team-fold', '', () => this._teamFold(team.id, !open)), marks = {}, mark = (cls, words, tip, press = null) => { const had = marks[cls]; if (!words) { had?.remove(); delete marks[cls]; } else if (!had) { const made = marks[cls] = press ? button(cls === 'team-busy' ? `team-go ${cls}` : `session-card-badge ${cls}`, words, press) : chip(cls, words, tip); made.dataset.tip = tip; if (press) made.setAttribute('aria-label', `${words} · ${tip}`); (cls === 'team-busy' ? fold : marks['team-busy'] || fold).after(made); } else { if (had.textContent !== words) had.textContent = words; if (had.dataset.tip !== tip) { had.dataset.tip = tip; if (press) had.setAttribute('aria-label', tip); } } };
     // THE NUMBER IS A PRESS OF ITS OWN: into the first room that has something new, whatever a press on a card does by the person's settings
     const toNews = () => { const r = oneTalk(roomsOf(this._teamTalks() || {}, team)).rooms.find((x) => x.news && !x.away); this.app.openTeamTalk?.(team.id, { room: r ? r.id : 'all' }); };
     // WHO WAITS FOR THE PERSON IS SAID BY NAME (the person's words of 2026-12-31), and a press leads straight to the question; of several, to a choice among them
-    const waiting = () => { const live = this._liveById(); return [...members, ...hidden].filter((s) => this._memberDoes(s, live) === 'waits'); }, saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
-    const toWaits = (e) => { const who = waiting(); if (who.length < 2) return void (who[0] && this._toItsQuestion(team, who[0])); const at = e?.currentTarget?.getBoundingClientRect?.() || { left: 0, bottom: 0 }; showContextMenu(at.left, at.bottom + 4, who.map((s) => ({ label: saysOf(s), action: () => this._toItsQuestion(team, s) }))); };
-    let first = ''; el._teamNow = () => {
-      if (open) this._teamDoes(team.id, el);
-      const line = this._teamLine([...members, ...hidden]), who = line.waits ? waiting() : [], now = who.map((s) => nameOfRow(s)).join(' ');
-      if (now !== first) { const was = first.split(' '), is = now.split(' '); first = now; if (el._teamDrawn) for (const o of this._orders || []) if (o.rows === members) this._inOrder(o, (s) => was.includes(nameOfRow(s)) !== is.includes(nameOfRow(s))); }
-      const of = !line.n ? tr('No members yet') : line.busy ? tr('Members: {n}, at work: {m}', { n: line.n, m: line.busy }) : tr('Members: {n}', { n: line.n }), words = hidden.length ? `${of} · ${tr('hidden by the filter: {n}', { n: hidden.length })}` : of, told = newsOf(roomsOf(this._teamTalks() || {}, team));
-      if (fold.textContent !== words) fold.textContent = words; mark('badge-team-waits', open || !who.length ? '' : who.length === 1 ? tr('{name} waits for you', { name: this._teamCalls(team, who[0]) }) : tr('{n} wait for you', { n: who.length }), who.slice(0, 8).map(saysOf).join(' · '), toWaits); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
+    const waiting = () => [...members, ...hidden].filter((s) => this._nowOf(s).does === 'you'), saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
+    const toWaits = (e) => { const who = waiting(); if (who.length < 2) return void (who[0] && this._toWhatWaits(who[0])); const at = e?.currentTarget?.getBoundingClientRect?.() || { left: 0, bottom: 0 }; showContextMenu(at.left, at.bottom + 4, who.map((s) => ({ label: saysOf(s), action: () => this._toWhatWaits(s) }))); };
+    // HOW MANY WORK, AND WHICH (the person, the same day: «写着5个在忙，打开之后又不知道是哪5个»): the number is a press that shows those alone, pressed again all of them. The number and the rows are of one reading, so they never differ
+    const only = this._teamOnly || (this._teamOnly = new Set()), toBusy = () => { if (only.has(team.id)) only.delete(team.id); else only.add(team.id); if (only.has(team.id) && !open) return this._teamFold(team.id, true); el._teamNow(); };
+    el._teamNow = () => {
+      const all = [...members, ...hidden], n = this._teamLine(all), who = n.waits ? waiting() : [], told = newsOf(roomsOf(this._teamTalks() || {}, team)), on = open && only.has(team.id);
+      const words = [n.n ? tr('Members: {n}', { n: n.n }) : tr('No members yet'), ...(hidden.length ? [tr('hidden by the filter: {n}', { n: hidden.length })] : [])].join(' · '); if (fold.textContent !== words) fold.textContent = words;
+      mark('team-busy', n.busy || on ? tc('team', '{n} at work', { n: n.busy }) : '', on ? tr('Show all of them') : tr('Show those alone'), toBusy); marks['team-busy']?.setAttribute('aria-pressed', String(on));
+      mark('badge-team-waits', !who.length ? '' : who.length === 1 ? tr('{name} waits for you', { name: this._teamCalls(team, who[0]) }) : tr('{n} wait for you', { n: who.length }), who.slice(0, 8).map(saysOf).join(' · '), toWaits); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
+      for (const c of el.querySelectorAll('.team-kids > .session-item-card')) { const off = on && !!c._row && !busy(this._nowOf(c._row).does); if (c.hidden !== off) c.hidden = off; }
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });
-    const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { sort: (a) => this._teamSort(a), then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
-    el._teamDrawn = true; el.appendChild(card); if (kids) { el.appendChild(kids); this._teamDoes(team.id, el); } if (drop) drop(el, team.id, card); return el;
-  };
-  /** WHICH WORK IT IS, on the line under each member that works, before what it is here for (./team-now.js: the hub's own reading, as in the team's talk and on its page). Asked for while a block of that team stands open on this page */
-  proto._teamDoes = function (id, el) {
-    const subs = [...(el.querySelectorAll?.('.team-for') || [])].filter((x) => x._says); if (!subs.length || typeof this.app.ws?.onGlobal !== 'function') return; const now = nowOfTeam(this.app, id), live = this._liveById(), looks = this._teamLooks || (this._teamLooks = new Map());
-    if (!looks.has(id)) { const ctl = new AbortController(); looks.set(id, ctl); now.on(() => { const open = [...(this.listEl?.querySelectorAll('.team-block') || [])].filter((x) => x._teamOf === id && x.querySelector('.team-kids')); if (!open.length) { looks.delete(id); ctl.abort(); } else for (const x of open) this._teamDoes(id, x); }, ctl.signal); }
-    for (const x of subs) { const [key, s, what] = x._says, words = [now.say(key, this._memberDoes(s, live)), what].filter(Boolean).join(' · '); if (x.textContent !== words) x.textContent = words; if (x.hidden !== !words) x.hidden = !words; }
+    const kids = open ? this._teamMembers(faces) : null; this._ordered?.(kids || el, members, { sort: (a) => this._teamSort(a, team), then: () => { if (faces.all !== members) faces.all.splice(1, members.length, ...members); then?.(); } });
+    el._teamDrawn = true; el.appendChild(card); if (kids) el.appendChild(kids); el._teamNow(); this._nowHeard(); if (drop) drop(el, team.id, card); return el;
   };
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
@@ -103,7 +111,7 @@ export function installSidebarTeam(Sidebar) {
     const box = div('team-kids'), said = team.led.members || [];
     for (const s of members) {
       const m = said.find((x) => sameConversation(x.key, this._memberKey(s))), words = m && m.for, called = this._teamCalls(team, s);
-      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }), what = words && words !== called ? words : '', sub = div('session-card-sub team-for', what); if (what) sub.dataset.tip = what; sub._says = [this._memberKey(s), s, what]; sub.hidden = !what; card.querySelector('.session-card-lines')?.appendChild(sub); box.appendChild(card); }
+      try { const card = this._buildSessionCard(s, { showCwd: !words, group: team.id, called }), what = words && words !== called ? words : '', sub = div('session-card-sub team-for', what); if (what) sub.dataset.tip = what; sub.hidden = !what; card.querySelector('.session-card-lines')?.appendChild(sub); box.appendChild(card); }
       catch (e) { try { track('error', 'sidebar-team-card', String((e && e.name) || 'an error')); } catch { /* one card, not the list */ } }
     }
     if (!members.length) box.appendChild(div('empty-hint', hidden.length ? tr('Its members are hidden by the filter above this list.') : lead ? tr('Say the first word to the lead and it sets to work.') : tr('No members yet')));

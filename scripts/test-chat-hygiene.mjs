@@ -162,7 +162,7 @@ console.log('§2 THE STOP WORDING — the bookkeeping calls, then at most one sh
   const NO_RESTATE = 'do not restate your answer; end with at most one short line';
   ok('the Stop text says the no-restate sentence', verdictOf(nudgeNew.includes(NO_RESTATE)), nudgeNew);
   ok('…and "Then stop again." (which left the message to the model — it restated its answer) is gone', !/Then stop again/.test(nudgeNew));
-  ok('tools first, then the message: every step precedes the closing sentence, which says "Make these calls first"', nudgeNew.indexOf('(1) set your CURRENT state') < nudgeNew.indexOf(NO_RESTATE) && nudgeNew.indexOf('vibespace-task progress') < nudgeNew.indexOf('Make these calls first'));
+  ok('tools first, then the message: every step precedes the closing sentence, which says "Make these calls first"', nudgeNew.includes('(1) if this piece of work is finished') && nudgeNew.indexOf('(1) if this piece of work is finished') < nudgeNew.indexOf(NO_RESTATE) && nudgeNew.indexOf('vibespace-task progress') < nudgeNew.indexOf('Make these calls first'));
   ok('it names itself as VibeSpace, not the user', verdictOf(/this note is from VibeSpace, not from the user/.test(nudgeNew)));
   ok('the classifier\'s marker opens the text (after the user\'s own extra, which rides on top)', gateOf(nudgeNew.startsWith(RS.NOTE_MARKER)) && verdictOf(nudgeWithExtra.split('\n')[1].startsWith(RS.NOTE_MARKER)));
   ok('it does not teach the word "inbox" (the step names the For you tray — by its label, in the hub\'s words: lane agent-context-owner-facts)', !/\binbox\b/i.test(nudgeNew) && verdictOf(/the “For you” tray only notifies/.test(nudgeNew)));
@@ -171,7 +171,8 @@ console.log('§2 THE STOP WORDING — the bookkeeping calls, then at most one sh
   // chars; CJK is 3 B a char, a 4-byte glyph is the worst case (2000 B).
   const worst = AR.stopNudgeReason(T_ALL, '𝕏'.repeat(500));
   ok(`the byte budget holds with the largest extra the setting allows (${Buffer.byteLength(worst)} B ≤ 9600 B < 10240 B)`, Buffer.byteLength(worst) <= 9600, Buffer.byteLength(worst));
-  ok('only ENABLED tools are listed (status alone ⇒ one step, no ask/task step)', !/vibespace-ask|vibespace-task/.test(AR.stopNudgeReason({ status: true }, '')) && verdictOf(/\(1\) set your CURRENT state/.test(AR.stopNudgeReason({ status: true }, ''))));
+  ok('only ENABLED tools are listed (status alone ⇒ one step, no ask/task step)', !/vibespace-ask|vibespace-task/.test(AR.stopNudgeReason({ status: true }, '')) && verdictOf(/\(1\) if this piece of work is finished/.test(AR.stopNudgeReason({ status: true }, ''))));
+  ok('whether it works is not asked for (it is seen: src/conv-now.js)', !/\bworking\b/.test(nudgeNew) && !/\bworking\b/.test(JSON.stringify((({ sessionStart, reminder }) => [sessionStart(), reminder()])(require('../src/agent-cli-registry.js').ROWS.find((c) => c.name === 'vibespace-status').teach))));
   const ar = read('src/agent-routes.js');
   ok('the stop-check route answers through the ONE function (claude\'s Stop hook and codex\'s wrapper both read its `reason`)', gateOf(/res\.json\(\{ block: true, reason: stopNudgeReason\(T, extra\) \}\);/.test(ar)) && (ar.match(/VibeSpace bookkeeping before you stop/g) || []).length === 1);
   ok('the hook forwards `reason` verbatim (no second wording in the shipped hook)', gateOf(/decision: 'block', reason: d\.reason/.test(read('data/bin/vibespace-hook.mjs'))) && !read('data/bin/vibespace-hook.mjs').includes(RS.NOTE_MARKER));

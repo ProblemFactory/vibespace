@@ -493,10 +493,10 @@ function drainNotifsUnderCap(jm, deliver, cid, ahead, log = console.log, carry =
  */
 const STOP_NUDGE_CLOSE = 'Make these calls first, then stop: do not restate your answer; end with at most one short line (the user already has your answer above, and this bookkeeping is not news to them).';
 function stopNudgeReason(T = {}, extra = '') {
-  const steps = ['set your CURRENT state — vibespace-status <working|needs-input|blocked|review|done> --reason "one line" (done if this piece of work is finished; needs-input/review if you are waiting on the user)'];
+  const steps = ['if this piece of work is finished, or you wait for the user, say so — vibespace-status <done|needs-input|blocked|review> --reason "one line" (that you work is seen by itself)'];
   if (T.ask) steps.push(`if you asked the user anything this turn or are waiting on them, MIRROR it — vibespace-ask "question" (the full content must already be in your chat reply; ${OF.tray().name} only notifies) — and vibespace-ask resolve anything they already answered`);   // B-7960 b: the tray by its label
   if (T.task) steps.push('if you completed meaningful work, log it — vibespace-task progress "summary"');
-  return (extra ? extra + '\n' : '') + 'VibeSpace bookkeeping before you stop (your board state is stale; this note is from VibeSpace, not from the user): ' + steps.map((t, i) => `(${i + 1}) ${t}`).join('; ') + '. ' + STOP_NUDGE_CLOSE;
+  return (extra ? extra + '\n' : '') + 'VibeSpace bookkeeping before you stop (this turn wrote nothing down; this note is from VibeSpace, not from the user): ' + steps.map((t, i) => `(${i + 1}) ${t}`).join('; ') + '. ' + STOP_NUDGE_CLOSE;
 }
 function setupAgentRoutes({ app, activeSessions, tasks, sessionStatus, SessionStatusManager, userTodos, sessionStatusKey, serverSetting, spendGuard = null, integrationEnabled, scheduleCtxSync, remoteCtxBaseFor, readUserState, readUserStatePending = null, getJobs, deliver, getPublishedPages = () => null, getChannels = () => null, getGroups = () => null, getTouches = () => null, getRecordClear = () => null, getSendUserInput = () => null, getSessionMetaStore = () => null, carryDir = null, adapterRegistry = null }) {
 // lane report-mark-on-ack r3: deliveries handed out and not yet confirmed, by CONVERSATION — a restart is said from it
@@ -3787,7 +3787,7 @@ function fileToolsOf(s) {
 function sessionToolsIntro(T, facts = {}) {
   if (!T.status && !T.ask) return '';
   const L = ['<vibespace-session-tools>', 'This session runs inside VibeSpace; its tools are on your PATH (no arguments = usage; `vibespace-docs <topic>` = the full manual).'];
-  if (T.status) L.push('Status: keep your OWN status current on the user\'s board — `vibespace-status <working|needs-input|blocked|review|done> [--urgency high] [--reason "why"]`: `blocked` / `needs-input` the moment you wait on the user, `done` when this piece of work is finished. Manual: vibespace-docs status.');
+  if (T.status) L.push('Status: that you work is seen by itself; put the rest on the user\'s board — `vibespace-status <needs-input|blocked|review|done> [--urgency high] [--reason "why"]`: `blocked` / `needs-input` the moment you wait on the user, `done` when this piece of work is finished. Manual: vibespace-docs status.');
   if (T.ask) L.push('Asking the user ANYTHING (or ending a turn waiting on them): ALSO file it with `vibespace-ask "question" --detail "context + your recommendation"` [--options "A|B|C"] — call it "' + OF.tray().phrase + '", never "your inbox"; the full question ALSO goes in your chat reply (the tray only notifies); their answer opens with `[For you reply #<id>]` — `vibespace-ask resolve <id>` YOURSELF the moment they answer. Manual: vibespace-docs ask.');
   if (T.jobs) L.push('Background work that must OUTLIVE this conversation (a server, a monitor, a batch, a schedule) — never nohup/systemd/harness-cron: `vibespace-job run "<cmd>" --name <name> --context "<what your future self needs>"`, later `vibespace-job poll <id>`. Manual: vibespace-docs jobs.');
   L.push('Other agents: `vibespace-msg send <name|id|group> "text"` reaches them on THEIR next turn at no cost (`--wake` or an @name = a billed turn now); group news arrives here on your next turn. Manual: vibespace-docs msg.');

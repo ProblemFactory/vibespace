@@ -1,5 +1,6 @@
 // A TEAM ON THE PAGE, WITHOUT THE PAGE (row B-5418; 主开发 r18278 / r18288, lane bl-design). PURE: no element, no word of a language. What a team is and what its limits mean is the hub's own table
 // (../team-record.js, the same module on both sides); here is where a team stands in the list, what a form of its limits holds, and what still misses before one can be made.
+import { busy } from '../conv-now.js';
 import { MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, OWN, ACTS, TO_NOBODY, isTeam, agentRow, agentLimits, limitsOf } from '../team-record.js';
 import { familyOfModel } from '../model-family.js';
 import { sessionGivenName } from '../session-name.js';
@@ -35,12 +36,8 @@ export function inPlaceOf(stood, own, desk) {
   const side = (at, size, usual, all) => { const n = Math.max(size, Math.min(usual, all || usual)); return [all ? Math.max(0, Math.min(at, all - n)) : at, n]; };
   const [x, width] = side(stood.x, stood.width, own.width, desk && desk.w), [y, height] = side(stood.y, stood.height, own.height, desk && desk.h); return { x, y, width, height };
 }
-/** WHAT A MEMBER DOES NOW → 'waits' for the person | 'works' | 'rests' | 'runs' in a terminal, where nobody can say more | 'on': it runs, and what it does is not here yet | null: it does not run. `turn`: the hub's word of its turn
- *  ('running' | 'waiting' | 'idle'; null: a terminal, which has none; '': not known yet, `turnOf`), `state`: what it declared of itself, which an end leaves behind and which is all there is to go by without a turn, `asks`: its open questions in For you, which stand without it too */
-export function doesNow({ runs = false, turn = 'idle', state = null, asks = 0 } = {}) {
-  if (asks > 0) return 'waits'; if (!runs) return null;
-  return turn === 'waiting' || state === 'needs-input' || state === 'blocked' ? 'waits' : turn === 'running' || (!turn && state === 'working') ? 'works' : turn === null ? 'runs' : !turn ? 'on' : 'rests';
-}
+/** THE KIND OF A STATE (../conv-now.js), by which a team's places sort and colour its members: 'waits' for the person | 'works' | 'rests', held back too | 'runs' in a terminal, where nobody can say more | null: it does not run, or its machine is not reached. The word itself is the one of every place (./conv-now.js nowWords) */
+export const kindOfNow = (does) => (busy(does) ? 'works' : { you: 'waits', rests: 'rests', queue: 'rests', terminal: 'runs' }[does] || null);
 /** A MEMBER'S WORD ON THE BOARD THAT WAITS FOR ITS LEAD (`lies`, src/team-question.js) waits for nobody else: as the page's lists read it (sidebar-tasks.js getSessionStatus, the one door) it is a state of its own, of no urgency */
 export const asListed = (status) => (status && status.lies && status.lies.with === 'lead' ? { ...status, state: 'asks-lead', urgency: null } : status);
 /** …the turn of a row of what runs, as the hub's list has it: a terminal's says «idle» there whatever it does, for nobody follows it (src/server/turn-facts.js turnKnown). A row that is not on this page's list yet says nothing */
@@ -54,8 +51,6 @@ export function calledOf({ s = null, custom = '', said = '', key = '', for: what
 }
 /** WHOEVER WAITS FOR THE PERSON STANDS FIRST, the others behind it in the order they have; in place. `waits(row)` */
 export function waitsFirst(rows, waits) { const at = new Map(rows.map((s) => [s, waits(s) ? 0 : 1])); return rows.sort((a, b) => at.get(a) - at.get(b)); }
-/** …and what a team's line says of all of them */
-export const lineOf = (states) => ({ n: states.length, busy: states.filter((s) => s === 'works').length, waits: states.filter((s) => s === 'waits').length });
 
 // ── THE LIMITS, AS A FORM HOLDS THEM ──
 /** …a copy that may be changed: what is not named has its usual value, and each program of `agents` has a row */

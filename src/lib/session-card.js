@@ -9,7 +9,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the model menus' o
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { shownStateOf, activityOf, waitKeyOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: what a row shows, a terminal's own word included
+import { paintNow, paintRemark, remarkOf } from './conv-now.js';   // what a conversation does now: one word, one sign, in every place
 import { UI_ICONS } from './icons.js';
 import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
@@ -27,46 +27,16 @@ import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no 
 const stopClock = (ms, now) => whenAt(ms, { now });   // the stop mark's time through the ONE formatter (page-time)
 import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manager design's piece 7: the person's grant rows in the Terminate confirm; an ended row's «n notices are waiting»
 
-/** THE SESSION STATUS CHIP of a card (agent-set via vibespace-status / user-set / seen by VibeSpace) — state color + urgency marks; click to adjust
- *  (overrides are relayed to the agent). Drawn with the card, and again in place when a terminal's own word moves (sidebar _saysMoved) or the session's status does (`_statusNow`) → the chip */
+/** WHAT IT DOES NOW, on its card: the one state, read from the conversation itself (./conv-now.js; sidebar `_nowOf`), and beside it what its agent says of itself: a remark, with its words where the row has room for them. Drawn with the card, and again in place as either moves (`_statusNow`) → the chip.
+ *  Where something waits for the person the state is a press that leads there. The card's own colour goes with that alone, and with an agent that says it is stuck */
 export function paintStateChip(card, s, state) {
-  const stateChip = card.querySelector('.session-card-row .sess-state-chip');
-  const st = state.getSessionStatus?.(s);
-  const isLive = s.status === 'live' || s.status === 'tmux';
-  const waiting = isLive && !!(state._waitingSet?.().has(waitKeyOf(s)));
-  // Synthesize a display state so EVERY live session shows one at a glance: agent-declared wins; else a window that blinks for the person ⇒ needs-input,
-  // otherwise a live chat reads as "working". Row B-1c52: a terminal shows its program's own word, «waits for you» over a declared one while it stands, and
-  // "running" where nothing is known. Non-live shows nothing here (the connection badge already says stopped/external).
-  // STALE DECAY (shownOf): a stopped session's declared working/needs-input describes a process that no longer runs — drop it. Result-like
-  // states (done/review/blocked) persist on stopped cards but render dashed like derived ones.
-  const shown = shownStateOf(s, { status: st, blinks: waiting }), dstate = shown ? shown.state : null;
+  const main = card.querySelector('.session-card-main'), chip = main.querySelector('.sess-state-chip'), st = state.getSessionStatus?.(s) || null, n = state._nowOf(s), r = remarkOf(st && { ...st, reason: st.reason ? shownText(st, st.reason) : '' }, n);
+  paintNow(chip, n, { press: n.does === 'you' ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
+  let sign = main.querySelector('.now-remark'), words = main.querySelector('.now-words'); if (!sign) { sign = document.createElement('span'); chip.after(sign); words = document.createElement('span'); words.className = 'now-words'; chip.before(words); }
+  paintRemark(sign, r); const said = r && r.words ? r.words : ''; if (words.textContent !== said) words.textContent = said; words.hidden = !said; words.dataset.tip = said ? [said, r.at ? clockOf(r.at) : ''].filter(Boolean).join(' · ') : '';
+  const urg = n.does === 'you' ? st?.urgency || 'normal' : r && r.sign === 'stuck' ? st.urgency || 'normal' : null; if (urg) card.dataset.urgency = urg; else delete card.dataset.urgency; chip.classList.toggle('sess-state-urgent', urg === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)
   card._says = s.webuiMode === 'terminal' ? (s.says ? `${s.says.is}:${s.says.kind || ''}` : '') : undefined;
-  const staleResult = !isLive && !!dstate;
-  // Urgency defaults to 'normal' once a session has ANY state — so every such
-  // card carries an urgency for its background tint (#4/#5); the agent/user can
-  // still raise it. data-urgency drives the card background color.
-  const urg = st?.urgency || (dstate ? 'normal' : null);
-  if (urg && dstate) card.dataset.urgency = urg; else delete card.dataset.urgency;
-  if (!dstate) { stateChip.style.display = 'none'; stateChip.textContent = ''; delete stateChip.dataset.tip; stateChip.className = 'sess-state-chip'; stateChip.onclick = null; }   // (its word was taken back, and the reason with it)
-  if (dstate) {
-    const meta = SESSION_STATE_META[dstate] || TERMINAL_STATE_META[dstate] || { label: dstate || tr('status'), color: 'var(--text-dim)' };
-    const mark = SESSION_URGENCY_META[st?.urgency]?.mark || '';
-    const derived = shown.derived; // synthesized by VibeSpace, not agent/user-declared
-    const label = meta.label + (mark ? ' ' + mark : '');
-    stateChip.style.display = '';
-    stateChip.style.setProperty('--chip-color', meta.color);
-    // Icon + text: the text shows on a wide sidebar, the icon-only when narrow
-    // (container query). data-tip gives the instant tooltip in icon mode.
-    stateChip.innerHTML = `<span class="chip-icon">${meta.icon || ''}</span><span class="chip-text">${escHtml(label)}</span>`;
-    stateChip.classList.toggle('sess-state-derived', derived || staleResult);
-    const declaredWords = st?.state ? `${tr('state: {state}', { state: (SESSION_STATE_META[st.state] || {}).label || st.state })}${st.urgency ? tr(' · urgency: {urgency}', { urgency: valueWord('urgency', st.urgency, tr) }) : ''}${st.reason ? ' — ' + shownText(st, st.reason) : ''}${staleResult ? tr(' (set before the session stopped)') : ''}${tr(' (set by {who}; click to change)', { who: st.setBy === 'agent' ? tr('the agent') : tr('you') })}` : '';
-    stateChip.dataset.tip = derived
-      ? tr('{state} — {activity} (observed by VibeSpace; the agent can set its own state with vibespace-status). Click to set manually.', { state: meta.label, activity: activityOf(shown) || (waiting ? tr('finished, waiting for you') : tr('active')) }) + (declaredWords ? ' · ' + declaredWords : '')
-      : declaredWords;
-    stateChip.classList.toggle('sess-state-urgent', st?.urgency === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)
-    stateChip.onclick = (e) => { e.stopPropagation(); state._showSessionStatusPopover?.(stateChip, s); };
-  }
-  return stateChip;
+  return chip;
 }
 
 /** Inline SVG icon helper — returns an HTML string for a 12x12 stroked icon */
@@ -570,18 +540,6 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     }
     row.querySelector('.session-card-lines')?.appendChild(line);
   }
-  // GIT CHIP (design-unknown-records, 2026-09-21): the last `vcs_state_changed`
-  // fact the CLI announced — "push · fix/x" — a session FACT, never a card in
-  // the flow. SVG icon (the icon law); every string is harness-authored ⇒ escaped.
-  if (s.vcs && typeof s.vcs === 'object' && s.vcs.kind) {
-    const gchip = document.createElement('span');
-    gchip.className = 'sess-state-chip sess-state-derived sess-vcs-chip';
-    gchip.style.setProperty('--chip-color', 'var(--text-dim)');
-    const label = s.vcs.branch ? `${s.vcs.kind} · ${s.vcs.branch}` : s.vcs.kind;
-    gchip.innerHTML = `<span class="chip-icon">${UI_ICONS.forkBranch || ''}</span><span class="chip-text">${escHtml(label)}</span>`;
-    gchip.dataset.tip = tr('Last git event the agent reported: {kind}{branch}{when}', { kind: s.vcs.kind, branch: s.vcs.branch ? ' on ' + s.vcs.branch : '', when: s.vcs.at ? ' · ' + clockOf(s.vcs.at) : '' });
-    stateChip?.after(gchip);
-  }
   // WHAT WAITS (2026-09-27, the owner: "我在界面里完全看不到'有消息在 queue'这件事情"): "N waiting" — notices held for
   // this agent's next turn (the stash fact); the tooltip names them; kept current in place by patchStashHints
   const stashChip = (s.status === 'live' || s.status === 'tmux') && s.webuiId ? stashHintChip(s.stash) : null;
@@ -637,28 +595,6 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     stateChip?.after(schip);
   }
   // Custom config marker: shown when this session has persisted model/effort/permission overrides
-  // Custom-config indicator = BOTTOM-LEFT corner dot on the backend icon
-  // (2.224.1, user-directed — the row pill cost ~20px for a pure indicator;
-  // the icon's corners now carry conn (top-right), mode (bottom-right) and
-  // config (bottom-left), details in the dot's tooltip).
-  const updateCfgBadge = () => {
-    const cfg = state.getSessionConfig?.(s) || {};
-    const acctLabel = cfg.account === 'subscription' ? tr('Subscription')
-      : cfg.account ? ((app._accounts?.accounts || []).find(a => a.id === cfg.account)?.name || cfg.account) : null;
-    const its = { ...cfg, permission: startsIn(cfg) }, parts = ['model', 'effort', 'permission'].filter(k => its[k]).map(k => `${k}: ${its[k]}`);
-    if (acctLabel) parts.push(`account: ${acctLabel}`);
-    let dot = card.querySelector('.config-corner-dot');
-    if (!parts.length) { dot?.remove(); return; }
-    if (!dot) {
-      const iconEl = card.querySelector('.conn-host-icon');
-      if (!iconEl) return;
-      dot = document.createElement('span');
-      dot.className = 'config-corner-dot';
-      iconEl.appendChild(dot);
-    }
-    // details live in the icon's hover legend (no per-dot tooltip — a 6px
-    // hover target inside the icon double-fired with the legend)
-  };
   // Structural narrow-width optimization (2.224.0, user-directed design):
   // the two side-by-side left buttons cost ~44px of EVERY card. They now
   // STACK VERTICALLY in a ~14px column (visible as before — no hover hiding;
@@ -730,12 +666,6 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
         });
     iconEl.classList.add('conn-host-icon');
     if (iconMode && !s.webuiMode) iconEl.classList.add('mode-implied');
-    if (s.status && s.status !== 'stopped') { // stopped = default state, no dot (a dim smudge on most cards read as a render glitch)
-      const cd = document.createElement('span');
-      cd.className = 'conn-corner-dot';
-      cd.dataset.status = s.status;
-      iconEl.appendChild(cd);
-    }
     row.insertBefore(iconEl, row.querySelector('.session-card-lines'));
 
     // Icon LEGEND popover (user request): the icon now packs FOUR dimensions
@@ -774,7 +704,6 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     });
     iconEl.addEventListener('mouseleave', () => { clearTimeout(legendTimer); removeLegend(); });
   }
-  updateCfgBadge(); // needs .conn-host-icon in the DOM (config corner dot)
 
   if (showAgentKind) {
     const agentKindIcon = createAgentKindIcon(s.agentKind || 'primary', {
@@ -925,6 +854,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   }
   /** ITS STATUS WORD MOVED (sidebar-status.js): the chip with its hover and the card's colour, the Mark line and, where the card is open, its history */
   card._statusNow = () => { paintStateChip(card, s, state); markNow(); historyNow?.(); };
+  /** …or what it does did (sidebar-team.js `_nowMoved`): the chip alone, and the room it takes where its words are others */
+  card._stateNow = () => { const was = stateChip._now; paintStateChip(card, s, state); if (stateChip._now !== was) card._fitTags?.(); };
   /** …and WHAT ITS ROW SAYS WITHOUT ASKING FOR A DRAW (sidebar.js LIVE_SESSION_FACTS, `digest: null`; its row was brought along: sidebar-status.js _rowsNow): what it is billed to, its agent's steps, the time of its record and the age of a list that
    *  is only the last known → true: a mark of its first line is another one */
   let started = s.startedAt;
@@ -1036,7 +967,6 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       // (row B-4e07: only the mode's own row names one. What it shows may be a plan that stands beside the saved mode, and a press on any other row leaves both as they are)
       const { permission, permissionByHand, ...rest } = overrides, names = key === 'permission';
       state.setSessionConfig?.(s, { ...(state.getSessionConfig?.(s) || {}), ...(names ? overrides : rest) }, { names });
-      updateCfgBadge();
     };
 
     const resumeWrap = document.createElement('div');

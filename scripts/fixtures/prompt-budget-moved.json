@@ -4,12 +4,12 @@
   {
    "from": "intro",
    "topic": "status",
-   "text": "Report your OWN status so the user can see it on their session board — use the `vibespace-status` command (already on your PATH):"
+   "text": "Say what the user cannot see of your session, so it stands on their session board — use the `vibespace-status` command (already on your PATH):"
   },
   {
    "from": "intro",
    "topic": "status",
-   "text": "vibespace-status <working|needs-input|blocked|review|done> [--urgency low|normal|high|urgent] [--reason \"why\"]"
+   "text": "vibespace-status <needs-input|blocked|review|done> [--urgency low|normal|high|urgent] [--reason \"why\"]"
   },
   {
    "from": "intro",
@@ -19,7 +19,7 @@
   {
    "from": "intro",
    "topic": "status",
-   "text": "Keep it honest and current: `working` while making progress; `blocked` or `needs-input` (with a higher urgency) the moment you are stuck or waiting on the user; `review` when you want them to look; `done` when this piece of work is finished."
+   "text": "That you work is seen by itself. Say the rest the moment it is so: `blocked` or `needs-input` (with a higher urgency) the moment you are stuck or waiting on the user; `review` when you want them to look; `done` when this piece of work is finished."
   },
   {
    "from": "intro",
@@ -144,7 +144,7 @@
   {
    "from": "section",
    "topic": "status",
-   "text": "Your session's live state on the board — set it the MOMENT it changes. Waiting states REQUIRE both flags:"
+   "text": "What nobody can see of your session — say it the MOMENT it is so. Waiting states REQUIRE both flags:"
   },
   {
    "from": "section",
@@ -154,7 +154,7 @@
   {
    "from": "section",
    "topic": "status",
-   "text": "(states: working | needs-input | blocked | review | done — `done` when this piece of work is finished)"
+   "text": "(states: needs-input | blocked | review | done — `done` when this piece of work is finished)"
   },
   {
    "from": "section",

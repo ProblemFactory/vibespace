@@ -215,12 +215,13 @@ const cmd = args[0];
 const opt = (name) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : undefined; };
 const STATES = ['working', 'needs-input', 'blocked', 'review', 'done'];
 const USAGE = [
-  'usage — report THIS Task\\'s (this session\\'s) own state; done = this work is finished:',
-  '  vibespace-status <working|needs-input|blocked|review|done> ["why"] [--urgency low|normal|high|urgent] [--reason "one-line why"] [--detail "full context"]',
+  'usage — say what the user cannot see of THIS session; done = this work is finished:',
+  '  vibespace-status <needs-input|blocked|review|done> ["why"] [--urgency low|normal|high|urgent] [--reason "one-line why"] [--detail "full context"]',
   '  vibespace-status clear      remove the indicator',
   '  vibespace-status show       print the current indicator',
   '',
-  'The user reads this on the board — keep it honest and current. blocked/needs-input/review REQUIRE',
+  'That you work (writing, a command, helpers) the board shows by itself: nothing to report («working» is taken, and shows',
+  'nowhere; its --reason stands as a remark). blocked/needs-input/review REQUIRE',
   '--reason (one line) + --detail (full context). Set them the MOMENT you are stuck or waiting;',
   'done when finished.',
   'If you are waiting on the user, ALSO ask in chat + file it with vibespace-ask (both).',
