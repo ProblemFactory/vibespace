@@ -2074,10 +2074,11 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** WHAT IS PAID BY USE, a third party's key or an API key of the list, AS WHAT NEW CONVERSATIONS START ON (row B-6631, the owner 2026-12-30: by the person's own press alone, and the page says at that press that it costs by use) */
   async _startOnKey(be, p, refresh, opts = {}) {
-    const program = getBackendMeta(be).label;
-    if (!(await showConfirmDialog({ title: t('Start new conversations of {program} on “{name}”?', { program, name: p.label }), confirmText: t('Start them there'),
-      message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press “Default” there to take it back.', { program, name: p.label }) }))) return;
-    await this._setDefaultRow(be, p.id, refresh, opts);
+    const program = getBackendMeta(be).label, from = document.activeElement;
+    const yes = await showConfirmDialog({ title: t('Start new conversations of {program} on “{name}”?', { program, name: p.label }), confirmText: t('Start them there'),
+      message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press “Default” there to take it back.', { program, name: p.label }) });
+    if (from && from !== document.body && from.isConnected) from.focus({ preventScroll: true });   // (answered, by whichever button: the keyboard goes on where the press was, and the page that is drawn anew keeps its place there)
+    if (yes) await this._setDefaultRow(be, p.id, refresh, opts);
   },
   /** the programs whose new conversations start on `id` now → [{ key, label }] */
   _startsOn(id) { const x = this._accounts || {}; return id ? Object.keys(BACKEND_META).filter((be) => backendFeatureCaps(be).accounts && x[billingRow(be).defaultIdField] === id && (x.accounts || []).some((a) => a.id === id && (a.backend || 'claude') === be)).map((be) => ({ key: be, label: getBackendMeta(be).label })) : []; },
