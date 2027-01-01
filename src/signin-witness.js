@@ -50,9 +50,12 @@ const idAsideOf = (file, mark) => `${file}.corrupt-${mark}`;
 function instanceOf(text) {
   let o = null;
   try { o = JSON.parse(String(text)); } catch { return null; }
-  return o && typeof o === 'object' && !Array.isArray(o) && ID_RE.test(o.id) ? { id: o.id, createdAt: Number(o.createdAt) || null } : null;
+  return o && typeof o === 'object' && !Array.isArray(o) && ID_RE.test(o.id) ? idOf(o) : null;
 }
-function newInstance({ randomBytes = crypto.randomBytes, now = Date.now } = {}) { return { v: V, id: 'vi-' + randomBytes(6).toString('hex'), createdAt: now() }; }
+/** a new folder's id; `first`: this folder was new with a version that asks a browser for a code at its first opening (src/first-open.js): said here for good, so a lost record of the code opens nothing */
+function newInstance({ randomBytes = crypto.randomBytes, now = Date.now, first = false } = {}) { return { v: V, id: 'vi-' + randomBytes(6).toString('hex'), createdAt: now(), ...(first ? { first: 1 } : {}) }; }
+/** the id as its readers hold it */
+const idOf = (o) => ({ id: o.id, createdAt: Number(o.createdAt) || null, ...(o.first ? { first: true } : {}) });
 /** the witness's text → its doc when it is THIS root's and THIS folder's, else null (another root's file is no witness here) */
 function witnessOf(text, { root, dataDir } = {}) {
   let o = null;
@@ -205,7 +208,7 @@ function startFactsSync({ dataDir, root = path.dirname(dataDir), home = os.homed
   let instance = null, read;
   try { read = { text: fs.readFileSync(path.join(dataDir, INSTANCE_FILE), 'utf-8') }; } catch (e) { read = { error: e || Object.assign(new Error('an error'), { code: 'an error' }) }; }
   const instanceAnswer = SR.storeAnswer(read, { valid: instanceValid });
-  if (instanceAnswer.state === 'data') instance = { id: instanceAnswer.value.id, createdAt: Number(instanceAnswer.value.createdAt) || null };
+  if (instanceAnswer.state === 'data') instance = idOf(instanceAnswer.value);
   const tw = throwaway;
   const mi = mountinfo != null ? mountinfo : (() => { try { return fs.readFileSync('/proc/self/mountinfo', 'utf-8'); } catch { return ''; } })();
   const lstat = (p) => { try { return { symlink: fs.lstatSync(p).isSymbolicLink() }; } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
@@ -225,11 +228,11 @@ function startFactsSync({ dataDir, root = path.dirname(dataDir), home = os.homed
 }
 
 /** data/instance.json, written ONCE (a start that finds none and is not held) → the id */
-function ensureInstance(dataDir, current) {
+function ensureInstance(dataDir, current, { first = false } = {}) {
   if (current && current.id) return current;
-  const doc = newInstance();
+  const doc = newInstance({ first });
   replaceShredding(path.join(dataDir, INSTANCE_FILE), JSON.stringify(doc));
-  return { id: doc.id, createdAt: doc.createdAt };
+  return idOf(doc);
 }
 /** THE ONE WRITER's two acts: the witness written (its 0700 folder made) or removed. Throws; the caller says it once. */
 function writeWitness({ place, file, root, dataDir, id, uid = null }) {
@@ -253,13 +256,13 @@ function writePlan({ set = false, place = null, file = null, found = [], atStart
 /** THE ONE WRITER's ACTS OFF THE LOOP (主开发 r3433: the piped form's interface makes no synchronous disk call once it listens) — the
  *  same doc and the same rung law as `ensureInstance` / `writeWitness` / `removeWitness`, through the async replace. The id is minted
  *  ONLY where nothing is there (ENOENT): a file that is THERE and could not be read is never written over (主开发 r3336's law) → the id, or null */
-async function ensureInstanceAsync(dataDir, current) {
+async function ensureInstanceAsync(dataDir, current, { first = false } = {}) {
   if (current && current.id) return current;
   const file = path.join(dataDir, INSTANCE_FILE);
   try { await fs.promises.lstat(file); return null; } catch (e) { if (!e || e.code !== 'ENOENT') return null; }
-  const doc = newInstance();
+  const doc = newInstance({ first });
   await replaceShreddingAsync(file, JSON.stringify(doc));
-  return { id: doc.id, createdAt: doc.createdAt };
+  return idOf(doc);
 }
 async function writeWitnessAsync({ place, file, root, dataDir, id, uid = null }) {
   if (!place || !place.dir || !file || !id) return false;
@@ -279,4 +282,4 @@ function removeWitness({ file }) {
   try { fs.unlinkSync(file); return true; } catch (e) { if (e && e.code === 'ENOENT') return false; throw e; }
 }
 
-module.exports = { declaredCell, writePlan, ensureInstanceAsync, writeWitnessAsync, removeWitnessAsync, V, INSTANCE_FILE, ID_RE, instanceValid, idAsideOf, DECLARE_ENV, KINDS, START_NEW, netHomeOf, netAnswerOf, digestOf, witnessFileOf, instanceOf, newInstance, witnessOf, witnessDoc, placeOf, readPlacesOf, witnessAt, verdictOf, foreignAt, declaredOf, startFactsSync, ensureInstance, writeWitness, removeWitness };
+module.exports = { declaredCell, writePlan, ensureInstanceAsync, writeWitnessAsync, removeWitnessAsync, V, INSTANCE_FILE, ID_RE, instanceValid, idAsideOf, DECLARE_ENV, KINDS, START_NEW, netHomeOf, netAnswerOf, digestOf, witnessFileOf, instanceOf, newInstance, idOf, witnessOf, witnessDoc, placeOf, readPlacesOf, witnessAt, verdictOf, foreignAt, declaredOf, startFactsSync, ensureInstance, writeWitness, removeWitness };

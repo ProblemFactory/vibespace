@@ -18,11 +18,14 @@ import { pathField } from './path-field.js'; // lane path-field: the first chat'
 import { loadHomeFolders, recentLocalCwds, paintFolderChips } from './folder-chips.js'; // lane door-day-one-landing: the folder chips' painter (the New Session dialog's too)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card inline in the tour's connect step
 import { openFrontendsDialog } from './frontends-dialog.js'; // row B-3dc8 P2 U2a: «Paired frontends…» (the Settings row's door)
+import { openBrowsersDialog, firstCodeNow, wayIn } from './browsers-dialog.js'; // row B-bc56: how another browser gets in
 import { openConnectionsDialog } from './connections-dialog.js'; // row B-2565 U4: «Connections…» (the Settings row's door)
 import { capsOf } from '../backend-caps.js'; // PURE (lane signin-card-real-screen): the harness whose subscriptions the card signs in — its declared oauthUsage row, never an id
 /** a set-password refusal in a person's words: a HELD sign-in file (B-dc3f) says why and the way out (the server's own words, in
  *  the asked language) — never its bare code; any other refusal is the server's error, as before */
 const refusalText = (d) => (d && d.error === 'signin-held' && d.why ? [d.why, d.fix].filter(Boolean).join(' ') : (d && KEEPS_ON[d.error] && KEEPS_ON[d.error]()) || (d && d.error) || t('Failed'));
+/** this browser came in by a code it typed, and was offered a password there (src/first-open-page.js keeps it): the first steps do not ask it again */
+const passwordOffered = () => { try { return localStorage.getItem('vs-protect-asked') === '1'; } catch { return false; } };
 /** why the password may not go, by the hub's code (src/auth.js _turnOffNo) */
 const KEEPS_ON = { 'signin-published': () => t('This VibeSpace has a public address, so its password stays. Unmap or unpublish that address first, under Ports; then remove the password.'), 'signin-published-owed': () => t('The relay has not confirmed yet that this VibeSpace’s public address is down, so its password stays for now. Ports says why; VibeSpace asks the relay again by itself.'), 'signin-published-unknown': () => t('VibeSpace cannot tell whether it has a public address, so its password stays. Look under Ports, and try again in a few minutes. If it stays so, restart VibeSpace; if that does not help either, publish VibeSpace once under Ports and unmap it again.'), 'signin-required': () => t('VibeSpace was started with a sign-in required, so its password stays. Whoever starts it can take that setting out; then remove the password.'), 'signin-name': () => t('You opened VibeSpace by a name of your own. Without a password it does not open under that name, so its password stays. Open it as localhost on the computer that runs it and remove the password there, or first write this address in Settings, under “This instance’s public address”.') };
 
@@ -195,7 +198,7 @@ export function installSetupFlows(App) {
       err.textContent = '';
       const cur = form.querySelector('#pw-cur')?.value || '';
       if (!cur) { err.textContent = t('Enter the current password first'); return; }
-      const ok = await showConfirmDialog({ title: t('Remove password?'), message: t('Auth will be disabled — anyone who can reach this server gets full access.'), confirmText: t('Remove'), danger: true });
+      const ok = await showConfirmDialog({ title: t('Remove password?'), message: this._codeWithoutPassword ? t('No password is asked from then on. A browser that opens VibeSpace for the first time is asked for a code; this one stays in, all others are signed out.') : t('Auth will be disabled — anyone who can reach this server gets full access.'), confirmText: t('Remove'), danger: true });
       if (!ok) return;
       try {
         const res = await fetch('/api/auth/set-password', {
@@ -204,10 +207,12 @@ export function installSetupFlows(App) {
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) { err.textContent = refusalText(d); return; }
+        this._asksCode = !!d.asksCode;
         this._authEnabled = false;
         this._settingsUI?.redrawOpen?.();   // lane setting-doors f1: the open Settings redraws — its sign-in line is true again
         close();
-        showToast(t('Password removed — auth disabled'));
+        if (this._asksCode) { showToast(t('Password removed — other browsers are asked for a code')); this._openBrowsers(); }
+        else showToast(t('Password removed — auth disabled'));
       } catch { err.textContent = t('Failed'); }
     });
   },
@@ -261,7 +266,7 @@ export function installSetupFlows(App) {
     const render = () => {
       // lane door-day-one-landing: the steps this workspace needs (src/day-one.js tourSteps) — a workspace the admin already
       // protects (SSO, a sign-in password) skips «Protect this workspace» and its SSO sentence: the person just signed in
-      const plan = tourSteps({ ssoEnabled: !!this._ssoEnabled, authEnabled: !!this._authEnabled });
+      const plan = tourSteps({ ssoEnabled: !!this._ssoEnabled, authEnabled: !!this._authEnabled, asked: passwordOffered() });
       drawnPlan = plan.join();
       if (step === 2 && !plan.includes('protect')) step = 3;
       const dots = dotsOf(plan);
@@ -391,10 +396,11 @@ export function installSetupFlows(App) {
       } else if (step === 2) {
         // reached only where nothing protects the workspace yet (tourSteps) — an SSO / password workspace never shows this
         // step, nor the SSO sentence it carried (lane door-day-one-landing: it followed a password sign-in on every pod)
-        const protectedAlready = !!this._authEnabled;
+        const protectedAlready = !!this._authEnabled, byCode = !protectedAlready && !!this._asksCode;   // row B-bc56: a code is asked already: what the step says is how another browser gets in
         content.innerHTML = `
-          <h1>${t('Protect this workspace')}</h1>
-          <p class="ob-sub">${protectedAlready ? t('Password auth is already enabled ✓') : t('Optional — anyone who can reach this server gets full shell access. A password gates pages, APIs, and terminals.')}</p>
+          <h1>${byCode ? t('Opening VibeSpace from another computer') : t('Protect this workspace')}</h1>
+          <p class="ob-sub">${protectedAlready ? t('Password auth is already enabled ✓') : byCode ? '' : t('Optional — anyone who can reach this server gets full shell access. A password gates pages, APIs, and terminals.')}</p>
+          ${byCode ? `<div class="ob-way-in"></div><p class="ob-sub ob-sub-or">${t('Or set a password: every browser then gets in by it, and nobody looks up a code.')}</p>` : ''}
           ${protectedAlready ? '' : `
           <div class="ob-pass">
             <input type="password" id="ob-pw" placeholder="${t('Password (min 4 chars)')}" autocomplete="new-password">
@@ -413,6 +419,7 @@ export function installSetupFlows(App) {
         content.querySelector('#ob-back').onclick = () => { step = 1; render(); };
         // Managed deployments arrive with a preset password (env) — the wizard
         // is where a new user should be able to change it to their own.
+        if (byCode) firstCodeNow().then((w) => { const at = content.querySelector('.ob-way-in'); if (!at || !w || !w.code) return; at.replaceChildren(wayIn(w)); if (!(w.at || []).length) content.querySelector('h1').textContent = t('Opening VibeSpace in another browser'); });   // no address of it is open to another computer
         content.querySelector('#ob-chpw')?.addEventListener('click', () => this._showPasswordDialog());
         content.querySelector('#ob-import').onclick = (e) => { e.preventDefault(); this._showTransferDialog('import'); };
         const pwInput = content.querySelector('#ob-pw');
@@ -496,7 +503,7 @@ export function installSetupFlows(App) {
     // destroyed a sign-in card mid-sign-in, refilled a typed folder, moved a step); the next press reads the plan anyway
     this._obRedraw = () => {
       if (!welcome.classList.contains('onboarding')) return;
-      const plan = tourSteps({ ssoEnabled: !!this._ssoEnabled, authEnabled: !!this._authEnabled });
+      const plan = tourSteps({ ssoEnabled: !!this._ssoEnabled, authEnabled: !!this._authEnabled, asked: passwordOffered() });
       if (plan.join() === drawnPlan) return;
       drawnPlan = plan.join();
       const box = content.querySelector('.ob-dots'); if (box) box.innerHTML = dotsOf(plan);
@@ -657,6 +664,7 @@ export function installSetupFlows(App) {
 
     /** row B-3dc8 P2 U2a: «Paired frontends…» — the list and «Add a frontend» (src/lib/frontends-dialog.js; the Settings row frontends.pairing's door) */
     _openFrontends() { return openFrontendsDialog(); },
+    _openBrowsers() { return openBrowsersDialog(this); },
 
     /** row B-2565 U4: «Connections…» — the declared connections, who may use each, the record (src/lib/connections-dialog.js; the Connections switch row's door in Settings) */
     _openConnections() { return openConnectionsDialog(this); },

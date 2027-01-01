@@ -684,6 +684,7 @@ class App {
       this._localHome = d.home; // restored as the cwd hint when host → Local (B-0d70)
       setHubZone(d.zone);
       setPageZone(pageZone(this)); setStampFormatter(when);   // lane ui-language: every time a surface prints, in the page's zone
+      this._asksCode = !!d.asksCode; this._codeWithoutPassword = !!d.codeWithoutPassword;   // row B-bc56: no password, and a browser is asked for a code at its first opening
       this._authEnabled = !!d.authEnabled;
       this._settingsUI?.redrawOpen?.();   // lane setting-doors f1: Settings › Spending's «Sign-in is off» line follows the flag (it may have drawn before this answer)
       this._ssoEnabled = !!d.ssoEnabled; // Clerk SSO on → password step/import ignored

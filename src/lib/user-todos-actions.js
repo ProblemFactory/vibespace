@@ -63,10 +63,17 @@ import { clockOf } from './page-time.js'; // lane ui-language: THE one formatter
 import { askOptions } from '../ask-options.js'; // PURE (lane foryou-honest): an ask's chips — the explicit options, else its detail's «A …；B …» / «是 / 否» parsed
 import { windowRowOf, openedAs } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in; row B-8374: what its open says of it
 import { answerRelogin } from './relogin-ask.js';   // a held sign-in's two answers: one door for the row, its menu and this item
+import { answerNoSignIn } from './browsers-dialog.js'; // row B-bc56: no password is set — its two presses
 import { answerPluginNews } from './plugin-news-ui.js'; // row B-44c1: a plugin's new version — See what changed… / Skip this version
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
 import { asListed } from './team-model.js';   // what is over, or lies with a lead, is said nowhere
+
+/** the presses whose whole answer is another module's, by the door that the item's row declares */
+const DOOR_PRESS = Object.freeze({
+  'new-version': answerPluginNews,   // row B-44c1: See what changed… / Skip this version
+  'no-sign-in': (app, action, answer) => answerNoSignIn(app, answer),   // row B-bc56: Set password… / Ask each browser for a code from now on
+});
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
  *  popup's Inbox tab and the window's Actions tab (B-328d: "same words as the badge"). */
@@ -702,7 +709,7 @@ export function inboxModel(app) {
         pressSaid.set(rec.id, { code: (r && typeof r.code === 'string' && r.code) || 'failed', sig: wordsSig(byId(rec.id) || rec) }); emit('todos', todos); return false;
       }
       if (btn && btn.door === 'relogin-answer') return answerRelogin(String(rec.action.accountId || ''), answer, { at: rec.action.askedAt, name: ((app._accounts && app._accounts.accounts) || []).find((a) => a.id === rec.action.accountId)?.name || '' });   // a held sign-in's answer, as on its row (relogin-ask.js); the hub closes the item
-      if (btn && btn.door === 'new-version') return answerPluginNews(app, rec.action, answer);   // row B-44c1: See what changed… / Skip this version
+      if (btn && Object.hasOwn(DOOR_PRESS, btn.door)) return DOOR_PRESS[btn.door](app, rec.action, answer);
       if (btn && btn.door === 'terminal-move') return (await openTerminalMoveDialog(app, rec)) === 'moved';   // B-ca30 unit 2: Move now… (the confirm says first; the pressing page restarts it)
       if (btn && btn.door === 'connect') return !!(await app.openChannelConnect(String(rec.action.kind || ''), { flowId: typeof rec.action.flowId === 'string' ? rec.action.flowId : null }));   // B-8edd: the Connect dialog on the item's type, showing ITS sign-in
     }

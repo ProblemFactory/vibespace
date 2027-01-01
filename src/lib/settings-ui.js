@@ -393,7 +393,7 @@ class SettingsUI {
       sectionTitle.textContent = cat;
       section.appendChild(sectionTitle);
       if (cat === t('Spending')) this._renderDecisionSpend(section, content, nav);   // lane decision-spend-readout: the judge bills too
-      if (cat === t('Spending') && this.app?._authEnabled === false) this._renderSpendSignInOff(section);   // lane setting-doors pick 0 (b3): the truth on a sign-in-off instance — f1: only when it is KNOWN off (a window drawn before the home answer says nothing)
+      if (cat === t('Spending') && this.app?._authEnabled === false && !this.app._asksCode) this._renderSpendSignInOff(section);   // lane setting-doors pick 0 (b3): the truth on a sign-in-off instance — f1: only when it is KNOWN off (a window drawn before the home answer says nothing)
       // A HARNESS section (derived from its descriptor table, design §4.2):
       // one line saying what these values are for, then THREE sub-blocks by
       // what a row is (2.369.132, owner "区分全局配置项和 session-level 配置项"):

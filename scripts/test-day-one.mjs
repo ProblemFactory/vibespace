@@ -42,6 +42,7 @@ console.log('① the tour’s steps');
 ok(D.tourSteps({}).join() === 'welcome,connect,protect,start', 'an unprotected workspace: welcome → connect → protect → start', D.tourSteps({}));
 ok(D.tourSteps({ authEnabled: true }).join() === 'welcome,connect,start', 'a sign-in password already set (a provisioned pod): no protect step', D.tourSteps({ authEnabled: true }));
 ok(D.tourSteps({ ssoEnabled: true }).join() === 'welcome,connect,start', 'SSO on: no protect step — its SSO sentence never shows', D.tourSteps({ ssoEnabled: true }));
+ok(D.tourSteps({ asked: true }).join() === 'welcome,connect,start', 'a browser that came in by a code it typed was offered a password there: no protect step (row B-bc56)', D.tourSteps({ asked: true }));
 ok(verdictOf(D.tourSteps({ ssoEnabled: true, authEnabled: true }).includes('connect')), 'the sign-in step stays (the owner: the Claude sign-in is per person — never skipped)');
 
 console.log('② the folder chips (the testers’ pod home)');
@@ -231,7 +232,7 @@ console.log('⑩ wiring');
   ok(!/t\('(?:Your workspace for coding agents|Sessions that never die|A real window manager|Every session can run as a structured chat or a raw terminal TUI\.)'\)/.test(sf), '… nor the coding-agent pitch');
   ok(gateOf(/An assistant that works on your files — ask it in plain words\./.test(sf)) && (sf.match(/class="ob-ask"/g) || []).length === 3, 'one plain sentence + three example asks');
   ok(gateOf(/<p data-i18n>An assistant that works on your files — ask it in plain words\.<\/p>/.test(read('public/index.html'))) && !/Multi-session terminal manager/.test(read('public/index.html')), 'the empty desktop\u2019s welcome says the same sentence (no terminal-manager pitch)');
-  ok(gateOf(/tourSteps\(\{ ssoEnabled: !!this\._ssoEnabled, authEnabled: !!this\._authEnabled \}\)/.test(sf)) && verdictOf(/if \(step === 2 && !plan\.includes\('protect'\)\) step = 3;/.test(sf)), 'the tour asks tourSteps (a protected workspace skips step 2)');
+  ok(gateOf(/tourSteps\(\{ ssoEnabled: !!this\._ssoEnabled, authEnabled: !!this\._authEnabled, asked: passwordOffered\(\) \}\)/.test(sf)) && verdictOf(/if \(step === 2 && !plan\.includes\('protect'\)\) step = 3;/.test(sf)), 'the tour asks tourSteps (a protected workspace skips step 2)');
   ok(!/Single sign-on \(SSO\) is already configured/.test(sf), 'THE FINDING (D6): the SSO sentence is gone');
   ok(gateOf(/firstFilesFolder\(chips\)/.test(sf)) && verdictOf(/paintFolderChips\(chipsEl, chips, \{ selected: first/.test(sf)), 'the start step: the home’s folders as chips, the one with files chosen');
   ok(verdictOf(/purpose: SIGN_IN \}\);/.test(sf)), 'the tour’s guided login is a sign-in terminal');

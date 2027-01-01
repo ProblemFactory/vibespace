@@ -223,7 +223,7 @@ console.log('⑦ a throwaway hub (law 4): judged by THE ONE TEST (src/server/thr
   const u = start(it, { throwaway: 'unsaid' }).v;
   ok(!u.held && SW.startFactsSync({ dataDir: it.data, home: it.home, uid: UID, env: {}, mountinfo: '', varTmp: path.join(it.base, 'vartmp'), xdgRuntimeDir: '' }).place.dir === null, 'UNSAID is throwaway: a caller that hands no answer touches none of the person\'s place');
   const srv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf-8');
-  ok(/const signinWitness = require\('\.\/src\/server\/hub-port\.js'\)\.piped\(\) \? null : \{ env: process\.env, throwaway: throwawayRoot \? 'throwaway' : false \};/.test(srv) && /PipedAuth : Auth\)\(path\.join\(__dirname, 'data'\), \{ clerk: clerkAuth, witness: signinWitness, todos: \(\) => userTodos \}\)/.test(srv) && /const throwawayRoot = require\('\.\/src\/server\/throwaway-root\.js'\)\.throwaway\(__dirname\);/.test(srv), 'server.js hands the PLAIN form\'s Auth THE ONE TEST\'s answer for its own root (decided at the boot\'s first act); the piped form\'s hub gets none (主开发 r2341)');
+  ok(/const signinWitness = require\('\.\/src\/server\/hub-port\.js'\)\.piped\(\) \? null : \{ env: process\.env, throwaway: throwawayRoot \? 'throwaway' : false \};/.test(srv) && /PipedAuth : Auth\)\(path\.join\(__dirname, 'data'\), \{ clerk: clerkAuth, witness: signinWitness, todos: \(\) => userTodos, first: \{ seen: firstSeen, /.test(srv) && /const throwawayRoot = require\('\.\/src\/server\/throwaway-root\.js'\)\.throwaway\(__dirname\);/.test(srv), 'server.js hands the PLAIN form\'s Auth THE ONE TEST\'s answer for its own root (decided at the boot\'s first act); the piped form\'s hub gets none (主开发 r2341)');
 }
 
 console.log('⑧ the declaration (opt-in): VIBESPACE_SIGNIN=required');

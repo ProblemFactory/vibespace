@@ -149,6 +149,7 @@ export function registerGearMenu() {
   registerMenuItem({ menu: M, parent: 'system', order: 50, icon: I.exp, label: () => t('Backup & migrate…'), run: (c) => c.app._showTransferDialog() });
   // (order 55 = Integrations…, registered by integrations-window.js with parent:'system' — keys beside the password)
   registerMenuItem({ menu: M, parent: 'system', order: 60, icon: I.lock, label: (c) => (c.app._authEnabled ? t('Change password…') : t('Set password…')), run: (c) => c.app._showPasswordDialog() });
+  registerMenuItem({ menu: M, parent: 'system', order: 61, icon: I.globe, label: () => t('Other browsers…'), run: (c) => c.app._openBrowsers() });   // row B-bc56: the code they are asked for, all of them out in one press
   // Self-update: runs scripts/update.sh visibly in a shell terminal (same
   // pattern as Manage Agents' CLI updates). The dtach terminal survives the
   // service restart at the end, so the log stays readable throughout.
@@ -185,7 +186,7 @@ export function registerGearMenu() {
   registerMenuItem({ menu: M, parent: 'help', order: 10, icon: I.tour, label: () => t('Welcome tour'), run: (c) => c.app._showOnboarding(true) });
   registerMenuItem({ menu: M, group: '3_help', order: 0, separator: true });
   registerMenuItem({
-    menu: M, group: '3_help', order: 10, when: (c) => !!c.app._authEnabled, icon: I.out, danger: true, label: () => t('Sign out'),
+    menu: M, group: '3_help', order: 10, when: (c) => !!(c.app._authEnabled || c.app._asksCode), icon: I.out, danger: true, label: () => t('Sign out'),
     run: async () => {
       try { await fetch('/api/logout', { method: 'POST' }); } catch {}
       location.href = '/login';

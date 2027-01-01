@@ -65,7 +65,7 @@ console.log('— ① THE FUNCTION: six kinds, pure, its graph, the door lines ve
   ok(inDoor === 19 && predicates === 0,   // B-9d93 P1: + the sealed pass door (/sealed/<pass>/…, the pass its credential)
  `the middleware's door lines live in src/door.js (${inDoor} «through a door» calls) and src/auth.js middleware() holds no path predicate any more (${predicates})`);
   const mw = read('src/auth.js');
-  ok(/const d = doorClassOf\(\{ method: req\.method, path: req\.path, headers: req\.headers, encrypted: !!\(req\.socket && req\.socket\.encrypted\) \}, \{ enabled: this\.enabled, names: this\.enabled \? null : this\._names\(\) \}\);/.test(mw), 'src/auth.js middleware() judges every request THROUGH doorClassOf (one source)');
+  ok(/const d = doorClassOf\(\{ method: req\.method, path: req\.path, headers: req\.headers, encrypted: !!\(req\.socket && req\.socket\.encrypted\) \}, \{ enabled: guarded, names: guarded \? null : this\._names\(\) \}\);/.test(mw), 'src/auth.js middleware() judges every request THROUGH doorClassOf (one source)');
 }
 
 console.log('— ② THE CORPUS, GENERATED, ANSWERED AS MASTER ANSWERS IT (master = the gate frozen from 22353751e)');

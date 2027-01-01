@@ -167,7 +167,7 @@ ok(AT.routes >= 0 && AT.gate >= 0 && ORDER[0] === 'gate', `server.js mounts the 
 }
 {
   const src = readRepo(AUTH);
-  const cut = src.split('\n').filter((l) => /this\.enabled && !this\.passwordEnabled && !this\.requestAuthed\(req\)/.test(l));
+  const cut = src.split('\n').filter((l) => /this\.guarded && !this\.passwordEnabled && !this\.requestAuthed\(req\)/.test(l));
   const M = MUT.load(AUTH, src.split('\n').filter((l) => !cut.includes(l)).join('\n'), 'no-state-check');
   const I = await instance('clerk', { authMod: M, order: ['routes', 'gate'] });
   const owner = I.cookie.cookie.split('=')[1];

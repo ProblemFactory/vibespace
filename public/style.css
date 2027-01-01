@@ -5416,6 +5416,23 @@ div.cfg-row-held:hover { background: none; }
 .cfg-pass-row input { flex: 1; }
 .cfg-pass-row.hidden { display: none; }
 .cfg-err { color: var(--red, #e55); font-size: 12px; min-height: 15px; }
+/* row B-bc56: what is carried to another computer: the address to open there, the code it asks for (src/lib/browsers-dialog.js; the first steps show the same) */
+.way-in { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.way-in-say { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text); }
+.way-in-line + .way-in-say { margin-top: 8px; }
+.way-in-line { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; box-sizing: border-box; padding: 6px 6px 6px 14px; background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.way-in-line code { min-width: 0; font: 13px var(--font-mono, ui-monospace, Menlo, Consolas, monospace); color: var(--text); user-select: all; }
+.way-in-line.is-code code { font-size: 20px; font-weight: 600; letter-spacing: 2px; }
+.way-in-note { padding-right: 8px; font-size: 12px; color: var(--text-dim); }
+.way-in-copy { display: flex; flex: none; padding: 6px; background: none; border: none; border-radius: var(--radius-sm); color: var(--text-dim); cursor: pointer; }
+.way-in-copy:hover { color: var(--text); background: var(--bg-hover); }
+.browsers-dialog-body { display: flex; flex-direction: column; gap: 14px; }
+.browsers-act { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.browsers-act-words { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.browsers-act button { flex: none; }
+@media (max-width: 480px) { .browsers-act { flex-direction: column; align-items: stretch; gap: 8px; } }
+.ob-way-in { width: fit-content; max-width: 100%; margin: 0 auto; }
+.ob-sub.ob-sub-or { margin: 18px 0 12px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* lane dialog-yield R3 (the owner's screenshot of Install plugin…: two small grey boxes, the primary indistinguishable): ONE
    action row — every button in a dialog's action row stands at the footer button's size (.btn-create / .btn-cancel: 5 × 14,

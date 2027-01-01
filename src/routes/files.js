@@ -238,7 +238,7 @@ router.get('/api/home', async (req, res) => {
   let harnesses = null;
   try { harnesses = typeof req.app.locals.harnessAvailability === 'function' ? req.app.locals.harnessAvailability() : null; } catch { harnesses = null; }
   // zone (lane agent-context-owner-facts, B-7960 a): the owner's zone as the hub resolved it — the board prints in it
-  res.json({ zone: require('../server/owner-facts.js').zone(), home: os.homedir(), authEnabled: !!req.app.locals.authEnabled, ssoEnabled: !!req.app.locals.ssoEnabled, repoDir: path.resolve(__dirname, '..', '..'), publicUrlDefault: process.env.VIBESPACE_PUBLIC_URL || null, instancePublicUrl: req.app.locals.instancePublicUrl || null, harnesses });
+  res.json({ zone: require('../server/owner-facts.js').zone(), home: os.homedir(), authEnabled: !!req.app.locals.authEnabled, ssoEnabled: !!req.app.locals.ssoEnabled, asksCode: !!req.app.locals.asksCode, codeWithoutPassword: !!req.app.locals.codeWithoutPassword, repoDir: path.resolve(__dirname, '..', '..'), publicUrlDefault: process.env.VIBESPACE_PUBLIC_URL || null, instancePublicUrl: req.app.locals.instancePublicUrl || null, harnesses });
 });
 
 // THE HOME'S FOLDERS (lane door-day-one-landing — the naive-user studies: every tester typed `…/work` by guessing; the

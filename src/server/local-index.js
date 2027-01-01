@@ -299,8 +299,14 @@ async function installPersonCli() {
 
 function _reset() { lastOpts = null; ownerKey = null; unsubOwner = null; reconfP = null; shutDown = false; if (timer) clearTimeout(timer); if (beat) clearInterval(beat); cfg = null; place = null; file = null; hubFacts = null; timer = null; beat = null; stopped = false; bootP = null; lastRows = null; failSaid = null; slowSaid = false; inFlight = null; pending = null; stopText = null; attachedAt.clear(); framesOf.clear(); }
 
+/** THE COMMAND THAT SHOWS THE CODE of the first opening (src/first-open.js), as the page and the start name it: where the person's own copy of `vibespace` stands, whether this runs in a container, whether a terminal shows what it says */
+function codeWay({ throwaway = false, home = os.homedir(), tty = !!process.stdout.isTTY, exists = fs.existsSync } = {}) {
+  const FO = require('../first-open.js'), bin = throwaway ? null : !place ? FO.HOME_BIN : place.bin ? (place.bin.startsWith(home + '/') ? '~' + place.bin.slice(home.length) : place.bin) : null;
+  return FO.wayOf({ bin, tty, container: ['/.dockerenv', '/run/.containerenv'].some((p) => { try { return exists(p); } catch { return false; } }) });
+}
+
 const api = {
-  configure, note, stop: () => { shutDown = true; return stop(); }, placeOf: () => place, reconfigured: () => reconfP || Promise.resolve(false), fileOf: () => file, hubFactsOf: () => hubFacts, ready: () => bootP || Promise.resolve(false),
+  codeWay, configure, note, stop: () => { shutDown = true; return stop(); }, placeOf: () => place, reconfigured: () => reconfP || Promise.resolve(false), fileOf: () => file, hubFactsOf: () => hubFacts, ready: () => bootP || Promise.resolve(false),
   flush: (reason = 'flush') => { if (timer) { clearTimeout(timer); timer = null; } return write(reason); }, _reset,
   slowWriteWords,
 };

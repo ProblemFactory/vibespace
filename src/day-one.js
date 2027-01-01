@@ -28,9 +28,9 @@ const RAIL_DONE = 'done';
 const STEPS = Object.freeze(['welcome', 'connect', 'protect', 'start']);
 
 /** The welcome tour's steps, in order. `protect` (the sign-in password; the SSO sentence) only where nothing protects the
- *  workspace yet — a pod the admin provisioned already has its sign-in. */
-function tourSteps({ ssoEnabled = false, authEnabled = false } = {}) {
-  return STEPS.filter((s) => s !== 'protect' || (!ssoEnabled && !authEnabled));
+ *  workspace yet — a pod the admin provisioned already has its sign-in. `asked`: this browser came in by a code it typed, and a password was offered there (src/first-open-page.js) */
+function tourSteps({ ssoEnabled = false, authEnabled = false, asked = false } = {}) {
+  return STEPS.filter((s) => s !== 'protect' || (!ssoEnabled && !authEnabled && !asked));
 }
 
 const normPath = (p) => { const s = String(p == null ? '' : p).trim(); return s.length > 1 ? s.replace(/\/+$/, '') : s; };

@@ -9,7 +9,9 @@
 //   revokeOne(digest)       end every socket of one login (a sign-out)                      → how many ended
 //   revokeAll(keepDigest)   end every kept socket but one login's (a lock, a changed word, a removal under single sign-on, an import)
 //   rebind(from, to)        re-key one login's sockets to another (the changer's own page: L3) → how many moved
-//   forgetAll()             stop keeping, end nothing (sign-in turned off: L4 — no login is left to end them by)
+//   forgetAll()             stop keeping, end nothing (sign-in turned off: L4 — no login is left to end them by): open pages from then on
+//   keepOpen(socket)        a page's socket while nobody signs in here: no login's, and not counted (row B-bc56)
+//   endOpen()               end every one of those: a browser needs a login here from now on, whichever way that came → how many ended
 //   count(digest?)          how many are kept (of one login, or in all)
 // THE END (B-2c22 U2, 主开发 r10171 (d) and r10224), the same in both forms: the road reads NOTHING the page sends from the revoke on —
 // its readers are taken off in the revoke's own turn and the socket FLOWS INTO NOTHING: every byte that arrives in the wait is dropped as
@@ -22,6 +24,7 @@ const DROP = () => { /* a byte the page sent after its login ended: dropped as i
 function create({ endMs = END_MS } = {}) {
   const byDigest = new Map();   // login digest → Set of raw sockets
   const digestOf = new Map();   // raw socket → the digest it is kept under now (a rebind moves it)
+  const open = new Set();       // the raw sockets of pages that came while nobody signed in
   function drop(socket) {
     const d = digestOf.get(socket);
     if (d === undefined) return;
@@ -75,8 +78,10 @@ function create({ endMs = END_MS } = {}) {
     for (const x of s) { t.add(x); digestOf.set(x, to); }
     return s.size;
   }
-  function forgetAll() { const n = digestOf.size; byDigest.clear(); digestOf.clear(); return n; }
+  function forgetAll() { const n = digestOf.size; for (const x of digestOf.keys()) keepOpen(x); byDigest.clear(); digestOf.clear(); return n; }
+  function keepOpen(socket) { if (!socket || typeof socket.destroy !== 'function' || socket.destroyed || open.has(socket)) return; open.add(socket); if (typeof socket.once === 'function') socket.once('close', () => open.delete(socket)); }
+  function endOpen() { const list = [...open]; open.clear(); for (const x of list) end(x); return list.length; }
   function count(digest) { if (digest === undefined) return digestOf.size; const s = byDigest.get(digest); return s ? s.size : 0; }
-  return { keep, revokeOne, revokeAll, rebind, forgetAll, count };
+  return { keep, keepOpen, endOpen, revokeOne, revokeAll, rebind, forgetAll, count };
 }
 module.exports = { create, END_MS };

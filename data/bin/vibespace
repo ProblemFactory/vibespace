@@ -7,7 +7,7 @@
 // the index each hub keeps on the machine's own disk (src/local-index.js says where; one file per hub root), /proc, the
 // dtach sockets — and never waits on the hub: `status` / `attach` / `chat` ask it once, bounded; anything that may touch a
 // stalled mount (the index folder, a socket, a buffer, data/) runs in a child process with a clock. It never reads the
-// vault or an account store, never kills, never deletes, never writes a file.
+// vault or an account store (of the sign-in only the code of a first opening: `vibespace code`), never kills, never deletes, never writes a file.
 // NEVER A SECOND READER on a session's socket while its hub lives (round 2: dtach 0.9 writes a chunk only to the clients
 // that can take it at that moment — with this CLI attached and the hub's loop held 3 s, the hub kept 641 of 20 000
 // records): `chat` PUSHES a line and lets go at once, and reads the reply from the wrapper's own buffer file (the
@@ -38,6 +38,8 @@ const USAGE = `vibespace — your sessions on THIS machine, with or without the 
                                          the hub is down or frozen; while it runs, --take (its own view may miss output)
   vibespace chat <session> [-n N]        a CHAT session: its last N messages (20), then type a line + Enter to send it;
                                          Esc or /stop = Stop the running turn · Ctrl-C = leave (the session keeps running)
+  vibespace code                         the code that a browser is asked for when it opens VibeSpace for the first time,
+                                         and the address that carries it (none while a password or single sign-on is on)
   echo "…" | vibespace chat <id> [--wait S]   a script's line (the reply printed for S more seconds)
 
   <session> = its id (or the end of it) or its exact name — at a terminal also its number in \`vibespace ls\` (the name
@@ -852,6 +854,30 @@ async function cmdChat(q, opts) {
   return new Promise(() => { });   // runs until leave()
 }
 
+// ── code ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** the code of the first opening (src/first-open.js), of every hub here: the hub keeps it in its data folder, a file of this account alone — read in a child with a clock, as everything there is. Before a hub's first start there is no index:
+ *  a checkout's own copy of this command then reads its own folder (scripts/install-service.sh makes the code there) */
+async function cmdCode(opts) {
+  const r = await nodeChild(INDEX_CHILD, { pure: PURE.file, home: HOME, uid: UID, xdg: process.env.XDG_RUNTIME_DIR || '', ownRoot: OWN_ROOT });
+  let places = []; try { places = r.ok ? JSON.parse(r.out) : []; } catch { places = []; }
+  const at = new Map();   // data folder → where its hub listens
+  for (const p of places) for (const f of p.files) { const d = f.text ? LI.parseIndex(f.text) : { ok: false }, h = d.ok && d.doc.hub; if (h && h.dataDir) at.set(h.dataDir, { root: h.root, port: h.port, host: h.host, throwaway: h.throwaway }); }
+  if (OWN_ROOT && !at.has(path.join(OWN_ROOT, 'data'))) at.set(path.join(OWN_ROOT, 'data'), { root: OWN_ROOT, port: Number(process.env.PORT) || null, host: process.env.HOST || null });
+  if (!at.size) { warn(r.late ? 'vibespace: the folder that says where VibeSpace is did not answer — try again in a moment' : 'vibespace: no VibeSpace has run on this computer under this account. In its folder, run: node data/bin/vibespace code'); return 1; }
+  const files = [...at.keys()].map((d) => path.join(d, LI.FIRST_CODE_FILE)), got = (await probe({ reads: files })).read;
+  const rows = [...at.entries()].map(([dir, w]) => { const f = got.get(path.join(dir, LI.FIRST_CODE_FILE)); return { ...w, ...(f === 'no-answer' ? { late: true } : f && f.ok ? LI.firstCodeOf(f.text, w) : f && f.code === 'ENOENT' ? { none: true } : { unread: true }) }; });
+  if (opts.json) { say(JSON.stringify(rows.map((x) => ({ root: x.root, code: x.code || null, link: x.link || null, why: x.code ? null : x.none ? 'none is asked' : x.late ? 'no answer' : 'unreadable' })), null, 1)); return rows.some((x) => x.code || x.none) ? 0 : 1; }
+  const shown = rows.filter((x) => x.code || !x.throwaway);
+  (shown.length ? shown : rows).forEach((x, i, all) => {
+    if (i) say('');
+    if (all.length > 1) say(`${tildeOf(x.root || '?')}:`);
+    if (x.code) { say(`Open this address on this computer. It carries the code:\n  ${C(x.link)}`); say(`On another computer, open VibeSpace by its own address and type the code:\n  ${C(x.code)}`); }
+    else if (x.none) say('No code is asked here now: VibeSpace has a password or single sign-on, or it was here before the codes. A VibeSpace that is not running yet makes its code when it starts.');
+    else say(x.late ? `its folder did not answer in ${PROBE_MS / 1000} s — it sits on a mount that is not answering` : 'the code cannot be read: run this as the account that VibeSpace runs as');
+  });
+  return rows.some((x) => x.code || x.none) ? 0 : 1;
+}
+
 // ── main ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 function parseArgs(a) {
   const opts = { json: false, n: 20, wait: 0, waitGiven: false, take: false, pos: [] };
@@ -884,6 +910,7 @@ async function main() {
   if (verb === 'status') return cmdStatus(opts);
   if (verb === 'attach' || verb === 'a') return cmdAttach(opts.pos[0], opts);
   if (verb === 'chat' || verb === 'c') return cmdChat(opts.pos[0], opts);
+  if (verb === 'code') return cmdCode(opts);
   warn(`vibespace: unknown command «${C(verb)}»\n\n${USAGE}`);
   return 2;
 }

@@ -217,14 +217,14 @@ async function removalLeg({ authMod, clerk = null, act }) {
   ok(imp.opened && !imp.a1Answers && imp.kept === 0, 'L2 AN IMPORTED SIGN-IN: every login ends, and every login\'s socket with it', imp);
   const off = await removalLeg({ act: (a) => a.removePassword() });
   ok(off.opened && off.enabledAfter === false && off.a1Answers && off.kept === 0, 'L4 SIGN-IN TURNED OFF ends nothing: the page\'s socket still answers (and is no login\'s any more: nothing kept)', off);
-  const offR = await removalLeg({ authMod: cut('src/auth.js', "    if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();", "    this.sockets.revokeAll();", 'a removal that ends all'), act: (a) => a.removePassword() });
+  const offR = await removalLeg({ authMod: cut('src/auth.js', "    if (this.guarded) this.sockets.revokeAll(keepSocketsOf ? tokenDigest(keepSocketsOf) : null); else this.sockets.forgetAll();", "    this.sockets.revokeAll();", 'a removal that ends all'), act: (a) => a.removePassword() });
   ok(offR.enabledAfter === false && !offR.a1Answers, 'L4 RED «a removal that ends all»: turning sign-in off drops every page for nothing', offR);
   const CLERK = { enabled: true, emailAllowed: () => true, verifyToken: async () => ({ email: 'o@example.test' }) };
   const sso = await removalLeg({ clerk: CLERK, act: (a) => a.removePassword() });
   ok(sso.opened && sso.enabledAfter === true && !sso.a1Answers && sso.kept === 0, 'L2 A REMOVAL UNDER SINGLE SIGN-ON (sign-in stays on, every login wiped): the page\'s socket ENDS', sso);
   const impR = await removalLeg({ authMod: cut('src/auth.js', '    this.sockets.revokeAll();   // B-2c22 U1 (L2): an imported sign-in ends every login — and every login\'s live sockets\n', '', 'the import ends nothing'), act: (a) => a.importPasswordRecord(a.exportPasswordRecord()) });
   ok(impR.opened && impR.a1Answers, 'L2 RED «the import ends nothing» (importPasswordRecord\'s socket line cut, 主开发 r10036 (d)): the page\'s socket outlives an imported sign-in', impR);
-  const ssoR = await removalLeg({ clerk: CLERK, authMod: cut('src/auth.js', '    if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();', '    this.sockets.forgetAll();', 'a removal under single sign-on ends nothing'), act: (a) => a.removePassword() });
+  const ssoR = await removalLeg({ clerk: CLERK, authMod: cut('src/auth.js', '    if (this.guarded) this.sockets.revokeAll(keepSocketsOf ? tokenDigest(keepSocketsOf) : null); else this.sockets.forgetAll();', '    this.sockets.forgetAll();', 'a removal under single sign-on ends nothing'), act: (a) => a.removePassword() });
   ok(ssoR.opened && ssoR.enabledAfter === true && ssoR.a1Answers, 'L2 RED «a removal under single sign-on ends nothing» (主开发 r10036 (d)): every login wiped, the page\'s socket still answers', ssoR);
 }
 

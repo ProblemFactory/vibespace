@@ -35,6 +35,7 @@ const INDEX_KIND = 'vibespace-local-index';
 // one file per hub root: `sessions.<the first 12 hex of sha256(root)>.json` (the writer names it; a reader lists them all)
 const INDEX_FILE_RE = /^sessions\.([0-9a-f]{12})\.json$/;
 const indexFileOf = (digest) => `sessions.${String(digest || '').toLowerCase().replace(/[^0-9a-f]/g, '').slice(0, 12)}.json`;
+const HOME_RUNG = '/.vibespace/local', HOME_BIN = `~${HOME_RUNG}/bin`;   // the person's place under the home (indexPlaceOf's first rung), and the folder of its `vibespace` as a person writes it
 const OWN_ROOT_DIR = 'data/local-index';   // a THROWAWAY hub's place: under its own root, never the person's HOME
 const SWEEP_MS = 24 * 3600 * 1000;       // a DOWN hub's file whose sessions are all gone is swept after a day
 const HEARTBEAT_MS = 30000;              // the hub rewrites the index this often even when nothing moved (its loop's pulse)
@@ -123,7 +124,7 @@ function indexPlaceOf({ home = '', uid = null, mountinfo = '', xdgRuntimeDir = '
   const rungs = [];
   if (own && String(own.root || '').startsWith('/')) rungs.push(['own-root', trimSlash(own.root) + '/' + OWN_ROOT_DIR]);
   else {
-    if (String(home).startsWith('/')) rungs.push(['home', trimSlash(home) + '/.vibespace/local']);
+    if (String(home).startsWith('/')) rungs.push(['home', trimSlash(home) + HOME_RUNG]);
     if (Number.isInteger(uid) && uid >= 0) rungs.push(['var-tmp', trimSlash(varTmp) + '/vibespace-' + uid]);
     if (String(xdgRuntimeDir || '').startsWith('/')) rungs.push(['runtime-dir', trimSlash(xdgRuntimeDir) + '/vibespace']);
   }
@@ -648,7 +649,21 @@ function unitOwnedBy({ pid, execPid = null, ppid = null, parentComm = null } = {
   return ppid != null && String(parentComm || '').trim() === 'systemd';
 }
 
+/** THE CODE OF THE FIRST OPENING (src/first-open.js writes it; `vibespace code` reads it): its file in the hub's data folder, a code as a person reads it, and the address that carries it — behind the «#», which a browser sends to nobody: it
+ *  stands in no log and goes along with no request, and the page takes it out of the address at once */
+const FIRST_CODE_FILE = 'first-open.json';
+const codeShown = (c) => `${String(c).slice(0, 4)}-${String(c).slice(4)}`;
+const ANY_HOST = new Set(['', '0.0.0.0', '::', '127.0.0.1', '::1']);
+const codeLinkOf = (c, { port = null, host = null } = {}) => { const h = String(host || ''); return `http://${ANY_HOST.has(h) ? 'localhost' : h.includes(':') ? `[${h}]` : h}:${Number(port) || 3456}/code#${codeShown(c)}`; };
+/** the file's text → { code, link } | { none: true } (no code is asked there: a password, single sign-on, or a VibeSpace from before the codes) | { unread: true } */
+function firstCodeOf(text, at = {}) {
+  let o = null; try { o = JSON.parse(String(text)); } catch { return { unread: true }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { unread: true };
+  return o.asks !== false && typeof o.code === 'string' && /^[2-9A-HJKMNP-Z]{8}$/.test(o.code) ? { code: codeShown(o.code), link: codeLinkOf(o.code, at) } : { none: true };
+}
+
 module.exports = {
+  FIRST_CODE_FILE, codeShown, codeLinkOf, firstCodeOf, HOME_BIN,
   INDEX_VERSION, INDEX_KIND, INDEX_FILE_RE, OWN_ROOT_DIR, SWEEP_MS, HEARTBEAT_MS, FRESH_MS, NET_FSTYPE, ROW_KEYS, HUB_KEYS, SOCKET_FACTS, DTACH, TURN_WORDS,
   FRAME_TEXT, FRAME_ID, RECEIPT_FLAG, receiptsFileOf, indexFileOf, mountOf, netMountOf, landedPathOf, indexPlaceOf, rungFolderOf, inputHeldOf, rowOf, docOf, parseIndex, procStat,
   procVerdict, socketFactOf, judgeRow, judgeHub, clean, ageWords, orderRows, orderHubs, entriesOf, pickSession, cellWidth, fitCell, tableOf,

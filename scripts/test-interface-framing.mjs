@@ -329,7 +329,7 @@ console.log('— ④ THE HUB OBEYS NO CLASS');
   // RED CONTROL: a hub whose gate READS the claimed class — the party puts it on the socket, the gate obeys it
   const OPEN = 'const s = router.open(m.chan, m.stamp); s[EXCHANGE] = { heads: 0, chan: m.chan };';
   const tells = mutant('src/server/interface-party.js', OPEN, OPEN + ' s.claimedClass = m.class;');
-  const GATE = '      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled, names: this.enabled ? null : this._names() });';
+  const GATE = '      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: guarded, names: guarded ? null : this._names() });';
   const obeys = mutant('src/auth.js', GATE, GATE.replace('const d = doorClassOf(', 'const d = req.socket && req.socket.claimedClass ? { kind: req.socket.claimedClass } : doorClassOf(')).Auth;
   const red = await claimed(gated(obeys), tells);
   ok(red === 200, `RED CONTROL — a hub whose gate reads the claimed class: ${red} (it served the cookie-less head)`);

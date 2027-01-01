@@ -38,7 +38,8 @@ function endedLineFault(m) {
 }
 const IN_INTERFACE = 'signin-in-interface';
 const inInterface = (what) => Object.assign(new Error(`${what}: the interface holds the sign-in table (the piped form) — this hub keeps none`), { code: IN_INTERFACE });
-const ROAD = [['get', '/login'], ['post', '/api/login'], ['post', '/api/clerk-login'], ['post', '/api/logout'], ['post', '/api/auth/set-password']];
+const ROAD = [['get', '/login'], ['post', '/api/login'], ['post', '/api/clerk-login'], ['post', '/api/logout'], ['post', '/api/auth/set-password'],
+  ['get', '/code'], ['post', '/api/first-open'], ['get', '/api/auth/first-code'], ['post', '/api/auth/end-others'], ['post', '/api/auth/ask-code']];
 
 class PipedAuth extends Auth {
   // ITS OWN STATE IS PRIVATE (#): the head a gate call judges, and the interface's last state line — never an underscore field a
@@ -61,7 +62,7 @@ class PipedAuth extends Auth {
     this.#endedMax = Number.isSafeInteger(opts.endedMax) && opts.endedMax > 0 ? opts.endedMax : ENDED_HELD_MAX;
     this.#now = typeof opts.now === 'function' ? opts.now : Date.now;
     (typeof opts.subscribe === 'function' ? opts.subscribe : onSigninState)((m) => {   // the interface's state line (a suite hands its own hook)
-      if (m && m.op === 'signin-state') { this.#told = m; try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }   // 主开发 r19339: as the plain form's own two doors
+      if (m && m.op === 'signin-state') { this.#told = m; this._signInMoved(); }   // 主开发 r19339: as the plain form's own two doors
       else if (m && m.op === 'signin-ended') this.#endedLine(m);
       else if (m && m.op === 'link-abilities') this.#abilities(m);
       else if (m && m.op === 'signin-revoke-all-ack') {   // only answers to orders hub-port holds reach here (r2210 (1))
@@ -91,9 +92,12 @@ class PipedAuth extends Auth {
   get enabled() {
     const f = this._fact();
     if (f === 'off') return false;
-    if (f !== undefined) return true;   // a live login or none: the interface's table is on for this head
+    if (f !== undefined) return !this._codeTold();   // a live login or none: the interface's table is on for this head — by a password or single sign-on, but where it said that it asks for a code alone
     return this.#told ? !!this.#told.enabled : true;
   }
+  /** the interface asks a browser for a code at its first opening, and nobody has a password there (src/first-open.js) */
+  _codeTold() { return !!this.#told && this.#told.code === true && !this.#told.enabled; }
+  get asksCode() { return this._codeTold() && this._fact() !== 'off'; }
   get ssoEnabled() { return this.#told ? !!this.#told.sso : !!this._clerk?.enabled; }
   bootLine() { return '  Password auth: in the interface (the piped form) — it holds the sign-in table; this hub opens no file'; }
   /** a head's login: the interface's fact, HONOURED only when the digest recomputed here from `token` (the head's own cookie) is

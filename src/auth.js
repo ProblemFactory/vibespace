@@ -43,6 +43,8 @@ const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure func
 /** B-ae8c (主开发 r11999): a sign-in line said ONCE a key (`said`: the Auth's own set of the keys said) — a function of the file, never
  *  a method, so the journal-names census reads every line handed to it */
 function sayOnce(said, k, line) { if (said.has(k)) return; said.add(k); try { console.warn(line); } catch { } }
+/** how long a page that was open before the first password, or the first code, keeps its socket: the answer of that press is out by then */
+const OPEN_END_MS = 400;
 /** the classes the gate lets through WITHOUT a cookie — named, so the gate FAILS CLOSED: a class nobody named here (a sixth one
  *  added to the door class later, a typo) is refused by name, never let in by default (B3a's round wtyy237tl) */
 const PASSES = Object.freeze(new Set(['door', 'open', 'login']));
@@ -53,6 +55,7 @@ const { TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, OWN_RULE
   heldJournal, HELD_UPGRADE, hashSync, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, rateCheck, rateFail } = require('./signin-table.js');
 const { loginHtml } = require('./login-page.js');   // the sign-in page, one for both holders
 const SW = require('./signin-witness.js');   // B-dc3f (1): the data folder's own id inside it, the witness outside it (the plain form)
+const FO = require('./first-open.js'), { codePageHtml } = require('./first-open-page.js');   // while nobody has a password here: the code a browser is asked for at its first opening, and the page that asks
 // B-dc3f (3): the network home's refused witness write — its For-you notice's fixed key, source and words (en; zh / ja in the dictionaries)
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs)
 const WITNESS_INBOX_KEY = 'signin', WITNESS_ITEM = 'signin-witness-', WITNESS_SOURCE = i18nKey('Sign-in record'), WITNESS_CAUSES = Object.freeze(['refused', 'waiting', 'machine']);
@@ -82,7 +85,7 @@ function refuseHeld(held, req, res, { sso = false, page = false } = {}) {
 const heldError = (held) => Object.assign(new Error(`the sign-in file is held (${held.why}) — nothing is written over it`), { code: 'signin-held' });
 
 class Auth {
-  constructor(dataDir, { clerk = null, witness = null, todos = null } = {}) {
+  constructor(dataDir, { clerk = null, witness = null, todos = null, first = null } = {}) {
     // B-dc3f (3): `todos` = the hub's For-you store, handed as a GETTER (server.js builds the store after Auth) — the network home's
     // refused witness write is said there (_noticeWitness); null = the journal alone (the piped form, a suite's other Auth)
     this._todosOf = typeof todos === 'function' ? todos : (todos ? () => todos : null);
@@ -100,6 +103,9 @@ class Auth {
     this.sockets = loginSockets.create();   // B-2c22 U1 (L1): the raw upgrade sockets of the page roads, by login digest — every revoke below ends its own
     this._clerk = clerk; // optional ClerkAuth (src/clerk-auth.js)
     this.ownNames = null; this.port = null; this.nameProven = null;   // row B-e978 (server.js hands both): () => { set, never, proven }, the addresses this VibeSpace was told it has, the ones made at the relay and the name that proved itself · the port it listens on
+    // the code of the first opening (src/first-open.js). `first` = the start's word, server.js's: { seen: what look() said before the start wrote anything, mode, throwaway, host, way(): { how: 'terminal' | 'service' | 'container' | 'folder', cmd: the command that shows the code } }; none handed: no code is asked
+    this._firstIn = first; this.openAt = null; this.onFirst = null;   // `onFirst` (server.js): another code holds now, or none is asked any more
+    this._first = first ? FO.create({ dir: dataDir, write: replaceShredding, now: first.now || Date.now, onMove: () => this._firstMoved(), log: (line) => { try { console.warn(`[auth] ${line}`); } catch { } } }) : null;
     this.published = null; this.onSignInMoved = null;   // 主开发 r19339 (server.js hands both): () => has this VibeSpace a public address (true · 'owed': its removal is not confirmed · false · null: nobody can say) · heard when the sign-in goes on or off here
     // B-9d93 U2 (主开发 r11746): the sign-in table cuts the single-sign-on provider's own cookie names from what the hub forwards for a
     // page WHILE this hub signs in through it — its live state, asked at each cut (a person may turn it on or off while the hub runs).
@@ -148,7 +154,7 @@ class Auth {
   _idLift(value) {
     const f = this._facts;
     if (!f) return;
-    f.instance = value && SW.instanceValid(value) ? { id: value.id, createdAt: Number(value.createdAt) || null } : null;
+    f.instance = value && SW.instanceValid(value) ? SW.idOf(value) : null;
     f.idUnread = null; f.instanceAnswer = { state: f.instance ? 'data' : 'missing' };
     if (this._held && this._held.idUnread) {
       const was = this._idWas || { auth: 'missing', table: null };
@@ -232,7 +238,9 @@ class Auth {
   }
   /** B-dc3f (1): after the load — the folder's id written ONCE (never while held), then the witness learned */
   _afterLoad() {
-    if (this._held || !this._witnessCfg) return;
+    if (this._held) return;
+    this._beginFirst();   // before the folder gets its id: that id says for good that this VibeSpace asks
+    if (!this._witnessCfg) return;
     const f = this._startFacts();
     if (!f) return;
     const startId = f.instance && f.instance.id;   // r2780 (2) H2: the id this folder held AT THE START (before any id is written)
@@ -241,14 +249,14 @@ class Auth {
       // none of it; as the person's act (like deleting the witness) every witness copy is removed — the home folder's off the loop — and
       // the file is removed only once that copy is gone, so the decision lasts past the next start
       if (this._startNewDone) {   // r3629: the id's lift — the act was done ONCE at the start: only what it skipped while the id was unread
-        if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }
+        if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance, { first: !!this._first && this._first.first }); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }
         if (f.instance && this._state && this._state.passwordHash) { this._syncWitness(); this._netWitness(); }   // a sign-in set meanwhile (the boot's, the person's): its copies, as at a set — none read, none removed again
         return;
       }
       for (const w of (f.found || [])) if (!w.net) { try { SW.removeWitness({ file: w.file }); } catch { } }
       f.found = (f.found || []).filter((w) => w.net); f.witness = null;
       sayOnce(this._said, 'start-new', `[auth] ${path.join(this._dataDir, SW.START_NEW)} was there: this start did not wait for the home folder ${f.netHome} and read none of it; every sign-in witness copy is removed (the home folder's off the loop), then the file`);
-      if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }   // r3336: never minted over an unread id file
+      if (!this._idHeld()) { try { f.instance = SW.ensureInstance(this._dataDir, f.instance, { first: !!this._first && this._first.first }); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id could not be written (${(e && e.message) || e})`); } }   // r3336: never minted over an unread id file
       this._startNewDone = true;
       this._netStartNew();
       return;
@@ -257,7 +265,7 @@ class Auth {
       sayOnce(this._said, 'id-held', `[auth] the data folder's own id file ${path.join(this._dataDir, SW.INSTANCE_FILE)} cannot be read now: no id is written over it and no sign-in witness is written until it reads again (off the main loop, by itself)`);
       return;
     }
-    try { f.instance = SW.ensureInstance(this._dataDir, f.instance); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id (${path.join(this._dataDir, SW.INSTANCE_FILE)}) could not be written (${(e && e.message) || e}) — no witness is kept until it is`); return; }
+    try { f.instance = SW.ensureInstance(this._dataDir, f.instance, { first: !!this._first && this._first.first }); } catch (e) { sayOnce(this._said, 'instance', `[auth] the data folder's id (${path.join(this._dataDir, SW.INSTANCE_FILE)}) could not be written (${(e && e.message) || e}) — no witness is kept until it is`); return; }
     this._syncWitness({ atStart: true, startId });
     this._netWitness({ atStart: true, startId });
   }
@@ -481,7 +489,31 @@ class Auth {
     let up = null; try { up = this.published(); } catch { }
     return up === false ? byName() : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told whether this VibeSpace has a public address (Ports says why): try again in a few minutes; if it stays so, restart VibeSpace, or publish it once and unmap it again' };
   }
-  _signInMoved() { try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } }
+  _signInMoved() { try { if (this.onSignInMoved) this.onSignInMoved(); } catch { } this._firstMoved(); this._endOpenPages(); }
+  /** a page that was open while nobody signed in here ends once a browser needs a login: a moment later, so the one who pressed has its cookie by then and comes back by itself (src/lib/ws.js) */
+  _endOpenPages() { if (!this.guarded) return; const t = setTimeout(() => { if (this.guarded) this.sockets.endOpen(); }, OPEN_END_MS); if (t.unref) t.unref(); }
+
+  // ── THE CODE OF THE FIRST OPENING (src/first-open.js): while no password and no single sign-on is there ──
+  _firstMoved() { try { if (this.onFirst) this.onFirst(); } catch { } }
+  _beginFirst() { if (!this._first || this._first.asks) return; const f = this._startFacts(), i = this._firstIn; this._first.begin({ seen: i.seen, id: f && f.instance, mode: i.mode, throwaway: i.throwaway }); }
+  /** is a browser that opens this VibeSpace for the first time asked for a code? */
+  get asksCode() { return !!this._first && this._first.asks && !this.enabled; }
+  /** DOES A BROWSER NEED A LOGIN HERE — by a password, by single sign-on or by the code: what the gate, every socket and every private page ask. `enabled` keeps its own meaning: a password or single sign-on is on */
+  get guarded() { return this.enabled || this.asksCode; }
+  /** the code as it is shown, and the address that carries it → null while none is asked */
+  firstCode() { const c = this.asksCode ? this._first.code() : null; return c ? { code: FO.codeShown(c), link: FO.codeLinkOf(c, { port: this.port, host: this._firstIn.host }), cmd: this._firstWay().cmd } : null; }
+  _firstWay() { let w = null; try { w = this._firstIn.way && this._firstIn.way(); } catch { } return w || { how: 'folder', cmd: FO.FOLDER_CMD }; }
+  /** what the start says of it (server.js prints it) → the text, or null */
+  firstWords({ tty = false } = {}) {
+    if (this.asksCode) { const code = this._first.code(); return code ? FO.startWords({ code, port: this.port, host: this._firstIn.host, tty, cmd: this._firstWay().cmd }) : null; }
+    return !this.guarded && this._first && this._first.off === 'open' ? `  ${FO.ENV}=open: nobody is asked for a password or a code here. Whoever reaches this port can run commands on this computer, unless a gate of your own stands in front of it\n` : null;
+  }
+  /** nobody signs in here and no code is asked, on a VibeSpace from before the codes: may it be told (once), and may it begin to ask? */
+  get firstTold() { return !!this._first && this._first.told; }
+  firstTells() { if (this._first) this._first.tells(); }
+  /** …and would a code be asked here, once the password is taken away? (what the page says before it) */
+  get codeWithoutPassword() { return !!this._first && this._first.asks; }
+  get openFromBefore() { return !!this._first && !this.guarded && !this._held && !this._first.off; }
 
   _load() {
     this._held = null;
@@ -605,20 +637,21 @@ class Auth {
     const passwordHash = this._hash(password, salt);
     this._state = { passwordHash, salt, userSet: userSet || this._state?.userSet || false, tokens: this._state?.tokens || {} };
     this._save();
+    this._first?.drop();   // a password is there: the code of the first opening opens nothing any more
     this._syncWitness();   // B-dc3f (1): the witness, after the sign-in file is on disk
     this._netWitness();   // H1: the network home's copy, off the loop
     this._signInMoved();
   }
 
-  /** Disable auth entirely (user choice — env won't re-enable on next boot). */
-  removePassword() {
+  /** Disable auth entirely (user choice — env won't re-enable on next boot). Where a browser is asked for a code at its first opening, that code is asked from now on: a new one, and every login but the remover's ends (`keepSocketsOf`: its page) */
+  removePassword({ keepSocketsOf = null } = {}) {
     if (this._held) throw heldError(this._held);
     const off = this._turnOffNo(); if (off) throw Object.assign(new Error(off.why), { code: off.code });
     this._state = { userSet: true, tokens: {} };
     this._save();
     // B-2c22 U1 (L2 / L4): under single sign-on the sign-in stays ON and every login was just wiped — their sockets end; sign-in turned
     // OFF ends nothing (everyone is admitted now: a close would only drop every page for nothing) — they are no login's any more
-    if (this.enabled) this.sockets.revokeAll(); else this.sockets.forgetAll();
+    if (this.guarded) this.sockets.revokeAll(keepSocketsOf ? tokenDigest(keepSocketsOf) : null); else this.sockets.forgetAll();
     this._syncWitness();   // B-dc3f (1): the sign-in turned off — the witness removed
     this._netWitness();   // H1: the network home's copy, off the loop
     this._signInMoved();
@@ -651,6 +684,7 @@ class Auth {
     if (!rec?.passwordHash || !rec?.salt) throw new Error('invalid password record');
     this._state = { passwordHash: String(rec.passwordHash), salt: String(rec.salt), userSet: true, tokens: {} };
     this._save();
+    this._first?.drop();
     this.sockets.revokeAll();   // B-2c22 U1 (L2): an imported sign-in ends every login — and every login's live sockets
     this._syncWitness();   // B-dc3f (1): an imported record is THIS folder's sign-in now (its own id — the export never carries one)
     this._netWitness();   // H1: the network home's copy, off the loop
@@ -719,7 +753,7 @@ class Auth {
   /** A use of a login: alive ⇒ it SLIDES (in memory now; on disk at most once an hour) → true. */
   checkToken(token) {
     if (this.shut) return false;   // held, nothing else guarding: no login is valid (under single sign-on: its in-memory logins)
-    if (!this.enabled) return true;
+    if (!this.guarded) return true;
     const rec = this._login(token);
     const now = Date.now();
     if (!Auth.loginAlive(rec, now)) return false;
@@ -785,7 +819,8 @@ class Auth {
    *  r10036 (e)): every road that calls it admits by the cookie alone, so a cookie-admitted head is kept even when it also carries a
    *  bearer's line. Never kept (L5): sign-in off, a head with no sign-in cookie (a bearer-only viewer, a device's dial). → kept or not */
   holdSocket(req, socket) {
-    if (!this.enabled || this.shut || !req || !socket) return false;
+    if (this.shut || !req || !socket) return false;
+    if (!this.guarded) { if (!req.headers || !req.headers.authorization) this.sockets.keepOpen(socket); return false; }   // nobody signs in: no login's — ended once a browser needs one here (_signInMoved)
     const t = Auth.cookieToken(req);
     return t ? this.sockets.keep(socket, tokenDigest(t)) : false;
   }
@@ -812,12 +847,12 @@ class Auth {
   }
 
   /** while nobody signs in here: null, or the name this request came by that may be a website's own ({ from, name }) — said in the journal, and refused by whoever asks */
-  strangerName(req) { if (this.enabled) return null; const s = strangerIn(req && req.headers, this._names()); if (s) this._logStranger(req, s); return s; }
+  strangerName(req) { if (this.guarded) return null; const s = strangerIn(req && req.headers, this._names()); if (s) this._logStranger(req, s); return s; }
 
   /** such a request answered: the page or the words that say why (src/stranger-page.js); the sign-in page, which there is none of now, leads to the front page: that one proves the name, or says why */
   _answerStranger(req, res, s, path = null) { if (req.method === 'GET' && path === '/login') return res.redirect('/'); const a = strangerAnswer({ method: req.method, headers: req.headers, stranger: s, port: this.port, path, secure: !!(req.socket && req.socket.encrypted) }); res.writeHead(a.status, a.headers); res.end(a.body); }
   /** a private page's own door that requestAuthed refused (src/server/path-mounts.js): true = it was for the name, and it is answered so; false: its own words */
-  refuseStranger(req, res) { const s = this.enabled ? null : strangerIn(req && req.headers, this._names()); if (s) this._answerStranger(req, res, s); return !!s; }
+  refuseStranger(req, res) { const s = this.guarded ? null : strangerIn(req && req.headers, this._names()); if (s) this._answerStranger(req, res, s); return !!s; }
 
   /** true when this request carries a valid token (or auth is disabled) — and, a write or a WebSocket handshake, came
    *  from this instance's own page: every caller (the upgrade dispatcher's /ws and /proxy/, the desktop and browser
@@ -826,7 +861,7 @@ class Auth {
     if (this.shut) return false;   // held, nothing else guarding: every upgrade and private page that asks is refused
     const v = this.originVerdict(req);
     if (!v.ok) { this._logCrossSite(req, v); return false; }
-    if (!this.enabled) return !this.strangerName(req);   // every socket, /proxy/ and private page of an instance nobody signs in to
+    if (!this.guarded) return !this.strangerName(req);   // every socket, /proxy/ and private page of an instance nobody signs in to
     return this.checkToken(Auth.cookieToken(req));
   }
 
@@ -845,10 +880,10 @@ class Auth {
       // Judged on the WHOLE request line on purpose (originalUrl): a copy of this gate under a mounted router keeps judging what
       // the files' handler and the routes will read, never a path cut at its mount point ──
       if (PD.dotSegment(req.originalUrl || req.url)) { const r = PD.refusal(); return res.status(r.status).json(r.body); }
-      const other = !this.enabled && this._noteProven(req) === false;   // over https too, but another name stands: the page says so
+      const guarded = this.guarded, other = !guarded && this._noteProven(req) === false;   // over https too, but another name stands: the page says so
       // THE DOOR CLASS (src/door.js — the lines that stood here, lifted verbatim): a door, a cross-site refusal, the open
       // instance, the login flow — or a page, which the owner's cookie decides below
-      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: this.enabled, names: this.enabled ? null : this._names() });
+      const d = doorClassOf({ method: req.method, path: req.path, headers: req.headers, encrypted: !!(req.socket && req.socket.encrypted) }, { enabled: guarded, names: guarded ? null : this._names() });
       if (d.kind === 'refused') { this._logCrossSite(req, d.verdict); return res.status(403).json({ error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); }
       if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, other ? { ...d.stranger, other } : d.stranger, req.path); }
       if (PASSES.has(d.kind)) return next();   // a door, the open instance, the login flow
@@ -873,8 +908,18 @@ class Auth {
 
   /** Register /login + /api/login + /api/clerk-login + /api/logout on the app */
   registerRoutes(app) {
+    // THE PAGE THAT ASKS FOR THE CODE (src/first-open.js): at its own address, which the start prints with the code behind the «#», and at the sign-in page's, where the gate sends every browser without a login
+    const askCode = (req, res) => {
+      const nonce = crypto.randomBytes(16).toString('base64');
+      res.set(appCsp.HEADER, appCsp.loginPolicy({ nonce, clerkHost: '' }));
+      res.set(...appCsp.FRAMED_HERE);
+      res.set('Cache-Control', 'no-store'); res.set('Referrer-Policy', 'no-referrer');
+      res.type('html').send(codePageHtml({ nonce, lang: landingLang(req.headers['accept-language']), ...this._firstWay() }));
+    };
+    app.get('/code', (req, res) => (this.asksCode && !this.requestAuthed(req) ? askCode(req, res) : res.redirect('/#')));   // «#»: a code left in the address goes with the move, whoever followed a used one
     app.get('/login', (req, res) => {
-      if (!this.enabled || this.requestAuthed(req)) return res.redirect('/');
+      if (!this.guarded || this.requestAuthed(req)) return res.redirect('/');
+      if (this.asksCode) return askCode(req, res);
       // lane app-page-csp: the sign-in page reports too — its one inline script carries this response's nonce
       const nonce = crypto.randomBytes(16).toString('base64');
       res.set(appCsp.HEADER, appCsp.loginPolicy({ nonce, clerkHost: this._clerk?.enabled ? this._clerk.frontendApi : '' }));
@@ -908,7 +953,37 @@ class Auth {
       }
     });
 
+    app.post('/api/first-open', express_json_lite, (req, res) => {
+      if (!this.asksCode) return this.enabled ? res.status(409).json({ error: 'No code is asked here any more', code: 'first-over' }) : res.json({ success: true });
+      const ip = req.socket.remoteAddress || '?';
+      if (!this._rateCheck(ip)) return res.status(429).json({ error: 'Too many attempts — wait a minute', code: 'too-many' });
+      if (!this._first.takes(req.body?.code)) { this._rateFail(ip); return res.status(401).json({ error: 'Wrong code', code: 'first-wrong' }); }
+      this._rateOk(ip);
+      this._grantSession(req, res);
+      res.json({ success: true });
+    });
+    // for a browser that is in (the gate asks its login; the route asks it again): the code another browser will be asked for
+    const inHere = (req, res, next) => (this.requestAuthed(req) ? next() : res.status(401).json({ error: 'unauthorized' }));
+    app.get('/api/auth/first-code', inHere, (req, res) => { res.set('Cache-Control', 'no-store'); let at = []; try { at = (this.openAt && this.openAt(req)) || []; } catch { } res.json({ asked: this.asksCode, mayAsk: this.openFromBefore, at, ...(this.firstCode() || {}) }); });   // `at`: the addresses that another computer opens (src/open-address.js openAddresses)
+    // EVERY OTHER BROWSER OUT: their logins end with their live pages, and where a code is asked it is another one from now on
+    app.post('/api/auth/end-others', express_json_lite, inHere, (req, res) => {
+      if (!this.guarded) return res.status(409).json({ error: 'nobody signs in here: there is no login to end', code: 'no-login' });
+      const ended = this.revokeAllTokens(Auth.cookieToken(req));
+      if (this.asksCode) this._first.renew();
+      res.json({ success: true, ended, ...(this.firstCode() || {}) });
+    });
+    // A VIBESPACE FROM BEFORE THE CODES begins to ask for one, by the person's press: this browser stays in
+    app.post('/api/auth/ask-code', express_json_lite, inHere, (req, res) => {
+      if (!this.asksCode) {
+        if (!this.openFromBefore) return res.status(409).json({ error: 'no code can be asked here', code: 'first-off' });
+        this._first.begins(); this._signInMoved();
+        this._grantSession(req, res);
+      }
+      res.json({ success: true, ...(this.firstCode() || {}) });
+    });
+
     app.post('/api/login', express_json_lite, (req, res) => {
+      if (this.asksCode) return res.status(401).json({ error: 'A code is asked here, no password', code: 'first-wrong' });
       if (!this.enabled) return res.json({ success: true });
       const ip = req.socket.remoteAddress || '?';
       if (!this._rateCheck(ip)) return res.status(429).json({ error: 'Too many attempts — wait a minute', code: 'too-many' });
@@ -942,7 +1017,8 @@ class Auth {
       // revoked every token and handed the caller a session); the route never leans on a mount order again:
       //   a password configured ⇒ the current password (below) · SSO and no password ⇒ a signed-in request only ·
       //   neither ⇒ open — that is how a local instance opts INTO auth (first-run onboarding)
-      if (this.enabled && !this.passwordEnabled && !this.requestAuthed(req)) return res.status(401).json({ error: 'unauthorized' });
+      //   a code asked at a first opening (src/first-open.js) ⇒ a browser that is in, only
+      if (this.guarded && !this.passwordEnabled && !this.requestAuthed(req)) return res.status(401).json({ error: 'unauthorized' });
       const ip = req.socket.remoteAddress || '?';
       if (!this._rateCheck(ip)) return res.status(429).json({ error: 'Too many attempts — wait a minute', code: 'too-many' });
       const { current, newPassword, remove } = req.body || {};
@@ -958,7 +1034,9 @@ class Auth {
       if (remove) {
         if (!this.passwordEnabled) return res.json({ success: true, enabled: this.enabled });
         const off = this._turnOffNo(req); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
-        this.removePassword();
+        const was = Auth.cookieToken(req);
+        this.removePassword({ keepSocketsOf: this._first && this._first.asks ? was : null });
+        if (this.asksCode) { const token = this._grantSession(req, res); if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); return res.json({ success: true, enabled: false, asksCode: true }); }   // a code is asked from now on: the one who took the password away stays in
         res.setHeader('Set-Cookie', CLEAR_COOKIE);
         return res.json({ success: true, enabled: this.enabled }); // Clerk may keep auth on
       }

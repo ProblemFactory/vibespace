@@ -126,7 +126,7 @@ function doorClassOf(r, { enabled = true, names = null } = {}) {
   if (stranger) return { kind: 'stranger', stranger };
   if (!enabled) return OPEN;
   // the login flow (logout revokes only the token it presents)
-  if (p === '/login' || p === '/api/login' || p === '/api/clerk-login' || p === '/api/logout' || p === '/favicon.ico') return LOGIN;
+  if (p === '/login' || p === '/api/login' || p === '/api/clerk-login' || p === '/api/logout' || p === '/code' || p === '/api/first-open' || p === '/favicon.ico') return LOGIN;   // /code, /api/first-open: the code a browser is asked for at its first opening (src/first-open.js)
   return PAGE;
 }
 

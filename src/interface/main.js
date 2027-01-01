@@ -38,6 +38,7 @@ const os = require('os');
 const fsp = require('fs').promises;
 const { create } = require('./index.js');
 const signinTable = require('./signin.js');
+const FO = require('../first-open.js');   // the code of the first opening: the plain form's rule
 const { START_WORD, openStart, firstLine, whyText } = require('../start-pipe.js');
 
 /** where the interface listens: the hub's own defaults (server.js lines `const PORT = process.env.PORT || 3456;` and
@@ -137,7 +138,7 @@ async function judgeSignin(signin, uid) {
   // 主开发 r3788 (round w80b4230f's must): A NAMED VALUE THAT IS NOT THIS PROCESS's OWN IS REFUSED BY NAME (a bad start, exit 2 — the
   // supervisor's fault, said) — never read as a place with no witness; only an ABSENT value is defaulted (to this process's own, as the
   // plain form). The folder is the table's own folder, the root its parent, the home and the uid this process's.
-  const WITNESS_FIELDS = ['root', 'home', 'uid', 'throwaway', 'declared'];
+  const WITNESS_FIELDS = ['root', 'home', 'uid', 'throwaway', 'declared', 'first'];
   if (signin.folder === undefined) {
     const stray = WITNESS_FIELDS.filter((k) => signin[k] !== undefined);
     if (stray.length) return { why: `the start line names ${stray.map((k) => `signin.${k}`).join(', ')} but no data folder (signin.folder) — a misspelled or lost folder is no start` };
@@ -149,6 +150,7 @@ async function judgeSignin(signin, uid) {
     for (const k of ['root', 'home']) if (signin[k] !== undefined && (typeof signin[k] !== 'string' || !path.isAbsolute(signin[k]))) return { why: `the sign-in table's ${k} (signin.${k}) is not an absolute path` };
     if (signin.uid !== undefined && !Number.isInteger(signin.uid)) return { why: 'the sign-in table\'s uid (signin.uid) is not a whole number' };
     for (const k of ['throwaway', 'declared']) if (signin[k] !== undefined && typeof signin[k] !== 'boolean') return { why: `the sign-in table's ${k} (signin.${k}) is not true or false` };
+    if (signin.first !== undefined && !FO.MODES.includes(signin.first)) return { why: `the start line's word on the code of a first opening (signin.first) is none of ${FO.MODES.join(', ')}` };
     at = await placesOf(signin.file);
     if (at.why) return { why: at.why };
     if ((await folderForm(signin.folder)) !== at.folder) return { why: `the sign-in table's data folder (signin.folder) ${signin.folder} is not the folder of its table (${at.folder})` };
@@ -174,6 +176,10 @@ async function witnessFor(signin, handed = null) {
   return witnessOf(at, signin);
 }
 
+/** the code of a first opening (src/first-open.js), for a line that names the data folder: `first` is the supervisor's VIBESPACE_SIGNIN ('open' | 'code'), and whether the folder was ever used is asked here, before this process writes into it. A LIMIT, until a
+ *  supervisor exists: it must start the interface before the hub, or the hub's first files make a new folder look used */
+const firstFor = (signin, places) => (signin && signin.folder !== undefined && places ? { seen: FO.look(places.folder), mode: signin.first || null, throwaway: signin.throwaway === true, host: listenAt(process.env).host, way: () => FO.wayOf({}) } : null);
+
 /** → { iface, ready: Promise<{ port, link }>, stop() } — `pipe` = a suite's stream handed in AS the start pipe (else the
  *  descriptor VIBESPACE_START_FD names); `exit(code)` ends the process (a suite hands a spy); `startMs` the start line's bound. */
 function main({ pipe = null, env = process.env, exit = (c) => process.exit(c), log = console, startMs } = {}) {
@@ -187,10 +193,11 @@ function main({ pipe = null, env = process.env, exit = (c) => process.exit(c), l
     if (folder) { const e = new Error(folder); e.badStart = true; throw e; }
     const judged = await judgeSignin(line.signin);       // the sign-in table is named, never guessed (piece B3b-1)
     if (judged.why) { const e = new Error(judged.why); e.badStart = true; throw e; }
-    const t = signinTable.create({ file: line.signin.file, clerk: line.signin.clerk || null, log, ownNames: () => ({ machine: os.hostname(), set: [process.env.VIBESPACE_PUBLIC_URL] }), port: listenAt(process.env).port, witness: await witnessFor(line.signin, judged.places) });
+    const t = signinTable.create({ file: line.signin.file, clerk: line.signin.clerk || null, log, ownNames: () => ({ machine: os.hostname(), set: [process.env.VIBESPACE_PUBLIC_URL] }), port: listenAt(process.env).port, witness: await witnessFor(line.signin, judged.places), first: firstFor(line.signin, judged.places) });
     await t.load();
     const { generated } = await t.ensure({ password: typeof line.signin.password === 'string' ? line.signin.password : '', generate: line.signin.generate === true });
     line.signin = { file: line.signin.file };   // the boot's password is not kept past its resolution
+    { const words = t.firstWords(); if (words) { try { log.log?.(`[interface] ${words.trim()}`); } catch { } } }   // this process has no terminal of its own: the line names the command, never the code
     if (generated) { try { log.log?.(`[interface] Generated workspace password: ${generated} (persisted in the sign-in table — the supervisor's VIBESPACE_PASSWORD chooses your own)`); } catch { } }
     iface.useSignin(t);
     started = { party: line.party, link: line.link };   // the secret of the interface's own start is not kept: it joins no link

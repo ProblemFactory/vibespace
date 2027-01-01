@@ -369,6 +369,12 @@ const ROWS = Object.freeze([
   { type: 'interactive-ask', identity: 'sessionId', producer: 'src/server/terminal-says.js', builtIn: 'src/interactive-ask-item.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, owner: 'the conversation\'s own window (src/lib/interactive-window.js): no chat draws it', on: 'the window of this conversation', kind: 'check', scope: 'conversation', closer: 'hide', onScreen: true, plainWords: true,
     buttons: Object.freeze([Object.freeze({ answer: 'open', label: i18nKey('Open the conversation and answer'), title: i18nKey('Open the conversation at this question'), door: 'jump' })]),
     endWords: Object.freeze({ 'wait-over': i18nKey('it went on'), ended: i18nKey('its program ended') }) },
+  // row B-bc56: a VibeSpace from before the codes, without a password (src/server/first-open-notice.js): said once, its two presses; it goes by itself once a browser needs a login here
+  { type: 'no-sign-in', identity: null, producer: 'src/server/first-open-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'password', label: i18nKey('Set password…'), title: i18nKey('Every browser then gets in by the password'), door: 'no-sign-in' }),
+      Object.freeze({ answer: 'code', label: i18nKey('Ask each browser for a code from now on'), title: i18nKey('A browser that opens VibeSpace for the first time is then asked for a code that this computer shows. This browser stays in.'), door: 'no-sign-in' }),
+    ]) },
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },
   // B-47aa U1: an agent asked the person to type into a shared app window from the vault — its door opens that window's live
@@ -1755,6 +1761,7 @@ const FORYOU_HEADS = Object.freeze({
   'Channels': i18nKey('Channels'),
   'Connections': i18nKey('Connections'),   // row B-2565 U2: a declared connection's sign-in card
   'Vault': i18nKey('Vault'),
+  'Password': i18nKey('Password'),   // row B-bc56: no password is set
   'Agent browser': i18nKey('Agent browser'),
   'Machines': i18nKey('Machines'),
   'Manage Agents': i18nKey('Manage agents'),

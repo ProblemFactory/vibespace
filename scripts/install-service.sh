@@ -93,3 +93,5 @@ systemctl --user enable vibespace >/dev/null
 loginctl enable-linger "$USER" 2>/dev/null || true
 echo "Installed $UNIT"
 echo "Start with: systemctl --user start vibespace"
+# the last line: the address to open once it runs, with the code of this browser's first opening where one is asked (src/first-open.js; `vibespace code` shows it again)
+"$NODE_BIN" -e 'console.log("Then open " + require("./src/first-open.js").beforeStart("data", { port: process.argv[1] }))' "${PORT:-3456}" || echo "Then open http://localhost:${PORT:-3456}"

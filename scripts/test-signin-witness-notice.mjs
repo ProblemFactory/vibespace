@@ -292,7 +292,7 @@ console.log('① B-dc3f (3) (lane lg-providers, package s1126-2): the network ho
     'A PERSON\'s PAGE ONLY (r5157): filed under its own key «signin» (no agent\'s conversation), and the doors that read or resolve an item refuse an agent\'s or a job\'s token', r.first[0].sessionKey);
   // THE HUB's WIRING: server.js hands the For-you store to the PLAIN form's Auth as a getter (built after it), with no line added
   const SV = fs.readFileSync(path.join(REPO, 'server.js'), 'utf-8');
-  ok(SV.includes("{ clerk: clerkAuth, witness: signinWitness, todos: () => userTodos });"), 'PRODUCTION: server.js hands Auth the For-you store (a getter: the store is built after Auth)');
+  ok(SV.includes("{ clerk: clerkAuth, witness: signinWitness, todos: () => userTodos, first: {"), 'PRODUCTION: server.js hands Auth the For-you store (a getter: the store is built after Auth)');
 }
 
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);

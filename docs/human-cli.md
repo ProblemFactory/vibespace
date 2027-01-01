@@ -27,7 +27,7 @@ Put it on your PATH once — at the top of `~/.bashrc` (before any "not interact
 export PATH="$HOME/.vibespace/local/bin:$PATH"
 ```
 
-## The four commands
+## The five commands
 
 ```
 vibespace ls [--json]                  the sessions of every hub here: alive / dead / unknown, kind, agent, name, folder, age
@@ -35,6 +35,7 @@ vibespace status [--json]              each hub (up / frozen / stopped / down), 
 vibespace attach <session> [--take]    a TERMINAL session's live screen — detach with Ctrl-\ (the session keeps running)
 vibespace chat <session> [-n N]        a CHAT session: its last N messages (20), then type a line + Enter to send it;
                                        Esc or /stop = Stop the running turn · Ctrl-C = leave (the session keeps running)
+vibespace code [--json]                the code that a browser is asked for the first time it opens VibeSpace, and the address that carries it
 ```
 
 `<session>` is its id (or the end of it) or its exact name. At a terminal it can also be its number in `vibespace ls`
@@ -57,6 +58,10 @@ or a unique part of its name — the command then shows the name and asks before
   yet, both are shown together and the line above them says so. If that file did not answer in time, the line under
   the messages says how old they are; if the log answers only after the first 2 s, what it holds beyond them is shown
   then. Your own line is shown once, when you send it; a line someone else sent with the same words is still shown.
+
+- **code** reads the record that the hub keeps in its data folder, so it works while the hub is down too. It says «No code is asked here
+  now» while a password or single sign-on is on, and on a VibeSpace from before the codes. Before the first start, run it from the
+  VibeSpace folder: `node data/bin/vibespace code`.
 
 ## Over ssh
 

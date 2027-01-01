@@ -132,7 +132,7 @@ cd ~/vibespace
 npm start
 ```
 
-Open `http://localhost:3456` in your browser.
+Open the address that the terminal prints. It carries a code, so your browser gets in with one press and is remembered. Any other browser is asked for that code once, the first time it opens VibeSpace; `~/.vibespace/local/bin/vibespace code` shows it again. You can set a password instead: ⚙ → System → Set password….
 
 ### Options
 
