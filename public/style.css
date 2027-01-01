@@ -4945,7 +4945,7 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .prog-head:has(.prog-fold):has(.prog-many > em.is-new) { grid-template-rows: 26px 24px 22px; } .prog-head:has(.prog-fold) .prog-chips:has(> .prog-many > em.is-new) { grid-area: 3 / 2 / auto / -1; }
   /* («Refresh usage» stands in its words where the line has room for them, whole, and by its icon where it has not. --before, --asks: what stands before it and what its words take, program-cards.js) */
   .prog-head .agents-refresh-all:has(> .acct-icon-say) { gap: 0; } .agents-refresh-all:has(> .acct-icon-say) > svg { max-width: clamp(0px, (var(--before, 0px) + var(--asks, 0px) - 100cqi - .98px) * 999, 14px); }
-  .prog-id > b { grid-area: 1 / 2 / auto / 4; } .prog-acts { grid-area: 1 / 2 / auto / -1; justify-self: end; } .prog-can { overflow: visible; } .prog-id > .agents-refresh-all { min-width: 0; max-width: 100%; overflow: hidden; } .agents-refresh-all > .acct-icon-say { max-width: clamp(0px, (100cqi - var(--before, 0px) - var(--asks, 0px) + 1px) * 999, 999px); overflow: hidden; }
+  .prog-id > b { grid-area: 1 / 2 / auto / 6; } .prog-acts { grid-area: 1 / 2 / auto / -1; justify-self: end; } .prog-can { overflow: visible; } .prog-id > .agents-refresh-all { min-width: 0; max-width: 100%; overflow: hidden; } .agents-refresh-all > .acct-icon-say { max-width: clamp(0px, (100cqi - var(--before, 0px) - var(--asks, 0px) + 1px) * 999, 999px); overflow: hidden; }
   .prog-acts .acct-icon:not(.acct-add) { width: 22px; } .prog-acts .acct-add { padding: 0 3px; }
   /* (no room for its words beside the program's name: they go whole, the plus stays. --taken: how far the name reaches, program-cards.js; the line under it has its own columns, and by theirs the presses had less room than there is. «Install» is the word itself: there the icon goes, for the row runs backwards and the word is its first thing) */
   .prog-acts { min-width: 0; max-width: calc(100cqi - var(--taken, 96px) - 3px); } .prog-acts > :not(.acct-add, .prog-install) { flex: none; } .prog-acts .acct-add { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; min-width: 18px; overflow: hidden; } .prog-acts .acct-add > svg { flex: none; min-height: 100%; } .prog-acts .acct-add > .acct-icon-say { flex: none; display: flex; align-items: center; height: 100%; }
@@ -5002,6 +5002,8 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .acct-key-row:not(.is-open) .acct-donut-gap { display: none; }
   /* …AND WHICH IS WHICH, once over them. So that each stands under its word in every line, the star of the account that new conversations start on stands before the rings, not behind them */
   .acct-over:has(~ .acct-key-row:not(.is-open) .acct-rings:not(.is-grouped)) > .acct-cols { display: flex; gap: var(--pitch); margin: 0 calc(var(--act) + var(--sp)) 0 auto; font-size: 9px; }
+  .acct-over { flex-wrap: wrap; }   /* (where they have no room beside the word that heads them, the names of the columns stand under it, whole) */
+  .acct-pool-row:not(.is-open) > .acct-key-main > .acct-pool-can { max-width: clamp(0px, (100cqi - 19px - 3 * var(--sp) - var(--act) - var(--need, 0px) + 1px) * 999, 999px); overflow: hidden; }   /* (--need: what the name, the count and «Default» take, program-cards.js) */
   .acct-cols > i { font-style: normal; white-space: nowrap; } .acct-cols > i:first-child { margin-right: 2px; } .acct-cols > [data-c] { display: flex; justify-content: center; width: var(--dot); } .acct-cols > [data-c="cap"] { justify-content: flex-start; }
   .acct-over:not(:has(~ .acct-key-row [data-w="5h"]:not(.acct-donut-gap))) [data-c="5h"], .acct-over:not(:has(~ .acct-key-row [data-w="cap"])) [data-c="cap"] { display: none; }
   .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) > .acct-key-actions { display: contents; } .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) > :is(.acct-flags, .acct-usage-cell, .acct-paid), .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) .acct-menu { order: 1; } .acct-key-row:not(.is-open, .acct-pool-row):has(.acct-def.on) .acct-menu { margin-left: var(--sp); }
@@ -5047,7 +5049,7 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .acct-key-row.is-plain:not(.is-open):has(> :is(.acct-asks, .acct-answered)) > .acct-flags { margin-right: 0; } }
 /* (narrower than the side panel opens with, a line that has to be signed in soon, or whose token ends soon, and that is paying extra has no room for both and its name: the first stands, the other is said at the head of its «…») */
 @container prog (max-width: 199.98px) {
-  .acct-key-row:not(.is-open) .acct-flag:is([data-f="signin"], [data-f="token"]).has-small ~ .acct-flag[data-f="coin"] { display: none; } .acct-key-row:not(.is-open) > .acct-flags:has(:is([data-f="signin"], [data-f="token"]).has-small ~ [data-f="coin"]) { --signs-low: 20px !important; } .acct-key-row:not(.is-open) > .acct-flags:has([data-f="signin"].has-small ~ [data-f="token"].has-small ~ [data-f="coin"]) { --signs-low: 40px !important; } }
+  .acct-key-row:not(.is-open) .acct-flag:is([data-f="signin"], [data-f="token"]).has-small ~ .acct-flag[data-f="coin"] { display: none; } .acct-key-row:not(.is-open) > .acct-flags:has(:is([data-f="signin"], [data-f="token"]).has-small ~ [data-f="coin"]) { --signs-low: var(--signs-less, 20px) !important; } }   /* (--signs-less: what the others take, program-cards.js) */
 /* (at the narrowest the count has no room beside an icon that says what a program wants, in a head that asks for figures, and no hole is left where it stood) */
 @container prog (max-width: 177.98px) { .prog-head { column-gap: 3px; } .prog-head:has(.agents-refresh-all):has(.prog-many > em):not(:has(.prog-many > em.is-new)) .prog-can { display: none; }
   /* (nor have the words of a sign-in that ends: its door stands for them, as it does beside «Sign in») */
@@ -5060,9 +5062,15 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 @container prog (max-width: 157.98px) {
   .prog-many { gap: 2px; } .prog-many:has(> em ~ em) > svg { display: none; } .prog-head .acct-icon.prog-ver { gap: 1px; padding: 0 1px; margin-left: -1px; }
   .prog-acts .acct-add > .acct-icon-say { display: none; }
+  .acct-key-row:not(.is-open) .acct-flag[data-f="signin"]:not(.has-small) > svg { display: none; } .acct-key-row:not(.is-open) .acct-flag[data-f="signin"]:not(.has-small) > b { font-size: 10px; letter-spacing: -.3px; }   /* (its word says it, and in its colour) */
   .prog-acts :is(.acct-icon, .prog-install):not(.is-word) { width: 18px; }
   .prog-head:has(.acct-add, .prog-install) > .prog-id > b { max-width: calc(100cqi - 62px); } .prog-head:has(.acct-add):has(.prog-install) > .prog-id > b { max-width: calc(100cqi - 82px); }
   .is-open .acct-donut-col { grid-template-columns: auto; justify-items: center; justify-content: center; row-gap: 1px; } .is-open .acct-donut-fig { justify-items: center; }
+}
+/* THE PANEL AT ITS FLOOR (200 px; a card has some 130): beside the name, the rings and the «…» no word of five signs has room. «Paying extra» is said at the head of the «…» there, as a second sign is; «Sign in» and what is to be updated stand a little closer */
+@container prog (max-width: 139.98px) {
+  .acct-key-row:not(.is-open) .acct-flag[data-f="coin"] { display: none; } .acct-key-row:not(.is-open) > .acct-flags:has([data-f="coin"]) { --signs-low: var(--signs-less, 0px) !important; min-width: calc(var(--signs-less, 0px) + var(--sp)) !important; }
+  .acct-key-row:not(.is-open) .acct-flag[data-f="signin"]:not(.has-small) { padding: 0; } .acct-key-row:not(.is-open) .acct-flag[data-f="signin"]:not(.has-small) > b { font-size: 9.5px; letter-spacing: -.5px; } .prog-many em.is-new > .is-whole { font-size: 10px; letter-spacing: -.2px; }
 }
 /* a finger's targets: the star, the «…», what tells and what acts */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
@@ -5124,10 +5132,12 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 .agents-machine-sec > .ob-backend.usage-warn { display: flex; align-items: center; gap: 4px; font-size: 11px; }
 
 /* THE STRIP OVER THE CARDS (src/lib/account-money-view.js): how many subscriptions can be used now, a press that goes to those that cannot; at the right the door to the Usage window */
-.acct-strip { flex: none; }
-.figs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; padding: 0 2px; font-variant-numeric: tabular-nums; }   /* (no room for both: the sentence has the whole line, and «Usage» the next, where that keeps the sentence on one; a longer one leaves it its place beside. A sentence that is a press is not parted for the sake of its neighbour. --says, --door: what the two take, account-money-view.js) */
-.fig { min-width: 0; max-width: clamp(100% - var(--door, 84px), (100% - var(--says, 0px) + 1px) * 999, 100%); color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* (of two lines: no word of Chinese is parted, and no one sign stands alone in the second) */
-.fig > b { font-size: 15px; font-weight: 600; color: var(--text); }
+.acct-strip { flex: none; container-type: inline-size; }
+.figs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 30px; padding: 0 2px; font-variant-numeric: tabular-nums; }   /* (in a panel drawn narrower than it opens «Usage» may have a line of its own) */
+.fig { min-width: 0; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* (of two lines: no word of Chinese is parted, and no one sign stands alone in the second) */
+.fig b { font-size: calc(15em / 13); font-weight: 600; color: var(--text); }
+/* (the whole sentence where «Usage» has room beside it, the short one where not: one of the two has letters of no size. --both: what the two take, account-money-view.js) */
+.fig > .is-long { font-size: clamp(0px, (100cqi - 4px - var(--both, 0px) + 1px) * 999, 13px); } .fig > .is-short { font-size: clamp(0px, (var(--both, 0px) + 4px - 100cqi - .98px) * 999, 13px); }
 button.fig, .figs-door { position: relative; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; }
 button.fig::before, .figs-door::before { content: ''; position: absolute; inset: -8px -6px; }   /* (more to hit than is drawn) */
 button.fig { text-underline-offset: 3px; }   /* (that a press goes from one to the next of those that want something: its tooltip) */

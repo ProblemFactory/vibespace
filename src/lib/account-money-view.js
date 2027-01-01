@@ -40,17 +40,17 @@ export function stripHtml(lines, { name = '', asks = 0, out = 0 } = {}) {
   const n = lines.length, by = (s) => lines.filter((l) => l.state === s).length, full = by('full'), gone = by('signin'), none = by('unread'), ok = lines.filter(canServe).length, blind = lines.filter((l) => l.state === 'unread' && canServe(l)).length;
   const ran = lines.filter((l) => l.state === 'signin' && l.code === 'lapsed').length;   // (a subscription that has run out is no sign-in that is over)
   const tip = [name, blind ? t('{ok} of {n} subscriptions can serve now, {none} of them not read yet', { ok, n, none: blind }) : t('{ok} of {n} subscriptions can serve now', { ok, n }), full ? t('{n} used up', { n: full }) : '', gone - ran ? t('{n} to sign in', { n: gone - ran }) : '', ran ? t('{n} not active', { n: ran }) : '', none - blind ? t('{n} of doubtful usage', { n: none - blind }) : '', !asks ? '' : !out ? t('a press shows the next of these lines ({n})', { n: asks }) : asks > out ? t('a press goes from one to the next: the {n} that cannot, then the {m} that wait for you', { n: out, m: asks - out }) : t('a press goes from one to the next of the {n} that cannot', { n: out })].filter(Boolean).join(' · ');
-  const said = escHtml(t('{ok} of {n} subscriptions can be used', { ok: '\u0001', n })).replace('\u0001', `<b>${ok}</b>`), tag = asks ? 'button' : 'span';
+  const bold = (w) => escHtml(w).replace('\u0001', `<b>${ok}</b>`), said = `<span class="is-long">${bold(t('{ok} of {n} subscriptions can be used', { ok: '\u0001', n }))}</span><span class="is-short" aria-hidden="true">${bold(t('{ok}/{n} usable', { ok: '\u0001', n }).replace(/ /g, '\u00a0'))}</span>`, tag = asks ? 'button' : 'span';   // (one of the two is drawn: by what there is room for, public/style.css)
   // ui-words: an attribute of the button, no words
   return `<div class="figs">${n ? `<${tag} class="fig"${asks ? ' data-need type="button"' : ''} title="${escHtml(tip)}" aria-label="${escHtml(tip)}">${said}</${tag}>` : ''}<button type="button" class="figs-door" title="${escHtml(t('All usage…'))}">${escHtml(t('Usage'))}${UI_ICONS.chevronRight}</button></div>`;
 }
 
 const put = (el, html) => { if (el && el.__html !== html) { el.__html = html; el.innerHTML = html; } }, name = (el, words) => { if (el && el.title !== words) { el.title = words; if (el.getAttribute('role') === 'img' || el.tagName === 'BUTTON') el.setAttribute('aria-label', words); } };
-/** HOW LONG ITS SENTENCE IS ON ONE LINE, and how much «Usage» takes beside it, measured once a sentence and a face, when it is on show: «Usage» goes to a line of its own only where that lets the sentence stand whole on one (public/style.css --says, --door) */
+/** HOW LONG ITS SENTENCE IS ON ONE LINE WITH «Usage» BESIDE IT, measured once a sentence and a face, when it is on show: where the two have no room the sentence says the same as a card's head does, «13/17 usable» (public/style.css --both) */
 function measureStrip(box) {
   const f = box && box.querySelector('.fig'), figs = f && f.parentElement, door = figs && figs.querySelector('.figs-door'); if (!door || !f.getClientRects || !f.getClientRects().length) return; const cs = getComputedStyle(f), face = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; if (figs.__face === face) return;   // (in its parts: with figures of one width the whole `font` reads empty)
-  const was = f.style.cssText; f.style.cssText = `${was};flex:none;max-width:none;white-space:nowrap`; const says = f.offsetWidth; f.style.cssText = was; if (!says) return; figs.__face = face;
-  figs.style.setProperty('--door', `${door.offsetWidth + 13}px`); figs.style.setProperty('--says', `${says + 1}px`);
+  const was = f.style.cssText; figs.style.setProperty('--both', '0px'); f.style.cssText = `${was};flex:none;max-width:none;white-space:nowrap`; const says = f.offsetWidth; f.style.cssText = was; if (!says) return; figs.__face = face;
+  figs.style.setProperty('--both', `${says + door.offsetWidth + 13}px`);
 }
 /** draws the strip and the figures of each key. `rows` = the rows of the cards, `machine` as above */
 export function drawMoney(box, app, { now = Date.now(), rows = [], lines = [], machine = null, at: place = '', asks = 0, out = 0 } = {}) {
