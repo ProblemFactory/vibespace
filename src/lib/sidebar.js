@@ -1202,7 +1202,7 @@ class Sidebar {
     wrapper.classList.toggle('sidebar-open', this.isOpen);
     this._railApplyCollapsed?.(); // rail strip may persist through a collapse
     this._applySidebarLayoutWidth(this.el.offsetWidth);
-    if (this.isOpen && this._activeTab === 'agents') this.app?._drawPrograms?.();   // (the accounts, drawn while it was shut: what goes by their words' width is measured as they come on show, not at the next poll)
+    if (this.isOpen) this.app?._drawPrograms?.();   // (the accounts, drawn while it was shut: what goes by their words' width is measured as they come on show, not at the next poll. Where none stand on the page it draws nothing)
     setTimeout(() => this._fitVisibleSessions(), 250);
   }
 
