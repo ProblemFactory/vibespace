@@ -107,7 +107,9 @@ const hubDS = DS.create({ call, home: HOME, repoDir: REPO, mounts: mountsHere })
 const settledOf = (f) => f && !f.factsLate && (f.answers || []).every((a) => a.answer !== 'late') && ![...(f.rows || []), ...(f.probes || []), ...(f.index || [])].some((r) => r && r.late);
 // a folder of 400 kids keeps kids' facts on their way for many replies (12 asked a reply): its asks settle on the line and the rows alone
 const settledRows = (f) => f && (f.answers || []).every((a) => a.answer !== 'late') && ![...(f.rows || []), ...(f.probes || []), ...(f.index || [])].some((r) => r && r.late);
-const settle = async (ask, done = settledOf) => { let f = null; for (let i = 0; i < 40; i++) { f = await ask(); if (done(f)) return f; await sleep(60); } return markTimedOut(f, 40 * 60, 'a settled answer of the folder collector'); };   // the first settled answer: asked once more, a slow worker's could be late again
+// (a machine whose one read is out past this ask's budget refuses that ask by name, `held`: for an ask that is repeated until it is settled that is one more «not yet», and any other refusal is thrown)
+const notHeld = (e) => { if (!(e && e.code === 'collector-stuck' && e.state && e.state.why === 'held')) throw e; return null; };
+const settle = async (ask, done = settledOf) => { let f = null; for (let i = 0; i < 40; i++) { f = await ask().catch(notHeld); if (f && done(f)) return f; await sleep(60); } return markTimedOut(f, 40 * 60, 'a settled answer of the folder collector'); };   // the first settled answer: asked once more, a slow worker's could be late again
 const norm = (f) => JSON.parse(JSON.stringify({ ...f, at: 0, took: 0, index: (f.index || []).map((r) => (r && r.ok ? { ok: { ...r.ok, at: 0 } } : r)) }));
 const shown = (r) => { const { took, self, ...rest } = r || {}; return JSON.parse(JSON.stringify(rest)); };
 const ASKS = [
