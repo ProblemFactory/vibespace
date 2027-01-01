@@ -30,7 +30,7 @@ const WORDS = 'three days of work\n', KEY = '«{name}» is there already: nothin
 console.log('① from the press to the disk');
 const P = installPageDom(), { installExplorerOps } = await import('../src/lib/file-explorer-ops.js');
 {
-  class Files { constructor(dir) { this.currentPath = dir; this.looks = 0; } _here() { const dir = this.currentPath; return { dir, host: '', hb: (o) => o, path: (x) => dir + '/' + x }; } refresh() { this.looks++; } } installExplorerOps(Files);
+  class Files { constructor(dir) { this.currentPath = dir; this.looks = 0; } _here() { const dir = this.currentPath; return { dir, host: '', hb: (o) => o, path: (x) => dir + '/' + x }; } _acts() { return this._here(); } refresh() { this.looks++; } } installExplorerOps(Files);
   const turns = async (k = 6) => { for (let i = 0; i < k; i++) await new Promise((r) => setTimeout(r, 1)); };
   const world = (door, { slow = null } = {}) => { const d = folder(), asked = []; fs.writeFileSync(path.join(d, 'notes.txt'), WORDS); globalThis.fetch = async (url, o) => { asked.push(url); if (slow) await slow; if (!door || url !== DOOR) return { ok: false, status: 404, json: async () => { throw new Error('no json'); } }; const r = await ask(door, JSON.parse(o.body)); return { ok: r.code === 200, status: r.code, json: async () => r.body }; }; return { d, asked, w: new Files(d) }; };
   const box = () => { const all = [...P.document.querySelectorAll('input')]; return all.at(-1) || null; }, said = () => { const e = [...P.document.querySelectorAll('.dialog-error')].at(-1); return e && !e.classList.contains('hidden') ? e.textContent : ''; }, press = () => [...P.document.querySelectorAll('.btn-create')].at(-1).onclick();

@@ -629,14 +629,7 @@ class LayoutManager {
           }
           // file explorer navigation sync (host first — path is host-relative)
           const rwHost = rw.explorerHost || '';
-          if (win._explorer && (win._explorerHost || '') !== rwHost) {
-            win._explorer.setHost(rwHost, { navigate: false });
-          }
-          if (rw.explorerPath && win._explorerPath !== rw.explorerPath) {
-            // Find the FileExplorer instance and navigate
-            const explorer = win._explorer;
-            if (explorer) explorer.navigate(rw.explorerPath);
-          }
+          win._explorer?.follow(rwHost, rw.explorerPath || '');
         }
         // Close windows that exist locally but not remotely
         // Only close windows belonging to the active desktop (other desktops' windows are hidden)

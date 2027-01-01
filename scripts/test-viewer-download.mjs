@@ -91,7 +91,7 @@ ok(M.fileDownloadUrl(P, '') === `/api/download?path=${enc}` && M.fileDownloadUrl
 ok(M.fileDownloadUrl(P, 'box') === `/api/download?path=${enc}&host=box`, 'an ssh host: …&host=box', M.fileDownloadUrl(P, 'box'));
 ok(M.fileDownloadUrl('C:\\Users\\me\\a.png', 'dev:WIN-DESK1 #2') === `/api/download?path=${encodeURIComponent('C:\\Users\\me\\a.png')}&host=${encodeURIComponent('dev:WIN-DESK1 #2')}`, 'a paired / Windows device id: the id encoded as given (the route resolves it)', M.fileDownloadUrl('C:\\Users\\me\\a.png', 'dev:WIN-DESK1 #2'));
 ok(verdictOf(/_hp\(\) \{ return hostParam\(this\._host\); \}/.test(read('src/lib/file-explorer.js'))), "Files' _hp() IS the helper's hostParam (one host spelling)");
-ok(verdictOf(/label: t\('Download'\), action: \(\) => startFileDownload\(\{ path: fullPath, host: this\._host \|\| '' \}\)/.test(read('src/lib/file-explorer-ops.js'))), "Files' row Download starts through the same helper");
+ok(verdictOf(/label: t\('Download'\), action: \(\) => startFileDownload\(\{ path: fullPath, host: \w+ \}\)/.test(read('src/lib/file-explorer-ops.js'))), "Files' row Download starts through the same helper");
 const spell = [];
 const walk = (d) => { for (const e of fs.readdirSync(path.join(repo, d), { withFileTypes: true })) { const r = path.join(d, e.name); if (e.isDirectory()) walk(r); else if (r.endsWith('.js') && r !== 'src/lib/file-download.js' && /\/api\/download\?path=/.test(read(r))) spell.push(r); } };
 walk('src/lib');

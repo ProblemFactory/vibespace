@@ -112,9 +112,10 @@ const LIB = tracked('src/lib').filter((f) => f.endsWith('.js') && !/\/i18n-[a-z]
   const ex = readRepo('src/lib/file-explorer.js');
   ok(verdictOf(/_here\(\) \{\s*const dir = this\.currentPath, host = this\._host \|\| '';/.test(ex)), 'E1: the explorer has ONE snapshot of where an op acts (`_here()` — the folder and the machine, frozen)');
   const ops = readRepo('src/lib/file-explorer-ops.js');
-  const opsHere = ['async createFile()', 'async createDir()', 'async _paste(at = null, clipAt = null)', 'async _compressSelection(names)', 'async _extractArchive(name, here)', 'async _deleteSelection()', 'async _rename(oldName)', 'async _delete(name, isDir)'];
-  const missing = opsHere.filter((sig) => { const i = ops.indexOf(sig); if (i < 0) return true; const body = ops.slice(i, ops.indexOf('\n  },', i)); const a = body.search(/await\s+show(Confirm|Input)Dialog\(/); const h = body.indexOf('this._here()'); return !(h >= 0 && (a < 0 || h < a)); });
-  ok(missing.length === 0, 'E1: every explorer op that awaits a dialog takes `this._here()` BEFORE the dialog (create file / folder, paste, compress, extract, delete selection, rename, delete)', missing);
+  const opsHere = ['createFile', 'createDir', '_paste', '_compressSelection', '_extractArchive', '_deleteSelection', '_rename', '_delete'];
+  // (`_acts`, 主开发 r20098: that snapshot, or nothing at all where its list is of another folder or machine than the window shows; `_paste` takes the one its menu named)
+  const missing = opsHere.filter((name) => { const i = ops.indexOf(`    async ${name}(`); if (i < 0) return true; const body = ops.slice(i, ops.indexOf('\n  },', i)); const a = body.search(/await\s+show(Confirm|Input)Dialog\(/); const h = body.search(/this\._(?:here|acts)\(/); return !(h >= 0 && (a < 0 || h < a)); });
+  ok(missing.length === 0, 'E1: every explorer op that awaits a dialog takes where it acts (`this._acts()` / `this._here()`) BEFORE the dialog (create file / folder, paste, compress, extract, delete selection, rename, delete)', missing);
 }
 
 // ── §1b THE CONFIRM SHOWS WHAT IT CONFIRMS (verify-r6 D1) ────────────────────────────────────────────────────────

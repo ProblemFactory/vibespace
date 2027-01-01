@@ -222,8 +222,8 @@ export function rowEndLook(status, pct = 0) {
 
 export function installExplorerOps(FileExplorer) {
   Object.assign(FileExplorer.prototype, {
-    async createFile() {
-    const here = this._here(); // verify-r6 E1: the folder shown when the dialog opened
+    async createFile(at = null) {
+    const here = this._acts(at); if (!here) return; // verify-r6 E1: the folder shown when the dialog opened
     // A NAME THAT IS TAKEN is said under the box, and the box stays with what was typed: nothing is made or changed (the door of a new file, never the save)
     const make = async (v) => {
       if (!v.trim()) return '';
@@ -239,8 +239,8 @@ export function installExplorerOps(FileExplorer) {
     await showInputDialog({ title: t('New File'), label: t('File name'), confirmText: t('Create'), act: make });
   },
 
-    async createDir() {
-    const here = this._here(); // verify-r6 E1
+    async createDir(at = null) {
+    const here = this._acts(at); if (!here) return; // verify-r6 E1
     const n = await showInputDialog({ title: t('New Folder'), label: t('Folder name'), confirmText: t('Create') });
     if (!n || !n.trim()) return;
     const r = await fetch('/api/mkdir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ path: here.path(n.trim()) })) }).catch(() => null);
@@ -260,8 +260,7 @@ export function installExplorerOps(FileExplorer) {
     }
     const sel = [...this._selection];
     const multi = sel.length > 1;
-    const fullPath = this.currentPath + '/' + dataset.name;
-    const fullHost = this._host || '';   // B-06de: the machine taken WITH the path (a sync between menu and click never pairs another host)
+    const at = this._here(), fullPath = at.path(dataset.name), fullHost = at.host;   // B-06de: the machine taken WITH the path (a sync between menu and click never pairs another host); every row below acts there, or not at all (_acts)
     const isDir = dataset.isDir === 'true';
     const isArchive = /\.(zip|tar|tgz|tbz2|txz|gz|bz2|xz)$/i.test(dataset.name);
     const items = [];
@@ -271,76 +270,76 @@ export function installExplorerOps(FileExplorer) {
     // multi-selection without modifier keys — the first row enters the mode.
     if (this.app.isTouch && !this._selectMode) items.push({ label: t('Select\u2026'), action: () => this._enterSelectMode(dataset.name) });
     if (multi) {
-      items.push({ label: t('Compress {n} items\u2026', { n: sel.length }), action: () => this._compressSelection(sel) });
-      items.push({ label: t('Copy ({n})', { n: sel.length }), action: () => this._clipboardSet('copy') });
-      items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });
+      items.push({ label: t('Compress {n} items\u2026', { n: sel.length }), action: () => this._compressSelection(sel, at) });
+      items.push({ label: t('Copy ({n})', { n: sel.length }), action: () => this._clipboardSet('copy', at) });
+      items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut', at) });
       const pasteMulti = this.pasteOffer();   // 主开发 r6999: a row's own menu offers Paste too — into the WINDOW's folder, said by its name, frozen at the open
       if (pasteMulti) items.push({ label: pasteMulti.label, action: () => this._paste(pasteMulti.here, pasteMulti.clip) });
       items.push({ sep: true });
-      items.push({ label: t('Delete {n} items', { n: sel.length }), action: () => this._deleteSelection() });
+      items.push({ label: t('Delete {n} items', { n: sel.length }), action: () => this._deleteSelection(at) });
       return this._buildMenu(x, y, items);
     }
 
     if (isDir) {
-      items.push({ label: t('Open'), action: () => this.navigate(fullPath, { attended: true }) });   // B-23e5: the context menu's Open, pressed
-      items.push({ label: t('Open in new window'), action: () => this.app.openFileExplorer(fullPath, { attended: true }) });   // B-23e5: pressed
+      items.push({ label: t('Open'), action: () => { if (this._acts(at)) this.navigate(fullPath, { attended: true }); } });   // B-23e5: the context menu's Open, pressed
+      items.push({ label: t('Open in new window'), action: () => this.app.openFileExplorer(fullPath, { host: fullHost || undefined, attended: true }) });   // B-23e5: pressed
     } else {
-      items.push({ label: t('Open'), action: () => this.app.openFile(fullPath, dataset.name, { host: this._host || undefined, attended: true }) });
-      items.push({ label: t('Edit'), action: () => this.app.openEditor(fullPath, dataset.name, { host: this._host || undefined, attended: true }) });
-      items.push({ label: t('Open as Hex'), action: () => this.app.openFile(fullPath, dataset.name, { hex: true, host: this._host || undefined, attended: true }) });
-      // §7.9 "Open with LibreOffice" — the file's REAL path on ITS machine (`fullPath` + `this._host`, never the window's
+      items.push({ label: t('Open'), action: () => this.app.openFile(fullPath, dataset.name, { host: fullHost || undefined, attended: true }) });
+      items.push({ label: t('Edit'), action: () => this.app.openEditor(fullPath, dataset.name, { host: fullHost || undefined, attended: true }) });
+      items.push({ label: t('Open as Hex'), action: () => this.app.openFile(fullPath, dataset.name, { hex: true, host: fullHost || undefined, attended: true }) });
+      // §7.9 "Open with LibreOffice" — the file's REAL path on ITS machine (`fullPath` + `fullHost`, never the window's
       // host-labelled title): the app runs where the file is. LibreOffice absent there ⇒ ONE plain sentence + "Install
       // LibreOffice on <machine>…" (app.officeMenuItems — never a greyed row); an answer that arrives after the menu
       // opened patches these rows in place (_patchMenuRows)
       if (isOfficeFile(dataset.name) && this.app.officeMenuItems && this.app.officeVerdictFor) {
-        const host = this._host || null;
+        const host = fullHost || null;
         const q = this.app.officeVerdictFor(host, fullPath);
         items.push(...this.app.officeMenuItems(q.cached, { host, file: fullPath }));
         if (!q.cached) officeAsk = { promise: q.promise, host, file: fullPath };
       }
       // Layer 0 apps (owner D4): a .deb the user has — its plan on the machine that holds it (THE install dialog; the
       // file is copied into that machine's package cache with its sha256, so it comes back after a rebuild)
-      if (/\.deb$/i.test(dataset.name) && this.app.openDebInstall) items.push({ label: t('Install this package…'), action: () => this.app.openDebInstall({ host: this._host || null, path: fullPath }) });
+      if (/\.deb$/i.test(dataset.name) && this.app.openDebInstall) items.push({ label: t('Install this package…'), action: () => this.app.openDebInstall({ host: fullHost || null, path: fullPath }) });
     }
     if (isArchive && !isDir) {
       items.push({ sep: true });
-      items.push({ label: t('Extract Here'), action: () => this._extractArchive(dataset.name, true) });
-      items.push({ label: t('Extract to Folder\u2026'), action: () => this._extractArchive(dataset.name, false) });
+      items.push({ label: t('Extract Here'), action: () => this._extractArchive(dataset.name, true, at) });
+      items.push({ label: t('Extract to Folder\u2026'), action: () => this._extractArchive(dataset.name, false, at) });
     }
     // Published pages (2.364.0 "\u63a5\u7ba1artifact"): self-contained HTML (design
     // canvases, mockups, reports) hosted at a stable /p/<id> share URL \u2014
     // local files only (the page store copies from this machine's disk)
-    if (!isDir && !this._host && /\.html?$/i.test(dataset.name)) {
+    if (!isDir && !fullHost && /\.html?$/i.test(dataset.name)) {
       items.push({ label: t('Publish page\u2026'), action: () => this._publishPageDialog(fullPath, dataset.name) });
     }
     items.push({ sep: true });
-    items.push({ label: t('Copy'), action: () => this._clipboardSet('copy') });
-    items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });
+    items.push({ label: t('Copy'), action: () => this._clipboardSet('copy', at) });
+    items.push({ label: t('Cut'), action: () => this._clipboardSet('cut', at) });
     const pasteOne = this.pasteOffer();   // 主开发 r6999 / r7003: Paste on a row's menu (a phone whose list fills the window has no empty place)
     if (pasteOne) items.push({ label: pasteOne.label, action: () => this._paste(pasteOne.here, pasteOne.clip) });   // what the entry names, where it names: frozen at the open (verify-r6 E1)
-    items.push({ label: t('Duplicate'), action: () => this._duplicate(dataset.name) });
-    items.push({ label: t('Compress to Archive\u2026'), action: () => this._compressSelection([dataset.name]) });
-    if (isDir) items.push({ label: t('Download as Zip'), action: () => { window.open(`/api/download-zip?path=${encodeURIComponent(fullPath)}${this._hp()}`); } });
-    else items.push({ label: t('Download'), action: () => startFileDownload({ path: fullPath, host: this._host || '' }) }); // the ONE file download (file-download.js): an <a download>, a refusal toasts
+    items.push({ label: t('Duplicate'), action: () => this._duplicate(dataset.name, at) });
+    items.push({ label: t('Compress to Archive\u2026'), action: () => this._compressSelection([dataset.name], at) });
+    if (isDir) items.push({ label: t('Download as Zip'), action: () => { window.open(`/api/download-zip?path=${encodeURIComponent(fullPath)}${at.hp}`); } });
+    else items.push({ label: t('Download'), action: () => startFileDownload({ path: fullPath, host: fullHost }) }); // the ONE file download (file-download.js): an <a download>, a refusal toasts
     items.push({ label: t('Copy Path'), action: () => copyText(fullPath) });
 
     if (isDir) {
       items.push({ sep: true });
-      const isBookmarked = this._bookmarks.some(b => b.path === fullPath);
+      const isBookmarked = this._bookmarks.some(b => b.path === fullPath && (b.host || '') === fullHost);
       items.push({ label: isBookmarked ? t('\u2605 Bookmarked') : t('\u2606 Add to bookmarks'), action: () => {
         if (!isBookmarked) {
           const label = dataset.name || fullPath.split('/').pop();
-          this._bookmarks.push({ label, path: fullPath });
+          this._bookmarks.push({ label, path: fullPath, ...(fullHost ? { host: fullHost } : {}) });
           this._saveBookmarks(); this._renderBookmarks();
         }
       }});
-      items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(fullPath, { hostId: this._host || undefined }) });
-      if (!this._host) items.push({ label: t('Share this folder…'), submenu: () => this._shareFolderSubmenu(fullPath) });
+      items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(fullPath, { hostId: fullHost || undefined }) });
+      if (!fullHost) items.push({ label: t('Share this folder…'), submenu: () => this._shareFolderSubmenu(fullPath) });
       items.push({ label: t('Sessions'), submenu: () => {
         const sub = [];
-        sub.push({ label: t('+ New session'), action: () => this.app.showNewSessionDialog({ cwd: fullPath, hostId: this._host || undefined }) });
+        sub.push({ label: t('+ New session'), action: () => this.app.showNewSessionDialog({ cwd: fullPath, hostId: fullHost || undefined }) });
         // Same path on a DIFFERENT machine is a different folder — match host too
-        const sessionsHere = (this.app.sidebar?._allSessions || []).filter(s => s.cwd === fullPath && (s.host || null) === (this._host || null));
+        const sessionsHere = (this.app.sidebar?._allSessions || []).filter(s => s.cwd === fullPath && (s.host || null) === (fullHost || null));
         for (const s of sessionsHere) {
           const customName = this.app.sidebar?.getCustomName(s);
           const dispName = nameOfConv(this.app.sidebar, s) || s.sessionId.substring(0, 12) + '...';
@@ -372,9 +371,9 @@ export function installExplorerOps(FileExplorer) {
       }
     }
     items.push({ sep: true });
-    items.push({ label: t('Rename'), action: () => this._rename(dataset.name) });
-    items.push({ label: t('Properties'), action: () => this._showProperties(dataset.name) });
-    items.push({ label: t('Delete'), action: () => this._delete(dataset.name, isDir) });
+    items.push({ label: t('Rename'), action: () => this._rename(dataset.name, at) });
+    items.push({ label: t('Properties'), action: () => this._showProperties(dataset.name, at) });
+    items.push({ label: t('Delete'), action: () => this._delete(dataset.name, isDir, at) });
     const menu = this._buildMenu(x, y, items);
     if (officeAsk) officeAsk.promise.then((v) => { if (v && menu && menu.isConnected) this._patchMenuRows(menu, 'office', this.app.officeMenuItems(v, { host: officeAsk.host, file: officeAsk.file })); });
   },
@@ -390,20 +389,20 @@ export function installExplorerOps(FileExplorer) {
   },
 
     _showBackgroundMenu(x, y) {
-    const clip = this.app._fileClipboard;
+    const clip = this.app._fileClipboard, at = this._here();
     const items = [];
     const offer = this.pasteOffer();   // r7421 (4): the empty place reads the same offer — the count that WILL move, frozen at the draw, none for a Cut all home
     if (offer) items.push({ label: offer.n === 1 ? t('Paste 1 item') : t('Paste {n} items', { n: offer.n }), action: () => this._paste(offer.here, offer.clip) });   // one item takes the singular (the entry's words otherwise as they were, r7003)
-    items.push({ label: t('New File'), action: () => this.createFile() });
-    items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(this.currentPath, { hostId: this._host || undefined }) });
-    items.push({ label: t('New Folder'), action: () => this.createDir() });
+    items.push({ label: t('New File'), action: () => this.createFile(at) });
+    items.push({ label: t('Open Terminal Here'), action: () => this.app.openShellTerminal(at.dir, { hostId: at.host || undefined }) });
+    items.push({ label: t('New Folder'), action: () => this.createDir(at) });
     items.push({ sep: true });
     if (this.app.isTouch && !this._selectMode) items.push({ label: t('Select\u2026'), action: () => this._enterSelectMode(null) });
     items.push({ label: t('Select All'), action: () => { this._selection = new Set(this._renderOrder); this._applySelectionClasses(); if (this._selectMode) this._renderSelectBar(); } });
     items.push({ label: t('Refresh'), action: () => this.refresh({ attended: true }) });   // B-23e5 r336: the context menu's Refresh is the same press as the toolbar's
-    items.push({ label: t('Copy Path'), action: () => copyText(this.currentPath) });
-    if (!this._host) items.push({ label: t('Share this folder…'), submenu: () => this._shareFolderSubmenu(this.currentPath) });
-    items.push({ label: t('Properties'), action: () => this._showProperties(null) });
+    items.push({ label: t('Copy Path'), action: () => copyText(at.dir) });
+    if (!at.host) items.push({ label: t('Share this folder…'), submenu: () => this._shareFolderSubmenu(at.dir) });
+    items.push({ label: t('Properties'), action: () => this._showProperties(null, at) });
     this._buildMenu(x, y, items);
   },
 
@@ -484,7 +483,7 @@ export function installExplorerOps(FileExplorer) {
     pasteOffer() {
     const clip = this.app && this.app._fileClipboard;
     if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;
-    if (!this.currentPath) return null;
+    if (!this.currentPath || this._listHost === null) return null;   // (…nor for a machine whose folder was not read yet)
     if (clip.op === 'cut' && CUT_DONE.has(clip)) return null;   // r7421 (4): already moved by another door
     // r7421 (2): the folder's names kept WITH the offer — a «(copy)» name is chosen from the folder the entry named, never the listing on show at the press
     const atDraw = this.items || []; let names = null;   // the listing ON SHOW at the draw (a navigation replaces this.items, never edits it): named only when a «(copy)» name is chosen
@@ -497,11 +496,12 @@ export function installExplorerOps(FileExplorer) {
     return { label: pasteIntoWords(moves, folder, machine), n: moves, here, clip };
   },
 
-    _clipboardSet(op) {
-    const paths = [...this._selection].map(n => this.currentPath + '/' + n);
-    if (!paths.length) return;
-    const dirs = paths.filter((p) => (this.items || []).some((i) => i && i.isDirectory && this.currentPath + '/' + i.name === p));   // r6992 (c): the folder sentence only for a folder
-    this.app._fileClipboard = { op, paths, dirs, host: this._host || '' };
+    _clipboardSet(op, at = null) {
+    if (!this._selection.size) return;
+    const here = this._acts(at); if (!here) return;
+    const paths = [...this._selection].map((n) => here.path(n));
+    const dirs = paths.filter((p) => (this.items || []).some((i) => i && i.isDirectory && here.path(i.name) === p));   // r6992 (c): the folder sentence only for a folder
+    this.app._fileClipboard = { op, paths, dirs, host: here.host };
     clipboardMoved();
     showToast(op === 'cut' ? (paths.length === 1 ? t('Cut 1 item') : t('Cut {n} items', { n: paths.length })) : (paths.length === 1 ? t('Copied 1 item') : t('Copied {n} items', { n: paths.length })));
     this._applySelectionClasses();
@@ -526,6 +526,7 @@ export function installExplorerOps(FileExplorer) {
     // srcHost/destHost routes same-host ops to cp/mv and cross-host (or
     // host↔local) ops through the server relay.
     const here = at && typeof at.path === 'function' ? at : this._here(); // verify-r6 E1: the folder and machine the paste lands in, frozen before any await (an Overwrite? confirm) — or when the menu that offered it was drawn
+    if (here.dir && !this._acts(here, { folder: false })) return;
     if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }   // a first listing that failed: never the machine's root (every door: a row's, the window's, the empty place's, Ctrl/⌘+V)
     const srcHost = clip.host || '', destHost = here.host;
     const sameHost = srcHost === destHost;
@@ -669,16 +670,17 @@ export function installExplorerOps(FileExplorer) {
     });
   },
 
-    async _duplicate(name) {
-    const r = await fetch('/api/file/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(this._hb({ src: this.currentPath + '/' + name, dest: this._uniqueName(name) })) }).catch(() => null);
+    async _duplicate(name, at = null) {
+    const here = this._acts(at); if (!here) return;
+    const r = await fetch('/api/file/copy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ src: here.path(name), dest: this._uniqueName(name) })) }).catch(() => null);
     if (!r?.ok) showToast(t('Duplicate failed'), { type: 'error' });
     else { const b = await r.json().catch(() => null), lo = b && Array.isArray(b.notes) ? b.notes.find((x) => x && x.code === 'left_out') : null; if (lo) showToast(fsNoteText(lo)); }   // 主开发 r13111 (A): the count said, only when above nought
     this.refresh();
   },
 
-    async _compressSelection(names) {
+    async _compressSelection(names, at = null) {
     if (!names.length) return;
-    const here = this._here(); // verify-r6 E1: the folder and machine of the selection, frozen before the dialogs
+    const here = this._acts(at); if (!here) return; // verify-r6 E1: the folder and machine of the selection, frozen before the dialogs
     const def = (names.length === 1 ? names[0] : (here.dir.split('/').pop() || 'archive')) + '.zip';
     const out = await showInputDialog({ title: t('Compress {n} items', { n: names.length }), label: t('Archive name (.zip / .tar.gz / .tar / .tar.xz)'), value: def, confirmText: t('Compress') });
     if (!out || !out.trim()) return;
@@ -702,8 +704,8 @@ export function installExplorerOps(FileExplorer) {
     this.refresh();
   },
 
-    async _extractArchive(name, here) {
-    const at = this._here(); // verify-r6 E1: the archive's folder and machine, frozen before the dialog
+    async _extractArchive(name, here, from = null) {
+    const at = this._acts(from); if (!at) return; // verify-r6 E1: the archive's folder and machine, frozen before the dialog
     const src = at.path(name);
     let dest = at.dir;
     if (!here) {
@@ -775,11 +777,12 @@ export function installExplorerOps(FileExplorer) {
     }, 700);
   },
 
-    async _deleteSelection() {
+    async _deleteSelection(at = null) {
     const names = [...this._selection];
     if (!names.length) return;
-    const here = this._here(); // verify-r6 E1: what the confirm names is what is deleted — the folder and machine shown NOW
-    const ok = await showConfirmDialog({ title: t('Delete'), message: names.length === 1 ? t('Delete "{name}"?', { name: names[0] }) : t('Delete {n} items? Folders are removed with all contents.', { n: names.length }), confirmText: t('Delete'), danger: true });
+    const here = this._acts(at); if (!here) return; // verify-r6 E1: what the confirm names is what is deleted — the folder and machine shown NOW
+    const machine = this._machineOf(here);   // 主开发 r20098: a delete is of one machine, and its question says which
+    const ok = await showConfirmDialog({ title: t('Delete'), message: names.length === 1 ? (machine ? t('Delete "{name}" on {machine}?', { name: names[0], machine }) : t('Delete "{name}"?', { name: names[0] })) : machine ? t('Delete {n} items on {machine}? Folders are removed with all contents.', { n: names.length, machine }) : t('Delete {n} items? Folders are removed with all contents.', { n: names.length }), confirmText: t('Delete'), danger: true });
     if (!ok) return;
     let failed = 0, why = '';
     for (const n of names) {
@@ -791,8 +794,9 @@ export function installExplorerOps(FileExplorer) {
     this.refresh();
   },
 
-    async _showProperties(name) {
-    const fp = name ? this.currentPath + '/' + name : this.currentPath;
+    async _showProperties(name, at = null) {
+    const here = this._acts(at); if (!here) return;
+    const fp = name ? here.path(name) : here.dir;
     // Open INSTANTLY with placeholders; a recursive-size du on a big tree can
     // take many seconds and a click with no response reads as broken.
     const { overlay, body, close: done, raised } = createModalShell({ id: 'file-props-dialog', key: fp, beside: true, title: t('Properties'), escapeToClose: true, kind: 'form' });
@@ -816,7 +820,7 @@ export function installExplorerOps(FileExplorer) {
     }
     body.appendChild(table);
     // fast stat (no recursive size) fills everything visible immediately…
-    fetch(`/api/file/stat?path=${encodeURIComponent(fp)}${this._hp()}`).then(r => r.json()).then((d) => {
+    fetch(`/api/file/stat?path=${encodeURIComponent(fp)}${here.hp}`).then(r => r.json()).then((d) => {
       if (!d || d.error) { cells.Type.textContent = t('Could not read properties') + (d?.code ? ` — ${fsErrorText(d)}` : ''); return; }
       cells.Type.textContent = d.isDirectory ? t('Folder ({n} items)', { n: d.entryCount ?? '?' }) : t('File');
       cells.Size.textContent = d.isDirectory ? t('calculating…') : formatSize(d.size);
@@ -826,7 +830,7 @@ export function installExplorerOps(FileExplorer) {
       cells.Permissions.textContent = d.mode || '-';
       // …then the slow recursive size streams in for folders when it's done
       if (d.isDirectory) {
-        fetch(`/api/file/stat?path=${encodeURIComponent(fp)}&du=1${this._hp()}`).then(r => r.json()).then((d2) => {
+        fetch(`/api/file/stat?path=${encodeURIComponent(fp)}&du=1${here.hp}`).then(r => r.json()).then((d2) => {
           if (!overlay.isConnected) return; // dialog closed meanwhile
           // `du` = the REMOTE branch's field name for the same number (shape
           // drift: the remote du ran, shipped, and was dropped as 'unknown')
@@ -838,8 +842,8 @@ export function installExplorerOps(FileExplorer) {
     }).catch(() => { cells.Type.textContent = t('Could not read properties'); });
   },
 
-    async _rename(oldName) {
-    const here = this._here(); // verify-r6 E1
+    async _rename(oldName, at = null) {
+    const here = this._acts(at); if (!here) return; // verify-r6 E1
     const n = await showInputDialog({ title: t('Rename'), label: t('New name'), value: oldName, confirmText: t('Rename') });
     if (!n || n === oldName) return;
     const r = await fetch('/api/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(here.hb({ oldPath: here.path(oldName), newPath: here.path(n) })) }).catch(() => null);
@@ -847,9 +851,10 @@ export function installExplorerOps(FileExplorer) {
     this.refresh();
   },
 
-    async _delete(name, isDir) {
-    const here = this._here(); // verify-r6 E1: what the confirm names is what is deleted — the folder and machine shown NOW
-    const ok = await showConfirmDialog({ title: isDir ? t('Delete Folder') : t('Delete File'), message: t('Delete "{name}"?', { name }) + (isDir ? t(' All contents will be removed.') : ''), confirmText: t('Delete'), danger: true });
+    async _delete(name, isDir, at = null) {
+    const here = this._acts(at); if (!here) return; // verify-r6 E1: what the confirm names is what is deleted — the folder and machine shown NOW
+    const machine = this._machineOf(here);   // 主开发 r20098: a delete is of one machine, and its question says which
+    const ok = await showConfirmDialog({ title: isDir ? t('Delete Folder') : t('Delete File'), message: (machine ? t('Delete "{name}" on {machine}?', { name, machine }) : t('Delete "{name}"?', { name })) + (isDir ? t(' All contents will be removed.') : ''), confirmText: t('Delete'), danger: true });
     if (!ok) return;
     const r = await fetch(`/api/file?path=${encodeURIComponent(here.path(name))}${here.hp}`, { method: 'DELETE' }).catch(() => null);
     if (!r?.ok) { const d = r ? await r.json().catch(() => null) : null; showToast(t('Delete failed') + (d?.error ? `: ${fsErrorText(d)}` : ''), { type: 'error', action: fsErrorAction(d, here.host) }); }   // 主开发 r14051 F1: the hub's reason, as the rename's failure says it

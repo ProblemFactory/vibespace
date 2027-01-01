@@ -456,8 +456,8 @@ console.log('㉑ the paste run for real (r7421)');
     && !!c21n && c21n.posted[0] === '/w/p/x (copy).txt' && !!c21q && c21q.asked[0] && c21q.asked[0].startsWith('STANDS:x.txt'),
     `㉑c a copy into its OWN frozen folder after the window moved: its name from the offer's names (${c21 && c21.posted[0]}), the question names THAT file (${c21 && c21.asked[0]}), a Cancel left it out and says THAT name (${c21 && c21.toasts[0]}) — REDs (copies): the live listing's name collides (${c21n && c21n.posted[0]}); the question names the source (${c21q && c21q.asked[0]})`, { c21, c21n, c21q });
   // (d) a Copy tells the bar (its ⋯ judges again: trailing-bar.js listens)
-  const cs = objMethod(OPS21, '_clipboardSet(op)');
-  let told = 0; const exD = { _selection: new Set(['a.txt']), currentPath: '/w', items: [], app: { _fileClipboard: null }, _host: '', _applySelectionClasses: () => { } };
+  const cs = objMethod(OPS21, (OPS21.match(/_clipboardSet\([^{]*\)(?= \{\n)/) || [''])[0]);
+  let told = 0; const exD = { _selection: new Set(['a.txt']), currentPath: '/w', items: [], app: { _fileClipboard: null }, _host: '', _applySelectionClasses: () => { }, _acts: () => hereOf('/w', []) };
   if (cs) vm.runInContext('(function ' + cs + ')', vm.createContext({ clipboardMoved: () => { told++; }, showToast: () => { }, t: tw })).call(exD, 'copy');
   ok(!!cs && told === 1 && exD.app._fileClipboard && exD.app._fileClipboard.op === 'copy', `㉑d a Copy tells the bar once (${told}) — the bar's ⋯ judges again at once`, { told });
   // (e) a closed window's refresh lists nothing

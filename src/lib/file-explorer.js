@@ -40,6 +40,7 @@ class FileExplorer {
     this._startPath = startPath || null;
     this._startPressed = !!winInfo._explorerPressed;   // B-23e5's remainder: opened by a person's press — never a restore or a replay
     this._host = winInfo._explorerHost || ''; // '' = local; else host id (Files cross-host)
+    this._listHost = null; // the machine the list on show was READ FROM; null: none was read from the machine this window is on (_acts)
     this._viewMode = 'list'; // 'list' or 'icon'
     this._renderLimit = 100; // initial batch size for large folders
     this._bookmarks = [];
@@ -645,6 +646,15 @@ class FileExplorer {
     const dir = this.currentPath, host = this._host || '';
     return Object.freeze({ dir, host, hp: host ? `&host=${encodeURIComponent(host)}` : '', hb: (obj = {}) => (host ? { ...obj, host } : obj), path: (n) => dir + '/' + n });
   }
+  /** WHAT AN ACT IS DONE TO (主开发 r20098): the folder and the machine that the list on show was READ FROM. Another device of the person's may have put this window on another machine by now (layout.js), and the same path there is
+   *  another folder, often with the same names. `at`: where it stood as a menu was opened · `folder: false`: a paste, whose entry names its folder. → where, for the whole act, or null: nothing is done, and it is said */
+  _acts(at = null, { folder = true } = {}) {
+    const here = at || this._here(), read = this._listHost !== null && this._listHost === (this._host || '');
+    if (read && here.host === this._listHost && (!folder || here.dir === this.currentPath)) return here;
+    showToast(read ? t('Nothing was done: this window shows another folder by now') : t('Nothing was done: this folder has not been read yet'), { type: 'error' }); return null;
+  }
+  /** the machine a question names, '' where the person has this one alone */
+  _machineOf(here) { return here.host ? this._hostName(here.host) : Object.keys(this._hostNames || {}).length ? t('this machine') : ''; }
 
   async _refreshHostOptions() {
     try {
@@ -683,7 +693,16 @@ class FileExplorer {
     this._hostSelect.value = h;
     this.winInfo._explorerHost = h;
     if (this.winInfo._openSpec) this.winInfo._openSpec.host = h || undefined;
+    // THE LIST GOES WITH ITS MACHINE: what was read from the one before, and what was picked in it, is no list of this one; a read that is still out is of that one too
+    this._navSeq++; this._listHost = null; this.items = []; this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode();
+    this.listEl.style.opacity = ''; this.listEl.innerHTML = `<div class="empty-hint">${escHtml(t('Loading…'))}</div>`;
     if (navigate) this._loadHome();
+  }
+
+  /** Another device of the person's has this window at `dir` on `hostId` (layout.js). On another machine the same path is another folder: it is read anew, also where it is spelled alike */
+  follow(hostId, dir) {
+    const other = (this._host || '') !== (hostId || ''); if (other) this.setHost(hostId, { navigate: !dir });
+    if (dir && (other || this.winInfo._explorerPath !== dir)) this.navigate(dir);
   }
 
   async _loadHome({ attended = false } = {}) { try { const r = await fetch('/api/home?_=1' + this._hp()); const d = await r.json(); this.navigate(d.home || '/', { attended }); } catch { this.navigate('/', { attended }); } }   // B-23e5 (a): a window a press opened with no folder lists the home as that press
@@ -693,9 +712,10 @@ class FileExplorer {
   // (or host<->local) -> server relay. Dropping into the SAME dir on the SAME
   // host is a no-op (avoids a pointless self-copy).
   async _receiveDraggedFile(srcPath, srcHost) {
-    const destHost = this._host || '';
+    const here = this._acts(); if (!here) return;
+    const destHost = here.host;
     const base = srcPath.replace(/\/+$/, '').split('/').pop();
-    const destPath = (this.currentPath.endsWith('/') ? this.currentPath : this.currentPath + '/') + base;
+    const destPath = (here.dir.endsWith('/') ? here.dir : here.dir + '/') + base;
     if (srcHost === destHost && srcPath === destPath) return; // same place
     const sameHost = srcHost === destHost;
     const label = sameHost ? '' : ` (${srcHost || t('local')} -> ${destHost || t('local')})`;
@@ -754,7 +774,7 @@ class FileExplorer {
   /** `attended`: the person's own Refresh (B-23e5 r275 / r316 / r336: the ONE marked door) — the hub tries the listing once even when
    *  it remembers the folder as dead; after a STORAGE refusal no probe is asked at all, after any other it is asked unmarked */
   async navigate(dirPath, { attended = false } = {}) {
-    const seq = ++this._navSeq;
+    const seq = ++this._navSeq, from = this._host || '';
     const init = attended ? { headers: ATTENDED_HEADERS } : undefined;
     const donePending = this._navPending(dirPath, seq);
     try {
@@ -768,7 +788,7 @@ class FileExplorer {
         throw Object.assign(new Error(fsErrorText(data)), { agentOld: isAgentOld(data.code), noAnswer: /^storage_/.test(String(data.code || '')) }); // verify-r2: a refusal in the reader's language; B-bd27 X1: an old agent's refusal keeps its door
       }
       if (this.currentPath !== data.path) { this._selection.clear(); this._selAnchor = null; if (this._selectMode) this._exitSelectMode(); }
-      this._drawPath(data.path, attended); this.currentPath = data.path; this.items = data.items;
+      this._drawPath(data.path, attended); this.currentPath = data.path; this.items = data.items; this._listHost = from;
       this.winInfo._explorerPath = data.path; // for layout persistence
       if (this.winInfo._openSpec) { this.winInfo._openSpec.path = data.path; this.winInfo._openSpec.host = this._host || undefined; }
       const hostName = this._host ? (this._hostSelect.selectedOptions[0]?.textContent || this._host) : '';

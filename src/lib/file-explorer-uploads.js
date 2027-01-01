@@ -150,7 +150,8 @@ export function installExplorerUploads(FileExplorer) {
     async _uploadFiles(fileList, isFolder = false) {
     const picked = [...fileList];
     if (!picked.length) return;
-    const destDir = this.currentPath, host = this._host;   // frozen before the ask (the person may move on while it is open)
+    const here = this._acts(); if (!here) return;
+    const destDir = here.dir, host = here.host;   // frozen before the ask (the person may move on while it is open)
     // B-1db4 (主开发 r6556): a name that stands where this lands is ASKED about first — the paste's own question, once for the batch
     const relOf = (f) => (isFolder ? (f._relPath || f.webkitRelativePath || f.name) : f.name);
     const asked = await askUploadStands(picked, { destDir, host: host || undefined, rel: relOf });

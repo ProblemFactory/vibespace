@@ -540,10 +540,10 @@ console.log('①c the person\'s words: the files router says a remembered dead p
       ['src/lib/file-explorer.js', "if (item.isDirectory) this.navigate(fullPath, { attended: true });", 'a folder opened by a double-click (the grid and the list)'],
       ['src/lib/file-explorer.js', "else this.app.openFile(fullPath, item.name, { host: this._host || undefined, attended: true });", 'a file opened by a double-click (the grid and the list) — the code editor\'s open'],
       ['src/lib/file-explorer.js', "this.navigate(info.path, { attended: info.how === 'enter' || info.how === 'pick' });", 'the path field\'s Enter or a picked row (never its blur, never an api set)'],
-      ['src/lib/file-explorer-ops.js', "action: () => this.navigate(fullPath, { attended: true }) });", 'the context menu\'s Open of a folder'],
-      ['src/lib/file-explorer-ops.js', "this.app.openFile(fullPath, dataset.name, { host: this._host || undefined, attended: true }) });", 'the context menu\'s Open of a file'],
-      ['src/lib/file-explorer-ops.js', "this.app.openEditor(fullPath, dataset.name, { host: this._host || undefined, attended: true }) });", 'the context menu\'s Edit'],
-      ['src/lib/file-explorer-ops.js', "{ hex: true, host: this._host || undefined, attended: true }) });", 'the context menu\'s Open as Hex'],
+      ['src/lib/file-explorer-ops.js', /t\('Open'\), action: [^\n]*this\.navigate\(fullPath, \{ attended: true \}\)/, 'the context menu\'s Open of a folder'],
+      ['src/lib/file-explorer-ops.js', /t\('Open'\), action: [^\n]*openFile\(fullPath, dataset\.name, \{[^}]*\battended: true \}\)/, 'the context menu\'s Open of a file'],
+      ['src/lib/file-explorer-ops.js', /t\('Edit'\), action: [^\n]*openEditor\(fullPath, dataset\.name, \{[^}]*\battended: true \}\)/, 'the context menu\'s Edit'],
+      ['src/lib/file-explorer-ops.js', /t\('Open as Hex'\), action: [^\n]*\{ hex: true,[^}]*\battended: true \}\)/, 'the context menu\'s Open as Hex'],
       ['src/lib/code-editor.js', "import { fsErrorText, ATTENDED_HEADERS, namesText, stillSavingWords } from './file-explorer-ops.js';", 'its import'],
       ['src/lib/code-editor.js', "pressed ? { headers: ATTENDED_HEADERS } : undefined);", 'the code editor\'s open by a press (its first load, once)'],
       ['src/lib/code-editor.js', "opts.auto ? undefined : { headers: ATTENDED_HEADERS });", 'the code editor\'s PRESSED reload (the button, the disk chip — never the watch\'s {auto})'],
@@ -567,7 +567,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
       ['src/lib/file-explorer.js', "  refresh({ attended = false } = {}) { if (this._disposed) return; this.navigate(this.currentPath, { attended }); }", 'Refresh hands its press on (a refresh after a file op: none)'],
       ['src/lib/phone-files.js', "ex.navigate(c.dataset.path, { attended: true });", 'a breadcrumb pressed (the phone)'],
       ['src/lib/file-explorer-uploads.js', "this.app.openFile(entry.path, entry.name, { attended: true });", 'an upload\'s row pressed'],
-      ['src/lib/file-explorer-ops.js', "this.app.openFileExplorer(fullPath, { attended: true }) });", 'the context menu\'s Open in new window, pressed'],
+      ['src/lib/file-explorer-ops.js', /t\('Open in new window'\), action: [^\n]*openFileExplorer\(fullPath, \{[^}]*\battended: true \}\)/, 'the context menu\'s Open in new window, pressed'],
       ['src/lib/file-explorer.js', "this.app.openFileExplorer(bk.path, { host: bkHost || undefined, attended: true }) },", 'a bookmark\'s Open in new window, pressed'],
       ['src/lib/file-explorer.js', "if (this._startPath) this.navigate(this._startPath, { attended: startPressed });", 'a new window\'s first listing — marked only when a press opened it, ONCE (never a restore, a replay, a later host change)'],
       ['src/lib/file-explorer.js', "else this._loadHome({ attended: startPressed });", 'a window a press opened with no folder: its home listing, that press once'],
@@ -623,15 +623,16 @@ console.log('①c the person\'s words: the files router says a remembered dead p
     const TOKENS = ['X-VibeSpace-Attended', 'ATTENDED_HEADERS', 'refresh({ attended: true })', 'read({ pressed: true })', 'load({ pressed: true })', 'showRaw({ pressed: true })'];   // stale-pins: kept (the census's own tokens)
     const OPENS = ['navigate(', 'navigateUp(', 'openFile(', 'openEditor(', 'openDoc(', 'CodeEditor(', 'mountDocWindow(', 'openFileExplorer('];
     const marked = (line) => TOKENS.some((t) => line.includes(t)) || /(?<!function )\b(load|read|showRaw|_openLinkTarget|_openRelTarget|_openArtifact|openArtifactRow|openFilesDoor|activate)\([^()]*\{[^}]*\bpressed(?::(?!\s*false\b)|\s*[,}])/.test(line) || (OPENS.some((o) => line.includes(o)) && /\battended(\s*:(?!\s*false\b)|\s*[,}])/.test(line));   // `attended: …` (never `attended: false`) or handed on as `{ …, attended }`
+    const holds = (s, text) => (text instanceof RegExp ? text.test(s) : s.includes(text));   // a row is its words, or the shape of the press with its mark (which machine it names: test-files-of-one-machine, by the press itself)
     const census = (read) => {
       const found = [];
       for (const f of fs.readdirSync(path.join(REPO, 'src/lib')).filter((n) => n.endsWith('.js')).map((n) => 'src/lib/' + n)) {
         for (const line of read(f).split('\n')) if (marked(line) && !/^\s*(\/\/|\*|\/\*\*)/.test(line)) found.push([f, line]);
       }
-      return found.filter(([f, line]) => !DOORS.some(([df, text]) => df === f && line.includes(text)));
+      return found.filter(([f, line]) => !DOORS.some(([df, text]) => df === f && holds(line, text)));
     };
     const readSrc = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
-    const strays = census(readSrc), missing = DOORS.filter(([f, text]) => !readSrc(f).includes(text));
+    const strays = census(readSrc), missing = DOORS.filter(([f, text]) => !holds(readSrc(f), text));
     const planted = census((f) => (f === 'src/lib/code-editor.js' ? readSrc(f) + "\nfetch('/api/file/write', { headers: { ...ATTENDED_HEADERS } });\n" : f === 'src/lib/doc-window-ui.js' ? readSrc(f) + "\n  btnX.addEventListener('click', () => load({ pressed }));\n" : readSrc(f)));   // stale-pins: kept (the census's planted RED site)
     ok(!strays.length && !missing.length && planted.length === 2 && planted.some(([pf]) => pf === 'src/lib/code-editor.js') && planted.some(([pf]) => pf === 'src/lib/doc-window-ui.js'),
       `THE DOOR CENSUS (r316 / r336 / r1368): the mark is set at ${DOORS.length} rows — the constant, its imports, the marked listing, Refresh, and every other door a person presses (a folder, a bookmark, the path field, Up, the context menu\'s Open / Edit / Hex, the code editor\'s open / pressed reload / save, the document window\'s and the pane editor\'s saves); no site without a row (${strays.length}), no row gone (${missing.length}); RED (a planted marked save in the code editor, a planted \`load({ pressed })\` in the doc window): named (${planted.length})`, { strays, missing, planted });
@@ -655,7 +656,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
     const bgOf = (read) => BACKGROUND.map(([f, text, why]) => { const lines = read(f).split('\n').filter((l) => l.includes(text)); return { f, why, found: lines.length, marked: lines.filter(marked).length }; });
     const bg = bgOf(readSrc), bgBad = bg.filter((b) => !b.found || b.marked);
     const bgPlant = bgOf((f) => (f === 'src/lib/code-editor.js' ? readSrc(f).replace("else await this.reloadFromDisk({ auto: true });", "else await this.reloadFromDisk({ auto: true }); fetch(u, { headers: ATTENDED_HEADERS });") : readSrc(f))).filter((b) => b.marked);   // stale-pins: kept (the planted RED)
-    const doorCut = DOORS.filter(([f, text]) => !(f === 'src/lib/code-editor.js' ? readSrc(f).replace("opts.auto ? undefined : { headers: ATTENDED_HEADERS });", "undefined);") : readSrc(f)).includes(text));
+    const doorCut = DOORS.filter(([f, text]) => !holds(f === 'src/lib/code-editor.js' ? readSrc(f).replace("opts.auto ? undefined : { headers: ATTENDED_HEADERS });", "undefined);") : readSrc(f), text));
     ok(!bgBad.length && bgPlant.length === 1 && bgPlant[0].why === 'the freshness watch\'s auto reload' && doorCut.length === 1 && /PRESSED reload/.test(doorCut[0][2]),
       `B-23e5's remainder: ${BACKGROUND.length} background reads carry NO mark (${bg.map((b) => `${b.why}: ${b.found}`).join(' · ')}); RED by name: a mark planted on the watch's auto reload, and the pressed reload with its mark cut («${doorCut[0] && doorCut[0][2]}»)`, { bgBad, bgPlant, doorCut: doorCut.map((d) => d[2]) });
     // B-23e5's remainder (r1396 / r1442): THE PRESS CENSUS, STRUCTURAL — every press handler (an onclick, a click / dblclick / keydown
