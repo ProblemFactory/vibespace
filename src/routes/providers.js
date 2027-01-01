@@ -28,6 +28,7 @@
  * write broadcasts `providers-changed` and re-announces the account lists (a provider shows on the rosters it fits).
  */
 const MP = require('../model-providers.js');
+const SET = require('../set-by.js');
 const { personVerdict } = require('./vault.js');
 
 const PT = require('../provider-test-model.js');
@@ -50,14 +51,14 @@ function keyVarsOf(p, f) {
   return out;
 }
 /** a record as the page reads it — no key (there is none in it), not where the vault keeps it, + which harnesses it serves */
-const pubOf = (providers) => (p) => { if (!p) return null; const { keyRef, ...rest } = p; const f = MP.fits(p); return { ...rest, hasKey: typeof providers.hasKey === 'function' ? providers.hasKey(p.id) : !!keyRef, fits: f, keyVars: keyVarsOf(p, f) }; };   // hasKey = the VAULT holds its entry (its names), not the record's reference
+const pubOf = (providers) => (p) => { if (!p) return null; const { keyRef, programsBy, ...rest } = p; const f = MP.fits(p); return { ...rest, programsSetBy: SET.told(programsBy, SET.setKey(p.programs)) /* row B-6631: who chose its agents, and when; null = not known */, hasKey: typeof providers.hasKey === 'function' ? providers.hasKey(p.id) : !!keyRef, fits: f, keyVars: keyVarsOf(p, f) }; };   // hasKey = the VAULT holds its entry (its names), not the record's reference
 // a SELF-HOSTED preset fits a harness when ONE of its interfaces does — the person names it on the next screen (the U5 pictures:
 // the «Other or self-hosted» card read «Not for Claude», judged with no interface; the chain cure)
 const shippedFits = (s) => (s.kind !== 'self-hosted' ? MP.fits({ kind: s.kind }) : Object.fromEntries(Object.entries(MP.fits({ kind: s.kind })).map(([h, f]) => [h, MP.WIRES.some((w) => MP.fitsHarness({ kind: s.kind, wire: w }, h)) ? { ok: true } : f])));
 const shippedPub = (s) => ({ ...s, fits: shippedFits(s) });
 
 function registerProviderRoutes(app, { providers, tester = null, onChange = () => { } }) {
-  const pub = pubOf(providers);
+  const pub = pubOf(providers), whoSets = (req) => require('../server/who-set.js').ofReq(req);   // (a person's: `person` has let it by)
   const refuse = (res, r) => res.status(STATUS[r.code] || 400).json({ ok: false, code: r.code, error: WORDS[r.code] || r.error || r.code, ...(r.errors ? { errors: r.errors } : {}), ...(r.copy ? { copy: r.copy } : {}) });   // (B-f276 family) a held list / a torn copy's key: the store's own words
   const person = (req, res) => {
     const who = personVerdict(req);
@@ -79,7 +80,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
   app.post('/api/providers', door(async (req, res) => {
     if (!person(req, res)) return;
     const b = req.body || {};
-    const r = await providers.add({ preset: b.preset, key: b.key, region: b.region, baseUrl: b.baseUrl, label: b.label, model: b.model, wire: b.wire, note: b.note, programs: b.programs });
+    const r = await providers.add({ preset: b.preset, key: b.key, region: b.region, baseUrl: b.baseUrl, label: b.label, model: b.model, wire: b.wire, note: b.note, programs: b.programs }, { by: whoSets(req) });
     if (!r.ok) { if (r.code === 'write-failed') changed('add', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
     changed('add', r.provider.id);
     res.status(201).json({ ok: true, provider: pub(r.provider) });
@@ -94,7 +95,7 @@ function registerProviderRoutes(app, { providers, tester = null, onChange = () =
   app.patch('/api/providers/:id', door(async (req, res) => {
     if (!person(req, res)) return;
     const b = req.body || {};
-    const r = await providers.patch(String(req.params.id), { label: b.label, baseUrl: b.baseUrl, defaultModel: b.defaultModel, wire: b.wire, key: b.key, note: b.note, programs: b.programs });
+    const r = await providers.patch(String(req.params.id), { label: b.label, baseUrl: b.baseUrl, defaultModel: b.defaultModel, wire: b.wire, key: b.key, note: b.note, programs: b.programs }, { by: whoSets(req) });
     if (!r.ok) { if (r.code === 'write-failed') changed('patch', String(req.params.id || '')); return refuse(res, r); }   // B-ee0a (its delta read): a failed write touched the records (undone, or a new key kept) — the lists move
     res.json({ ok: true, provider: pub(r.provider), ...changed('patch', r.provider.id) });
   }));

@@ -37,6 +37,7 @@ import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsR
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
+import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js'; // row B-6631: who set a value, and when: one sign beside it
 import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolMarksSlot, poolPress, programCard, programMark, programMarks, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
 import { askDays, askMoney, drawMoney } from './account-money-view.js';
 import { linesOf } from './account-lines-view.js'; // row B-6631: what each account used, in money
@@ -2351,6 +2352,8 @@ export function installManageAgents(App, ctx = {}) {
     const nowSec = () => Date.now() / 1000;
     const stateOf = (id) => { const x = subs.find((y) => y.id === id) || {}; return (bound ? boundMemberState : memberState)({ serve: x.serve || null, refused: !!x.signInRefused, loggedIn: signinUnread(x) ? true : !!x.loggedIn, loginState: x.loginState || null, usage: this._accountUsage?.[id] || null, nowSec: nowSec() }); };
     const fmtTime = (ms) => when(ms);
+    // row B-6631: who chose what is SAVED, beside it (what is being changed in this form is nobody's yet)
+    const setBy = fresh.setBy || {}, mode0 = st.mode, whoMembers = whoSetHtml(setBy.members || null, t('Who is in the pool')), whoOrder = (mode) => (mode === mode0 && 'priority' in setBy ? whoSetHtml(setBy.priority, t('The order in which the pool uses its accounts')) : '');
     const draw = () => {
       // B-2083 unit B: how many live conversations of THIS pool are pinned to each member (the row's «Back to automatic» shows only then)
       const pinnedHere = (id) => (this.sidebar?._webuiSessions || []).filter((x) => x && x.accountId === poolId && x.poolPin && x.poolPin.memberId === id).length;
@@ -2359,11 +2362,11 @@ export function installManageAgents(App, ctx = {}) {
       body.innerHTML = `
       <div class="usage-note">${escHtml(bound ? boundPoolLine(be) : codex ? t('The pool switches between these ChatGPT accounts. Not-signed-in accounts are skipped until they log in.') : t('The pool switches between these subscriptions. Not-signed-in accounts are skipped until they log in.'))}</div>
       ${!parts.placement ? '' : `<div class="pool-place-row" role="radiogroup" aria-label="${escHtml(t('Placement'))}">
-        <label class="pool-place-opt"><input type="radio" name="pool-place" value="automatic" ${st.mode === 'automatic' ? 'checked' : ''}><span><b>${escHtml(t('Automatic'))}</b><br><span class="pool-mem-sub">${escHtml(t('the pool picks: the member whose weekly quota resets soonest'))}</span></span></label>
-        <label class="pool-place-opt"><input type="radio" name="pool-place" value="priority" ${st.mode === 'priority' ? 'checked' : ''}><span><b>${escHtml(t('Manual priority'))}</b><br><span class="pool-mem-sub">${escHtml(t('your order: the top usable member serves; an exhausted one hands over to the next and takes back at each conversation’s next stop'))}</span></span></label>
+        <label class="pool-place-opt"><input type="radio" name="pool-place" value="automatic" ${st.mode === 'automatic' ? 'checked' : ''}><span><b>${escHtml(t('Automatic'))}</b><br><span class="pool-mem-sub">${escHtml(t('the pool picks: the member whose weekly quota resets soonest'))}</span></span>${whoOrder('automatic')}</label>
+        <label class="pool-place-opt"><input type="radio" name="pool-place" value="priority" ${st.mode === 'priority' ? 'checked' : ''}><span><b>${escHtml(t('Manual priority'))}</b><br><span class="pool-mem-sub">${escHtml(t('your order: the top usable member serves; an exhausted one hands over to the next and takes back at each conversation’s next stop'))}</span></span>${whoOrder('priority')}</label>
       </div>`}
       <label class="pool-mem-row pool-mem-all"><input type="checkbox" id="pool-mem-all" ${st.all ? 'checked' : ''}>
-        <span><b>${escHtml(bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions'))}</b><br><span class="pool-mem-sub">${escHtml(t('including accounts you add in the future'))}</span></span></label>
+        <span><b>${escHtml(bound ? t('All {login} accounts', { login: boundLogin }) : codex ? t('All ChatGPT accounts') : t('All subscriptions'))}</b><br><span class="pool-mem-sub">${escHtml(t('including accounts you add in the future'))}</span></span>${whoMembers}</label>
       ${st.all && subs.length ? `<div class="usage-note pool-mem-all-note">${escHtml(bound ? t('Every {login} account is in the pool, including ones you add later', { login: boundLogin }) : codex ? t('Every ChatGPT account is in the pool, including ones you add later') : t('Every subscription is in the pool, including ones you add later'))}</div>` : ''}
       <div class="pool-mem-list">${rows.map((r) => { const w = rowWords(r, t, { fmtTime }); return `
         <div class="pool-mem-row pool-prio-row${r.place ? ' ranked' : ''}" data-id="${escHtml(r.id)}"${r.place ? ' draggable="true"' : ''}>
@@ -2378,7 +2381,7 @@ export function installManageAgents(App, ctx = {}) {
       ${billingRowHtml({ codex, billing: st.billing }, t, escHtml)}${beside(now.billing)}
       ${boundMoveRowHtml({ bound, boundMove: st.boundMove }, t, escHtml)}${beside(now.boundMove)}
       <div class="dialog-buttons"><button class="btn-create" id="pool-mem-save"${saving ? ' disabled' : ''}>${escHtml(t('Save'))}</button></div>`;
-      wire(rows);
+      wire(rows); wireWhoSet(body);
     };
     const wire = (rows) => {
       // (B-d578 F3b) the section: the switch, the list (≤ FALLBACK_MAX; the ninth refused in words; a provider that cannot start says why)
@@ -2924,7 +2927,7 @@ export function installManageAgents(App, ctx = {}) {
     list.__settle = () => settleRows(list, places, { live: this.sidebar?._webuiSessions || [], at: ctx.chosen ? ctx.chosen.id : null, program: ctx.key, home }); list.__settle();
     const lit = this._agentsLit; if (lit && rows.some((r) => r.a.id === lit)) lightPool(list, lit, members(lit));
     applyFolds(list.closest('.prog-card'));
-    const press = (e) => { if (notePress(e, (id, note) => this._saveNote(id, note)) || flagPress(e) || poolPress(e, { members, keep: (id) => { this._agentsLit = id; } }) || linePress(e)) e.stopPropagation(); };
+    const press = (e) => { if (notePress(e, (id, note) => this._saveNote(id, note)) || flagPress(e) || whoPress(e) || poolPress(e, { members, keep: (id) => { this._agentsLit = id; } }) || linePress(e)) e.stopPropagation(); };
     list.addEventListener('click', () => { places.touched = true; }, true);   // (a press on any of them settles all: what it changes moves no row, however lately the page was opened)
     list.addEventListener('click', press);
     for (const b of list.querySelectorAll('.pool-fill')) b.onclick = (e) => { e.stopPropagation(); this._poolMembersDialog(b.dataset.pool, all.find((a) => a.id === b.dataset.pool), ctx.refresh); };
@@ -2995,12 +2998,14 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** the words of a star that is nobody's choice */
   _hereWords(s) { return s.def ? t('New conversations on {host} start on this one: “{name}” cannot run there', { host: s.one.name, name: s.def.name }) : t('New conversations on {host} start on this one, as that machine is signed in', { host: s.one.name }); },
+  /** who chose what new conversations of `key` start on, and when: the sign before its star ('': nobody ever did) */
+  _whoChose(key) { const x = (this._accounts || {}).defaultsSetBy, f = billingRow(key).defaultIdField; return x && f in x ? whoSetHtml(x[f], t('What new conversations of {program} start on', { program: getBackendMeta(key).label })) : ''; },
   /** the star of one row */
   _starOf(ctx, key, a, { where = null } = {}) {
     if (poolIsEmpty(a)) return '';   // (nobody is in it yet: nothing could start on it)
     const s = ctx.starts ||= this._startsWith(ctx, key), isDef = !!s.def && s.def.id === a.id; if ((s.one && isDef && !s.runs) || (!isDef && where && where.none)) return '';
-    if (!isDef && s.own && s.own.same && s.own.same.id === a.id) return starHere(this._hereWords(s));
-    return starHtml(isDef, a.name || a.email || '', !ctx.many ? '' : where ? where.short || where.words : s.one || ctx.machines.filter((m) => ((ctx.factsOf(m).status || {})[key] || {}).installed).length < 2 ? '' : t('on every machine'));
+    if (!isDef && s.own && s.own.same && s.own.same.id === a.id) return (s.def ? '' : this._whoChose(key)) + starHere(this._hereWords(s));
+    return (isDef ? this._whoChose(key) : '') + starHtml(isDef, a.name || a.email || '', !ctx.many ? '' : where ? where.short || where.words : s.one || ctx.machines.filter((m) => ((ctx.factsOf(m).status || {})[key] || {}).installed).length < 2 ? '' : t('on every machine'));
   },
   /** …the same choice in words, first in a row's «…» (a narrow page draws the filled star alone) */
   _starItems(row) { const b = row.querySelector('button.acct-def'); return b ? [{ label: b.classList.contains('on') ? t('No default account any more') : t('Start new conversations on it'), title: b.title, action: () => b.click() }] : []; },
@@ -3494,7 +3499,7 @@ export function installManageAgents(App, ctx = {}) {
     // keeps and the two acts are in the small menu it opens ──
     const hookOf = (b, m) => {
       if (!['claude', 'codex'].includes(b.key)) return null;
-      const f = factsOf(m), k = b.key, label = b.label, title = t('VibeSpace integration on {host}', { host: m.name }), menu = (tone, lines, items) => ({ icon: UI_ICONS.layers, word: t('Integration'), tone: tone === 'ok' ? '' : tone, ok: tone === 'ok', tip: [title, ...lines].filter(Boolean).join(' · '), act: (btn) => showHook(btn, title, lines, items) });
+      const f = factsOf(m), k = b.key, label = b.label, title = t('VibeSpace integration on {host}', { host: m.name }), menu = (tone, lines, items) => ({ icon: UI_ICONS.layers, word: t('Integration'), tone: tone === 'ok' ? '' : tone, ok: tone === 'ok', tip: [title, ...lines.map((x) => (x && x.text) || x)].filter(Boolean).join(' · '), act: (btn) => showHook(btn, title, lines, items) });
       const failed = (r) => (r.unasked ? t('not looked at: this machine’s Hub automation did not let VibeSpace look by itself — press Re-check to look now') : t('Could not check the integration on {host} — {reason}', { host: m.name, reason: r.error })), off = this.settings?.get?.('agents.vibespaceIntegration') === false;
       const door = () => { const d = settingsDoor(this, 'agents.vibespaceIntegration', { label: t('Turn on…') }); return d ? [{ label: d.label, action: () => d.run() }] : []; }, managed = (cc, o, quiet = false) => cliConfigLines(cc, o).filter((l) => !quiet || l.tone !== 'ok').map((l) => l.text);   // `quiet`: something else is wrong, and what is in order is not said beside it
       if (m.home) {
@@ -3509,13 +3514,13 @@ export function installManageAgents(App, ctx = {}) {
       }
       const rs = f.tools; if (!rs) return null; if (!rs.tools) return menu('warn', [failed(rs)], []);
       const names = Object.keys(rs.tools), here = names.filter((n) => rs.tools[n].present).length, old = names.filter((n) => rs.tools[n].present && !rs.tools[n].current).length, hook = (rs.hooks || {})[k], good = !here || (rs.node && hook !== null);   // (tools that are old, or none: each start of a conversation there lays the new ones, so nobody has to do anything)
-      const free = Number(rs.keptOff) || 0, lines = [off ? t('Disabled — its master switch is off') : '', free ? t('Kept off this computer since {when}: conversations there start without VibeSpace’s tools', { when: when(free, { words: true }) }) : '', !here ? t('tools: not installed') : here < names.length || old ? t('tools: {n}/{total} present, {stale} outdated', { n: here, total: names.length, stale: old }) : t('{n} tools current', { n: here }), hook ? '' : hook === null ? `${label} ${t('hook')}: ${t('not known — its hook file could not be read')}` : `${label} ${t('hook')}: ${t('not registered')}`, rs.node ? '' : t('node missing on the host — agent tools cannot run'), rs.keeperSessions ? t('{n} keeper session file(s)', { n: rs.keeperSessions }) : '', ...managed({ receipts: (rs.cliConfig || []).filter((r) => r.harness === k), refused: rs.refused || null }, { where: m.name, remote: true })].filter(Boolean);
+      const free = Number(rs.keptOff) || 0, lines = [off ? t('Disabled — its master switch is off') : '', free ? { text: t('Kept off this computer since {when}: conversations there start without VibeSpace’s tools', { when: when(free, { words: true }) }), who: whoSetHtml(rs.keptOffBy || null, t('Kept off this computer')) } : '', !here ? t('tools: not installed') : here < names.length || old ? t('tools: {n}/{total} present, {stale} outdated', { n: here, total: names.length, stale: old }) : t('{n} tools current', { n: here }), hook ? '' : hook === null ? `${label} ${t('hook')}: ${t('not known — its hook file could not be read')}` : `${label} ${t('hook')}: ${t('not registered')}`, rs.node ? '' : t('node missing on the host — agent tools cannot run'), rs.keeperSessions ? t('{n} keeper session file(s)', { n: rs.keeperSessions }) : '', ...managed({ receipts: (rs.cliConfig || []).filter((r) => r.harness === k), refused: rs.refused || null }, { where: m.name, remote: true })].filter(Boolean);
       return menu(good || off || free ? 'ok' : 'warn', [...(free && !here ? lines.slice(0, off ? 2 : 1) : lines), m.transport === 'dial' && !off && !free ? t('managed automatically — each session spawn refreshes the tools') : ''].filter(Boolean), [...(off ? door() : [{ label: here ? t('Reinstall') : t('Install'), title: free ? t('Puts them on this computer, and conversations there bring them up to date again') : t('Creating a remote session re-installs them automatically.'), action: () => hookInstall(m) }]), ...(here ? [{ label: t('Remove'), title: t('Unregisters the hook from the host\'s CLIs and deletes the tools. A future remote session on this host re-installs them.'), action: () => hookRemove(m) }] : [])]);
     };
     /** the same for a machine as a whole, for its own «…» (two readers of two looked there first): one line, what is wrong before what is in order; its acts are for both programs anyway → [one] | [] */
     const toolsOf = (m) => { const its = BACKENDS.filter((b) => ((factsOf(m).status || {})[b.key] || {}).installed).map((b) => hookOf(b, m)).filter(Boolean); return its.length ? [its.find((x) => x.tone) || its[0]] : []; };
     const cliConfigLines = (cc, { where, remote = false }) => (cc ? cliConfigChipLines(cc, { where, remote }) : []);
-    const showHook = (btn, title, lines, items) => { const r = btn.getBoundingClientRect(); besideButton(showContextMenu(r.left, r.bottom + 4, [{ captionHtml: [title, ...lines].map((x) => `<span class="row-head-line">${escHtml(x)}</span>`).join('') }, ...(items.length ? [{ separator: true }, ...items] : [])], 'context-menu', { extraClass: 'row-more-menu row-head-menu' }), r); };
+    const showHook = (btn, title, lines, items) => { const r = btn.getBoundingClientRect(); besideButton(showContextMenu(r.left, r.bottom + 4, [{ captionHtml: [title, ...lines].map((x) => `<span class="row-head-line">${escHtml((x && x.text) || x)}${(x && x.who) || ''}</span>`).join('') }, ...(items.length ? [{ separator: true }, ...items] : [])], 'context-menu', { extraClass: 'row-more-menu row-head-menu' }), r); for (const m of document.querySelectorAll('.row-head-menu')) wireWhoSet(m); };
     const hookInstall = async (m, create = false) => {
       const bad = (w) => showToast(w, { type: 'error' }), stands = t('VibeSpace integration on {host}: in place', { host: m.name });
       if (m.home && create) { const r = await fetchJson('/api/cli-config/apply', { method: 'POST' }).catch(() => null); if (!r || r.error || r.ok === false) bad(t('Could not apply the CLI config — {reason}', { reason: (r && r.error) || t('server unreachable') })); else showToast(t('CLI config applied on this machine')); }
@@ -3676,7 +3681,7 @@ export function installManageAgents(App, ctx = {}) {
         acts.append(more);
       }
       const runs = this._homeAlone(base).where ? { name: hub.name } : null;
-      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, starts: { on: (id) => this._startsOn(id).map((b) => b.key), take: (be, p) => this._startOnKey(be, p, refresh, { ctx: base }), leave: (be) => this._setDefaultRow(be, null, refresh, { ctx: base }), after: (id) => this._afterWords(id) }, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
+      if (withHub) await renderSharedKeys(body, { list: shared, refresh, done, sessions: () => namedLiveRows(this), programs, runs, starts: { on: (id) => this._startsOn(id).map((b) => b.key), who: (be) => this._whoChose(be), take: (be, p) => this._startOnKey(be, p, refresh, { ctx: base }), leave: (be) => this._setDefaultRow(be, null, refresh, { ctx: base }), after: (id) => this._afterWords(id) }, draw: () => this._drawPrograms() }).catch((e) => { console.error('[agents] the keys of third parties could not be drawn', e); });   // the keys that no one program owns
     };
     /** what is wrong with a program on the hub's own computer, and what is lost there: rare, and said in words with its press */
     const hubNotes = async (b, info, notes, stale) => {

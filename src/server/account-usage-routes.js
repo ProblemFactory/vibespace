@@ -511,6 +511,8 @@ app.post('/api/accounts/import-cli-host', async (req, res) => {
     asAct(res, function* () { res.json({ success: true, account: yield* accounts.adding({ name: (org || 'Console') + ' (API' + (hostName ? ', ' + hostName : '') + ')', key, source: 'cli-import', originHost: hostName }) }); });   // r18304: answered in the landing's own step, inside the hub's exit flush too
   } catch (e) { failAcct(res, e); }
 });
+/** whose press this is, for the mark beside what it sets (row B-6631; src/server/who-set.js) */
+const whoSets = (req) => require('./who-set.js').ofReq(req, { sessions: activeSessions, idOf: require('../claude-lock-capture.js').addressableId });
 app.post('/api/accounts/default', (req, res) => {
   // backend needed only when CLEARING (id null) — otherwise it's derived from
   // the account. Each backend (claude/codex) keeps its own default.
@@ -518,7 +520,7 @@ app.post('/api/accounts/default', (req, res) => {
   if (/^pv-/.test(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
   // `ifNow` (the «Undo» of a press): it takes back that press alone. Another choice made since, on another device, stands
   const be = req.body?.backend || 'claude'; if (req.body?.ifNow !== undefined && !accounts.held?.() && (req.body.ifNow || null) !== accounts.defaultOf(be)) return res.status(409).json({ code: 'default_moved', error: 'another choice was made since: nothing was changed' });
-  try { accounts.setDefault(req.body?.id || null, be); res.json({ success: true }); }
+  try { accounts.setDefault(req.body?.id || null, be, { by: whoSets(req) }); res.json({ success: true }); }
   catch (e) { failAcct(res, e); }
 });
 // reveal the decrypted key on request (the door: src/routes/account-tails.js revealKeyDoorOf — a set-up vault's window, else B-ee0a's
@@ -607,7 +609,7 @@ app.post('/api/accounts/pool', (req, res) => {
   const b = req.body?.backend || 'claude';
   if (!require('../harnesses').has(b) || !require('../backend-caps.js').capsOf(b).pool) return res.status(400).json({ error: 'pooling is not supported for backend ' + String(b).slice(0, 40) });
   // (row B-6631, the owner 2026-12-30) A NEW POOL BEGINS EMPTY: who is in it, and so who pays, is the person's word alone. `null` says «all of them, those to come too»; a body that says nothing says nobody
-  try { res.json({ success: true, ...accounts.createPool({ name: req.body?.name, members: req.body?.members === undefined ? [] : req.body.members, backend: b }) }); }
+  try { res.json({ success: true, ...accounts.createPool({ name: req.body?.name, members: req.body?.members === undefined ? [] : req.body.members, backend: b }, { by: whoSets(req) }) }); }
   catch (e) { failAcct(res, e); }
 });
 const isAgentBearer = (req) => /^Bearer\s+(vsst_|jbt_)/i.test(String((req.headers && req.headers.authorization) || '')); // the pool's placement is the owner's to set — an agent's session/job token is refused
@@ -655,7 +657,7 @@ app.patch('/api/accounts/pool/:id', async (req, res) => {
     // the whole-pool manual switch is retired, so the device reflex stays armed
     // (B-d578) `fallbackProviders` = the third-party providers the pool uses only when every member is out — judged by the store, by name
     const turns = typeof engine.turnsNow === 'function' ? engine.turnsNow(id) : null;   // B-f8f8 (主开发 r18701): before anything of this edit moves: the answer waits for the landing, and a person may write meanwhile
-    accounts.updatePool(id, { members, membersOpened: gone === undefined ? req.body?.membersOpened : undefined, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, priorityOpened: req.body?.priorityOpened, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
+    accounts.updatePool(id, { members, membersOpened: gone === undefined ? req.body?.membersOpened : undefined, auto: req.body?.auto, hot: req.body?.hot, priority: req.body?.priority, priorityOpened: req.body?.priorityOpened, crossProvider: req.body?.crossProvider, billedLastResort: req.body?.billedLastResort, billedLastResortOpened: req.body?.billedLastResortOpened, fallbackProviders: req.body?.fallbackProviders, crossProviderOpened: req.body?.crossProviderOpened, fallbackProvidersOpened: req.body?.fallbackProvidersOpened, boundMove: req.body?.boundMove, boundMoveOpened: req.body?.boundMoveOpened }, { chooseMember: decide, by: whoSets(req) });   // (r3908 (1)) the values the dialog OPENED with: a stale edit is refused by name
     // (B-d578 F2 cure, r2939 MUST) a change of the pool's setting empties its POOL-MADE fallback moves at once (a person's press stays)
     if (req.body?.crossProvider !== undefined && typeof engine.purgePoolMadeMoves === 'function') { try { engine.purgePoolMadeMoves(id); } catch { } }
     let membersAfter = [];
@@ -1239,7 +1241,7 @@ const adoptFirstSignin = (cardRow, fin, id) => {
   try {
     const l = accounts.list();
     if (!firstSigninDefault({ cardRow, loggedIn: !!(fin && fin.loggedIn), hasDefault: !!l.defaultAccountId, globalLoggedIn: !!accounts.subscriptionStatus().loggedIn, platform: process.platform, envKey: !!process.env.ANTHROPIC_API_KEY })) return {};
-    accounts.setDefault(id, 'claude');
+    accounts.setDefault(id, 'claude', { by: require('../set-by.js').hub('first-signin') });
     console.log(`[accounts] ${id}: the first Claude sign-in here is now the default account (no default, no machine login)`);
     return { madeDefault: true };
   } catch { return {}; }

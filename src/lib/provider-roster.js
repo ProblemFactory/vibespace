@@ -13,6 +13,7 @@ import { openProviderWizard } from './provider-wizard.js';
 import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { linePress, wireHeadFold } from './account-folds.js';
+import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js';   // row B-6631: who set a value, and when
 import { byName, convsHtml, drawnFor, flagPress, iconButton, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
 import { techFold } from './plain-words.js';   // (r3106 (2)) the damaged list's kept bytes, named in the one fold door   // the name a conversation wears in the sidebar (the remove confirm names it so)
@@ -106,6 +107,8 @@ export function programChecksHtml(fits, programs, { on, hint = () => '' }) {
   return `<div class="who-uses">${can.map((b) => { const h = hint(b); return `<label class="who-uses-row"><input type="checkbox" value="${escHtml(b.key)}"${on(b.key) ? ' checked' : ''}>${createBackendIconHtml(b.key, { title: b.label })}<b>${escHtml(b.label)}</b>${h ? `<span>${escHtml(h)}</span>` : ''}</label>`; }).join('')}
     ${cannot.length ? `<p class="who-uses-not">${escHtml(t('{names} cannot use this key.', { names: cannot.map((b) => b.label).join(' / ') }))}</p>` : ''}</div>`;
 }
+/** who chose which agents may use a key, and when: no sign where nobody did (`programs` null: every agent that it fits) */
+const whoUses = (p) => (Array.isArray(p.programs) || p.programsSetBy ? whoSetHtml(p.programsSetBy || null, t('Which agents may use {name}', { name: p.label })) : '');
 /** «给哪些 agent 用…» */
 function askPrograms(p, programs, { shares = () => '', starts = () => [], onSaved = () => { } }) {
   const now = () => [...body.querySelectorAll('.who-uses input:checked')].map((x) => x.value), was = programs.filter((b) => canUse(p, b.key)).map((b) => b.key);
@@ -116,10 +119,11 @@ function askPrograms(p, programs, { shares = () => '', starts = () => [], onSave
   // not the subject: programs — the agents of this hub, the same ones whatever key the form is opened for
   const { body, close, raised } = createModalShell({ id: 'provider-programs', key: p.id, title: t('Which agents may use {name}', { name: p.label }), minWidth: 'min(420px, 92vw)', kind: 'form', escapeToClose: true, unsaved: { isDirty: () => String(now()) !== String(was), save, discard: () => { } } });
   if (raised) return;
-  body.innerHTML = `<p class="who-uses-lead">${escHtml(t('One key, kept once in the vault. Each agent you check has it among the accounts of a new conversation.'))}</p>
+  body.innerHTML = `<p class="who-uses-lead">${escHtml(t('One key, kept once in the vault. Each agent you check has it among the accounts of a new conversation.'))}${whoUses(p)}</p>
     ${programChecksHtml(p.fits, programs, { on: (b) => canUse(p, b), hint: (b) => [b.installed ? '' : t('not installed'), starts().includes(b.key) ? t('new conversations start on it') : '', shares(b.key)].filter(Boolean).join(' · ') })}
     <p class="who-uses-note">${escHtml(t('An agent that you uncheck: its conversations on this key run on, and lose it at their next restart.'))}</p>
     <div class="dialog-actions"><button type="button" class="btn-cancel">${escHtml(t('Cancel'))}</button><button type="button" class="btn-create">${escHtml(t('Save'))}</button></div>`;
+  wireWhoSet(body);
   body.querySelector('.btn-cancel').onclick = close;
   body.querySelector('.btn-create').onclick = async (e) => { e.currentTarget.disabled = true; if (await save()) close(); else body.querySelector('.btn-create').disabled = false; };
 }
@@ -141,16 +145,16 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
   if (!head.parentElement) sec.append(head);
   const nameOf = Object.fromEntries(programs.map((p) => [p.key, p.label])), takers = programs.filter((b) => ['claude', 'codex'].includes(b.key)), first = (takers.find((b) => b.installed) || takers[0] || {}).key;
   head.querySelector('.acct-add').onclick = () => { done(); openProviderWizard({ backend: first, programs, onDone: refresh }); };   // (whom it is for is asked in the dialog itself)
-  const box = document.createElement('div'); box.className = 'acct-list'; sec.append(box); box.addEventListener('click', (e) => { if (notePress(e, saveNote) || flagPress(e) || linePress(e)) e.stopPropagation(); });
+  const box = document.createElement('div'); box.className = 'acct-list'; sec.append(box); box.addEventListener('click', (e) => { if (notePress(e, saveNote) || flagPress(e) || whoPress(e) || linePress(e)) e.stopPropagation(); });
   for (const p of rows) {
     const its = programs.filter((b) => canUse(p, b.key)), here = programs.filter((b) => b.installed && canTake(p, b.key)).map((b) => b.key), open = programs.filter((b) => canTake(p, b.key) && !canUse(p, b.key));
     const facts = rowFacts(p, nameOf), warn = [...facts.failed, ...(its.length ? [] : [open.length ? t('no agent may use it now') : t('no program here can use it')])], where = runs && { name: runs.name, words: t('runs on {names} alone', { names: runs.name }) }, may = () => askPrograms(p, programs, { shares: (b) => { const w = [...document.querySelectorAll(`[data-shared-on="${b}"][data-shared-of="${CSS.escape(p.id)}"]`)].map((x) => x.dataset.usd).find(Boolean); return w ? t('7 days {usd}', { usd: w }) : ''; }, starts: () => (starts ? starts.on(p.id) : []), onSaved: refresh });
     const mayStart = starts ? its.filter((b) => b.installed && backendFeatureCaps(b.key).accounts) : [], onIt = starts ? starts.on(p.id) : [], turn = (b) => (onIt.includes(b.key) ? starts.leave(b.key) : starts.take(b.key, p));
     const starItems = mayStart.map((b) => ({ label: onIt.includes(b.key) ? (mayStart.length > 1 ? t('No default of {program} any more', { program: b.label }) : t('No default account any more')) : mayStart.length > 1 ? t('Start new conversations of {program} on it…', { program: b.label }) : t('Start new conversations on it…'), action: () => turn(b) }));
     // the icon of each program that uses it, and is here; what that one spent is its title (account-money-view.js); a press asks which may
-    const who = `<span class="acct-takers">${its.filter((b) => b.installed).map((b) => { const w = t('{program} can use it: a press asks which agents may', { program: b.label }), MARK = createBackendIconHtml(b.key).replace(/ title="[^"]*" aria-label="[^"]*"/, ' aria-hidden="true"'); return `<button type="button" class="acct-taker" data-shared-on="${escHtml(b.key)}" data-shared-of="${escHtml(p.id)}" data-words="${escHtml(w)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${MARK}</button>`; }).join('')}</span>`;
+    const who = `<span class="acct-takers">${its.filter((b) => b.installed).map((b) => { const w = t('{program} can use it: a press asks which agents may', { program: b.label }), MARK = createBackendIconHtml(b.key).replace(/ title="[^"]*" aria-label="[^"]*"/, ' aria-hidden="true"'); return `<button type="button" class="acct-taker" data-shared-on="${escHtml(b.key)}" data-shared-of="${escHtml(p.id)}" data-words="${escHtml(w)}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${MARK}</button>`; }).join('')}${whoUses(p)}</span>`;
     const tmp = document.createElement('div'); tmp.innerHTML = rowHtml({ id: '', icon: KEY, kind: t('A key of a third party — paid by use'), name: p.label, tip: [p.label, p.defaultModel, ...facts.line].filter(Boolean).join(' · '), note: p.note || '', after: p.defaultModel ? `<small class="acct-model" title="${escHtml(p.defaultModel)}">${escHtml(p.defaultModel)}</small>` : '', convs: convsHtml(p.id),
-      words: warn.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join(''), cell: who, star: starOf(p, mayStart, onIt), menu: `<button type="button" class="acct-icon acct-menu" aria-label="${escHtml(t('{name}: more actions', { name: p.label }))}" title="${escHtml(t('More actions'))}" aria-haspopup="menu">${DOTS}</button>` });
+      words: warn.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join(''), cell: who, star: onIt.map((b) => (starts.who ? starts.who(b) : '')).join('') + starOf(p, mayStart, onIt), menu: `<button type="button" class="acct-icon acct-menu" aria-label="${escHtml(t('{name}: more actions', { name: p.label }))}" title="${escHtml(t('More actions'))}" aria-haspopup="menu">${DOTS}</button>` });
     const el = tmp.firstElementChild; el.classList.add('acct-provider-row'); el.dataset.provider = p.id; delete el.dataset.id; el.__facts = { a: p, head: [p.defaultModel, ...facts.line], also: its.length ? [t('for {names}', { names: its.map((b) => b.label).join(' / ') })] : [], ...(where ? { where } : {}) };
     for (const b of el.querySelectorAll('.acct-taker')) b.onclick = may;
     const star = el.querySelector('button.acct-def'); if (star) star.onclick = (e) => { if (mayStart.length === 1) { turn(mayStart[0]); return; } const r = e.currentTarget.getBoundingClientRect(); showContextMenu(r.left, r.bottom + 4, starItems); };

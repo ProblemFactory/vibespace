@@ -32,6 +32,7 @@ const holdsToken = (am, a) => !!(a && a.oatEnc) && !pressed(am, a.id, 'token'); 
 const ACCOUNTS_TORN_TEXT = 'The accounts file is damaged — its bytes are kept beside it. Nothing is changed and no conversation starts on another login until it is mended or removed and VibeSpace restarted.';   // r3129 (5): torn bytes never mend by themselves — their own words
 const ACCOUNTS_HELD_TEXT = 'The accounts could not be read — none is shown as gone. Nothing is changed and no conversation starts on another login until they read; VibeSpace reads them again by itself.';   // r3046: ONE notice while the list is unread
 const { tokenTieOf, signInPrint } = require('./login-tie.js'); // the refresh token's fingerprint, kept in MEMORY only (row B-87fd identity unit 3, r2779) + the one of the piece that tells a sign-in from the next one (row B-8764)
+const SET = require('./set-by.js'); // row B-6631: who set a value, and when, beside the value itself
 const reloginKnown = require('./relogin-known.js'); // .468: who a row's own sign-in is, as it was proved (one writer, one reader)
 const accountIdentity = require('./account-identity.js'); // PURE (row B-87fd unit 2): the ONE identity record + the ONE «same account?» comparison
 const START_WAIT_MS = 30e3;   // B-04b2: how long a start waits for the disk to say who pays it (resolveForStart), as long as for its own record
@@ -359,18 +360,35 @@ class AccountManager {
   /** WHAT NEW CONVERSATIONS OF `backend` START ON → an account's id, a third party's key's, or null: the machine's own login. THE ONE READER for a start and for a list.
    *  A KEY PAID BY USE STANDS IN A FIELD OF ITS OWN (`defaultsByUse`, by program), and that program's own field is then not there at all: a hub taken back to a release that knows no such default reads «none» and starts on the machine's own
    *  login. In its old field that release would have sent conversations there that exist, unasked. Whatever is chosen on the older hub, «none» too, writes the old field: it is the later press, and it holds here again */
-  defaultOf(backend) {
+  defaultOf(backend) { return this._defaultIn(this._state, backend); }
+  _defaultIn(list, backend) {
     const f = (this._credsOf(backend) || {}).defaultIdField; if (!f) return null;
-    return this._state[f] === undefined ? this._byUse()[backend] || null : this._state[f] || null;
+    return list[f] === undefined ? this._byUse(list)[backend] || null : list[f] || null;
   }
   _byUse(list = this._state) { const x = list.defaultsByUse; return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
   /** the fields of the programs whose default is such a key now */
   _keyedFields(list = this._state) { return listHarnesses().filter((h) => h.creds && h.creds.defaultIdField && list[h.creds.defaultIdField] === undefined && this._byUse(list)[h.id]).map((h) => h.creds.defaultIdField); }
   /** …and its one writer (`list`: the list a removal is about to land) */
-  _setDefaultOf(backend, id, list = this._state) {
-    const f = this._credsOf(backend).defaultIdField, { [backend]: was, ...rest } = this._byUse(list); void was;
-    if (isThirdParty(id)) { delete list[f]; list.defaultsByUse = { ...rest, [backend]: id }; return; }
-    list[f] = id || null; if (Object.keys(rest).length) list.defaultsByUse = rest; else delete list.defaultsByUse;
+  _setDefaultOf(backend, id, list = this._state, by = null) {
+    const f = this._credsOf(backend).defaultIdField, { [backend]: key, ...rest } = this._byUse(list), was = this._defaultIn(list, backend); void key;
+    if (isThirdParty(id)) { delete list[f]; list.defaultsByUse = { ...rest, [backend]: id }; }
+    else { list[f] = id || null; if (Object.keys(rest).length) list.defaultsByUse = rest; else delete list.defaultsByUse; }
+    this._markDefault(list, backend, was, by);
+  }
+  /** WHO CHOSE IT, AND WHEN (src/set-by.js), by program: bound to the value, so a hub that writes the one and not the other (an older release) leaves «not known». `by` null: whoever set it did not say */
+  _markDefault(list, backend, was, by) {
+    const all = list.defaultsSetBy && typeof list.defaultsSetBy === 'object' && !Array.isArray(list.defaultsSetBy) ? list.defaultsSetBy : {};
+    list.defaultsSetBy = { ...all, [backend]: SET.after(all[backend], SET.keyOf(was), SET.keyOf(this._defaultIn(list, backend)), by, Date.now()) };
+  }
+  /** a default that ends with what it named, or goes along with it: VibeSpace's own act, by one of its rules */
+  _defaultGoes(list, field, to, rule) { for (const h of listHarnesses()) if (h.creds && h.creds.defaultIdField === field) { const was = this._defaultIn(list, h.id); list[field] = to; this._markDefault(list, h.id, was, SET.hub(rule)); } }
+  /** who chose a pool's members, and who their order (none: the pool picks by itself), and when → { members, priority } for a page, each null where nobody knows */
+  _poolSaid(a) { const m = a.setBy || {}, order = Array.isArray(a.priority) ? a.priority : []; return { members: SET.told(m.members, SET.setKey(a.members)), ...(order.length || SET.markOf(m.priority) ? { priority: SET.told(m.priority, SET.keyOf(order)) } : {}) }; }
+  /** …as a page reads it, by the same field as the value → { <field>: { kind, rule?, name?, at } | null: not known }; a program whose default nobody ever set is not in it */
+  _defaultsSaid() {
+    const out = {}, all = this._state.defaultsSetBy || {};
+    for (const h of listHarnesses()) { const f = h.creds && h.creds.defaultIdField; if (typeof f !== 'string' || !f || f in out) continue; const is = this.defaultOf(h.id), m = all[h.id]; if (is || SET.markOf(m)) out[f] = SET.told(m, SET.keyOf(is)); }
+    return out;
   }
   /** every program's, by the field a page reads it under */
   _defaultsShown() { const out = {}; for (const h of listHarnesses()) { const f = h.creds && h.creds.defaultIdField; if (typeof f === 'string' && f && !(f in out)) out[f] = this.defaultOf(h.id); } return out; }
@@ -827,6 +845,7 @@ class AccountManager {
       keptSignIns: this.keptSignIns(),   // B-e381 (r4680): the kept sign-in folders still owed a wipe (id, harness, since, pools — no name)
       ...this._providersLockOf(),   // (r3886 (B), r3908 (2)) providersUnread (the store's words while HELD) or providersDamaged ({copy}: lifted EMPTY over torn bytes) — from the SAME fact the hub's refusal reads
       ...this._defaultsShown(), // defaultAccountId, defaultCodexAccountId, defaultAntigravityAccountId …
+      defaultsSetBy: this._defaultsSaid(), // …and who chose each, and when (row B-6631)
       accounts: this._rowsOf(this._state.accounts),
       homeStorage: this.homeStorage(),   // slice 1b (r11393 (a)): per account-bound harness, one storage for the machine's own login and the named homes?
       tailsGen: this.tailsGen(),   // B-ee0a: the page reuses its read of the tails only for the same word
@@ -862,7 +881,7 @@ class AccountManager {
           // loginState on a pool = its MEMBERS' worst (a pool has no login of
           // its own); the row names the member that earned it so the user can
           // act without opening the pool's Members dialog.
-          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: this._listedOf(a), memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', billedLastResort: a.billedLastResort === 'never' ? 'never' : 'allow', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
+          return { ...base, pooled: true, facts: this._factsOf(d), loggedIn: d.state === 'read' ? !!info.loggedIn : null, email: info.email || null, subscriptionType: info.subscriptionType || null, current: cur, currentName: curAcct?.name || null, members: this._listedOf(a), memberOptions: this.poolMembersShown(a.id), auto: true, priority: Array.isArray(a.priority) ? a.priority.slice() : [], setBy: this._poolSaid(a), placement: Array.isArray(a.priority) && a.priority.length ? 'priority' : 'automatic', hot: !!a.hot, crossProvider: a.crossProvider === 'allow' ? 'allow' : 'never', billedLastResort: a.billedLastResort === 'never' ? 'never' : 'allow', fallbackProviders: this.fallbackListRowsOf(a.id), fallbackStatus: (() => { try { const r = this._fallbackStatusOf ? this._fallbackStatusOf(a.id) : null; return Array.isArray(r) && r.length ? r : null; } catch { return null; } })(), currentProvider: cur ? this._providerBrief(this.memberProviderOf(cur)) : null, hotSupported: capsOf(backend).hotSwitch === 'verified', supported: !this._credsOf(backend).keychainSensitive || this.poolSupported(), loginState: this.poolLoginStateShown(a.id) };
         }
         if (type === 'subscription') {
           // ONE branch for every harness (S2): the descriptor's parseAuth reads
@@ -2024,7 +2043,7 @@ class AccountManager {
         for (const a of rows) list.accounts.push({ ...a });
         // Defaults only when the referenced account actually landed and none is set
         // locally — an import must not silently re-route existing sessions' billing.
-        for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) if (v && !list[k] && !this._keyedFields(list).includes(k) && list.accounts.some((a) => a.id === v)) list[k] = v;   // (`_keyedFields`: a key paid by use is set there)
+        for (const [k, v] of this._defaultIdFields().map((f) => [f, bundle[f]])) if (v && !list[k] && !this._keyedFields(list).includes(k) && list.accounts.some((a) => a.id === v)) this._defaultGoes(list, k, v, 'import');   // (`_keyedFields`: a key paid by use is set there)
       } };
       for (const { id } of rows) {
         const a = this.get(id); if (!a) continue;
@@ -2168,7 +2187,7 @@ class AccountManager {
     const foldedCheck = from.oatCheck || null;
     if (!into.oatEnc && from.oatEnc) { this._oatSaveIdentity(into, Date.now()); into.oatEnc = from.oatEnc; into.oatMintedAt = from.oatMintedAt; if (!into.oatShape && from.oatShape) { into.oatShape = from.oatShape; if (from.oatShapeSource) into.oatShapeSource = from.oatShapeSource; if (from.oatShapeAt) into.oatShapeAt = from.oatShapeAt; } into.oatCheck = { state: 'pending', since: Date.now(), gen: into.oatMintedAt }; }
     if (!into.note && from.note) into.note = from.note;
-    if (this._state.defaultAccountId === fromId) this._state.defaultAccountId = intoId;
+    if (this._state.defaultAccountId === fromId) this._defaultGoes(this._state, 'defaultAccountId', intoId, 'folded');
     this._state.accounts = this._state.accounts.filter((x) => x.id !== fromId);
     this._oatFileFacts.delete(fromId);
     // the MERGE carries the tie onto the survivor: its folder now holds the folded sign-in (r2915). …THAT SIGN-IN's OWN PROOF WITH IT (.468) and nothing else: a fold that brought none leaves the survivor's tie
@@ -2454,10 +2473,10 @@ class AccountManager {
     const owes = wipes ? { id, harness: this._acctBackend(a), since: Date.now(), pools: 0, ...(this._providerKeyOf(goneProvider) ? { provider: this._providerKeyOf(goneProvider) } : {}) } : null;
     const goes = (list) => {
       const at = list.accounts.findIndex((x) => x.id === id); if (at >= 0) list.accounts.splice(at, 1);
-      for (const f of this._defaultIdFields()) if (list[f] === id) list[f] = null; // every harness's default field
+      for (const f of this._defaultIdFields()) if (list[f] === id) this._defaultGoes(list, f, null, 'account-gone'); // every harness's default field
       // (row B-6631) …and a pool that has nobody left by it: no new conversation could start there. The page says both before the press (src/lib/manage-agents.js _afterWords)
       const here = (m) => list.accounts.some((x) => x.id === m), empty = (p) => { const own = p && this._acctType(p) === 'pooled' ? listedOf(p) : null; return !!own && own.includes(id) && !own.some(here); };
-      for (const f of this._defaultIdFields()) if (empty(list.accounts.find((x) => x.id === list[f]))) list[f] = null;
+      for (const f of this._defaultIdFields()) if (empty(list.accounts.find((x) => x.id === list[f]))) this._defaultGoes(list, f, null, 'pool-empty');
       if (owes) { this._dropKept(id, list); this._keptRows(list).push({ ...owes }); }
     };
     // 主开发 r4168 (MUST 1): a row that held a sign-in is OFF THE FILE before its pools are healed and its folder wiped (a kill after the wipe never brings it back with its sign-in and its pools). Till then
@@ -2637,6 +2656,7 @@ class AccountManager {
       let refs = true;
       try { refs = (Array.isArray(pool.members) && pool.members.includes(removedId)) || this._poolLinksReading(pool, removedId) > 0; } catch { refs = true; }   // (r5260) the links' own read: an unread link counts
       try {
+        const was = [SET.setKey(pool.members), SET.keyOf(pool.priority || [])];
         if (Array.isArray(pool.members) && pool.members.includes(removedId)) {
           const rest = pool.members.filter((m) => m !== removedId);
           // NEVER null out the list (review finding, high stakes): null/empty
@@ -2648,6 +2668,7 @@ class AccountManager {
           if (rest.length) pool.members = rest;
         }
         if (Array.isArray(pool.priority)) pool.priority = pool.priority.filter((m) => m !== removedId); // a deleted account has no place in the manual order
+        if (pool.setBy) { const m = SET.carried(pool.setBy.members, was[0], SET.setKey(pool.members)), p = SET.carried(pool.setBy.priority, was[1], SET.keyOf(pool.priority || [])); pool.setBy = { ...(m ? { members: m } : {}), ...(p ? { priority: p } : {}) }; }   // (row B-6631: who chose the rest stays who chose it)
         const alive = this.poolMembers(pool.id);
         const aliveSame = alive.filter((m) => sameProv(m.id)); // (q-055 M2) the deleted member's OWN provider only
         this._movesTurnBack(pool, removedId, (sessKey) => { if (alive.length) this._unplace(pool, sessKey, removedId, removedProvider); });   // B-f8f8: a move onto it that has not landed is not made; one whose rename is behind it already is read below as any link that names it
@@ -2701,7 +2722,7 @@ class AccountManager {
   // is derived from the account; when clearing (id null) the caller passes it.
   // A THIRD PARTY'S KEY MAY BE THE DEFAULT (row B-6631, the owner 2026-12-30: «ONLY by the person's own press; it costs by use; nothing ever moves there by itself, a pool never falls onto it»). It is a program's default by its
   // provider's id, so `backend` says whose (one key may serve several). The route takes it from a person alone (src/server/account-usage-routes.js); what it means for a start is src/ws-create.js's (`byUse`).
-  setDefault(id, backend = 'claude') {
+  setDefault(id, backend = 'claude', { by = null } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     let be = backend;
     if (id != null && isThirdParty(id)) {
@@ -2714,7 +2735,7 @@ class AccountManager {
       if (this.nobodyIn(id)) throw emptyPool(a);   // (row B-6631) no new conversation could start
       be = this._acctBackend(a);
     }
-    this._setDefaultOf(be, id || null); // per-harness default-account field (S2)
+    this._setDefaultOf(be, id || null, this._state, by); // per-harness default-account field (S2)
     this._save();
     this._notify();
   }
@@ -2729,7 +2750,7 @@ class AccountManager {
     for (const h of listHarnesses()) {
       const id = h.creds && h.creds.defaultIdField ? this.defaultByUse(h.id) : null; if (!id) continue;
       const p = this.providerRecordOf(id); if (p && p.known !== false && providerServesHarness(p, h.id)) continue;
-      this._setDefaultOf(h.id, null); out.push({ backend: h.id, id });
+      this._setDefaultOf(h.id, null, this._state, SET.hub('key-gone')); out.push({ backend: h.id, id });
     }
     if (out.length) { this._save(); for (const x of out) console.log(`[accounts] ${x.backend}: its default ${x.id} is gone or no longer for it — new conversations start on what each machine is signed in as`); }
     return out;
@@ -4576,7 +4597,7 @@ class AccountManager {
     return { id, current: subId, name: target.name, swept };
   }
 
-  createPool({ name, members, backend = 'claude' } = {}) {
+  createPool({ name, members, backend = 'claude' } = {}, { by = null } = {}) {
     this._refuseWhileHeld();   // r2947 (2) / r3043: an adding or changing act over a list that could not be read is refused by name
     const be = backend || 'claude';
     if (!capsOf(be).pool || !this._credsOf(be)) throw new Error('pooling is not supported for backend ' + be); // unknown ids throw in harnessOf
@@ -4591,6 +4612,7 @@ class AccountManager {
     // auto:true ALWAYS (2026-09-28): the whole-pool manual switch is retired — a pool is
     // placed automatically or by its manual `priority` list (empty = automatic)
     const a = { id, name: String(name || '').trim().slice(0, 60) || 'Pool', type: 'pooled', backend: be, members: begins ? [NOBODY] : members ? members.slice(0, 40) : null, auto: true, priority: [], hot: false, createdAt: Date.now() };
+    a.setBy = { members: SET.mark(SET.setKey(a.members), by, a.createdAt) };   // (row B-6631: who chose who is in it; the order is VibeSpace's own until somebody makes one)
     this._state.accounts.push(a);
     this._save();
     if (begins) { this._notify(); return { id, current: null }; }   // …so no link is made: its first member's save makes it (updatePool)
@@ -4615,7 +4637,7 @@ class AccountManager {
   // membership narrows. `auto` is ALWAYS true now: a pool is placed automatically
   // or by its priority, never pinned by hand as a whole — `auto:false` is ignored
   // (said once in the journal; the record keeps `auto` for old clients).
-  updatePool(id, { members, membersOpened, auto, hot, priority, priorityOpened, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null } = {}) {
+  updatePool(id, { members, membersOpened, auto, hot, priority, priorityOpened, crossProvider, fallbackProviders, crossProviderOpened, fallbackProvidersOpened, billedLastResort, billedLastResortOpened, boundMove, boundMoveOpened } = {}, { chooseMember = null, by = null } = {}) {
     const a = this.get(id);
     if (!a || this._acctType(a) !== 'pooled') throw new Error('not a pooled account');
     this.startsAskAgain();   // row B-04b2: a start that is on its way is judged by what stands here now
@@ -4708,6 +4730,10 @@ class AccountManager {
     }
     // a narrowed membership prunes the order (a removed member has no place in it)
     if (Array.isArray(a.priority) && a.priority.length) { const m = this.poolMembership(id); a.priority = a.priority.filter((x) => m.includes(x)); }
+    // WHO CHOSE THE MEMBERS, WHO THEIR ORDER, AND WHEN (row B-6631; src/set-by.js): a list that says the same as before keeps its author, and an order that only lost whoever was taken out keeps the one who made it
+    { const had = was.setBy && typeof was.setBy === 'object' ? was.setBy : {}, at = Date.now(), m0 = SET.setKey(was.members), m1 = SET.setKey(a.members), p0 = SET.keyOf(was.priority || []), p1 = SET.keyOf(a.priority || []);
+      const order = p0 === p1 ? had.priority : priority === undefined ? SET.carried(had.priority, p0, p1) : SET.mark(p1, by, at);
+      if (m0 !== m1 || p0 !== p1) a.setBy = { members: m0 === m1 ? had.members : SET.mark(m1, by, at), ...(order ? { priority: order } : {}) }; if (a.setBy && !a.setBy.members) delete a.setBy.members; }
     } catch (e) { for (const k of Object.keys(a)) delete a[k]; Object.assign(a, was); throw e; }
     const changed = JSON.stringify(a) !== JSON.stringify(was);   // (r17233) nothing changed: nothing is written, nobody is told
     if (changed) this._save();

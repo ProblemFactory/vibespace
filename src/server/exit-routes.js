@@ -582,11 +582,11 @@ app.get('/api/hosts/:id/agent-tools', (req, res) => looked(req, res, 'tools', as
       t.current = !!(t.present && local && t.sha256 === local);
       delete t.sha256;
     }
-    return { ...st, keptOff: hosts.toolsKeptOff ? hosts.toolsKeptOff(req.params.id) : null };
+    return { ...st, keptOff: hosts.toolsKeptOff ? hosts.toolsKeptOff(req.params.id) : null, keptOffBy: hosts.toolsKeptOffBy ? hosts.toolsKeptOffBy(req.params.id) : null };
 }));
 // A COMPUTER THAT STAYS FREE OF THEM (row B-6631; the owner, 2026-12-30: one that others use too): the tick beside «Remove» keeps it so (`keepOff`, once they are off: no conversation installs them there again); an install by a
 // person's hand ends it. On disk before the answer, and every page is told → true when it answered
-const toolsMark = async (res, id, off) => { if (!off && !(hosts.toolsKeptOff && hosts.toolsKeptOff(id))) return false; hosts.keepToolsOff(id, off); bcastAll({ type: 'hosts-updated' }); return notDurable(res); };
+const toolsMark = async (res, id, off) => { if (!off && !(hosts.toolsKeptOff && hosts.toolsKeptOff(id))) return false; hosts.keepToolsOff(id, off, { by: require('./who-set.js').ofReq(res.req, { sessions: activeSessions, idOf: addressableId }) }); bcastAll({ type: 'hosts-updated' }); return notDurable(res); };
 app.post('/api/hosts/:id/agent-tools/install', async (req, res) => {
   // Same master-switch guard as the local /api/agent-hooks/install — the
   // remote twin must not silently contradict a pristine-CLI state either.

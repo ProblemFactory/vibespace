@@ -12,6 +12,7 @@
  *   target the same host (session records carry `host`).
  */
 
+const SETBY = require('./set-by.js'); // row B-6631: who keeps a computer free of VibeSpace's tools, and since when
 const fs = require('fs');
 const { readWholeSync, readExactSync, readExact } = require('./read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const COPY_STAT_MS = 3000;   // B-1309 step A: what a window's first page waits for the one look that says whose it is (copyIsOfAnother)
@@ -842,9 +843,11 @@ class HostManager {
   /** A COMPUTER THAT STAYS WITHOUT VIBESPACE'S OWN TOOLS (row B-6631; the owner, 2026-12-30: one that others use too): a person took them off and said so. `toolsOff` = when, on its record; read at each start of a
    *  conversation there (src/ws-create.js: as with the master switch off, for this machine alone) and by the shared folders' round; ended by an install by hand. → when, or null (a held list: not known, null) */
   toolsKeptOff(id) { const h = this._unread ? null : this._state.hosts.find((x) => x.id === id); return (h && h.toolsOff && Number(h.toolsOff.at)) || null; }
-  keepToolsOff(id, on) {
+  /** …and who keeps it so → what a page reads (src/set-by.js told): { kind, name?, at } | null: not kept so, or set before this was written down */
+  toolsKeptOffBy(id) { const h = this._unread ? null : this._state.hosts.find((x) => x.id === id); return h && h.toolsOff ? SETBY.told(h.toolsOff.setBy, 'off') : null; }
+  keepToolsOff(id, on, { by = null } = {}) {
     this._refuseIfUnread('changing whether VibeSpace installs its tools on a machine');
-    const h = this.get(id); if (on) h.toolsOff = { at: Date.now() }; else delete h.toolsOff;
+    const h = this.get(id); const at = Date.now(); if (on) h.toolsOff = { at, setBy: SETBY.mark('off', by, at) }; else delete h.toolsOff;
     this._save(); return h;
   }
   /** The row's "last run" — throttled like the dial facts (one write per machine per 60 s; a crash loses ≤ 60 s of

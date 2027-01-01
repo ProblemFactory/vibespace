@@ -67,7 +67,7 @@ const CAP_WORDS = Object.freeze({ tools: i18nKey('Tools'), vision: i18nKey('Imag
 // `tested` (lane lg-providers U4) = the last Test's verdict per harness { <harness>: { verdict, at } }
 // `note` (row B-6631) = what the PERSON wrote beside it, one line; `programs` = which agents may use this key, as the person chose it: null = nobody chose,
 // every agent it fits; a list, also an empty one = those alone (what a provider CAN serve stays the interface's word, `fits`)
-const PROVIDER_FIELDS = Object.freeze(['id', 'kind', 'label', 'preset', 'baseUrl', 'auth', 'keyRef', 'models', 'defaultModel', 'aliases', 'modelsSource', 'listedBy', 'fetchedAt', 'lastTestAt', 'tail', 'createdAt', 'wire', 'tested', 'note', 'programs']);
+const PROVIDER_FIELDS = Object.freeze(['id', 'kind', 'label', 'preset', 'baseUrl', 'auth', 'keyRef', 'models', 'defaultModel', 'aliases', 'modelsSource', 'listedBy', 'fetchedAt', 'lastTestAt', 'tail', 'createdAt', 'wire', 'tested', 'note', 'programs', 'programsBy']);
 const NOTE_MAX = 120;   // as an account's own (src/accounts.js setNote)
 const noteOf = (s) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX).trim() : '') || null;
 const MODEL_FIELDS = Object.freeze(['id', 'label', 'context', 'caps']);
@@ -202,6 +202,7 @@ function normalizeProvider(raw) {
     tail: typeof r.tail === 'string' && TAIL_RE.test(r.tail) ? r.tail : null, createdAt: when(r.createdAt),
     wire: WIRES.includes(r.wire) ? r.wire : null,
     tested: testedOf(r.tested), note: noteOf(r.note), programs: programsOf(r.programs),
+    programsBy: r.programsBy && typeof r.programsBy === 'object' && !Array.isArray(r.programsBy) ? r.programsBy : null,   // row B-6631: who chose them, and when; its shape is src/set-by.js's, read by whoever tells it. None: nobody knows
   };
 }
 /** the chosen agents, each once, in the order of FIT_HARNESSES (a name nobody knows is dropped); anything that is no list = nobody chose */
@@ -664,7 +665,7 @@ module.exports = {
   KINDS, KIND_IDS, AUTHS, MODELS_SOURCES, LISTED_BY, CAPS, CAP_WORDS, PROVIDER_FIELDS, MODEL_FIELDS, PRESETS, ACCOUNT_PRESETS,
   ID_PATTERNS, ID_MAX, LABEL_MAX, CONTEXT_MAX, MODELS_MAX, MODEL_ERRORS,
   kindOf, presetOf, accountProviderId, listerOf, parseContext, formatContext, validateModelRow, normalizeModelRow, validateModels,
-  normalizeProvider, validateProvider, listedRows, withListed, sameModel, namedModel, MODEL_NAME_MAX, resolveModel, servesModel, goesAlong, listHas, modelsOf, sourceOf,
+  normalizeProvider, validateProvider, programsOf, listedRows, withListed, sameModel, namedModel, MODEL_NAME_MAX, resolveModel, servesModel, goesAlong, listHas, modelsOf, sourceOf,
   MENU_EMPTY, menuOf, resolvePick, REFRESH, LISTABLE_KINDS, REFRESH_WORDS, modelsEndpointOf, refreshable, refreshVerdict, authHeaders, parseListed,
   SHIPPED, SHIPPED_AT, shippedOf, REGIONS, REGION_WORDS, FIT_HARNESSES, fits, fitsHarness, mayUse, servesHarness, validatePrograms, FIT_WORDS, WIRES, NOTE_MAX, noteOf,
   keyEntryOf, keyRefOf, providerOfKeyRef, validateKey, tailOf, draftOf, KEY_ERRORS, rosterRowsOf, rowsNotFor, ownNetworkUrl, SPAWN_HARNESSES, conversationsOn,

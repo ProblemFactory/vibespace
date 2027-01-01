@@ -4553,7 +4553,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
    A card lays itself out by its OWN width, never by where it stands, and MORE ROOM NEVER SHOWS LESS (scripts/test-account-folds.mjs): under 320 px each row is one line, folded, and opens at a press · from 320 px two lines · from 790 px one, with each machine's
    version in the head. The head has two lines under 500 px, else one. ONE LINE BEGINS WHERE A LONG NAME IS WHOLE ON IT («Side projects & long-running research», 230 px with its pool): from 720 px it was whole on two
    lines, broken on one, and whole again far wider. THE SIDE PANEL'S NORMAL CARD IS 200 px: 260 px of panel, less the rail and the list's own scroll bar */
-.prog-card { --c-ring: 66px; --c-cap: 62px; --c-flags: 84px; --c-days: 44px; --c-week: 48px; --c-today: 46px; --c-acts: 48px; --gap: 8px; --ring: 26px; --ring-track: color-mix(in srgb, var(--text) 9%, transparent); --hole: var(--bg-input);
+.prog-card { --c-ring: 66px; --c-cap: 62px; --c-flags: 84px; --c-days: 44px; --c-week: 48px; --c-today: 46px; --c-acts: 64px; --gap: 8px; --ring: 26px; --ring-track: color-mix(in srgb, var(--text) 9%, transparent); --hole: var(--bg-input);
   container: prog / inline-size; min-width: 0; padding: 4px 8px 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-input); }
 /* (the scroll bar's place is kept: a narrower form makes the page shorter, and a bar that went and came with it would throw the cards from one form into the other and back) */
 #all-sessions-list:has(> .agents-dialog-body), .agents-dialog > .agents-dialog-body { scrollbar-gutter: stable; }
@@ -4598,6 +4598,16 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .ob-cli-unregistered { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
 .prog-pop .ob-cli-copies > summary { display: none; }
 .prog-pop .tech-fold { margin: 0; max-width: 100%; }
+/* WHO SET THIS (src/lib/who-set.js): a small quiet sign close before the star, behind a list, at the end of a line; the last column of a row keeps its place for one */
+.acct-icon.who-set { flex: none; width: 16px; height: 24px; color: var(--text-dim); }
+.acct-icon.who-set svg { width: 12px; height: 12px; }
+.acct-key-actions > .who-set { margin-right: -4px; }
+:is(.prog-card, .prog-pop) .acct-icon.who-set { width: 16px; color: var(--text-dim); } :is(.prog-card, .prog-pop) .acct-icon.who-set:hover { color: var(--text); }
+:is(.pool-place-opt, .pool-mem-all) > .who-set { margin-left: auto; align-self: center; } :is(.who-uses-lead, .row-head-line) > .who-set { display: inline-flex; margin-left: 4px; vertical-align: middle; height: 18px; }
+.who-pop { padding: 8px 12px; font-size: 12px; max-width: min(300px, calc(100vw - 16px)); }
+.who-pop-about { margin-bottom: 4px; font-size: 11px; color: var(--text-dim); }
+.who-pop-who { display: flex; align-items: center; gap: 6px; color: var(--text); overflow-wrap: anywhere; } .who-pop-who > svg { flex: none; color: var(--text-secondary); }
+.who-pop-when { margin-top: 2px; padding-left: 18px; font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .copies-pop { max-width: min(440px, calc(100vw - 16px)) !important; padding: 10px 12px !important; font-size: 11px; }
 
 /* (an amber icon is drawn toward the text's colour, so that it can be seen in the light themes too) */
@@ -4941,7 +4951,7 @@ button.pool-mark:hover > i { transform: scale(1.2); }
   .acct-key-row:hover > .acct-open, .acct-open:focus-visible { opacity: 1; }
   .acct-key-row.is-open > .acct-open svg { transform: rotate(90deg); }
   .acct-key-actions { margin-left: 0; }
-  .acct-key-actions .acct-icon { width: clamp(16px, 16px + .1 * (100cqi - 141px), 20px); }
+  .acct-key-actions .acct-icon { width: clamp(16px, 16px + .1 * (100cqi - 141px), 20px); } .acct-key-row:not(.is-open) .who-set { display: none; }   /* (who set it: on the line that is open) */
   .acct-flag { min-width: 20px; }
   .acct-flag:has(> b) { padding: 0 3px; gap: 2px; }
   .acct-flag[data-f="reset"] { padding: 0; } .acct-flag[data-f="reset"] > b { padding: 0 4px; font-size: 10px; line-height: 14px; }
@@ -5031,12 +5041,12 @@ button.pool-mark:hover > i { transform: scale(1.2); }
 }
 /* a finger's targets: the star, the «…», what tells and what acts */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) {
-  .prog-card { --c-acts: 80px; }
+  .prog-card { --c-acts: 104px; }
   .acct-key-actions { margin: -10px -8px -10px 0; }
   :is(.prog-card, .agents-tools, .mach-line, .prog-pop, .agents-machine-sec) .acct-icon { width: 40px; height: 44px; font-size: 16px; }
   .prog-card .acct-icon.prog-ver { height: 24px; font-size: 11px; }
   .prog-acts { margin: -8px -8px -8px 0; }
-  .acct-flag { min-width: 30px; font-size: 14px; }
+  .acct-flag { min-width: 30px; font-size: 14px; } :is(.prog-card, .prog-pop) .acct-icon.who-set { width: 28px; }
   .acct-flags { overflow: visible; flex-wrap: nowrap; }
   .pool-rest > .pool-mark, .acct-pool-marks.is-many > .pool-rest > .pool-mark { width: 34px; } .pool-mark { height: 40px; }
   .pool-mark > i { width: 18px; height: 18px; } .pool-mark.is-now { padding-left: 8px; font-size: 12px; }

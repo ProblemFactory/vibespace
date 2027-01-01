@@ -14,6 +14,7 @@ const path = require('path');
 const crypto = require('crypto');
 const MP = require('../model-providers.js');
 const SB = require('../secret-box.js');
+const SET = require('../set-by.js');   // row B-6631: who chose which agents may use a key, and when
 const SR = require('../store-read.js');
 const HOLD = require('../store-read-hold.js');   // B-f276 family (主开发 r3000 / r3019): providers.json under the store-read law
 const PROVIDERS_SHAPE = (v) => !!v && typeof v === 'object' && !Array.isArray(v) && (v.providers === undefined || Array.isArray(v.providers));
@@ -38,7 +39,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
   let said = {}, saidHeld = false;
   try { const v = JSON.parse(fs.readFileSync(saidFile, 'utf-8')); if (v && v.said && typeof v.said === 'object' && !Array.isArray(v.said)) said = v.said; } catch (e) { saidHeld = !!(e && e.code && e.code !== 'ENOENT'); if (!e || e.code !== 'ENOENT') log(`[providers] providers-said.json could not be read (${(e && e.code) || 'its text is not JSON'}): a note or a choice of agents that an older release dropped is not given back`); }
   const older = (r) => !!r && typeof r === 'object' && !('note' in r) && !('programs' in r) && Object.hasOwn(said, String(r.id)) ? { ...r, ...said[String(r.id)] } : r;
-  const saidOf = () => Object.fromEntries(records.filter((r) => r.note || r.programs).map((r) => [r.id, { note: r.note, programs: r.programs }]));
+  const saidOf = () => Object.fromEntries(records.filter((r) => r.note || r.programs || r.programsBy).map((r) => [r.id, { note: r.note, programs: r.programs, ...(r.programsBy ? { programsBy: r.programsBy } : {}) }]));
   let saidAt = JSON.stringify(said);
   /** a read value's records — each normalized and validated (a record that fails is skipped BY NAME, never half-read) */
   const load = (raw) => {
@@ -206,7 +207,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
      *  key → the key sealed in the vault FIRST, then the record written. Refused whole, by field, before anything is kept:
      *  an unknown preset, a bad key (an Anthropic subscription login by name), a preset that needs an address and has none,
      *  any record error; a locked / absent vault ⇒ its code, nothing written. */
-    add(input = {}) { return one(async () => {
+    add(input = {}, { by = null } = {}) { return one(async () => {
       const h = heldNo('adding a model provider'); if (h) return h;
       const i = input && typeof input === 'object' ? input : {};
       const shipped = MP.shippedOf(i.preset);
@@ -217,7 +218,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       // a preset's address is VibeSpace's, at the add as at the patch (the region picks among its own)
       if (!shipped.baseRequired && typeof i.baseUrl === 'string' && i.baseUrl.trim()) errors.push({ field: 'baseUrl', code: 'base-url-fixed' });
       const id = `pv-${crypto.randomBytes(6).toString('hex')}`;
-      const raw = { ...draft, id, keyRef: MP.keyRefOf(id), tail: MP.tailOf(i.key), createdAt: now(), note: i.note, ...(i.programs === undefined ? {} : { programs: i.programs }) };
+      const raw = { ...draft, id, keyRef: MP.keyRefOf(id), tail: MP.tailOf(i.key), createdAt: now(), note: i.note, ...(i.programs === undefined ? {} : { programs: i.programs, programsBy: SET.mark(SET.setKey(MP.programsOf(i.programs)), by, now()) }) };
       errors.push(...MP.validateProvider(raw), ...MP.validatePrograms(raw, i.programs === undefined ? null : i.programs));
       if (errors.length) return { ok: false, code: 'invalid', errors };
       const sealed = seal(id, i.key);
@@ -246,7 +247,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
     /** the roster's rename / its note / which agents may use it / the default model / a SELF-HOSTED one's address or interface — validated whole like put.
      *  A new address sends the sealed key somewhere new: it is taken only WITH the key pasted again (`key` — the person
      *  shows they hold it, as an add does), and only where the preset lets the person name an address (adversarial read r1). */
-    patch(id, change = {}) { return one(async () => {
+    patch(id, change = {}, { by = null } = {}) { return one(async () => {
       const h = heldNo('changing a model provider'); if (h) return h;
       const p = thirdParty(id);
       if (!p) return { ok: false, code: MP.presetOf(id) ? 'built-in' : 'unknown' };
@@ -256,7 +257,7 @@ function create({ dataDir, catalogOf = () => null, log = (m) => console.warn(m),
       const errors = [];
       if (moves && !(shipped && shipped.baseRequired)) errors.push({ field: typeof c.baseUrl === 'string' ? 'baseUrl' : 'wire', code: 'base-url-fixed' });
       if (moves && shipped && shipped.baseRequired) errors.push(...MP.validateKey(c.key));
-      const raw = { ...p, ...(typeof c.label === 'string' ? { label: c.label } : {}), ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl.trim() || null } : {}), ...(typeof c.defaultModel === 'string' ? { defaultModel: c.defaultModel } : {}), ...(typeof c.wire === 'string' ? { wire: c.wire } : {}), ...(c.note === undefined ? {} : { note: c.note }), ...(c.programs === undefined ? {} : { programs: c.programs }) };
+      const raw = { ...p, ...(typeof c.label === 'string' ? { label: c.label } : {}), ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl.trim() || null } : {}), ...(typeof c.defaultModel === 'string' ? { defaultModel: c.defaultModel } : {}), ...(typeof c.wire === 'string' ? { wire: c.wire } : {}), ...(c.note === undefined ? {} : { note: c.note }), ...(c.programs === undefined ? {} : { programs: c.programs }), ...(c.programs === undefined ? {} : { programsBy: SET.after(p.programsBy, SET.setKey(p.programs), SET.setKey(MP.programsOf(c.programs)), by, now()) }) };
       errors.push(...MP.validateProvider(raw), ...(c.programs === undefined ? [] : MP.validatePrograms(raw, c.programs)));
       if (shipped && shipped.baseRequired && !raw.baseUrl) errors.push({ field: 'baseUrl', code: 'base-url' });
       if (errors.length) return { ok: false, code: 'invalid', errors };
