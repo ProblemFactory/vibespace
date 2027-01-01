@@ -20,7 +20,7 @@ const CX = mod('src/adapters/codex.js'), SS = mod('src/session-store.js'), HANDE
 const RELS = ['src/view-list.js', 'src/session-store.js', 'src/normalizers.js', 'src/transcript-service.js', 'src/ws-handler.js', 'src/routes/sessions.js'];
 const KEYS = ['VL', 'SS', 'N', 'TS', 'WSH', 'RT'];
 const REAL = Object.fromEntries(RELS.map((rel, i) => [KEYS[i], mod(rel)]));
-const warmBy = (S) => { CLAUDE.store.warmTranscript = S.warmSessionJsonlAsync; CLAUDE.store.warmTaskState = S.warmSessionJsonlAsync; CLAUDE.store.letTailGo = S.letTailGo; };   // the harness warms the store the hub under test reads
+const warmBy = (S) => { CLAUDE.store.warmTranscript = (id, cwd, opts) => S.warmSessionJsonlAsync(id, cwd, { ...(opts || {}), steps: 'behind' }); CLAUDE.store.warmTaskState = S.warmSessionJsonlAsync; CLAUDE.store.letTailGo = S.letTailGo; };   // the harness warms the store the hub under test reads, as src/harnesses/claude.js has it: a window waits for no look for the steps
 const CWD = path.join(HOME, 'work', 'lighthouse'), BUF = path.join(HOME, 'buffers');
 
 /** what a scene sets, and what it reads back: `asked` = the ops sent to the worker; `standIn` = (op, payload) → an answer in its place; `small` = the bound of a file's end; the cards of the browser in hand
