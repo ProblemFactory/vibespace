@@ -3,7 +3,7 @@
  * codex-merge.js — WHAT THE SEVERAL TELLINGS OF ONE CODEX CONVERSATION COME TO (moved here whole from src/codex-session-store.js, row B-333c) ⇒ kb-file-structure «src/codex-merge.js».
  *
  * A conversation of Codex's is told by its files (a fork's parent, each file that a take-back began, its own), and, while a window runs it, by our wrapper's lines beside them. `mergeCodexRecords` gives one list in the order of time, in which each thing stands once:
- *   · whose file a record is from goes with it, and where a file was left for a later one it ends (`tagRecordThread`, `cutRecordsAtOrdinal`);
+ *   · whose file a record is from goes with it, and where a file was left for a later one it ends (`tagRecordThread`, `cutPlace`, `cutRecordsAtOrdinal`);
  *   · a record told twice is known by its fingerprint within its turn; the person's message by its id, or by its words, one copy of ours for one of the program's (`userTwinKeys`); what the agent said by what it says (`agentsCopies`).
  * This file is PURE: no file, no clock but the slices' own. Who reads the files: src/codex-session-store.js, src/transcript-worker.js, src/codex-record-source.js.
  */
@@ -15,6 +15,46 @@ const { turnOfItem, opensTurn, saidOf, cutOff, saidTooEarly, TOLD_TWICE } = requ
 function cutRecordsAtOrdinal(records, untilOrdinal) {
   if (!Number.isInteger(untilOrdinal)) return records;
   return (records || []).filter((r) => !Number.isInteger(r?.ordinal) || r.ordinal < untilOrdinal);
+}
+
+/** B-437e unit 1 B1 — CUT BEFORE TAIL: where an EARLIER file ends for a history that went on from inside it. `cut` = { untilOrdinal,
+ *  endOffset } — the first ordinal that is no longer part of it, and (Codex 0.177.3) that record's byte place. The place is taken where
+ *  it fits: a line begins there and carries that ordinal (or a later one). Anything else — the file's end, no place given (an older
+ *  Codex), a file written over — is looked for from the file's end backwards, a slab at a time, to the last record below the bound; a
+ *  record with no ordinal ends nothing. No record below the bound: the first one that carries an ordinal is the end. ONE RULE FOR EVERY ROAD: a generator that asks for
+ *  bytes ({ at, len } → a Buffer), driven by cutPlaceSync (a worker, the synchronous road) and by the sliced read's own handle. */
+const CUT_SLAB = 1 << 20, CUT_HEAD = 512, CUT_LINE_MAX = 32 * 1048576;
+function* cutPlace(size, { untilOrdinal = null, endOffset = null } = {}) {
+  const bound = Number.isInteger(untilOrdinal) ? untilOrdinal : null;
+  /** the ordinal of the line that begins at `at` — its head alone where the record starts as Codex writes it, else the whole line */
+  function* ordinalAt(at) {
+    const head = (yield { at, len: Math.min(CUT_HEAD, size - at) }).toString('latin1');
+    const m = /^\{"timestamp":"[^"\\]*","ordinal":(\d+)[,}]/.exec(head);
+    if (m) return Number(m[1]);
+    for (let len = CUT_HEAD * 8; ; len = Math.min(len * 8, CUT_LINE_MAX)) {
+      const buf = yield { at, len: Math.min(len, size - at) }, nl = buf.indexOf(10);
+      if (nl === -1 && len < size - at && len < CUT_LINE_MAX) continue;
+      try { const r = JSON.parse(buf.toString('utf8', 0, nl === -1 ? buf.length : nl)); return Number.isInteger(r && r.ordinal) ? r.ordinal : null; } catch { return null; }
+    }
+  }
+  if (Number.isInteger(endOffset) && endOffset >= 0 && endOffset < size) {
+    const begins = endOffset === 0 || (yield { at: endOffset - 1, len: 1 })[0] === 10;
+    if (begins) { const o = yield* ordinalAt(endOffset); if (o !== null && (bound === null || o >= bound)) return endOffset; }
+  }
+  if (bound === null) return size;
+  let end = size;
+  for (let hi = size; hi > 0;) {   // the lines that begin in [lo, hi), the last one first
+    const lo = Math.max(0, hi - CUT_SLAB), from = Math.max(0, lo - 1), buf = yield { at: from, len: hi - from };
+    for (let i = buf.length - 1; i >= -1; i--) {
+      i = i < 0 ? -1 : buf.lastIndexOf(10, i);
+      if (i === -1 && from > 0) break;      // no line begins before this in the slab
+      const at = from + i + 1;
+      if (at < hi && at >= lo && at < size) { const o = yield* ordinalAt(at); if (o !== null) { if (o < bound) return end; end = at; } }
+      if (i === -1) break;
+    }
+    hi = lo;
+  }
+  return end;
 }
 
 /** Per-record FILE provenance for a merged read. CodexSessionMessages
@@ -606,7 +646,7 @@ function* mergeCodexRecordsSteps(historyRecords, liveRecords) {
 }
 
 module.exports = {
-  cutRecordsAtOrdinal, tagOne, tagRecordThread, recordThreadOf, RECORD_THREAD_KEY,
+  cutPlace, cutRecordsAtOrdinal, tagOne, tagRecordThread, recordThreadOf, RECORD_THREAD_KEY,
   recordFingerprint, userTwinKeys, userRecordIdentity, codexRecordIdentity, userContentKey, retractionIdOf, USER_RETRACTION_EVENT,
   mergeCodexRecords, mergeCodexRecordsAsync, mergeCounts, mergeWalk, decorateForSort,
 };

@@ -428,7 +428,7 @@ const ok = (n, c, e) => { if (typeof c !== 'boolean') throw new TypeError(`ok: i
 // IDENTICAL token_count (same last_token_usage, same cumulative total). The
 // walker dedups on rid (`rid === cur.lastRid`); the first cut of
 // _threadUsageMeta did not — it stamped the PREVIOUS response's key/numbers on
-// the NEXT response's messages and advanced _usageMark so they were never
+// the NEXT response's messages and advanced the mark so they were never
 // re-stamped (45/1143 checkable messages wrong). Fixture = the real window
 // verbatim (rollout-2026-09-05T13-26-05-01a0733f…, lines 108–127; paths and
 // the reply text trimmed): token_count → item_completed → assistant message →

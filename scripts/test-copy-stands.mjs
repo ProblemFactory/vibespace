@@ -19,6 +19,7 @@ import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
 import { CHECKOUT, HOME, REPO, SRC, COPIES, read, start, copyOf, HOSTS, STORE, CODEX, SERVICE, SOCKET, CWD, farCodex, put, newId, turns, claude, refused, machine, cutLanding, readersOf, server, routes, numberOf, drawn, run } from './lib/copy-stands-world.mjs';
 const require = createRequire(import.meta.url);
 const { ok, report } = checker();
@@ -234,7 +235,7 @@ console.log('— ② a Codex conversation: of one file, and of three whose first
   // (the last two that belong to the conversation, the next file says up to where this one is read: the very last one states what an earlier one
   // stated, and the merge keeps one of those)
   const at1 = path.join(COPIES, both.id, 'codex'), upTo = JSON.parse(FIX[A3][0]).payload.history_base.end_ordinal_exclusive; fs.writeFileSync(path.join(at1, fs.readdirSync(at1).find((n) => n.endsWith('.jsonl') && n.includes(F.codexFileIdOf(A1)))), FIX[A1].map((l, i) => (i >= upTo - 2 && i < upTo ? l.replace('"timestamp"', '"timestamq"') : l)).join('\n') + '\n');
-  const LAST = ['  sorted.sort(sortCompare);\n', ''], undated = [await over(null, offLoop(hub.CX)), await over(null, offLoop(slices)), await over(null, atOnce(hub.CX))];
+  const LAST = ["require('./codex-merge.js')", `require(${JSON.stringify(mutantCopies('copy-stands', REPO).write('src/codex-merge.js', anchored(read('src/codex-merge.js'), '  sorted.sort(sortCompare);\n', '', 'not laid by time'), 'not-laid-by-time'))})`], undated = [await over(null, offLoop(hub.CX)), await over(null, offLoop(slices)), await over(null, atOnce(hub.CX))];
   const top = [await over(null, offLoop(copyOf(CODEX, [SLICES, LAST], null, 'not laid by time'))), await over(null, atOnce(copyOf(CODEX, [LAST], null, 'not laid by time')))], TOP = '|large-part 0 11 (11) 17 (17) 101 (101)';
   ok(undated.every((r) => r === EACH) && top.every((r) => r === TOP), `the first file's copy ends in records with no time: the same places on every road: «${undated[0]}»; RED (the merged list not laid by time): both words at the top: ${top[0]}`, { undated, top });
   // …and a copy that stands still whose file is ITSELF refused for good shows nothing: the missing part is said, and no line beside it

@@ -654,45 +654,7 @@ function askedBetween(fd, from, to) {
   for (let at = from; at < to; at += SHORT_LOOK) if (_preadAll(fd, at, Math.min(to, at + SHORT_LOOK + FALLBACK_WORD.length - 1)).includes(FALLBACK_WORD)) return true;
   return false;
 }
-/** B-437e unit 1 B1 — CUT BEFORE TAIL: where an EARLIER file ends for a history that went on from inside it. `cut` = { untilOrdinal,
- *  endOffset } — the first ordinal that is no longer part of it, and (Codex 0.177.3) that record's byte place. The place is taken where
- *  it fits: a line begins there and carries that ordinal (or a later one). Anything else — the file's end, no place given (an older
- *  Codex), a file written over — is looked for from the file's end backwards, a slab at a time, to the last record below the bound; a
- *  record with no ordinal ends nothing. No record below the bound: the first one that carries an ordinal is the end. ONE RULE FOR EVERY ROAD: a generator that asks for
- *  bytes ({ at, len } → a Buffer), driven by cutPlaceSync (a worker, the synchronous road) and by the sliced read's own handle. */
-const CUT_SLAB = 1 << 20, CUT_HEAD = 512, CUT_LINE_MAX = 32 * 1048576;
-function* cutPlace(size, { untilOrdinal = null, endOffset = null } = {}) {
-  const bound = Number.isInteger(untilOrdinal) ? untilOrdinal : null;
-  /** the ordinal of the line that begins at `at` — its head alone where the record starts as Codex writes it, else the whole line */
-  function* ordinalAt(at) {
-    const head = (yield { at, len: Math.min(CUT_HEAD, size - at) }).toString('latin1');
-    const m = /^\{"timestamp":"[^"\\]*","ordinal":(\d+)[,}]/.exec(head);
-    if (m) return Number(m[1]);
-    for (let len = CUT_HEAD * 8; ; len = Math.min(len * 8, CUT_LINE_MAX)) {
-      const buf = yield { at, len: Math.min(len, size - at) }, nl = buf.indexOf(10);
-      if (nl === -1 && len < size - at && len < CUT_LINE_MAX) continue;
-      try { const r = JSON.parse(buf.toString('utf8', 0, nl === -1 ? buf.length : nl)); return Number.isInteger(r && r.ordinal) ? r.ordinal : null; } catch { return null; }
-    }
-  }
-  if (Number.isInteger(endOffset) && endOffset >= 0 && endOffset < size) {
-    const begins = endOffset === 0 || (yield { at: endOffset - 1, len: 1 })[0] === 10;
-    if (begins) { const o = yield* ordinalAt(endOffset); if (o !== null && (bound === null || o >= bound)) return endOffset; }
-  }
-  if (bound === null) return size;
-  let end = size;
-  for (let hi = size; hi > 0;) {   // the lines that begin in [lo, hi), the last one first
-    const lo = Math.max(0, hi - CUT_SLAB), from = Math.max(0, lo - 1), buf = yield { at: from, len: hi - from };
-    for (let i = buf.length - 1; i >= -1; i--) {
-      i = i < 0 ? -1 : buf.lastIndexOf(10, i);
-      if (i === -1 && from > 0) break;      // no line begins before this in the slab
-      const at = from + i + 1;
-      if (at < hi && at >= lo && at < size) { const o = yield* ordinalAt(at); if (o !== null) { if (o < bound) return end; end = at; } }
-      if (i === -1) break;
-    }
-    hi = lo;
-  }
-  return end;
-}
+const { cutPlace } = require('../codex-merge.js');   // PURE: where a file ends for a history that went on from inside it
 function cutPlaceSync(fd, size, cut) {
   const g = cutPlace(size, cut);
   let r = g.next();

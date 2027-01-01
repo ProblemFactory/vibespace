@@ -472,7 +472,7 @@ class CodexMessageManager extends MessageWindow {
   /** …and how many helpers of its own work, by their own turns (the wrapper's whole list) → a number | null: nothing was said */
   helpersNow() { return typeof this._helpersOn === 'number' ? this._helpersOn : null; }
   _create(fields) {
-    const msg = super._create(fields); this._drawn++;
+    const msg = super._create(fields); this._drawn++; if (msg.role === 'assistant' || msg.role === 'tool') this._uncounted.push(msg);
     if (msg.role === 'user') this._refusedTurn = null;   // 主开发 r13556: the person's own message is a new attempt — a refusal after it is its own card
     if (msg.role === 'user') {
       if (!this._turnRunning) { msg.turnStart = true; this._openerSeen = true; }
@@ -512,12 +512,12 @@ class CodexMessageManager extends MessageWindow {
     // queue/steer release must not wear a permanent, dead 'Queued' badge.
     this._queuePublished = false;
     this._queueVerbs = null;              // the verb list that publication named (null = a pre-verb-table wrapper)
-    this._drawn = 0;                      // how many cards it drew, and never fewer: the list's own length goes back where a script's card goes (_scriptsGo), and would name two rows alike
     this.pendingToolCalls = new Map();
     this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
     this._scripts = new CODE.Scripts();   // the scripts of the turn that is read, and what each did (src/codex-code-mode.js); empty between two turns
     this._lateEnds = new Set();           // the scripts whose card went with their turn and whose end had not come: a stopped turn's may come in the next one
     this._errorLine = null;               // the program's own `error` line, read a moment ago: { error, n: the cards drawn by then } (_failureOnEnd)
+    this._drawn = 0;                      // how many cards it drew, and never fewer: the list's own length goes back where a script's card goes (_scriptsGo). NOTHING HERE IS KNOWN BY ITS PLACE IN `messages`: the maker of a conversation's record holds the newest cards alone, and lays an old one back in front of them
     this.toolCallMessageIds = new Map();
     this.pendingApprovals = new Map();
     this.streamingAgentMessages = new Map();
@@ -531,14 +531,14 @@ class CodexMessageManager extends MessageWindow {
     // Per-message meta state (see _threadUsageMeta): the codex thread id (the
     // ledger's `cx:<thread>:<cumulative>` request key needs it — see
     // _adoptThreadId for the precedence), the 0.153 token_usage_record awaiting
-    // its token_count twin, the message index the last usage-bearing
-    // token_count closed at, and the last ledger key threaded (codex re-emits
+    // its token_count twin, the answers and
+    // tools drawn since the last usage-bearing token_count, and the last ledger key threaded (codex re-emits
     // IDENTICAL token_counts — 369/8490 in the local corpus — which must
     // neither re-stamp nor advance the mark, exactly as the walker dedups).
     this._threadId = threadId ? String(threadId) : null;
     this._recordThreadId = null; // FILE provenance of the record being processed (merged reads tag each record; null = use the default above)
     this._pendingUsageRecord = null;
-    this._usageMark = 0;
+    this._uncounted = [];
     this._lastRidKeys = new Map(); // thread id → the last ledger key minted under it (the walker's per-FILE cur.lastRid; a merged read interleaves files)
     // Every ledger key this normalizer minted, in order ({rid, mid, n, tid} —
     // n = messages stamped; n=0 is a CARDLESS response: back-to-back
@@ -714,6 +714,9 @@ class CodexMessageManager extends MessageWindow {
   // (once silently dropped here, the claude 2.227.4 gap); meta = per-response
   // metadata for the message-info popup, threaded by _threadUsageMeta.
   static CARD_FIELDS = ['backendMeta', 'collapseKind', 'noticeKind', 'meta'];
+
+  /** the name of a call to which its program gave none: of its record, as the card's is. Whose view it is drawn in is no part of it: it stands IN the card, and two readings of one file are to give the same card */
+  _ownCall() { const id = this._nextId(), pre = `${this.sessionId}:`; return `own:${id.startsWith(pre) ? id.slice(pre.length) : id}`; }
 
   _finalizeStreaming(emit, { includeReasoning = false } = {}) {
     // Backward scan, stop at the previous user message: streaming messages can
@@ -993,17 +996,9 @@ class CodexMessageManager extends MessageWindow {
       stopReason: null,
       effort: this._status.effort || null,
     };
-    let stamped = 0;
-    for (let i = this._usageMark; i < this.messages.length; i++) {
-      const m = this.messages[i];
-      if (m.role !== 'assistant' && m.role !== 'tool') continue; // user / peer / system records carry no response usage
-      if (m.meta) continue;   // (a command that took the place of its script has the usage of the answer that wrote that: _scriptsGo)
-      m.meta = meta;
-      stamped++;
-      if (emit) this._emit({ op: 'edit', id: m.id, fields: { meta } });
-    }
-    this._usageMark = this.messages.length;
-    this._ledgerKeys.push({ rid: meta.requestId, mid: meta.msgId, n: stamped, tid: tid || null });
+    const its = this._uncounted.filter((m) => !m.meta); this._uncounted = [];   // (answers and tools alone: user / peer / system records carry no response usage; and a command of a script has that of the answer that wrote it: _scriptsGo)
+    for (const m of its) { m.meta = meta; if (emit) this._emit({ op: 'edit', id: m.id, fields: { meta } }); }
+    this._ledgerKeys.push({ rid: meta.requestId, mid: meta.msgId, n: its.length, tid: tid || null });
   }
 
   // Once-per-process breadcrumb for an upstream type this normalizer does not
@@ -1227,7 +1222,7 @@ class CodexMessageManager extends MessageWindow {
     if (type === 'tool_search_call') return this._processCustomToolCall({ ...item, name: 'tool_search', input: item.arguments ?? item.input ?? '' }, emit);
     if (type === 'tool_search_output') return this._processFunctionCallOutput({ ...item, output: item.output ?? (Array.isArray(item.tools) ? item.tools.map((t) => t?.name || '').filter(Boolean).join(', ') : '') }, emit);
     if (type === 'local_shell_call') return this._processCustomToolCall({ ...item, name: 'local_shell', input: item.action ?? {} }, emit);
-    if (type === 'image_generation_call') return this._processImageGenEvent({ call_id: item.call_id || item.id || this._nextId(), prompt: item.prompt || item.revised_prompt || '', path: item.saved_path || item.savedPath || '', status: item.status || '' }, emit);
+    if (type === 'image_generation_call') return this._processImageGenEvent({ call_id: item.call_id || item.id || this._ownCall(), prompt: item.prompt || item.revised_prompt || '', path: item.saved_path || item.savedPath || '', status: item.status || '' }, emit);
     if (SKIPPED_RESPONSE_ITEM_TYPES.has(type)) return;
     this._noteUnknown('response_item', type, item, emit);
   }
@@ -1662,7 +1657,7 @@ class CodexMessageManager extends MessageWindow {
     const dir = COLLAB_TOOL_DIRS[name];
     if (!dir) return false;
     const input = safeJsonParse(typeof rawInput === 'string' ? rawInput : JSON.stringify(rawInput ?? ''), null) || (rawInput && typeof rawInput === 'object' ? rawInput : {});
-    const toolCallId = item.call_id || item.callId || this._nextId();
+    const toolCallId = item.call_id || item.callId || this._ownCall();
     // absAgentPath: the outbound call's `task_name` is BARE — every other
     // carrier names the same child absolutely (see the helper's essay)
     const target = absAgentPath(String(input.task_name || input.target || input.agent_path || input.agentPath || ''), this._status.agentPath);
@@ -1695,7 +1690,7 @@ class CodexMessageManager extends MessageWindow {
   _processFunctionCall(item, emit, own = false) {
     if (!emit && item.name === 'wait') this._scripts.looksAt(item.call_id || item.callId, (safeJsonParse(item.arguments, null) || {}).cell_id);
     if (this._processCollabToolCall(item, item.arguments, emit)) return;
-    const toolCallId = item.call_id || item.callId || this._nextId();
+    const toolCallId = item.call_id || item.callId || this._ownCall();
     const parsedInput = parseToolInput(item.name, item.arguments);
     if (this._absorbTwinCall(toolCallId, parsedInput, emit)) return;
     const toolName = formatToolName(item.name || 'tool');
@@ -1719,7 +1714,7 @@ class CodexMessageManager extends MessageWindow {
     const rawInput0 = item.input ?? item.arguments ?? '';
     if (this._processCollabToolCall(item, rawInput0, emit)) return;
     if (this._scripts.went(item.call_id)) return;   // (told again by a file that went on from another one)
-    const toolCallId = item.call_id || item.callId || this._nextId();
+    const toolCallId = item.call_id || item.callId || this._ownCall();
     const rawInput = item.input ?? item.arguments ?? '';
     const parsedInput = parseToolInput(item.name, rawInput);
     if (this._absorbTwinCall(toolCallId, parsedInput, emit)) return;
@@ -1999,7 +1994,7 @@ class CodexMessageManager extends MessageWindow {
   // web_search_begin is not persisted (0 in every local rollout) but handled
   // for the live stream: a pending card if none exists, else a query patch.
   _processWebSearchEvent(event, emit) {
-    const callId = event.call_id || event.callId || this._nextId();
+    const callId = event.call_id || event.callId || this._ownCall();
     const query = typeof event.query === 'string' ? event.query : '';
     const action = event.action && typeof event.action === 'object' && !Array.isArray(event.action) ? event.action : null;
     if (event.type === 'web_search_begin') {
@@ -2037,7 +2032,7 @@ class CodexMessageManager extends MessageWindow {
     const prevEnd = this._lastSearchEnd;
     this._lastSearchEnd = null;
     if (idLess && prevEnd && prevEnd.key === key) return; // the end's twin (incl. {type:'other'} end ↔ action-less call)
-    const callId = item.call_id || item.id || this._nextId();
+    const callId = item.call_id || item.id || this._ownCall();
     // An ORPHAN action-less call (0.120.0 `{status:'completed'}` with no end, no
     // id, no action — one such record survives the positional pairing) carried
     // NOTHING to render, so the card came out as the owner's exact complaint
@@ -2143,10 +2138,11 @@ class CodexMessageManager extends MessageWindow {
   _scriptsGo(gone) {
     for (const { id, card, did } of gone) {
       const i = this._indexNearEnd(card); if (i < 0) continue;
-      this.messages.splice(i, 1); if (i < this._usageMark) this._usageMark--; const next = this.messages[i] || null;
+      this.messages.splice(i, 1); const next = this.messages[i] || null;
       this.messageIndex.delete(card.id); this.toolCallMessageIds.delete(id); this.pendingToolCalls.delete(id); this._cmdOpen.delete(id);
       if (card.turnStart) { if (next && next.role !== 'user') next.turnStart = true; else this._turnStartPending = true; }
       if (card.meta) for (const d of did) if (!d.card.meta) d.card.meta = card.meta;   // (the answer of the model that wrote the script wrote each of its commands)
+      this._uncounted = this._uncounted.filter((m) => m !== card);
       for (const x of this._floatFacts.values()) if (x.rideBefore === card.id) x.rideBefore = next ? next.id : null;
     }
   }
@@ -2164,7 +2160,7 @@ class CodexMessageManager extends MessageWindow {
         // what the card names; `result` (3 MB of base64) never leaves here.
         const failure = it.failure && typeof it.failure === 'object' ? (it.failure.message || JSON.stringify(it.failure)) : (typeof it.failure === 'string' ? it.failure : '');
         this._processImageGenEvent({
-          call_id: it.id || this._nextId(),
+          call_id: it.id || this._ownCall(),
           prompt: typeof it.revisedPrompt === 'string' ? it.revisedPrompt : '',
           path: typeof it.savedPath === 'string' ? it.savedPath : '',
           status: typeof it.status === 'string' ? it.status : '',
@@ -2175,7 +2171,7 @@ class CodexMessageManager extends MessageWindow {
       if (it.kind === 'clock.sleep') {
         // The rollout's spelling for the v2 `sleep` ThreadItem (0.153.4: the
         // item is `Extension`/`clock.sleep` with a bare durationMs).
-        this._processSleepEvent({ call_id: it.id || this._nextId(), duration_ms: it.durationMs }, emit);
+        this._processSleepEvent({ call_id: it.id || this._ownCall(), duration_ms: it.durationMs }, emit);
         return;
       }
       this._noteUnknown('event_msg', 'item_completed:Extension:' + (it.kind || '(unkinded)'), event, emit);
@@ -2191,7 +2187,7 @@ class CodexMessageManager extends MessageWindow {
     // card keyed by the item id (_absorbTwinCall dedups a live twin if one ever
     // appears). Every MCP-using codex thread used to show a red card per call.
     if (type === 'McpToolCall') {
-      const id = it.id || this._nextId();
+      const id = it.id || this._ownCall();
       const server = typeof it.server === 'string' ? it.server : 'mcp';
       const tool = typeof it.tool === 'string' ? it.tool : 'tool';
       const args = it.arguments && typeof it.arguments === 'object' ? it.arguments : (typeof it.arguments === 'string' ? safeJsonParse(it.arguments, { input: it.arguments }) : {});
@@ -2208,7 +2204,7 @@ class CodexMessageManager extends MessageWindow {
       // the rollout persists a `file://` URL while the live RPC hands the
       // wrapper a plain path — _processViewImageEvent decodes both to the plain
       // path /api/file/raw needs
-      this._processViewImageEvent({ call_id: it.id || this._nextId(), path: it.path }, emit);
+      this._processViewImageEvent({ call_id: it.id || this._ownCall(), path: it.path }, emit);
       return;
     }
     if (type === 'SubAgentActivity') {

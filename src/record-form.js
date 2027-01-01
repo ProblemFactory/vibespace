@@ -94,6 +94,8 @@ function rowOf(card, { sessionId, ids = false, src = null, at = null, all = fals
 }
 /** a row whose card says this too (a mark that came when the card had left its reader): its body, its marks and its digest; what it was cut of stays as it was, by the digest of that (`rest`) */
 function marked(row, fields) { const body = { ...JSON.parse(row.body), ...fields }; return { ...row, marks: marksOf(body), body: JSON.stringify(body), rev: revOfKept({ body, rest: row.rest }) }; }
+/** …of a card that came back CUT from its row, and was read on with: what stands in its source alone is still what it was */
+const cutAs = (row, was) => ({ ...row, fat: was.fat, rest: was.rest, rev: revOfKept({ body: JSON.parse(row.body), rest: was.rest }) });
 /** …and a row as a card of the window that asks. `cut`: how much of it stands in its source alone; `rev`: what a page compares */
 function cardOf(row, { sessionId }) {
   return { id: `${sessionId}:${row.name}`, srcLine: row.line == null ? null : row.line, turnIndex: row.turn, ...JSON.parse(row.body), ...(row.fat > 0 ? { cut: row.fat } : {}), rev: row.rev };
@@ -128,4 +130,4 @@ const stemOf = ({ program, host = '', conv, helper = '', folder = '' }) => crypt
 const fileOf = (stem, made) => `${stem.slice(0, 2)}/${stem}.${Number(made)}.db`;
 const fileIn = (name) => { const m = /^([0-9a-f]{32})\.(\d{1,9})\.db$/.exec(String(name)); return m ? { stem: m[1], made: Number(m[2]) } : null; };
 
-module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, revOf, rowOf, marked, cardOf, marksOf, stemOf, fileOf, fileIn };
+module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, revOf, rowOf, marked, cutAs, cardOf, marksOf, stemOf, fileOf, fileIn };

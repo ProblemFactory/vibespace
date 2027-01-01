@@ -269,6 +269,9 @@ module.exports = {
       globs: (id) => ['sessions/*/*/*', 'archived_sessions'].flatMap((d) => [`${d}/rollout-*-${id}.*`, `${d}/rollout-*-${id}_*`]).concat(`shell_snapshots/${id}.*`, `generated_images/${id}`), shared: ['typed', 'title'],
       heads: { under: 'sessions archived_sessions', name: 'rollout-*.jsonl', marks: ['history_base', 'forked_from_ordinal_exclusive'] } },   // a branch of a newer Codex holds nothing of its parent's: it names the file and the place in it
     relatives: async (ids, dataDir) => codexStore.codexRelatives(ids, { homes: await codexHomes(dataDir) }),   // row B-333c: its helpers' threads, the earlier ids merged into it, the branches that read its files
+    recordFrom: 'file',   // row B-333c: a conversation's record is made of the program's own files (src/codex-record.js); made, and shown to nobody yet
+    recordBy: 'rollout',   // …read as those are (src/record-store.js)
+    recordFiles: (id, forkedFrom) => codexStore.codexRecordFiles(id, forkedFrom),   // …a list of them: a fork's parent, each that a take-back began, the one that is written now
     discover: ({ activeSessions } = {}) => codexStore.listCodexThreadsAsync({ activeSessions }),
     locate: (id) => findCodexSessionJsonlPath(id),   // (threadId) → rollout path|null (cwd irrelevant) — on the hub's thread never a walk (B-a60e remainder: the rollout index; null = «none» or «not known yet»)
     locateAsync: (id) => findCodexSessionJsonlPathAsync(id),   // B-a60e remainder: the same, AWAITED in the rollout index (an asynchronous caller's road)

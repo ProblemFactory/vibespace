@@ -55,7 +55,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     const p = place(); if (!p.dir) { no = 'place'; noAt = clock.now(); say('place', `no records of conversations are kept: ${p.why}`); return false; }
     const r = await ask({ op: 'open', dir: p.dir, ...(p.of ? { of: p.of } : {}), ...(most ? { most } : {}) }); if (r.no) { no = r.no; noAt = clock.now(); say(`${r.no}${before ? ' by the one before' : ''}`, before && maker.gone() === before ? 'the thread that kept the records still waits for a drive that does not answer; until it ends conversations open as they did before' : 'another VibeSpace on this data folder keeps the records of conversations; this one opens them as it did before'); return false; }
     no = null; opened = stood = r.dir || p.dir;
-    try { const { digests, its = [] } = await ask({ op: 'whose' }), dead = digests.filter((d) => digestGone(d)); known.clear(); for (const r of its) if (!dead.includes(r.who)) known.set(r.who, [...(known.get(r.who) || []), r]); if (dead.length) await ask({ op: 'drop-who', digests: dead }); } catch (e) { say('dead', `the records of deleted conversations could not be looked for (${String((e && e.code) || 'an error')})`); }
+    try { const { digests, its = [] } = await ask({ op: 'whose' }), dead = digests.filter((d) => digestGone(d)), went = new Set(dead.length ? ((await ask({ op: 'drop-who', digests: dead })).went || []).map((x) => x.stem) : []); known.clear(); for (const r of its) if (!dead.includes(r.who) && !went.has(r.stem)) known.set(r.who, [...(known.get(r.who) || []), r]); } catch (e) { say('dead', `the records of deleted conversations could not be looked for (${String((e && e.code) || 'an error')})`); }
     return !!opened;
   }
   const fileOf = (stem, made) => path.join(stood, FORM.fileOf(stem, made));   // (`stood`: as the folder was opened last, for the answerer reads on while the maker's thread is begun anew)
@@ -71,10 +71,12 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     if (!busy || doing.act !== 'make') return; const its1 = doing, own = whose.some((w) => its(w, busy)), end = () => { if (busy && doing === its1 && maker.runs() && (own || (its1.gave || 0) < GIVES)) { giveWay = !own; maker.stop('dropped'); } }, left = own ? 0 : LONG_MS - (clock.now() - since);
     if (left <= 0) end(); else clock.set(end, left)?.unref?.();
   }
+  /** which files it is made of now → { files, gap? } | { no } */
+  const filesOf = async (w) => { const r = await w.files(); return Array.isArray(r) ? (r.length || w.copies ? { files: r } : { no: 'storage' }) : r; };
   /** the line: who waits for an answer first, then the one that has waited longest */
   async function next() {
     if (busy || stopped) return; const ready = [...waits].filter(([, w]) => !w.owed).sort((a, b) => b[1].front - a[1].front || a[1].at - b[1].at)[0]; if (!ready) return;
-    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null; for (const x of waits.values()) if (x.act === 'drop' && !x.whose.some((d) => its(d, k))) wayFor(x.whose);
+    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null, named = null; for (const x of waits.values()) if (x.act === 'drop' && !x.whose.some((d) => its(d, k))) wayFor(x.whose);
     try {
       if (w.act === 'drop') { const there = await has(); for (const x of w.whose) { noteForce(x, null); known.delete(digestOf(x.conv)); } if (!there) out = { no: no || 'stopped' }; else { const { n } = await ask({ op: 'drop', whose: w.whose }), more = await ask({ op: 'drop-who', digests: w.whose.map((x) => digestOf(x.conv)) }); wentAway(more.went); out = { n: n + (more.n || 0) }; } }
       else if (isGone(w.conv, w.program)) out = { no: 'deleted' };
@@ -82,9 +84,10 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       else if ((rests.get(k) || { until: 0 }).until > clock.now()) out = { no: 'rests' };
       else if (!(await has())) out = { no: no || 'stopped' };
       else if (w.files && !w.copies && !keeps()) out = { no: 'off' };
-      else if (w.files && !w.copies && !w.files().length) out = { no: 'storage' };
+      else if (w.files && !w.copies && (named = await filesOf(w)).no) out = { no: named.no };
       else {
-        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files ? '' : makesOf(w.program) || '', only: w.only === true, hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '' } } : {}), where: w.files ? { files: w.files(), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window } }); noteForce(w, out); wentAway(out.went);
+        if (w.files && !named) named = await filesOf(w);
+        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files ? '' : makesOf(w.program) || '', only: w.only === true, hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '', ...(w.by ? { from: [...new Set(named.files.map((f) => f.threadId))].filter((id) => id !== w.conv).map(digestOf) } : {}) } } : {}), where: w.files ? { files: named.files, ...(w.by ? { by: w.by, gap: named.gap || null } : {}), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window } }); noteForce(w, out); wentAway(out.went);
         if (out.odd) say('line', `${out.odd} line(s) of a conversation could not be laid into its record: each costs itself, as in the list that is shown`);
         if (out.no === 'too-large') rest(k, 2); else rests.delete(k); last.set(k, clock.now()); if (last.size > 2000) last.delete(last.keys().next().value);
         if (isGone(w.conv, w.program)) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); out = { no: 'deleted' }; }
@@ -172,7 +175,8 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     async look(standsIn) {
       if (stopped || looking || !ours || !opened || clock.now() - lookedAt < LOOK_MS || hungNow()) return 0; looking = true; lookedAt = clock.now(); let n = 0;   // (`opened`: none was asked for yet since this hub began, and no folder is opened for a look alone)
       try {
-        const { gone: all, rest } = await ask({ op: 'missing' }), fine = new Set(rest), missing = all.filter((x) => x.conv); for (const l of known.values()) for (const x of l) if (fine.has(x.stem)) x.gone = false; if (!missing.length || !keeps()) return 0; const at = await standsIn();
+        const { gone: all, rest, lists = [] } = await ask({ op: 'missing' }); for (const x of lists) { if (stopped) return 0; const w1 = asOpened(x), f = w1 && w1.by ? await filesOf(w1) : {}; if (f.no === 'no-file') wentAway((await ask({ op: 'drop-stem', stem: x.stem })).went); }   // (no file of it stands anywhere: nobody has a row by which to delete what was read of it, and no window shows it, so it goes)
+        const fine = new Set(rest), missing = all.filter((x) => x.conv); for (const l of known.values()) for (const x of l) if (fine.has(x.stem)) x.gone = false; if (!missing.length || !keeps()) return 0; const at = await standsIn();
         for (const x of missing) {
           if (stopped) break; const f = x.lost ? null : x.less ? x.src : at(x.program, x.conv); if (f === undefined) continue; if (f) { const { went } = await ask({ op: 'moved', stem: x.stem, src: f }); if (!went && !x.less) continue; wentAway(went); if (went) await api.make({ ...(asOpened(x) || x), folder: x.folder, files: () => [f] }); }   // (what stands there has not all that was read: it is read, and what it lacks is kept)
           const r = await api.gone({ program: x.program, conv: x.conv, cwd: x.cwd, name: x.name, folder: x.folder }); if (r.made && !r.no) n++;
@@ -207,15 +211,20 @@ const mayHave = (program) => { try { return !!require('../harnesses').get(progra
 /** which reader says what its lines made, by name, for the thread that makes the record has no registry of plugins → '' : none says it · null: one that the thread does not know, and then there is no record, for it would lack those cards */
 function makesOf(program) { const f = require('../harnesses').get(program).artifactsOf, READERS = require('../harnesses/artifacts-of.js'); return typeof f !== 'function' ? '' : Object.keys(READERS).find((k) => READERS[k] === f) || null; }
 const FAR = `${path.sep}remote-jsonl${path.sep}`;   // (a paired machine's transcript, copied here: no file of this machine's, and it goes and comes)
+/** …of a program whose conversation is a LIST of files (`recordFiles`): which ones, asked behind the turn, for the hub may have to look for one; whose they are beside its own, for a branch's record has the words of the one it went on from; no folder is part of whose record it is; and who sent what, of all of them. Nothing of it is held against the list that is shown yet (`list`) */
+function ofList(session, conv, store) {
+  const sent = require('../sent-provenance.js').sentFor, of = new Set([conv]);
+  return { by: store.recordBy, files: async () => { const r = await store.recordFiles(conv, session.forkedFrom || []); for (const f of r.files || []) of.add(f.threadId); return r; }, folder: '', list: null, inputs: () => ({ sent: [...of].flatMap((id) => Object.values(sent(id)).flat()).sort((a, b) => a.at - b.at) }) };
+}
 /** …of a program with a file of its own: where that may stand, none while its storage does not answer; its folder; and what the hub knows of its rows that the file does not say (src/history-pass.js withInputs) */
 function ofFile(session, conv) {
-  const { store } = require('../harnesses').get(session.backend), files = () => { const all = store.placesOf(conv, session.cwd).filter((f) => !f.includes(FAR)), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
+  const { store } = require('../harnesses').get(session.backend); if (typeof store.recordFiles === 'function') return ofList(session, conv, store); const files = () => { const all = store.placesOf(conv, session.cwd).filter((f) => !f.includes(FAR)), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
   return { files, folder: own ? path.basename(path.dirname(own)) : '', inputs: () => ({ ...require('../transcript-service.js').walkInputs(conv), sent: Object.values(require('../sent-provenance.js').sentFor(conv)).flat().sort((a, b) => a.at - b.at) }) };   // (sent: of every conversation this one goes on from too, for a branch's file has their records. What a press handed to a running turn stands in the record as the file has it, `handedBy`: who draws leaves it out where the hub's own cards of that press stand, as the older pages do)
 }
 /** whose record a session's is → { program, conv, window } | null: a terminal, one on another machine, one that has no id yet, a branch that waits, a program that has none */
 function whoseOf(session, activeSessions) {
   if (!session || session.host || session.mode !== 'chat' || !sourceOf(session.backend)) return null; const conv = require('../claude-lock-capture.js').addressableId(session); if (!conv) return null;
-  return { program: session.backend, conv, ...(sourceOf(session.backend) === 'file' ? { cwd: session.cwd || '', name: session.name || '', ...ofFile(session, conv) } : {}), list: () => (session._historyLoaded ? session._normalizer : null), window: () => { for (const [id, s] of activeSessions) if (s === session) return id; return null; } };
+  return { program: session.backend, conv, list: () => (session._historyLoaded ? session._normalizer : null), ...(sourceOf(session.backend) === 'file' ? { cwd: session.cwd || '', name: session.name || '', ...ofFile(session, conv) } : {}), window: () => { for (const [id, s] of activeSessions) if (s === session) return id; return null; } };
 }
 let current = null, sessions = new Map();
 const installed = () => current;

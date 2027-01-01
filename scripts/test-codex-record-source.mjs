@@ -12,20 +12,15 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { talk, textOf, nameOf, idOf, lay } from './lib/codex-talk.mjs';
+import { talk, textOf, nameOf, idOf } from './lib/codex-talk.mjs';
+import { codexWorlds } from './lib/codex-worlds.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, HOME = scratchDir('codex-record-source');
 process.env.HOME = HOME; delete process.env.CODEX_HOME;   // BEFORE the product loads: its sessions are this scratch HOME's
-const at = (f) => path.join(REPO, f), C = require(at('src/adapters/codex.js')), S = require(at('src/codex-session-store.js')), F = require(at('src/discovery-facts.js')), G = require(at('src/codex-merge.js')), SOURCE = 'src/codex-record-source.js', NOW = require(at(SOURCE));
-if (!C.CODEX_SESSIONS_DIR && !S.CODEX_SESSIONS_DIR.startsWith(HOME)) throw new Error('not the scratch HOME'); ok(S.CODEX_SESSIONS_DIR.startsWith(HOME), 'the sessions it reads are the scratch HOME\'s', S.CODEX_SESSIONS_DIR);
+const { S, F, store, today, filesOf, some, one, WORLDS, A1, A2, A3, A4 } = codexWorlds({ REPO, HOME, require }), at = (f) => path.join(REPO, f), G = require(at('src/codex-merge.js')), SOURCE = 'src/codex-record-source.js', NOW = require(at(SOURCE));
+ok(S.CODEX_SESSIONS_DIR.startsWith(HOME), 'the sessions it reads are the scratch HOME\'s', S.CODEX_SESSIONS_DIR);
 const MC = mutantCopies('codex-record-source', REPO), copy = (from, to, tag) => MC.load(SOURCE, anchored(fs.readFileSync(at(SOURCE), 'utf8'), from, to, tag), tag);
 
-/** the store emptied, these files laid in it (name → text) and walked */
-async function store(files) { fs.rmSync(S.CODEX_SESSIONS_DIR, { recursive: true, force: true }); for (const [n, text] of Object.entries(files)) lay(HOME, n, text); C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex(); }
-const session = (id, more = {}) => ({ backend: 'codex', mode: 'chat', backendSessionId: id, cwd: '/srv/stand-in', buffer: '', ...more });
-const today = (id, more) => new S.CodexSessionMessages(session(id, more), id, {}).raw();
-/** which files, as the hub knows them */
-async function filesOf(id, { forkedFrom = [] } = {}) { const partial = {}, chain = await S.resolveCodexForkAncestryAsync(id, forkedFrom, { partial }); if (partial.gap) throw new Error(`a gap: ${partial.gap}`); return S.codexHistoryFiles(id, chain, partial.present).files.map((f) => ({ ...f, name: F.codexFileIdOf(f.fp) })); }
 const told = (recs) => recs.map((r) => `${G.recordThreadOf(r) || ''} ${J(r)}`);
 /** the stream → { all, places: [{ behind: how many records stand in front of it, place }], sizes } */
 function stream(files, { M = NOW, ...o } = {}) {
@@ -33,33 +28,6 @@ function stream(files, { M = NOW, ...o } = {}) {
   return { all, places, sizes };
 }
 const parted = (a, b) => { const x = told(a), y = told(b), i = y.findIndex((r, k) => r !== x[k]); return x.length === y.length && i < 0 ? null : { at: i < 0 ? y.length : i, of: [x.length, y.length], got: (x[i < 0 ? y.length : i] || '').slice(0, 260), want: (y[i] || '').slice(0, 260) }; };
-const like = (a, b, label) => { const no = parted(a, b); ok(!no && b.length > 0, label, no || b.length); };
-
-const FIX = path.join(REPO, 'scripts/fixtures'), BACK = JSON.parse(fs.readFileSync(path.join(FIX, 'codex-taken-back-0.177.3.json'), 'utf8')).files, names = Object.keys(BACK).sort(), [A1, A2, A3, A4, B1, B2, K1, K2] = ['01', '1a', '25', '30', '31', '46', '47', '53'].map((t) => names.find((n) => F.codexFileIdOf(n).endsWith('0000000000' + t)));
-const some = (...ns) => Object.fromEntries(ns.map((n) => [n, BACK[n].join('\n') + '\n'])), folder = (d) => Object.fromEntries(fs.readdirSync(path.join(FIX, d)).filter((n) => n.endsWith('.jsonl')).map((n) => [n, fs.readFileSync(path.join(FIX, d, n), 'utf8')]));
-const one = (id, text) => ({ [nameOf(id)]: text });
-/** every world: its files, and the conversations asked of it */
-const P = idOf(1), OLD = idOf(2), NEW = idOf(3), SET = idOf(4), LONG = idOf(5);
-/** a file that says its superseded one's turns again, told at the moment it began */
-const old = talk({ id: OLD, turns: 5 }), again = old.slice(1).map((r, i) => ({ ...r, ordinal: i + 1, timestamp: new Date(Date.parse(old[old.length - 1].timestamp) + 60_000 + i).toISOString() }));
-const second = [{ ...talk({ id: NEW, turns: 1 })[0], timestamp: new Date(Date.parse(old[old.length - 1].timestamp) + 59_000).toISOString() }, ...again, ...talk({ id: NEW, turns: 4, from: 6, first: false, ordinal: again.length + 1, at: 90_000 })];
-/** a clock set back for two turns */
-const set = talk({ id: SET, turns: 8 }); { const a = set.findIndex((r) => r.payload.turn_id === idOf(4, 0xa0004)), b = set.findIndex((r) => r.payload.turn_id === idOf(6, 0xa0006)); for (let i = a; i < b; i++) set[i].timestamp = new Date(Date.parse(set[i].timestamp) - 2400_000).toISOString(); }
-const WORLDS = [
-  ['one file, as the program wrote it', some(A1), [[F.codexThreadIdOf(A1)]]],
-  ['a conversation taken back once, twice, three times', some(A1, A2, A3, A4), [[F.codexThreadIdOf(A1)]]],
-  ['its fork, and the fork taken back', some(A1, A2, A3, A4, K1, K2), [[F.codexThreadIdOf(K1)]]],
-  ['one whose very first turn was taken back', some(B1, B2), [[F.codexThreadIdOf(B1)]]],
-  ['helpers, in code mode', folder('codex-native-fork'), Object.keys(folder('codex-native-fork')).map((n) => [F.codexThreadIdOf(n)])],
-  ['helpers whose files begin with their parent\'s lines', folder('codex-subagent-v2'), Object.keys(folder('codex-subagent-v2')).map((n) => [F.codexThreadIdOf(n)])],
-  ['a turn with many messages put into it', one(P, fs.readFileSync(path.join(FIX, 'codex-steer-all-rollout.jsonl'), 'utf8')), [[P]]],
-  ['a file with lines nobody knows', one(P, fs.readFileSync(path.join(FIX, 'unknown-records/codex-rollout.jsonl'), 'utf8')), [[P]]],
-  ['a long one, made up', one(LONG, textOf(talk({ id: LONG, turns: 40 }))), [[LONG]]],
-  ['an older program\'s, with no ids', one(P, textOf(talk({ id: P, turns: 24, ids: false }))), [[P]]],
-  ['a file that says its superseded one\'s turns again', { ...one(OLD, textOf(old)), ...one(NEW, textOf(second)) }, [[NEW, { forkedFrom: [OLD] }]]],
-  ['a clock that was set back for two turns', one(SET, textOf(set)), [[SET]]],
-  ['a line that is broken, an empty one, and the last one not written whole', one(P, textOf(talk({ id: P, turns: 3 })).replace('\n', '\n{"timestamp":"2027-01-02T09:\n\n') + '{"timestamp":"2027-01-02T11:00:00.000Z","type":"event_msg","pay'), [[P]]],
-];
 
 console.log('① WHAT A WINDOW READS OF THEM');
 const kept = new Map();
@@ -70,8 +38,8 @@ for (const [word, files, ids] of WORLDS) {
 {
   const wrong = async (M, ...words) => { const out = []; for (const w of words) for (const g of kept.get(w)) { await store(WORLDS.find((x) => x[0] === w)[1]); out.push(!parted(stream(g.files, { M }).all, g.want)); } return out; }, W = WORLDS.map((w) => w[0]);
   const Lines = copy('return sorted ? at : at.sort((a, b) => ts[a] - ts[b] || a - b);', 'return at;', 'as-the-lines-stand'), Twice = copy('for (const r of turn) walk.take(r);', 'for (const r of turn) walk.merged.push(r);', 'each-line-as-it-is'), Turn = copy('add: (fp) => its.add(of(fp))', 'add: () => {}', 'forgets-what-it-met');
-  const Whole = MC.load(SOURCE, [["it.end = i < files.length - 1 ? Math.min(size, require('./adapters/codex.js').cutPlaceSync(fd, size, f)) : size;", 'it.end = size;'], ['Number.isInteger(f.untilOrdinal) && ', 'false && ']].reduce((text, [a, b]) => anchored(text, a, b, 'never-left'), fs.readFileSync(at(SOURCE), 'utf8')), 'never-left');
-  const red = { lines: await wrong(Lines, W[5], W[11]), twice: await wrong(Twice, W[0], W[8], W[10]), met: await wrong(Turn, W[9]), whole: await wrong(Whole, W[1], W[2]) };
+  const Whole = MC.load(SOURCE, [['it.end = i < files.length - 1 ? Math.min(now.size, cutAt(fd, now.size, f)) : now.size;', 'it.end = now.size;'], ['Number.isInteger(f.untilOrdinal) && ', 'false && ']].reduce((text, [a, b]) => anchored(text, a, b, 'never-left'), fs.readFileSync(at(SOURCE), 'utf8')), 'never-left');
+  const red = { lines: await wrong(Lines, W[5], W[12]), twice: await wrong(Twice, W[0], W[8], W[11]), met: await wrong(Turn, W[9]), whole: await wrong(Whole, W[1], W[2]) };
   ok(red.lines.includes(false) && red.lines[red.lines.length - 1] === false && !red.twice.some(Boolean) && !red.met.some(Boolean) && !red.whole.some(Boolean), 'RED: read as the lines stand, without the merge\'s walk, without what it met, or past where a file was left', red);
 }
 
@@ -81,8 +49,9 @@ await store({}); const held = async (word, fn) => { await store(WORLDS.find((w) 
   const rows = []; for (const [word] of WORLDS) rows.push(...await held(word, (g) => { const s = stream(g.files, { most: 1 }); return { word, no: parted(s.all, g.want), n: s.sizes.length, places: s.places, want: g.want }; }));
   ok(rows.every((r) => !r.no), 'a turn at a time: the same list', rows.filter((r) => r.no).map((r) => [r.word, r.no]));
   const long = rows.find((r) => r.word === WORLDS[8][0]); ok(long.n >= 40 && long.places.length === 40, `…of the long one in ${long.n} stretches, with a place behind each of its 40 turns`, [long.n, long.places.length]);
-  ok(rows.filter((r) => r.word !== WORLDS[10][0]).every((r) => r.places.every((p) => NOW.endsTurn(r.want[p.behind - 1]))), 'each place stands behind the word that a turn is over');
-  const twice = await held(WORLDS[10][0], (g) => { const src = NOW.open(g.files); try { return [...NOW.read(src.files, { most: 1 })].map((s) => [s.places.size, s.void]); } finally { src.close(); } }); ok(twice[0].some((x) => x[1]) && !twice[0][0][1] && twice[0].slice(-3).every((x) => x[0] === 1 && !x[1]), 'where a turn is told again it is said that no place in front of it is one', twice[0]);
+  ok(rows.filter((r) => r.word !== WORLDS[11][0]).every((r) => r.places.every((p) => NOW.endsTurn(r.want[p.behind - 1]) || (r.want[p.behind] || {}).type === 'turn_context')), 'each place stands behind the word that a turn is over, or in front of the next one');
+  const old = rows.find((r) => r.word === WORLDS[9][0]); ok(old.places.length >= 23 && !old.want.some((r) => r.payload.type === 'task_complete'), `an older program did not write that word: ${old.places.length} places of its 24 turns`, old.places.length);
+  const twice = await held(WORLDS[11][0], (g) => { const src = NOW.open(g.files); try { return [...NOW.read(src.files, { most: 1 })].map((s) => [s.places.size, s.void]); } finally { src.close(); } }); ok(twice[0].some((x) => x[1]) && !twice[0][0][1] && twice[0].slice(-3).every((x) => x[0] === 1 && !x[1]), 'where a turn is told again it is said that no place in front of it is one', twice[0]);
 }
 
 console.log('③ GONE ON WITH FROM EACH PLACE');
@@ -105,9 +74,9 @@ console.log('③ GONE ON WITH FROM EACH PLACE');
 }
 {
   const any = async (M, word, o = {}) => (await held(word, (g) => stream(g.files, { M, ...o }).places.some((p) => { try { return !!parted(stream(g.files, { M, from: p.place }).all, g.want.slice(p.behind)) && p.behind < g.want.length; } catch (e) { return e.code; } }))).some(Boolean);
-  const Any = copy('if (hi === p - 1) {', 'if (rec) {', 'a-place-anywhere'), Void = copy('places.clear(); gone = true;', '', 'told-again-unsaid');
-  const red = [await any(Any, WORLDS[11][0]), await any(Void, WORLDS[10][0])], now = [await any(NOW, WORLDS[11][0]), await any(NOW, WORLDS[10][0])];
-  ok(red.every(Boolean) && !now.some(Boolean), 'RED: a place where lines in front of it were not read yet; a place in front of turns that are told again', { red, now });
+  const Any = copy('if (last !== n - 1) return;', '', 'a-place-anywhere'), Void = copy('places.clear(); gone = true;', '', 'told-again-unsaid'), Near = copy('while (froms.length > 1 && froms[1].n <= began) froms.shift();', 'froms = froms.slice(-1);', 'led-from-the-last-place');
+  const red = [await any(Any, WORLDS[12][0]), await any(Void, WORLDS[11][0]), await any(Near, WORLDS[13][0])], now = [await any(NOW, WORLDS[12][0]), await any(NOW, WORLDS[11][0]), await any(NOW, WORLDS[13][0])];
+  ok(red.every(Boolean) && !now.some(Boolean), 'RED: a place where lines in front of it were not read yet; a place in front of turns that are told again; led up to a place from the one before it, though the turn that runs is older than that', { red, now });
 }
 
 console.log('④ A PLACE THAT HOLDS NO MORE');

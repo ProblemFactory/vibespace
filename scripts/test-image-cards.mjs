@@ -299,7 +299,7 @@ const IMAGEVIEW_0153_JSONL = `
     && (cmm.match(/_processItemCompleted\(event, emit\) \{/g) || []).length === 1
     && !/_processItemEvent/.test(cmm)
     && cmm.indexOf("this._processItemCompleted(event, emit)") < cmm.indexOf('if (SKIPPED_EVENT_TYPES.has(type)) return;'), 'router shape');
-  ok("…and its ImageView case routes into the SHARED image-view card path (no second card builder)", verdictOf(/if \(type === 'ImageView'\) \{[\s\S]{0,600}this\._processViewImageEvent\(\{ call_id: it\.id \|\| this\._nextId\(\), path: it\.path \}, emit\);/.test(cmm)));
+  ok("…and its ImageView case routes into the SHARED image-view card path (no second card builder)", verdictOf(/if \(type === 'ImageView'\) \{[\s\S]{0,600}this\._processViewImageEvent\(\{ call_id: it\.id \|\| this\._ownCall\(\), path: it\.path \}, emit\);/.test(cmm)));
   // ONE DECODER: fileUrlToPath is defined once and applied ONLY inside the card
   // paths every carrier of an image funnels through — _processViewImageEvent
   // (viewed) and, since 2.369.58, _processImageGenEvent (generated). Never an

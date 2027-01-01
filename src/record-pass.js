@@ -19,7 +19,6 @@ const FORM = require('./record-form.js');
 const SEAM = require('./history-seam.js');
 const FILE = require('./record-file.js');
 const MAKER = require('./record-maker.js');
-const fs = require('fs');
 const path = require('path');
 
 const SID = 'r', STOPS = 3, FLUSH = 500, MOST = 256 * 1024 * 1024;   // MOST: no record of a larger file, for as long as nobody is shown one
@@ -149,9 +148,7 @@ async function make({ open, dir, stem, made = 0, above = 0, files, conv, inputs 
       }
     } catch (e) { if (was && !(e && BROKEN.has(e.errcode & 0xff))) throw e; }   // (it is no database any more: made anew beside it)
     if (db) { db.close(); db = null; }
-    const next = Math.max(made, above) + 1, f = fileOf(next), away = () => { for (const x of ['', '-wal', '-shm', '-journal']) fs.rmSync(f + x, { force: true }); }; fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 }); away();
-    fs.closeSync(fs.openSync(f, 'wx', 0o600));
-    try { db = open(f); MAKER.begin(db, { mark: its, cards: 0 }); return go(null, next); } catch (e) { if (db) { db.close(); db = null; } try { away(); } catch { /* nobody's: it goes as the folder is opened */ } throw e; }
+    const next = Math.max(made, above) + 1; return MAKER.anew(open, fileOf(next), { mark: its, cards: 0 }, (x) => { db = x; try { return go(null, next); } catch (e) { db = null; throw e; } });
   } finally { if (db) db.close(); FILE.close(fd); }
 }
 /** the places it may go on from, the newest first; and what one of them knows */

@@ -5,7 +5,7 @@ const {
   CODEX_SESSIONS_DIR,
   extractCodexThreadMeta,
   findCodexSessionJsonlPath,
-  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexHeld, codexHeldAsync, codexBytesOf, fileStorageHung, codexRecordTime, notHereRecord, noteCodexTakenBack, codexNotFetched, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
+  codexRolloutLookup, codexRolloutLookupAsync, findCodexSessionJsonlPathAsync, codexFileLookup, codexFileLookupAsync, codexHeld, codexHeldAsync, codexBytesOf, codexRolloutPlaces, fileStorageHung, codexRecordTime, notHereRecord, noteCodexTakenBack, codexNotFetched, rolloutIndexEpoch, rolloutIndexUnreadable,   // B-a60e remainder: the rollout index (never a walk on this thread)
   parseCodexSessionJsonl,
   transcriptWorkerCall, codexConversationFiles
 } = require('./adapters/codex');
@@ -765,6 +765,19 @@ async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null, we
   return parseCodexSessionJsonl(threadId, { why, fp, cut });   // no rollout on disk: the thread/read copy (no file read), never a second walk; an op's own failure: the old road, said
 }
 
+/** THE FILES OF WHICH A CONVERSATION's RECORD IS MADE (row B-333c; src/codex-record.js), as a whole reading of it names them, from the hub's memory and their heads: → { files: [{ fp, name: the file's own id, threadId, untilOrdinal, endOffset? }], the oldest first, gap?: the line that says why it begins after its beginning }
+ *  | { no: 'storage' }: one of them is not known yet, or its storage gives no answer · { no: 'no-file' }: there is none, or only a paired machine's copy */
+const RECORD_FILES = new Map();   // conversation → { key, r }: the heads are read once for as long as the index has not moved, for this is asked behind every turn
+async function codexRecordFiles(threadId, forkedFrom = []) {
+  const ids = [threadId, ...forkedFrom], places = ids.map((id) => codexRolloutPlaces(id)); if (places.flat().some((f) => fileStorageHung(f))) return { no: 'storage' };   // (from memory, and before any file is touched: this is the hub's own thread)
+  const key = JSON.stringify([rolloutIndexEpoch(), ids, places.map((l) => l[0] || '')]), was = RECORD_FILES.get(threadId); if (was && was.key === key && !was.r.files.some((f) => fileStorageHung(f.fp))) return was.r;
+  const partial = {}, chain = await resolveCodexForkAncestryAsync(threadId, forkedFrom, { partial }); if (partial.unknown || partial.headLate) return { no: 'storage' };
+  const { files } = codexHistoryFiles(threadId, chain, partial.present); if (!files || !files.length || files.some((f) => f.fp.includes(`${path.sep}remote-jsonl${path.sep}`))) return { no: 'no-file' };
+  if (files.some((f) => fileStorageHung(f.fp))) return { no: 'storage' };
+  const r = { files: files.map((f) => ({ ...f, name: codexFileIdOf(f.fp) || path.basename(f.fp) })), ...(partial.gap ? { gap: gapRecord(partial.gap) } : {}) };
+  RECORD_FILES.delete(threadId); RECORD_FILES.set(threadId, { key, r }); if (RECORD_FILES.size > 500) RECORD_FILES.delete(RECORD_FILES.keys().next().value); return r;
+}
+
 /** B-f3f9: the files a conversation's merged read names — its fork ancestry's rollouts in order, its own last — `files` null when
  *  one is not on disk (the old road reads its thread/read copy) or there is none (nothing to merge but the live buffer). `fps` =
  *  every path looked up (an ancestry's ENTRY — several may be one conversation's — or the thread's id → path | null): the old road reads
@@ -1349,7 +1362,7 @@ module.exports = {
   retractionIdOf,
   USER_RETRACTION_EVENT,
   parseCodexSessionJsonl,
-  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexGoesOnFrom, codexTakenBackSpans, codexHistoryFiles, withHoles, withGap, gapSaid, lastTimeOf,
+  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexGoesOnFrom, codexTakenBackSpans, codexHistoryFiles, codexRecordFiles, withHoles, withGap, gapSaid, lastTimeOf,
   cutRecordsAtOrdinal,
   tagRecordThread,
   recordThreadOf,

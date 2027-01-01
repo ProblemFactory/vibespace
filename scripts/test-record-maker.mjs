@@ -38,7 +38,7 @@ console.log('① AT ONCE, AND IN PORTIONS');
   ok(joined.length < T.length - 20 && same && J(rows(mixed).map(face)) === J(rows(a).map(face)) && rows(a).every((r) => /^abcdefgh\.\d+(\.\d+)?$/.test(r.name)), 'read from the lines that are kept of it, or from a stop on: the same rows, each named by the line that opened it', { joined: joined.length, of: T.length, same });
   ok(names(AcpMessageManager) && !names(LiveReader), 'RED (named by what the line says): the first piece of an answer is another name than the whole of it', null); k.close(); mixed.close();
   const mm = new AcpMessageManager('r'); mm.convertHistory(T); const facts = Object.fromEntries(b.prepare('SELECT k, v FROM facts').all().map((r) => [r.k, JSON.parse(r.v)])); ok(J(facts.status) === J(mm.status()) && J(facts.todos) === J(mm.taskState().todos) && facts.till === Date.parse(T[T.length - 1].ts), 'and what is said over the chat, and when its last line was said', facts);
-  const BLIND = copy('if (ord <= base && FORM.revOf(c, { all }) === was.get(c)) continue;', 'if (ord <= base) continue;', 'above is above'), c = made(BLIND); let red = null; for (let to = 23; !red && to < T.length + 23; to += 23) { goOn(c, T.slice(0, to), { C: BLIND }); red = parted(c, T.slice(0, to)); }
+  const BLIND = copy('if (ord <= base && r.rev === was.get(c)) continue;', 'if (ord <= base) continue;', 'above is above'), c = made(BLIND); let red = null; for (let to = 23; !red && to < T.length + 23; to += 23) { goOn(c, T.slice(0, to), { C: BLIND }); red = parted(c, T.slice(0, to)); }
   ok(!!red, 'RED (nothing above the place is changed): a question that was answered stands open', red); a.close(); b.close(); c.close();
 }
 
