@@ -177,7 +177,8 @@ const windowWordsFiled = (i) => { const w = i && i.facts && typeof i.facts === '
  *   actions: open ⇒ reply? (only with a reply surface) · done · dismiss ·
  *   copy · producer?; resolved ⇒ reopen · copy. The reply box, the chips and
  *   the producer's button exist only while the item is OPEN (a resolved item
- *   is reopened first, the popup's rule).
+ *   is reopened first, the popup's rule) — save for a box that is in the
+ *   person's hand as its question closes (ctx.inHand, row B-5418).
  */
 export function itemView(item, ctx = {}) {
   const t = typeof ctx.t === 'function' ? ctx.t : (s) => s;
@@ -211,7 +212,13 @@ export function itemView(item, ctx = {}) {
   // Reply, Mark done, Ignore, Copy and Clear content… behind its ⋯ (Reply opens the box only when asked for there)
   const card = i.action && i.action.type === 'app-install' && i.card && typeof i.card === 'object' ? i.card : null;
   const cardOpen = !!(card && card.state === 'done' && card.result && Array.isArray(card.result.rows) && card.result.rows.some((r) => r && r.id));
-  const reply = card && !ctx.replyOpen ? { show: false, enabled: false, why: '' } : resolved ? { show: false, enabled: false, why: '' }
+  // row B-5418: A QUESTION THAT CLOSES UNDER THE PERSON'S HAND (`ctx.inHand`, the caller's reading: words, a picture or the caret in its
+  // box): the box stays, its send with it, and `over` is what stands above it, the record's own words: that it is done, and by whom
+  // (whoever leads the team answered: what it said too). The words still go out, as the tray's do: the item's end is not touched by them
+  const late = resolved && !!ctx.inHand && !!rs.show;
+  const ledTo = late && i.resolvedBy === 'lead' && i.leadAnswer && typeof i.leadAnswer.text === 'string' ? i.leadAnswer.text : '';
+  const reply = late ? { show: true, enabled: !!rs.enabled, why: rs.enabled ? '' : String(rs.why || ''), over: [...meta.filter((m) => m.kind === 'status' || m.kind === 'by').map((m) => m.text), ...(ledTo ? [ledTo.length > 200 ? ledTo.slice(0, 200) + '…' : ledTo] : [])].join(' · ') }
+    : card && !ctx.replyOpen ? { show: false, enabled: false, why: '' } : resolved ? { show: false, enabled: false, why: '' }
     : rs.show ? { show: true, enabled: !!rs.enabled, why: rs.enabled ? '' : String(rs.why || '') }
     : { show: false, enabled: false, why: rs.code && rs.code !== 'no_session' ? String(rs.why || '') : '', code: rs.code ? String(rs.code) : '' }; // lane ui-needs-a-button: the code rides (a parked ask's door is drawn off card_item)
   const optList = Array.isArray(ctx.options) ? ctx.options : Array.isArray(i.options) ? i.options : []; // lane foryou-honest: ctx.options = the model's (explicit, else the detail's parsed — PURE src/ask-options.js)
@@ -238,7 +245,7 @@ export function itemView(item, ctx = {}) {
   const checkAsk = !resolved && i.action && (i.action.type === 'browser-floor-check' || i.action.type === 'cli-check-again' || i.action.type === 'mount-reconnect' || i.action.type === 'queued-file-unread' || i.action.type === 'usage-reading-unread' || i.action.type === 'readings-unproven' || i.action.type === 'urgent-many' || i.action.type === 'channel-store-damaged') ? i.action.type : null;   // B-f276 1b: a damaged channels file's Start it empty
   // lane channel-names-readable: a channel account's sign-in lacks a permission — Re-authorize…, first
   const reauthAsk = !resolved && i.action && i.action.type === 'channel-reauth' && i.action.adapterId ? { adapterId: String(i.action.adapterId) } : null;
-  const cardActs = !card ? null : resolved ? [...(cardOpen ? ['app-open'] : []), 'reopen', 'copy']
+  const cardActs = !card ? null : resolved ? [...(late ? ['reply'] : []), ...(cardOpen ? ['app-open'] : []), 'reopen', 'copy']
     : card.state === 'installing' ? ['more'] : card.state === 'failed' ? ['app-retry', 'more'] : card.state === 'done' ? [...(cardOpen ? ['app-open'] : []), 'more'] : ['app-install', 'app-reject', 'more'];
   // lane app-display-notify-sink: an app's notification that needs the person — Show window, first (the app's id only)
   const appNoteAsk = !resolved && i.action && i.action.type === 'desktop-app-notify' && i.action.appId ? { appId: String(i.action.appId) } : null;
@@ -255,7 +262,7 @@ export function itemView(item, ctx = {}) {
   // lane login-request-card (piece 3b): THE PROPOSAL CARD — «Terminate selected» · «Keep all» (the wake kind: «Allow the ticked ones» ·
   // «Keep all as they are»), first (`ctx.proposalAsk` = the caller's reading, user-todos-row proposalCardOf — {end}; this file imports nothing)
   const proposalAsk = !resolved && !i.clearedAt && ctx.proposalAsk && typeof ctx.proposalAsk === 'object' ? { end: !!ctx.proposalAsk.end } : null;
-  const actions = resolved ? ['reopen', 'copy'] : [...(door ? ['door'] : []), ...(settingAsk && settingAsk.press ? ['setting-press'] : []), ...(proposalAsk ? (proposalAsk.end ? ['endprop-go', 'endprop-keep'] : ['endprop-save', 'endprop-keep']) : []), ...(grantAsk ? ['browser-grant'] : []), ...(appNoteAsk ? ['desktop-app-show'] : []), ...(restartAsk ? ['browser-restart'] : []), ...(rowBtns ? rowBtns.map((b) => 'btn:' + b.answer) : []), ...(checkAsk ? [checkAsk] : []), ...(reauthAsk ? ['channel-reauth'] : []), ...(exitAsk ? ['exit-allow', 'exit-deny'] : []), ...(hubAsk && hubAsk.type === 'vault-job-ask' ? ['job-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'vault-words-ask' ? ['words-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'team-ask' ? ['team-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'vault-grant-ask' && hubAsk.standing ? ['grant-standing', 'hub-deny'] : hubAsk ? ['hub-once', ...(hubAsk.type === 'vault-grant-ask' ? ['grant-8h'] : hubAsk.type === 'vault-run-ask' ? [...(hubAsk.window ? ['shape-window'] : []), ...(hubAsk.always ? ['shape-always'] : [])] : [hubAsk.type === 'automation-ask' ? 'auto-always' : hubAsk.type === 'pool-cross-provider' ? 'pool-always' : hubAsk.type === 'pool-bound-move' ? 'pool-bound-always' : 'hub-always']), 'hub-deny'] : []), ...(secretAsk ? ['secret-paste', 'secret-deny'] : []), ...(proposal ? ['proposal-approve', 'proposal-reject'] : []), ...(appAsk ? ['app-install', 'app-reject'] : []), ...(reply.show ? ['reply'] : []), 'done', 'dismiss', 'copy', ...(producer ? ['producer'] : [])];
+  const actions = resolved ? [...(late ? ['reply'] : []), 'reopen', 'copy'] : [...(door ? ['door'] : []), ...(settingAsk && settingAsk.press ? ['setting-press'] : []), ...(proposalAsk ? (proposalAsk.end ? ['endprop-go', 'endprop-keep'] : ['endprop-save', 'endprop-keep']) : []), ...(grantAsk ? ['browser-grant'] : []), ...(appNoteAsk ? ['desktop-app-show'] : []), ...(restartAsk ? ['browser-restart'] : []), ...(rowBtns ? rowBtns.map((b) => 'btn:' + b.answer) : []), ...(checkAsk ? [checkAsk] : []), ...(reauthAsk ? ['channel-reauth'] : []), ...(exitAsk ? ['exit-allow', 'exit-deny'] : []), ...(hubAsk && hubAsk.type === 'vault-job-ask' ? ['job-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'vault-words-ask' ? ['words-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'team-ask' ? ['team-allow', 'hub-deny'] : hubAsk && hubAsk.type === 'vault-grant-ask' && hubAsk.standing ? ['grant-standing', 'hub-deny'] : hubAsk ? ['hub-once', ...(hubAsk.type === 'vault-grant-ask' ? ['grant-8h'] : hubAsk.type === 'vault-run-ask' ? [...(hubAsk.window ? ['shape-window'] : []), ...(hubAsk.always ? ['shape-always'] : [])] : [hubAsk.type === 'automation-ask' ? 'auto-always' : hubAsk.type === 'pool-cross-provider' ? 'pool-always' : hubAsk.type === 'pool-bound-move' ? 'pool-bound-always' : 'hub-always']), 'hub-deny'] : []), ...(secretAsk ? ['secret-paste', 'secret-deny'] : []), ...(proposal ? ['proposal-approve', 'proposal-reject'] : []), ...(appAsk ? ['app-install', 'app-reject'] : []), ...(reply.show ? ['reply'] : []), 'done', 'dismiss', 'copy', ...(producer ? ['producer'] : [])];
   // row B-5418: one of a team asks (`ctx.team`, the caller's reading: src/team-answer.js): behind the answer that lasts stands the one that gives the same to nobody else of its team
   if (!resolved && ctx.team) for (const a of ['browser-grant', 'auto-always', 'shape-always', 'grant-standing', 'proposal-approve']) if (actions.includes(a)) actions.splice(actions.indexOf(a) + 1, 0, `${a}-alone`);
   if (hubAsk && hubAsk.lost) actions.splice(actions.indexOf('hub-once'), 1);   // lane wake-approve-card r8: a LATE run card after a restart (vault-agent-own r23 `restartLost`) — an Allow would mint nothing: 拒绝 alone

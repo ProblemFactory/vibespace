@@ -455,7 +455,9 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (w && LASTING_ACTS.includes(a)) { if (w.allow) b.querySelector('.iw-act-label').textContent = t(w.allow.key, w.allow.params); b.title = t(w.line.key); }
     return b;
   };
-  const viewOf = (it, e) => itemView(it, { buttonsOf, team: teamWordsOf(it),   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)
+  /** row B-5418: is the pane's box in the person's hand? Words (one that an input method is still composing stands in the field too), a picture, or the caret: what the tray's rows ask (user-todos-row.js boxInUse) */
+  const inHand = (id) => { const c = st.cur; return !!c && c.id === id && (!!c.ta.value || (model.pictures.get(id) || []).length > 0 || c.reply.contains(document.activeElement)); };
+  const viewOf = (it, e) => itemView(it, { buttonsOf, inHand: inHand(it.id), team: teamWordsOf(it),   // lane queued-is-not-woke: a row's declared buttons (the layout imports nothing)
     settingAsk: (() => { const sc = settingCardOf(it, t); return sc ? { press: !!sc.button } : null; })(),   // lane setting-doors pick 2: the press only while THE verdict against the value NOW allows it
     proposalAsk: (() => { const pc = proposalCardOf(it, t); return pc ? { end: pc.end } : null; })(),   // lane login-request-card (piece 3b): the card's kind
     t, words: it.card && it.action && it.action.type === 'app-install' ? cardWords(it.card, t, resolveLang()).title : (runCardOf(it, { t }) || { headline: model.wordsOf(it) }).headline, detail: model.detailOf(it), options: model.optionsFor(it), replyOpen: st.replyOpen === it.id, name: model.nameFor(it.sessionKey, [it]),
@@ -481,13 +483,15 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (!it) return;
     model.patchDot(c.ld);
     const v = viewOf(it, st.display.find((e) => e.item.id === c.id));
+    if (v.resolved && v.reply.show !== (c.reply.style.display !== 'none')) { renderPane(); return; }   // row B-5418: a question that is over, and its box was sent, emptied or left since it was drawn: judged once more
     // THE BOX IS NEVER DISABLED (lane inbox-reply-dead-session, userW inc-mvfuzlom-nwav 2026-10-19: ten presses on a
     // disabled box of an ended conversation, the reason only in a hover title): the verdict's fact is SAID in the note
     // above it, an ended conversation's send reads "Reopen and send" and reopens it, a refused send is said by name —
     // only a send in flight holds the send and the chips
     const box = model.replyBox(it);
     c.ta.disabled = false;
-    const whyTxt = v.reply.show && box.note ? t(box.note.key, { why: box.note.why || '' }) : v.reply.why ? t(v.reply.why) : '';
+    const said = v.reply.show && box.note ? t(box.note.key, { why: box.note.why || '' }) : v.reply.why ? t(v.reply.why) : '';
+    const whyTxt = [v.reply.over, said].filter(Boolean).join(' · ');   // row B-5418: first that the question is over, and by whom
     paintWhy(c.why, whyTxt, v, it, model);
     c.why.style.display = whyTxt ? '' : 'none';
     c.why.dataset.reopen = box.reopen ? '1' : '';
@@ -637,7 +641,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
       c.sig.reach = reachSig;
     }
     c.reach.style.display = rk ? '' : 'none';
-    // the reply box exists while the item has a reply surface; its node is never replaced
+    // the reply box exists while the item has a reply surface, and as long as it is in the person's hand; its node is never replaced
     c.reply.style.display = v.reply.show ? '' : 'none';
     // the action row, keyed by the verdict's action list
     // …and, last, Clear content… on an item that still has words (a cleared one has nothing left to clear)
@@ -839,9 +843,11 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const held = chip ? (model.pictures.get(c.id) || []).length : 0;   // B-51dd: an option chip sends its label only — said, when the box holds pictures
     const shown = c.el.dataset.shown || null;   // r10866: what the pane drew
     const ok = await (pics.length ? model.postReply(c.id, body, { pictures: pics, shown }) : held ? model.postReply(c.id, body, { shown, sentToast: t('{label} sent — the {n} picture(s) in the reply box were not sent', { label: body, n: held }) }) : model.postReply(c.id, body, { shown }));
-    if (ok && !chip && st.cur === c) { c.ta.value = ''; c.pics.draw(); }
+    const late = ok && !wasOpen && st.cur === c, here = late && root.contains(document.activeElement);   // row B-5418: it went out after its question was over: the box has done its work, and the caret that stands in it holds it no longer
+    if (ok && !chip && st.cur === c) { c.ta.value = ''; c.pics.draw(); if (late) c.ta.blur(); }
     patchLivePane();
     if (ok && wasOpen) advance(c.id);
+    else if (here) focusHome();
   };
   const act = async (act0, id, drawnRow = null) => {
     const alone = act0.endsWith('-alone'), a = alone ? act0.slice(0, -6) : act0;   // row B-5418: the same answer, for nobody else of its team
@@ -1027,6 +1033,8 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     const ta = e.target.closest?.('.iw-reply-input');
     if (ta && st.cur && st.cur.ta === ta) { if (ta.value) model.drafts.set(st.cur.id, ta.value); else model.drafts.delete(st.cur.id); }
   }, { signal });
+  // row B-5418: the hand left the box of a question that is over: an empty one goes (behind the press that took the hand away, or its button would move from under it)
+  pane.addEventListener('focusout', (e) => { const c = st.cur; if (c && c.reply.contains(e.target)) setTimeout(() => { if (st.cur === c && root.isConnected) patchLivePane(); }, 300); }, { signal });
   filter.addEventListener('input', () => { st.query = filter.value; render(); }, { signal });
   filter.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && filter.value) { e.preventDefault(); e.stopPropagation(); filter.value = ''; st.query = ''; render(); }

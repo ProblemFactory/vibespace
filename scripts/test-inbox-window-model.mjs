@@ -208,6 +208,26 @@ const it = (x = {}) => ({ id: 'ut-1', sessionKey: 'claude:s1', text: 'Ship it?',
   ok(J(L.itemView(inPlace, ctx(inPlace, { resolved: true })).actions) === J(['reopen', 'copy']), 'the ENTRY\'s resolved view wins (a row resolved in place before the item object says so)');
 }
 {
+  // row B-5418: the question closes under the person's hand (`inHand`: words, a picture or the caret in its box) — another device, its own conversation or whoever leads the team ended it
+  const held = (M, x = {}, more = {}) => { const o = it({ status: 'done', resolvedBy: 'agent', resolvedAt: 900, options: ['Yes', 'No'], ...x }); return M.itemView(o, ctx(o, { inHand: true, ...more })); };
+  const v = held(L);
+  ok(gateOf(v.reply.show) && gateOf(v.resolved) && v.status === 'done' && J(v.actions) === J(['reply', 'reopen', 'copy']) && J(v.options) === '[]', 'a question that is over while its box is in the hand ⇒ the box and its Reply stay, beside Reopen · Copy; it is over all the same, and has no chips', v);
+  ok(v.reply.over === '«done» · by(agent)', '…and above the box stands the record\'s own word: that it is done, and by whom', v.reply);
+  const led = held(L, { resolvedBy: 'lead', leadAnswer: { name: 'Lead', text: 'Take the new one.' } }), long = held(L, { resolvedBy: 'lead', leadAnswer: { name: 'Lead', text: 'x'.repeat(900) } });
+  ok(led.reply.over === '«done» · by(lead) · Take the new one.' && long.reply.over === '«done» · by(lead) · ' + 'x'.repeat(200) + '…', 'whoever leads answered ⇒ what was said stands there too, its first 200 characters', [led.reply.over, long.reply.over.length]);
+  const ended = held(L, {}, { fact: null });
+  ok(gateOf(ended.reply.show) && !ended.reply.enabled && gateOf(/sending reopens it/.test(ended.reply.why)) && ended.reply.over === '«done» · by(agent)', 'its conversation ended as well ⇒ both are said: the question is over, and a send reopens the conversation', ended.reply);
+  const app = held(L, { action: { type: 'app-install', id: 'p1' }, card: { state: 'done' } }, { reply: { show: true, enabled: true, why: '' } });
+  ok(gateOf(app.reply.show) && app.actions[0] === 'reply', 'an app\'s card that is over keeps the words in the hand too', app);
+  const none = held(L, { action: { type: 'helper-ask', requestId: 'r1' } }), free = held(L, {}, { inHand: false }), open = L.itemView(it(), ctx(it(), { inHand: true }));
+  ok(!none.reply.show && J(none.actions) === J(['reopen', 'copy']) && !free.reply.show && J(free.actions) === J(['reopen', 'copy']), 'an item that has no box gets none, and a box in nobody\'s hand goes with its question', [none.reply, free.reply]);
+  ok(gateOf(open.reply.show) && open.reply.over === undefined && J(open.actions) === J(['reply', 'done', 'dismiss', 'copy']), 'an open question reads as it always did, whoever holds its box', open);
+  const gone = await mutant('box-goes-with-its-question', 'const late = resolved && !!ctx.inHand && !!rs.show;', 'const late = false;');
+  ok(gateOf(gone) && !held(gone).reply.show && J(held(gone).actions) === J(['reopen', 'copy']), 'control: a copy whose box goes with its question takes the half-written words out of sight, and their Reply with them (today\'s window)');
+  const mute = await mutant('late-says-nothing', "m.kind === 'status' || m.kind === 'by'", 'false');
+  ok(gateOf(mute) && held(mute).reply.over === '', 'control: a copy that says nothing above the box leaves the person writing to a question that is over');
+}
+{
   const rc = it({ action: { type: 'reset-credit', accountKey: 'acct-1', sessionId: 'w1' } });
   const v = L.itemView(rc, ctx(rc, { fact: null }));
   ok(gateOf(v.actions.includes('producer')) && J(v.producer) === J({ type: 'reset-credit', accountKey: 'acct-1', sessionId: 'w1' }), 'a reset-credit ask ⇒ the producer\'s action (its facts, not a verb)', v);
@@ -233,7 +253,7 @@ const it = (x = {}) => ({ id: 'ut-1', sessionKey: 'claude:s1', text: 'Ship it?',
   ok(!!noCut && noCut.itemView(prev, ctx(prev, { detailState: 'loading' })).cut === null, 'control: a copy without the cut sentence shows 300 chars as if they were all');
 }
 {
-  const resolvedOffers = await mutant('view-resolved-offers-done', "const actions = resolved ? ['reopen', 'copy']", "const actions = resolved ? ['reopen', 'done', 'copy']");
+  const resolvedOffers = await mutant('view-resolved-offers-done', "const actions = resolved ? [...(late ? ['reply'] : []), 'reopen', 'copy']", "const actions = resolved ? ['reopen', 'done', 'copy']");
   const done = it({ status: 'done' });
   ok(gateOf(resolvedOffers) && J(resolvedOffers.itemView(done, ctx(done)).actions) !== J(['reopen', 'copy']), 'control: a copy that offers Mark done on a resolved item fails the resolved row');
   const noiseNote = await mutant('view-no-session-noise', "why: rs.code && rs.code !== 'no_session' ? String(rs.why || '') : ''", "why: String(rs.why || '')");
