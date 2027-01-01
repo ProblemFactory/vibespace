@@ -62,6 +62,14 @@ function cardOf(name, all = false, lead = false) {
   return { w: Math.round(Math.max(NARROW, Math.min(WIDEST, w))), h: 40 + 16 * (lines.length - 1 + (all ? 1 : 0)) };
 }
 
+// ── a label ──
+const BOX = Object.freeze({ least: 168, most: 250, line: 20, head: 54, sides: 62 });
+/** → { w, h } of the box of a label: its name with its sign, who is under it in words, and whoever leads it (`led`) as the conversation that it is. A box is no card: it is higher, and wide enough for those words at any count */
+function boxOf(name, led = '') {
+  const w = Math.max(long(String(name || '')) * FONT + BOX.sides, led ? long(led) * UNDER + BOX.sides + 30 : 0);
+  return { w: Math.round(Math.max(BOX.least, Math.min(BOX.most, w))), h: BOX.head + (led ? BOX.line + 4 : 0) };
+}
+
 // ── the way of a line ──
 /** does the way from (ax, ay) to (bx, by) pass through the box of 2·hw by 2·hh around (cx, cy) */
 function through(ax, ay, bx, by, cx, cy, hw, hh) {
@@ -357,4 +365,4 @@ function asker({ ask, seen, later }) {
   return { read, heard, wakes() { if (on && owed && !asks && !back && seen()) read(); }, shown(yes) { if (on === yes) return; on = yes; if (on) read(); else stop(); } };
 }
 
-module.exports = { FORMS, EDGE, BUDGET, SLICE, WAYS, STRIDE, LEAST, ARROWS, spotOf, linesOf, loudest, loud, nameOn, cardOf, bondsOf, partners, drawing, layout, road, hits, formOf, inView, firstLook, few, leaves, beside, drawnAs, asker };
+module.exports = { FORMS, EDGE, BUDGET, SLICE, WAYS, STRIDE, LEAST, ARROWS, spotOf, linesOf, loudest, loud, nameOn, cardOf, boxOf, bondsOf, partners, drawing, layout, road, hits, formOf, inView, firstLook, few, leaves, beside, drawnAs, asker };

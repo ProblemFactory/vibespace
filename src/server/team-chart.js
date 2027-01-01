@@ -13,12 +13,15 @@
  *     to look once more. One of them in PACE_MS, however many pages look, so nobody goes two strides at once; GO_ON of them at the
  *     most over the same facts: whoever does not get there is no reason to ask for ever.
  *   THE PICTURES ARE KEPT IN MEMORY. After a start of VibeSpace a chart is laid out anew from the same facts; nothing else is lost by that.
+ *   A TEAM WITH LABELS (PURE src/team-frames.js): a label at the top is one more thing that the same law places, a label below another one stands in its frame, and whoever is under one is not drawn by itself. What the law keeps from picture to picture is the same, by the ids of the labels.
  *   WHILE THE COUNTS CANNOT BE READ (the message groups are not up yet) nobody knows who talks: `talk` is null, and the picture goes on by what was counted last. One that was drawn before anything was ever counted is handed out again
  *     while it lasts and is no beginning for the first real one, which is laid out from scratch. Said once in the journal, not at each look.
  *   A MEMBER WHOSE ID CHANGES keeps its place: where one goes and one comes in one picture, the one takes the spot of the other (two of them in one look are not told apart, and come in as new ones). So does a chat that was cleared, and it is asked first: its place in the team went on with its window (`goneOn`), and that
  *     is where it stands on the chart too; the conversation of before, which is still of the team, comes in as a new one.
  */
 const CHART = require('../team-chart.js');
+const FRAMES = require('../team-frames.js');
+const LAB = require('../team-labels.js');
 const RIGHTS = require('../team-rights.js');
 const { ACTS, TO_NOBODY } = require('../team-record.js');
 const { sameConversation } = require('../task-membership.js');
@@ -79,12 +82,16 @@ function create({ where, talk = () => null, runs = () => true, known = () => ({ 
     const named = (o) => Object.fromEntries(Object.keys(o).filter((x) => now.get(x)).map((x) => [now.get(x), o[x]]));
     return { at: named(p.at), goal: p.goal && named(p.goal), drawn: p.drawn.map(([a, b, how]) => [now.get(a), now.get(b), how]).filter(([a, b]) => a && b), rest };
   }
+  /** who may manage each, whoever leads first */
+  const managedIn = (all, S, may) => Object.fromEntries(all.filter((k) => k !== S.lead).map((k) => [k, all.filter((x) => x !== k && CHART.ARROWS.some((act) => may.get(x).has(act) && may.get(x).get(act).has(k))).sort((x, y) => (y === S.lead) - (x === S.lead))]));
+  /** what was given to each by itself: whoever leads a label may act in it by that, and it is no arrow */
+  const singles = (w, S) => Object.fromEntries(w.here.filter((k) => k !== S.lead).map((k) => [k, S.rowsOf(k).filter((r) => OVER.includes(r.act) && (r.over === 'team' || r.now.length)).map((r) => ({ act: r.act, whole: r.over === 'team', now: r.now }))]));
   /** the picture, a piece at a time: the loop turns in between */
   async function drawn(o) { const g = CHART.drawing(o); for (;;) { const r = g.next(); if (r.done) return r.value; await turn(); } }
 
   /**
    * `form`: 'wide' | 'tall', the window that asks → { ok, form, box, at: { key: { x, y, w, h } }, lines: [{ a, b, talk, ab, ba, way: [{ x, y }], can: { ab: [acts], ba: [acts] } }], whole: [keys], stopped: [keys], managed: { key: [keys] },
-   * talk: [{ a, b, direct, named, handed, group, weight, last }] | null, more?: true }
+   * talk: [{ a, b, direct, named, handed, group, weight, last }] | null, more?: true, and in a team with labels: boxes: [{ id, name, up, lead, leadName, now: how many are under it, those below with it }], quiet: { x, y, w, h, head, keys } | null: who has no line, in a row below, may: { one that is drawn: [what was given to it over the whole team] } }. There `at` and the lines name labels too
    * `more`: somebody goes on in the next picture, or a name comes later, so there is one to ask for; `whole`: whoever may manage the whole team, whoever leads among them; `stopped`: who is not on it; `managed`: who may manage that one, whoever leads first
    */
   function chart(id, { form = 'wide' } = {}) {
@@ -96,16 +103,18 @@ function create({ where, talk = () => null, runs = () => true, known = () => ({ 
     for (const k of last.keys()) if (!w.tk.ledOf(teamOf(k))) last.delete(k); for (const T of dark) if (!w.tk.ledOf(T)) dark.delete(T); for (const T of rows.keys()) if (!w.tk.ledOf(T)) rows.delete(T);
     const S = RIGHTS.standing(w.team, w.here), had = last.get(own) || null, counted = talked(w), pairs = counted || (had && had.pairs) || [], all = w.here, stopped = all.filter((k) => k !== S.lead && !runs(k)), here = all.filter((k) => !stopped.includes(k));
     const rights = Object.fromEntries(here.filter((k) => k !== S.lead).map((k) => [k, S.rowsOf(k).filter((r) => S.has(k, r.act)).map((r) => ({ act: r.act, whole: r.over === 'team', now: r.now }))]));   // (while nobody leads nobody has a right: no arrow, and no mark. The record says «the whole team» only where it is so: src/team-rights.js pruned)
-    const { lines, whole } = CHART.linesOf({ here, lead: S.lead, rights, pairs }), sizes = Object.fromEntries(here.map((k) => [k, CHART.cardOf(nameFor(id, k, S.lead, w.team.members.find((m) => sameConversation(m.key, k))), whole.includes(k), k === S.lead)])), of = JSON.stringify([here.map((k) => [k, sizes[k].w, sizes[k].h]), S.lead, lines.map((l) => [l.a, l.b, l.ab, l.ba, l.talk])]);
+    const tree = (w.team.labels || []).some((l) => !l.away) ? LAB.treeOf(w.team, w.here, sameConversation) : null, called1 = (k) => nameFor(id, k, S.lead, w.team.members.find((m) => sameConversation(m.key, k))), beside = Object.fromEntries(w.team.members.flatMap((m) => { const k = S.at(m.key), by = S.at(m.by); return k && by ? [[k, by]] : []; }));
+    const framed = tree ? FRAMES.factsOf({ T: tree, pairs, rights: singles(w, S), runs: (k) => k === S.lead || runs(k), called: called1, beside, form }) : null, stands = framed ? framed.here : here;
+    const { lines, whole } = framed || CHART.linesOf({ here, lead: S.lead, rights, pairs }), sizes = framed ? framed.sizes : Object.fromEntries(here.map((k) => [k, CHART.cardOf(called1(k), whole.includes(k), k === S.lead)])), of = JSON.stringify([stands.map((k) => [k, sizes[k].w, sizes[k].h]), S.lead, lines.map((l) => [l.a, l.b, l.ab, l.ba, l.talk])]);
     const still = !!had && had.of === of && !(counted && !had.pairs), goesOn = (h) => h.picture.short && h.went < GO_ON; let picture = still && !(goesOn(had) && Math.abs(clock() - had.at) >= PACE_MS) ? had.picture : null, more = still && goesOn(had);
     if (!picture) {
-      const beside = Object.fromEntries(w.team.members.flatMap((m) => { const k = S.at(m.key), by = S.at(m.by); return k && by ? [[k, by]] : []; })), goes = had && (had.pairs || !counted), rest = goes ? { ...had.rest, ...had.picture.at } : {};
-      picture = await drawn({ here, sizes, lines, beside, lead: S.lead, form, was: goes ? asBefore(had.picture, here, w.team.members, rest) : null });
+      const goes = had && (had.pairs || !counted), rest = goes ? { ...had.rest, ...had.picture.at } : {};
+      picture = await drawn({ here: stands, sizes, lines, beside: framed ? framed.beside : beside, lead: S.lead, form, was: goes ? asBefore(had.picture, stands, w.team.members, rest) : null });
       const now = { of, picture, went: still ? had.went + 1 : 0, at: clock(), pairs: counted || (had && had.pairs) || null, rest: Object.fromEntries(stopped.filter((k) => rest[k]).map((k) => [k, { x: rest[k].x, y: rest[k].y }])) }; more = goesOn(now); if (w.tk.ledOf(id)) last.set(own, now);   // (…and the team may be gone meanwhile)
     }
     const may = new Map(all.map((k) => [k, new Map(OVER.map((act) => [act, new Set((S.has(k, act) || {}).over || [])]))])), can = (a, b) => OVER.filter((act) => may.get(a).get(act).has(b));
-    return { ok: true, form, box: picture.box, at: picture.at, whole, stopped, lines: lines.map((l, i) => ({ ...l, way: picture.roads[i], can: { ab: can(l.a, l.b), ba: can(l.b, l.a) } })),
-      managed: Object.fromEntries(all.filter((k) => k !== S.lead).map((k) => [k, all.filter((x) => x !== k && CHART.ARROWS.some((act) => may.get(x).has(act) && may.get(x).get(act).has(k))).sort((x, y) => (y === S.lead) - (x === S.lead))])), talk: counted, ...(more || late ? { more: true } : {}) };
+    const P = framed ? FRAMES.laidOut(tree, framed, picture) : { box: picture.box, at: picture.at, lines: lines.map((l, i) => ({ ...l, way: picture.roads[i] })) }, one = (k) => all.includes(k), labelled = framed ? { quiet: P.quiet, may: framed.may, boxes: tree.labels.filter((l) => !l.away).map((l) => ({ id: l.id, name: l.name, up: l.up || null, lead: l.lead || null, leadName: l.lead ? called1(l.lead) : '', now: LAB.inside(tree, l.id).length })) } : {};
+    return { ok: true, form, box: P.box, at: P.at, whole, stopped: framed ? stopped.filter((k) => !LAB.lidOf(tree, k)) : stopped, lines: P.lines.map((l) => (one(l.a) && one(l.b) ? { ...l, can: { ab: can(l.a, l.b), ba: can(l.b, l.a) } } : l)), managed: managedIn(all, S, may), talk: counted, ...labelled, ...(more || late ? { more: true } : {}) };
   }
   return { chart, held: () => [...new Set([...last.keys()].map(teamOf))] };
 }

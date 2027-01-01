@@ -61,7 +61,7 @@ const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
 
 /** WHAT THIS HUB ANSWERS OF A TEAM beside its members and limits, a word a part: the page draws a part where its word is here, for a team that has nothing of it yet looks the same as a hub that does not know it */
-const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many', 'money', 'intro', 'open', 'takein', 'ended']);
+const KNOWS = Object.freeze(['tasks', 'labels', 'values', 'many', 'money', 'intro', 'open', 'takein', 'ended', 'boxes']);
 
 /**
  * @param {object} o
