@@ -2725,7 +2725,6 @@ export default {
   "Custom text placed at the top of the stop-time bookkeeping nudge (≤500 chars) — e.g. extra end-of-turn duties for your agents. Edit in Manage Agents → Agent instructions.": "置于停止时簿记提醒顶部的自定义文本（≤500 字符）——例如给 agent 追加轮末职责。建议在 管理 Agents → Agent 指令 里编辑。",
   "after a turn of {n} min or more": "一个回合干了 {n} 分钟以上才提醒",
   "at most once per {n} min per session": "每个会话最多每 {n} 分钟一次",
-  "The nudge only fires after a turn at least this long, and never after one that wrote something down (vibespace-status / vibespace-task / vibespace-ask during that turn). Lower = agents are reminded more eagerly; higher = quieter. 0 = after any turn (with cooldown 0 too, the nudge fires on every stop of a turn that wrote nothing down — at most one bookkeeping mini-turn per turn).": "只有至少这么长的回合结束时才会提醒，而且这一回合里记过任何东西（vibespace-status / vibespace-task / vibespace-ask）就不提醒。数值越小提醒越勤，越大越安静。0 = 任何回合都算（冷却也为 0 时，每个什么都没记的回合结束都会提醒一次——每回合最多一个记账小回合）。",
   "After nudging a session once, wait at least this long before nudging it again — the ceiling on how often an agent pays the bookkeeping mini-turn. 0 = no cooldown.": "提醒过一次后至少间隔这么久才再次提醒同一会话——这是 agent 为簿记小轮付出成本的频率上限。0 = 无冷却。",
   "Integration": "集成",
   "apiKeyHelper overrides this login": "apiKeyHelper 覆盖了此登录",

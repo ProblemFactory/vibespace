@@ -7,7 +7,7 @@ server. `vibespace-docs <topic>` prints it.
 <!-- cli-registry:index — generated from src/agent-cli-registry.js renderIndex(); edit the rows, then run node scripts/test-cli-registry.mjs --write-index -->
 | Topic | Tool | One line | Full manual |
 |---|---|---|---|
-| `status` | `vibespace-status` | your session's LIVE state on the user's board (working / needs-input / blocked / review / done), set the moment it changes | `vibespace-docs status` |
+| `status` | `vibespace-status` | what the user cannot see of your session: it is stuck or waits for them, has something to look at, is done (that it works is seen by itself) | `vibespace-docs status` |
 | `ask` | `vibespace-ask` | file what the USER must act on into their tray (named by its label and place, never "your inbox"); resolve it when they answer | `vibespace-docs ask` |
 | `task` | `vibespace-task` | the Task Group's memory: log finished work (progress), park deferred items (backlog), read the group's shared state | `vibespace-docs task` |
 | `jobs` | `vibespace-job` | background work that OUTLIVES this conversation (a service, a long run, a schedule); you are notified when it ends | `vibespace-docs jobs` |

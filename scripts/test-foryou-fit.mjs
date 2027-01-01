@@ -160,7 +160,7 @@ check('③f CONTROL: a stop() that leaves them (a91f4bc8b\'s) is refused', !stop
 const oneOrder = (src) => { const line = src.split('\n').find((l) => l.includes('${opts}')) || ''; const at = (x) => line.indexOf(x); return at('${opts}') >= 0 && at('${opts}') < at('detailFold}') && at('detailFold}') < at('<div class="ut-meta">') && !src.includes('detailFold}${opts}'); };
 check('③b ONE ORDER: the row (the tray, the mini inbox, the phone sheet, the strip, the card) draws its options BEFORE its detail fold', verdictOf(oneOrder(ROW)));
 check('③b CONTROL: the detail fold planted before the options is red', !oneOrder(ROW.replace("${opts}${card ? '' : detailFold}", "${card ? '' : detailFold}${opts}")));
-check('③b …the For-you window\'s pane: the options before the detail', verdictOf(/el\.append\(head, title, dl, arts, opts, detail, cutLine, replied, reach, reply, actions\);/.test(IW)));
+check('③b …the For-you window\'s pane: the options before the detail', verdictOf(/el\.append\(head, title, dl, lies, arts, opts, detail, cutLine, replied, reach, reply, actions\);/.test(IW)));
 check('③b …the opened strip: the options (order 6) before the detail (order 7), which scrolls below them',
   gateOf(/\.chat-attn-dock\.cad-open \.cad-rows \.ut-item > \.ut-body > \.ut-detail-exp \{ display: block !important; order: 7;/.test(CC)) && verdictOf(/\.cad-rows \.ut-body > \.ut-opts \{ order: 6;/.test(CC)));
 // ③e ONE ORDER BY RULE, AT EVERY DOOR (the closure verifier's R1 / R2: a later rule that put the detail first stayed green —

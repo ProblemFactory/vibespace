@@ -2725,7 +2725,6 @@ export default {
   "Custom text placed at the top of the stop-time bookkeeping nudge (≤500 chars) — e.g. extra end-of-turn duties for your agents. Edit in Manage Agents → Agent instructions.": "停止時の記帳ナッジの先頭に置かれるテキスト（≤500 文字）——例：エージェントへの追加のターン末タスク。編集は エージェント管理 → エージェント指示 で。",
   "after a turn of {n} min or more": "{n} 分以上のターンのあとに",
   "at most once per {n} min per session": "セッションごとに最大 {n} 分に 1 回",
-  "The nudge only fires after a turn at least this long, and never after one that wrote something down (vibespace-status / vibespace-task / vibespace-ask during that turn). Lower = agents are reminded more eagerly; higher = quieter. 0 = after any turn (with cooldown 0 too, the nudge fires on every stop of a turn that wrote nothing down — at most one bookkeeping mini-turn per turn).": "この長さ以上のターンの終わりにだけ促します。そのターンで何かを書き残していれば（vibespace-status / vibespace-task / vibespace-ask）促しません。小さいほど頻繁に、大きいほど静かになります。0 = どのターンの後でも（クールダウンも 0 なら、何も書き残さなかったターンの終わりごとに促します——1 ターンにつき最大 1 回の小ターン）。",
   "After nudging a session once, wait at least this long before nudging it again — the ceiling on how often an agent pays the bookkeeping mini-turn. 0 = no cooldown.": "一度ナッジした後、再度ナッジするまで最低この時間待ちます——エージェントが記帳ミニターンを支払う頻度の上限です。0 = クールダウンなし。",
   "Integration": "連携",
   "apiKeyHelper overrides this login": "apiKeyHelper がこのログインを上書きしています",
