@@ -421,6 +421,13 @@ module.exports = {
   // MEASURED: write_file / edit_file with an absolute `Path`) reads the parent's writes (agyArtifactsOf below), and a
   // SUB's writes arrive through the helper door; text chunks still go through the ACP reader
   refusalOf: null,   // B-e243: the vendor's refusal of a model is NOT MEASURED for Antigravity — no card, its words as today
+  // row B-5418: how each state is known (./now-from.js)
+  nowFrom: (({ recorded, format, count, names }) => Object.freeze({
+    begins: recorded('1.5.25', 'the prompt goes to its process'), ends: recorded('1.5.25', 'the line «result» of its stream'), thinks: null, writes: recorded('1.5.25', 'the pieces of its answer, till that step is done'),
+    runs: format('the step of a command, active till it is done'), works: recorded('1.5.25', 'any other step of a tool, active till it is done'), you: format('a step that stands still for a yes, in its store'),
+    helpers: recorded('1.5.25', 'the step invoke_subagent, and the helper\'s own record'), behind: format('each helper\'s own conversation in its store, till its last step is done'), terminal: null,
+    kept: (side) => ({ helpers: count(side.helpersOn) ?? count(side.subsOpen), asks: [], left: names(side.pendingRequests) }),   // (`subsOpen`: an older wrapper's, with those it still looks for)
+  }))(require('./now-from.js')),
   compactionSaid: null,   // its wrapper writes no word of one
   artifactsOf: agyArtifactsOf,
   // lane agy-subagent-cards: ui.subagents 'cards' — each invoke_subagent row is a card (the wrapper reads the store) that

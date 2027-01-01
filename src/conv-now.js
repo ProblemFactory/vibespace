@@ -14,8 +14,9 @@ function doesOf({ status = 'stopped', terminal = false, says = null, turn = '', 
   const back = hold ? { does: 'queue', at: hold.at || null, ...(hold.until ? { until: hold.until } : {}) } : limit && limit.kind === 'quota' && limit.waiting ? { does: 'queue', at: limit.at || null, ...(limit.resetsAt ? { until: limit.resetsAt, latest: true } : {}) } : null;
   const open = asks > 0 ? { asks: true } : {}, led = lead ? { does: 'lead', at: lead.at || null } : null;   // (what it waits for stands before what holds it back: the answer ends that wait, and it is no rest)
   if (terminal) return !says || (says.is === 'waiting' && (!says.kind || says.kind === 'dialog')) ? { does: 'terminal', at: null } : says.is === 'idle' && led ? led : says.is === 'idle' && back ? back : { does: { working: 'on', waiting: 'you', idle: 'rests' }[says.is] || 'terminal', at: says.at || null, ...open };   // (`dialog`: a menu that the person opened there waits for nobody)
-  const is = hub && STATES.includes(hub.does) ? { does: hub.does, at: hub.at || null } : null, goesOn = is && is.does === 'rests' && hub.next ? { until: hub.next } : {};   // (it set itself an hour to go on at, and the hub has that from its job)
+  const is = hub && STATES.includes(hub.does) ? { does: hub.does, at: hub.at || null, ...(hub.left ? { left: true } : {}) } : null, goesOn = is && is.does === 'rests' && hub.next ? { until: hub.next } : {};   // (it set itself an hour to go on at, and the hub has that from its job)
   if (turn === 'waiting') return is && is.does === 'you' ? is : { does: 'you', at: is ? is.at : null }; if (turn === 'running') return { ...(is && (busy(is.does) || is.does === 'you') ? is : { does: 'on', at: null }), ...open };
+  if (is && is.does === 'you' && is.left) return is;   // (`left`: what its turn left out for the person's yes, now that this turn is over; the hub's older word of a question in the turn gives way)
   return (is && is.does === 'helpers' ? null : led) || back || (is && (!busy(is.does) || is.does === 'helpers') && is.does !== 'you' ? { ...is, ...goesOn } : { does: 'rests', at: is && !busy(is.does) ? is.at : null, ...goesOn });
 }
 

@@ -56,7 +56,7 @@ const FIELDS = {
   `),
   conversation: words(`
     _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
-    _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _takenSends
+    _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _nowKept _takenSends
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _teamTold _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _compactionHeard _marksRestored _seenMarksKey
     _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _unsaid _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
     _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todoSig _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
@@ -130,6 +130,7 @@ const CHAT = {
   _helperArtifacts: ['stays', 'the helpers\' runs by the call that started each: one that still runs ends in this window'],
   _helperAskedAt: ['stays', 'a question that is open can still be answered, for the program waits for it'], _helperAskedAtKey: ['stays', 'the same map, as it was last written'],
   _convFacts: ['stays', 'what the program keeps in the background: it goes on with it'],
+  _nowKept: ['stays', 'a question that waits, a helper at work: of the program, which goes on'],
   _takenSends: ['stays', "the page's own sends that the window's door took: a page that asks after one asks this window"],
   _draftEditAt: ['stays', "when a person last typed in the window's box"], _moveHold: ['stays', 'a press that holds the doors takes that off by itself, on every way it ends'],
   _vcs: ['stays', 'the branch of the folder the program works in'],

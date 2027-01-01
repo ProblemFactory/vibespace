@@ -493,6 +493,14 @@ module.exports = {
   // B-e243 (lane lg-providers, 主开发 r12727 / r12733): the vendor refused the conversation's model — the two codes the incident's 400
   // carried (model_not_found, model_not_in_accessible_catalog), read in the failed task's words: src/harnesses/model-refusals.js
   refusalOf: require('./model-refusals.js').codexRefusalOf,
+  // row B-5418: how each state is known (./now-from.js). Its app-server's stream was never recorded whole: its methods and items were measured one by one (0.153.4 to 0.177.3), and a turn is put together of them
+  nowFrom: (({ recorded, format, count, names }) => Object.freeze({
+    begins: format('the app-server\'s turn/started'), ends: format('turn/completed: completed, interrupted or failed'), thinks: format('a reasoning item begins and ends, whether it says words or not'), writes: format('item/agentMessage/delta, till that message is over'),
+    runs: format('a commandExecution item, from its begin to its end'), works: format('any other item that is a step, from its begin to its end'), you: format('a request of the app-server\'s own (an approval, a question) that nobody has answered'),
+    helpers: format('its own call that waits for them (wait)'), behind: format('each helper is a thread: turn/started and turn/completed of that thread, and its activity (started, completed)'),
+    terminal: recorded('0.177.3', 'what it tells its terminal: the title and the notification of its own'),
+    kept: (side) => ({ helpers: count(side.helpersOn), asks: names(side.pendingRequests), left: [] }),
+  }))(require('./now-from.js')),
   // 主开发 r18315: its compaction as the program's own item ends (an older wrapper's `rpc` was said as it was asked for) → {id, at}, or null; `words` = what to look for in its wrapper's file. The live stream reads the same (src/server/stdout/codex-events.js).
   // …and a take-back of turns (row B-74ae): ours that was answered with the thread, or somebody else's; one whose own ask ended in an error may have cut, so the program's list behind it counts too, but where it says that the last turn of before stands
   compactionSaid: Object.freeze({ words: ['"context_compacted"', '"rewind_answer"', '"thread_reverted"'], of: (r) => {

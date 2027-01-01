@@ -9,6 +9,7 @@
  * WHAT THE PERSON SENT FROM HERE is remembered for a while (`sends`): it stands in the talk at once, though whoever it went to is only being started, and of one to several a page can say of whom no word of it is known yet; behind a restart it is told by the same words standing in several chats at the same time.
  */
 const SAID = require('../talk-said.js');
+const { nowIn } = require('./conv-now.js');   // what it does now: one reading for the lists of conversations and for the foot of a talk
 const { turnOf, turnKnown } = require('./turn-facts.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { OWNER } = require('../channel-groups.js');
@@ -50,7 +51,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   function asksOf(session) {
     return chipAsksOf(session).map((a) => { const m = a.msgId ? session._normalizer.messageIndex?.get(a.msgId) : null, p = a.kind === 'helper' ? a.ask || ((m && m.helperAsks) || []).find((x) => String(x.requestId) === String(a.requestId)) : m && m.permission, its = p && p.kind !== 'user_input' && m && Array.isArray(m.content) && m.content[0] && m.content[0].input; return p ? { id: String(a.requestId), at: a.at, kind: a.kind, card: a.msgId, idx: a.msgIndex, ...(a.label ? { label: a.label } : {}), ...(its && its.patch && !(p.input || {}).patch ? { patch: its.patch } : {}), permission: p } : null; }).filter(Boolean);
   }
-  function nowOf(session, fold) { const on = works(session), asks = asksOf(session); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now()); return { works: on, now: SAID.nowOf(fold, { works: on, waits: asks.length ? asks[asks.length - 1].at : 0 }), ...(asks.length ? { asks } : {}) }; }
+  function nowOf(session, fold) { const on = works(session), asks = asksOf(session); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now()); return { works: on, now: nowIn(session, fold, { works: on, asks }), ...(asks.length ? { asks } : {}) }; }
   const cardsOf = (n) => (typeof n.posOf === 'function' ? n.posOf(n.messages.length) : n.messages.length);   // (a list may begin later than its chat: src/message-window.js posOf)
   const listed = (s) => !!(s && s._normalizer && Array.isArray(s._normalizer.messages)), loaded = (s) => listed(s) && s._historyLoaded === true;   // `listed`: its list goes on, though what came before may be in the file alone (after a start of the hub, or once it was let go of for memory)
 
@@ -126,7 +127,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
       for (const [g, r] of await Promise.all(some.map(async (g) => [g, await readGroup({ group: g.id, before: top === Infinity ? null : top, limit: n })]))) { if (!r || !r.ok) { unread = true; continue; } if (r.records.length >= n) more = true; for (const m of r.records) if (g.keys[(m.author || {}).id] && !(m.raw && m.raw.words) && g.spans.some(([a, b]) => Number(m.at) >= a && Number(m.at) < b)) got.push(recordOf(g, m)); } }
     got.sort((a, b) => a.at - b.at); return { ok: true, records: got.slice(-n), more: more || got.length > n, ...(unread ? { unread: true } : {}) };
   }
-  const it = { page, picture, among, write, watch, heard, foldOf }; up = it; return it;
+  const it = { page, picture, among, write, watch, heard, foldOf, looked: () => looks.size > 0 }; up = it; return it;
 }
 let up = null;   // the one of this hub: a chat's changes are heard in ./conversation-ops.js heard, before anybody holds it
 

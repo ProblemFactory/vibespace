@@ -116,6 +116,7 @@ const state = {
 const meta = {
   // r11718 U1 (the memo's unit 6): THIS wrapper ends only after its CLI — said in its first record; a side file without it is «not proven»
   endsAfterChild: true,
+  helpersOn: 0,   // row B-5418: how many of its helpers work now (noteSubsOpen)
   subsOpen: 0,   // r11718 U2 (L1): the sub-agents its tail still follows (noteSubsOpen) — the move's «no turn» reading; missing = «not proven»
   pid: process.pid, startedAt: Date.now(), mode: 'chat', backend: HARNESS, cwd: baseCwd,
   sessionId: resumeId || null, sessionName: sessionName || null, streaming: false, activePromptId: null,
@@ -523,7 +524,7 @@ function restartChild(why, now = false, { kill = null } = {}) {
   endBubbles('restart', old);   // B-f3d9 W3: every bubble the old process left open ends at its restart (Stop, Steer, a switch)
   if (!turnOpenOn.has(old)) lateErrorOf.set(old, servedModel());   // B-bba6: replaced after its own turn ended — its late error is said once, under ITS model
   if (!turnOpenOn.has(old)) lateSkipOf.set(old, { said: new Set(), allApproved: !!allApprovedOf.get(old), turn: lastTurn });   // r11401: …and its late SKIP, once a line
-  old.once('exit', () => { restarting = false; if (!shuttingDown) startChild(); });
+  old.once('exit', () => { restarting = false; subsOfBefore(); if (!shuttingDown) startChild(); });
   // B-60a0 U2: A JUMP's «kill» — THE ONE KILL ROAD (src/jump-kill.js): what the CLI started listed first, the CLI ended by this handle with
   // no grace, the listed ones by identity; never a group, never a bare number. No stdin close, no TERM first: the last resort waits for nothing
   if (kill) {
@@ -671,7 +672,7 @@ function emitCard(sub, now = Date.now()) {
 }
 function addStep(sub, step) {
   if (!step || step.idx <= sub.lastIdx) return;
-  sub.lastIdx = step.idx; sub.steps++; sub.last = step;
+  sub.lastIdx = step.idx; sub.steps++; sub.last = step; sub.before = false;
   for (const p of AS.writesOf(step)) if (!sub.files.includes(p)) sub.files.push(p);
   const parentName = sub.task && /^Message from (.{1,60})$/.exec(sub.task.title || '') ? /^Message from (.{1,60})$/.exec(sub.task.title)[1] : null;
   for (const rec of AS.stepRecords(step, sub.st, { subId: sub.row.id, parentId: meta.sessionId, parentName, max: SUB_MAX })) record('sub', { subId: sub.row.id, toolCallId: sub.toolCallId, rec });
@@ -753,7 +754,11 @@ function subTick() {
 function noteSubsOpen() {
   const n = [...spawns.values()].filter((s) => !s.subId && Date.now() - s.at < SPAWN_LOOK_MS).length + [...subs.values()].filter((s) => !s.done).length;
   if (meta.subsOpen !== n) { meta.subsOpen = n; scheduleMeta(); }
+  // row B-5418: …and how many WORK (not one that is over and whose answer is waited for, nor a start that is looked for yet): said whole each time it is another, and kept for a hub that starts anew
+  const on = [...subs.values()].filter((s) => !s.done && !s.overAt && !s.before).length; if (meta.helpersOn !== on) { meta.helpersOn = on; scheduleMeta(); record('helpers', { on }); }
 }
+/** …and a helper works in the process that started it: of one that was ended nothing says that they work on, until a step of theirs comes behind it (addStep) */
+function subsOfBefore() { for (const sub of subs.values()) if (!sub.done) { try { tailSub(sub); } catch { } sub.before = true; } noteSubsOpen(); }
 function armSubTail() {
   if (subTimer || !child) return;
   subTimer = setInterval(subTick, SUB_TAIL_MS);

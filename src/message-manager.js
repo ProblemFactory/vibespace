@@ -1062,7 +1062,13 @@ class MessageManager extends MessageWindow {
     const state = raw.type === 'system' && raw.subtype === 'session_state_changed' ? raw.state : null;
     if (raw.type === 'assistant' || state === 'running' || state === 'requires_action') this._turnLive = true;
     else if (raw.type === 'result' || (state === 'idle' && this._turnLive)) { this._turnLive = false; this._turnStartPending = true; }
+    if (raw.type === 'result' || (raw.type === 'system' && raw.subtype === 'init')) this._makes = '';
   }
+  /** WHAT IS SEEN OF WHAT IT MAKES JUST NOW (row B-5418; src/server/conv-now.js asks it of every program's list) → 'writes' | 'thinks' | 'works': it writes out what a tool is handed | null: nothing tells. By the vendor's own stream, which only a chat that shows its words
+   *  as they come has (src/claude-letters.js). A whole record is no sign of it: what it holds stands already */
+  seesNow() { return this._writing && !this._writing.over ? 'writes' : { thinking: 'thinks', step: 'works' }[this._makes] || null; }
+  /** …and how many helpers and workflows of its own work on, by the program's own list → a number | null: it has said none */
+  helpersNow() { return Array.isArray(this._bgTasks) ? this._bgTasks.filter((t) => /^(agent|workflow)$/.test(String(t.type || ''))).length : null; }
 
   /** …and the record that opens the next turn (r3): the first person / hub / assistant / tool record, or the turn's hook note,
    *  made after a live turn ended (every card made here passes `_create`; a tool card is minted by hand — it calls this too). */
@@ -1139,6 +1145,7 @@ class MessageManager extends MessageWindow {
    *  every mark by name meet one card. `end`: the block is over without its record; the next line tells why (_writingMeets) */
   letters(rec, emit = true) {
     if (!rec || typeof rec.id !== 'string' || !rec.id) return;
+    if (typeof rec.is === 'string') { this._makes = rec.is; return; }   // (a block that is no text: seesNow)
     const w = this._writing, mine = !!w && w.of === rec.id && w.at === rec.at;
     if (rec.end) { if (mine) w.over = true; return; }
     const text = typeof rec.text === 'string' ? rec.text : '', from = Number(rec.from) || 0;

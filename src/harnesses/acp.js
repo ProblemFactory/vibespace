@@ -105,6 +105,13 @@ function acpHarness({ ui, id, label, command, args = ['acp'], env = {}, store = 
     configFiles: {},              // no CLI config file VibeSpace writes for an ACP agent (v1)
     artifactTools: require('./artifacts-of.js').ARTIFACT_TOOLS.acp, // lane artifacts-prompt-hint: unnamed — the intro says "your file tools"
     refusalOf: null,   // B-e243: an ACP agent's (OpenCode's) refusal of a model is NOT MEASURED — no card, its words as today
+    // row B-5418: how each state is known (./now-from.js). Nobody has recorded such an agent: the protocol's words, and the names that OpenCode gives its tools
+    nowFrom: (({ format, names }) => Object.freeze({
+      begins: format('our prompt goes to it (session/prompt)'), ends: format('its answer to that prompt, with why it stopped'), thinks: format('agent_thought_chunk, till it says another thing'), writes: format('agent_message_chunk, till it says another thing: the protocol has no word for the end of a text'),
+      runs: format('a tool call of the kind «execute», till it is completed or failed'), works: format('any other tool call, till then'), you: format('session/request_permission, or a form of its own (elicitation/create), till it is answered'),
+      helpers: format('the call of its tool «task», till it is completed'), behind: null, terminal: null,
+      kept: (side) => ({ helpers: null, asks: names(side.pendingRequests), left: [] }),
+    }))(require('./now-from.js')),
     artifactsOf: require('./artifacts-of.js').acp, // lane artifacts-model: a tool call's diff / fs write_text_file → the deliverable rows
     compactionSaid,   // row B-c19d: what takes the task groups' texts out of its conversation
     // CONTEXT INJECTION (S6 kind 'acp'): the wrapper prefixes each prompt with

@@ -616,6 +616,15 @@ module.exports = {
   // B-e243 (lane lg-providers, 主开发 r12733): the vendor refused the conversation's model — THE recogniser the model ask stands on (the
   // tree's measured note at CLI 2.1.321; its probe file is not in the tree): src/harnesses/model-refusals.js
   refusalOf: require('./model-refusals.js').claudeRefusalOf,
+  // row B-5418: how each state is known (./now-from.js)
+  nowFrom: (({ recorded, format }) => Object.freeze({
+    begins: recorded('2.1.312', 'its own state word (session_state_changed: running)'), ends: recorded('2.1.312', 'the turn\'s result, and its state word idle'),
+    thinks: format('the vendor\'s stream: a block of thinking begins and ends', { where: 'a chat of this computer that shows its words as they come' }), writes: format('the vendor\'s stream: the letters of a text', { where: 'a chat of this computer that shows its words as they come' }),
+    runs: recorded('2.1.312', 'the call of its Bash tool, till its result'), works: recorded('2.1.312', 'the call of a tool, till its result'), you: recorded('2.1.332', 'its state word requires_action, and the question it sends'),
+    helpers: recorded('2.1.312', 'the call of its Agent tool, till its result'), behind: recorded('2.1.281', 'its own list of what runs behind (background_tasks_changed)'),
+    terminal: recorded('2.1.358', 'the small record it keeps of each of its processes (sessions/<pid>.json: busy, idle, waiting and for what)'),
+    kept: (side) => ({ helpers: side.facts && Array.isArray(side.facts.bg) ? side.facts.bg.filter((t) => /^(local_)?(agent|workflow)$/.test(String((t && t.type) || ''))).length : null, asks: [], left: [] }),
+  }))(require('./now-from.js')),
   // its compaction is said by its start hook, and answered there and then (src/agent-routes.js startCameIn). A REWIND by its answer to our request (row B-74ae): what a hook added to a message goes with it (主开发 r18634, measured at 2.1.358). It bears no time
   compactionSaid: Object.freeze({ words: ['"rewound":true'], of: (r) => { const a = (r && r.type === 'control_response' && r.response) || {}; return a.response && a.response.rewound === true && String(a.request_id).startsWith('vsr-') ? { id: a.request_id } : null; } }),
   artifactsOf: require('./artifacts-of.js').claude, // lane artifacts-model: Write / Edit / MultiEdit / NotebookEdit → the deliverable rows (src/artifacts.js)

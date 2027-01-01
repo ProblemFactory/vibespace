@@ -18,7 +18,7 @@ const { AUTO_RESUME_FORMS, AUTO_RESUME_OCCASIONS, NO_AUTO_RESUME, deriveAutoResu
 const { checkTable } = require('../harness-settings'); // PURE: the settings-table validator (design-harness-settings §2/§7)
 
 const QUOTA_PROBE_RUNGS = Object.freeze(['cli-usage', 'rpc-rate-limits', null]);
-const REQUIRED = ['id', 'label', 'kind', 'caps', 'Adapter', 'adapterConfig', 'wrapper'];
+const REQUIRED = ['id', 'label', 'kind', 'caps', 'Adapter', 'adapterConfig', 'wrapper', 'nowFrom'];   // `nowFrom`: how each state of a conversation is known (./now-from.js)
 
 /** Can this harness's QuotaSignalSource ever CLASSIFY a limit? NULL_QUOTA is
  *  the frozen, shared "honest nothing" (shell, and every ACP agent), so a
@@ -151,6 +151,7 @@ function validate(h, { full = true } = {}) {
     if (h.kind === 'chat') {
       for (const k of ['wrapper', 'Normalizer', 'store']) if (!h[k]) throw new Error(`harness "${h.id}" is chat-capable but declares no ${k}`);
     }
+    require('./now-from.js').assertNowFrom(h);
   }
   assertQuotaContract(h.id, h.quota, { full });
   assertResumeContract(h.id, h.resume);

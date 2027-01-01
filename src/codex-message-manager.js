@@ -449,10 +449,18 @@ class CodexMessageManager extends MessageWindow {
    *  next — or the first record after `task_started`, whatever it is: a queued item drained into the turn has no record of
    *  its own); false = a person / peer / notification record that entered a RUNNING turn (steered, queued behind it). */
   _turnBegins() {
-    this._turnRunning = true;
+    this._turnRunning = true; this._reasons = false;
     this._turnStartPending = !this._openerSeen;
     this._openerSeen = false;
   }
+  /** WHAT IS SEEN OF WHAT IT DOES JUST NOW beside its steps (row B-5418; src/server/conv-now.js) → 'helpers': a call of its own that waits for them is open | 'writes': words of an answer came and its end did not | 'thinks': a reasoning item is open | null: nothing tells */
+  seesNow() {
+    for (const c of this._collabByCall.values()) if (c.turn === this.turnIndex && c.row && c.row.dir === 'wait') return 'helpers';   // (one of a turn that was cut has no end)
+    for (const id of this.streamingAgentMessages.values()) { const m = this.messageIndex.get(id); if (m && m.status === 'streaming') return 'writes'; }
+    return this._reasons || [...this.streamingReasoningMessages.values()].some((id) => (this.messageIndex.get(id) || {}).status === 'streaming') ? 'thinks' : null;
+  }
+  /** …and how many helpers of its own work, by their own turns (the wrapper's whole list) → a number | null: nothing was said */
+  helpersNow() { return typeof this._helpersOn === 'number' ? this._helpersOn : null; }
   _create(fields) {
     const msg = super._create(fields);
     if (msg.role === 'user') this._refusedTurn = null;   // 主开发 r13556: the person's own message is a new attempt — a refusal after it is its own card
@@ -1651,7 +1659,7 @@ class CodexMessageManager extends MessageWindow {
       detail: collabDetailOf(input),
     };
     const msg = this._pushCollabRow(row, emit);
-    this._collabByCall.set(toolCallId, { msgId: msg.id, row });
+    this._collabByCall.set(toolCallId, { msgId: msg.id, row, turn: this.turnIndex });
     // DURABLE marker (the _collabByCall entry is deleted when the call's output
     // arrives): a SubAgentActivity record carrying this same id is this row's
     // own twin, in either arrival order — see _processSubAgentActivity.
@@ -2533,7 +2541,7 @@ class CodexMessageManager extends MessageWindow {
       // (a failure that names no turn is a report in the middle of one, a line that could not be queued, a word of the server's: what the agent writes goes on, and the turn's own end comes)
       // (…and an end that names a turn begun before the one that runs is that one's, read late: the program's file and the wrapper's stream each tell it)
       const named = String(event.turn_id || ''), before = named && named !== this._turnNow && this._placeOf(named) < this._placeOf(this._turnNow), over = !this._turnRunning || (named ? !before : type !== 'task_failed');
-      if (over) this._turnRunning = false; // lane touch-chip-cause r3: the turn ended (codex's own fact)
+      if (over) { this._turnRunning = false; this._reasons = false; } // lane touch-chip-cause r3: the turn ended (codex's own fact)
       this._turnNamed(this._itemTurn = String(event.turn_id || ''));   // B-437e unit 3a: the line of its end is its own
       if (over || event.will_retry === true) this._finalizeStreaming(emit, { includeReasoning: true });   // (what the program tries again it writes anew, under another id: the half it had is not gone on with)
       const fails = type === 'task_failed' ? event : type === 'task_complete' ? this._failureOnEnd(event) : null, end = fails && named ? this._turnRow(named) : null;
@@ -2603,6 +2611,8 @@ class CodexMessageManager extends MessageWindow {
     }
 
     if (type === 'sub_agent_activity') return this._processSubAgentActivity(event, emit);
+    if (type === 'webui_helpers') { this._helpersOn = asArray(event.threads).length; return; }   // row B-5418: the whole list, by the wrapper (helpersNow)
+    if (type === 'webui_reasons') { this._reasons = event.on === true; return; }   // (seesNow)
 
     if (type === 'thread_settings_applied') {
       // 0.153: the app-server's own confirmation of the thread's settings

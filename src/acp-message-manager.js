@@ -177,6 +177,8 @@ function collapseKindOf(kind) {
     case 'fetch': case 'other': default: return 'mcp';
   }
 }
+/** IS THIS CALL A HELPER of its own? The protocol has no word for one (its kind is «other»): OpenCode names its tool `task` until the helper has a title, and says which kind of helper it is in what the tool is handed; Antigravity's is `invoke_subagent` */
+const isHelper = (u) => u.title === 'task' || u.title === 'invoke_subagent' || !!(u.rawInput && typeof u.rawInput === 'object' && typeof u.rawInput.subagent_type === 'string' && u.rawInput.subagent_type);
 /** ACP ToolKind → the toolName the renderer keys its cards on. */
 function toolNameOf(kind) {
   switch (String(kind || 'other')) {
@@ -465,6 +467,7 @@ class AcpMessageManager extends MessageWindow {
       case 'lines_missing': return this._processMissing(record, emit);   // row B-333c: the hub's own word where a whole read has no lines (src/ring-read.js inOrder), never journaled
       case 'message_end': return this._processMessageEnd(record, emit);   // B-f3d9 W3 (r9903): ONE reply bubble's end — that bubble alone completes
       case 'subagent': return this._processSubagent(record, emit);
+      case 'helpers': this._helpersSaid = Number.isInteger(record.on) ? record.on : null; return;   // row B-5418: how many of them work, by the wrapper (helpersNow)
       case 'subagent_reading': return this._processReading(record, emit);   // row B-512b: the hub's own word behind a start's row, never journaled
       // `sub` = a SUBAGENT's own step (lane agy-subagent-cards): never the parent's card — its virtual session
       // sub-<subId> draws it (src/server/acp-subagents.js reads the same journal), so it falls to the default below
@@ -700,6 +703,7 @@ class AcpMessageManager extends MessageWindow {
     // --conversation at every start); an init naming ANOTHER id inside one live wrapper (adoptConversation's one guard) writes a
     // second `session` while that wrapper still holds its queue — no death
     if (this._turnLive && this._status.sessionId && (rec.sessionId || null) === this._status.sessionId) this._endDeadTurn(emit);
+    this._helpersOn = null;   // (a process begins here: what the one before it had running is none of its helpers. The wrapper's own number says that itself)
     this._status.agentInfo = rec.agentInfo || null;
     this._status.sessionId = rec.sessionId || null;
     this._applyConfig(rec);
@@ -970,6 +974,7 @@ class AcpMessageManager extends MessageWindow {
     if (!subId || !toolCallId) return;
     const status = ['running', 'completed', 'failed', 'stopped'].includes(rec.status) ? rec.status : 'running';
     const running = status === 'running', bad = status === 'failed' || status === 'stopped';
+    this._helpersOn = this._helpersOn || new Set(); if (running) this._helpersOn.add(subId); else this._helpersOn.delete(subId);   // (helpersNow)
     const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
     const num = (v) => (Number.isFinite(Number(v)) && v !== null ? Number(v) : null);
     const input = { description: str(rec.role, 200) || str(rec.typeName, 80) || 'subagent', subagent_type: str(rec.typeName, 80), prompt: str(rec.task, 6000) };
@@ -1111,10 +1116,10 @@ class AcpMessageManager extends MessageWindow {
     for (const k of [...this.streams.keys()]) if (!k.startsWith(kind + ':')) this._closeStreams(k.split(':')[0] + ':', emit);
     const existingId = this.streams.get(key);
     const existing = existingId ? this.messageIndex.get(existingId) : null;
-    if (existing) { this._grow(existing, kind, text, emit); return; }
+    if (existing) { this._piece = existingId; this._grow(existing, kind, text, emit); return; }
     if (!u.messageId) this._closeStreams(kind + ':', emit); // no ids: one open stream per kind
     const msg = this._create({ role: 'assistant', status: 'streaming', content: [{ type: kind, text }] });
-    this.streams.set(key, msg.id);
+    this.streams.set(key, msg.id); this._piece = msg.id;   // (seesNow)
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
@@ -1137,8 +1142,12 @@ class AcpMessageManager extends MessageWindow {
     if (emit) this._emit({ op: 'create', message: msg });
   }
 
+  /** WHAT IS SEEN OF WHAT IT MAKES JUST NOW (row B-5418; src/server/conv-now.js) → 'writes' | 'thinks': a text, a thought whose pieces came last | null: nothing tells. This protocol has no word for a text's end: it is open until the next thing is said */
+  seesNow() { const m = this._piece ? this.messageIndex.get(this._piece) : null; return !m || m.status !== 'streaming' ? null : m.content[0].type === 'thinking' ? 'thinks' : 'writes'; }
+  /** …and how many helpers of its own work: of a program whose helpers have cards of their own here (Antigravity: src/harnesses/antigravity.js) → a number | null: it does not say */
+  helpersNow() { return Number.isInteger(this._helpersSaid) ? this._helpersSaid : this._helpersOn ? this._helpersOn.size : null; }   // (an older wrapper says no number: by the cards)
   _toolCall(u, emit, held = false) {   // `held`: the caller sends the card itself
-    const toolCallId = u.toolCallId || this._nextId();
+    const toolCallId = u.toolCallId || this._nextId(); this._piece = null;
     this._closeStreams('text:', emit); // text after a tool call starts a new card
     const existingId = this.toolCards.get(toolCallId);
     if (existingId && this.messageIndex.get(existingId)) return this._toolCallUpdate(u, emit);
@@ -1158,6 +1167,7 @@ class AcpMessageManager extends MessageWindow {
       collapseKind: collapseKindOf(u.kind),
       backendMeta: { acpKind: u.kind || 'other', title: u.title || '', acpStatus: u.status || 'pending' },
     });
+    if (isHelper(u)) msg.helper = true;   // row B-5418: what a list of conversations says of it while it runs
     this.toolCards.set(toolCallId, msg.id);
     if (emit && !held) this._emit({ op: 'create', message: msg });
     // B-f3d9 U2b (主开发 r10243 (2)): a subagent START the stream showed in THIS turn (agy's invoke_subagent row) — the wait counts it
@@ -1165,13 +1175,13 @@ class AcpMessageManager extends MessageWindow {
   }
   _toolCallUpdate(u, emit) {
     const toolCallId = u.toolCallId;
-    if (!toolCallId) return;
+    if (!toolCallId) return; this._piece = null;
     const msgId = this.toolCards.get(toolCallId);
     const existing = msgId ? this.messageIndex.get(msgId) : null;
     if (!existing) return this._toolCall({ ...u, status: u.status || 'in_progress' }, emit);
     if (existing.taskInfo && existing.taskInfo.subId) return; // a subagent card: its `subagent` record owns the row
     const block = existing.content?.[0] || {};
-    const fields = {};
+    const fields = {}; if (!existing.helper && isHelper(u)) fields.helper = existing.helper = true;
     if (u.kind) { existing.collapseKind = collapseKindOf(u.kind); existing.toolName = toolNameOf(u.kind); fields.collapseKind = existing.collapseKind; fields.toolName = existing.toolName; }
     let input = { ...(block.input || {}) };
     if (u.rawInput != null || u.locations || u.title) Object.assign(input, inputOf(u));

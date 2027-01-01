@@ -74,6 +74,7 @@ export const STORES = [
   ['src/server/claude-there.js', 'waits', 'window', "a terminal on a paired machine whose first conversation is asked there: over once it holds one, and its next step takes the row away", 'by hand'],
   ['src/server/claude-there.js', 'unheld', 'window', "since when its machine says that it holds no such terminal, and over which link: a word about the terminal, whichever conversation it shows, gone at any other answer"],
   ['src/server/codex-here.js', 'ROOTS FOLLOWED', 'window', "a Codex terminal of this computer: its wrapper as that noted itself, and the bells that ask which conversation its program has in front: they go with the window, whichever that is (row B-9a0f)"],
+  ['src/server/conv-now.js', 'sights', 'chat', "what a chat's list saw last of what it does now: another sight is told to the pages, whichever conversation the window holds"],
   ['src/server/team-said.js', 'folds', 'chat', "what was said in the chat, folded from its list: made anew where the list is another one, or holds another number of cards"],
   ['src/server/team-said.js', 'due', 'window', "a new word of the window's chat is told to the pages in a moment: which conversation it is of is asked as it is told"],
   ['src/server/marked-midway.js', 'last', 'turn', "the newest text of the turn that runs in a chat, which may yet be its last: it names that turn, and is none of another"],

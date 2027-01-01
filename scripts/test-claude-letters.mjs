@@ -237,7 +237,7 @@ console.log('— ③ THE REAL WRAPPER');
     f.runs = await S.says(...as(turn(starts('m0'), tool('m0', 0)).slice(0, -1))); S.raw(said('b1', steer)); f.handed = await till(() => hand('handed') >= 0);
     // a helper's own tool and words, and the rest of the message whose first tool has ended by now: none of them has read it
     f.beside = await S.says(...as({ ...made('h0', 0), parent_tool_use_id: 'tu-h' }, { ...says('h1', { type: 'text', text: 'a helper speaks' }), parent_tool_use_id: 'tu-h' }, made('m0', 0), tool('m0', 1), ends())); const early = hand('landed') >= 0;
-    f.writes = await S.says(...as(made('m0', 1), asking(), starts('m1'), pieces(0, 'text', words('answer')))); const landed = hand('landed'), letters = at0((r) => r.type === '_letters'), open = S.recs.slice();
+    f.writes = await S.says(...as(made('m0', 1), asking(), starts('m1'), pieces(0, 'text', words('answer')))); const landed = hand('landed'), letters = at0((r) => r.type === '_letters' && !!r.text), open = S.recs.slice();
     f.over = await S.says(...as(says('m1', { type: 'text', text: words('answer').join('') }), stops(0), ends(), result(), sys('session_state_changed', { state: 'idle' })));
     // …and on the page, while it is written: the hub's list over what it was told
     const c = chat(); for (const r of JSON.parse(J(open).replaceAll(CONV, SID))) { if (r.type === 'input_handover' && r.state === 'handed') N.feedLive(c.s, { type: 'user', _fromWebui: true, msgId: 'b1', timestamp: at(), message: { role: 'user', content: [{ type: 'text', text: 'the words of b1' }] } }); N.feedLive(c.s, r); }

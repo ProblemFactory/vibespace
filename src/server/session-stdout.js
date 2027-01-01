@@ -87,7 +87,7 @@ function create({ rootDir, BUFFERS_DIR, META_DIR, SOCKETS_DIR = null, DTACH_CMD,
   // lane stop-refills-composer: THE ONE WRITER of a Stop put-back (src/server/queue-putback.js) rides that same gate, per
   // attach (it writes the draft of THIS webui id) and BEFORE the normalizer — the draft op precedes the record's meta op
   const putback = require('./queue-putback.js').create({ getSyncStore, activeSessions });
-  const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { if (putback.onLiveRecord(s, id, m)) keepMark(s, id); stdoutHelpers.feedLive(s, m); } });
+  const helpersFor = (id) => ({ ...stdoutHelpers, feedLive: (s, m) => { if (putback.onLiveRecord(s, id, m)) keepMark(s, id); stdoutHelpers.feedLive(s, m); require('./conv-now.js').sees(id, s, m); } });
   /** …and what THE HUB held of the person's as a Stop came (row B-b4bf, src/server/user-input.js heldBack): the same record by the same writer */
   const giveBack = (session, id, record, o) => { putback.onLiveRecord(session, id, record, o); drawLive(session, record); };
   /** B-b79a: what a run's end gave back is said in its own record once the drafts are on the disk: whoever finds that run and its wrapper's file later gives the same words back no second time */

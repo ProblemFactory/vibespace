@@ -2326,7 +2326,7 @@ function applyWrapperRead(session, id, meta, { sessionMode, savedBuffer, wrapper
     // 主开发 r18315: one that nobody heard yet: what was told before it counts as not told, and that is saved at once (a second start may not find its record any more)
     const b = session.backend || 'claude', c = lastCompactionOf(savedBuffer, hasHarness(b) ? harnessOf(b).compactionSaid : null);   // (a program that came with a plug-in may be gone: nothing here ends its chat's return)
     if (c && compacted(session, c.id, c.at)) { const kept = { seenMarks: marksOf(session) }; if (inHand) Object.assign(inHand.patch, kept); patchSessionMeta?.(session.sockName, kept, { owner: id })?.catch?.(() => { }); }
-    session._normalizer = createMessageManager(session.backend || 'claude', id);
+    session._normalizer = createMessageManager(session.backend || 'claude', id); require('./conv-now.js').restored(session, wrapperObs);   // row B-5418: what stood open of it as the hub went
     session._normEpoch = Date.now();
     // lane conversation-facts (majordomo piece 2): the facts a restart cannot read back come from the wrapper that kept them
     // (src/conversation-facts.js); a sidecar without them = an older wrapper — unknown with its reason, never guessed

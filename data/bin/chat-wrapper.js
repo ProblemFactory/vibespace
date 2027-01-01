@@ -1533,6 +1533,7 @@ function sayFence(id, letters) {
   JOURNAL.add(line + '\n');
   say(line);
   const sofar = LETTERS?.soFar(); if (sofar) tell(sofar);   // a hub that starts in the middle of a text: no file has its beginning (row B-f955)
+  const makes = LETTERS?.makes?.(); if (makes) tell(makes);   // …or of a thought, or of what a tool is handed (row B-5418)
   const t = setTimeout(() => { const at = buffer.indexOf(line + '\n'); if (at < 0) return; buffer = buffer.slice(0, at) + buffer.slice(at + line.length + 1); schedulePersist(true); }, FENCE_KEEP_MS);
   if (t && t.unref) t.unref();
 }

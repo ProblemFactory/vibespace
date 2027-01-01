@@ -24,7 +24,7 @@ const empty = (n = 0, keep = TURNS_KEPT) => ({ turns: [], open: false, shut: fal
 /** the newest turn that runs or ran: a word that waits is none */
 const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
 /** what a step is: 'command' | 'helper' | 'other'. A command's follow-up (its output asked for, its end) carries no line of its own; a program whose helpers have no mark says «other» */
-const kindOf = (c) => { const its = Array.isArray(c.content) && c.content[0] && c.content[0].input; return c.collapseKind === 'bash' || /^(BashOutput|KillShell|Terminal)$/.test(c.toolName || '') ? 'command' : callKindOf({ name: c.toolName || '', collapseKind: c.collapseKind || null, command: c.toolName === 'Bash' ? (its && its.command) || 'sh' : '' }); };
+const kindOf = (c) => { if (c.helper === true) return 'helper'; const its = Array.isArray(c.content) && c.content[0] && c.content[0].input; return c.collapseKind === 'bash' || /^(BashOutput|KillShell|Terminal)$/.test(c.toolName || '') ? 'command' : callKindOf({ name: c.toolName || '', collapseKind: c.collapseKind || null, command: c.toolName === 'Bash' ? (its && its.command) || 'sh' : '' }); };
 const turnOf = (c, at, mine, idx) => ({ id: c.id || `t${at}`, at, idx, mine, typed: [], said: null, was: null, until: null, steps: 0, tool: null, seen: at });
 /** what began it, for whoever looks at the whole of it: a message of another conversation (its name), a job, a timer … */
 const beganBy = (c) => (c.originKind === 'peer-message' ? { by: 'agent', name: c.peerFrom || '' } : c.originKind ? { by: c.originKind } : null);
@@ -247,4 +247,4 @@ function nowOf(s, { works, asks = [], waits = 0, streams = null } = {}) {
   if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: quiet, since, at: t.seen };
 }
 
-module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, halfIn, leftIn, withSends, onItsWay, reportOf, isFor, owedIn, lastOwed, linesOf, firstLine, requestOf, nowOf };
+module.exports = { isDone, kindOf, TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, halfIn, leftIn, withSends, onItsWay, reportOf, isFor, owedIn, lastOwed, linesOf, firstLine, requestOf, nowOf };

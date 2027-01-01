@@ -448,6 +448,7 @@ const meta = {
   // own subAgentActivity items (the ONLY live carrier of the child thread id;
   // the rollout persists the same fact as item_completed/SubAgentActivity).
   subagents: {},
+  helpersOn: 0,   // row B-5418: how many of them work now (sayHelpers): what a hub that starts anew knows of them
   // THREAD GATE (B-7473): the app-server relays notifications for EVERY thread
   // it hosts — a sub-agent's agentMessage arrived here with the child's
   // threadId and was recorded as a ROOT assistant message (owner report: a
@@ -967,9 +968,23 @@ function noteForeignDrop(method, tid, what) {
 function noteSubagent(item) {
   const p = asString(item.agentPath || item.agent_path), tid = asString(item.agentThreadId || item.agent_thread_id);
   if (!p || !tid) return;
+  const kind = asString(item.kind); if (kind === 'started') helperIs(tid, true); else if (HELPER_ENDS.has(kind)) helperIs(tid, false);   // (a message to one begins no turn of it by itself: its own line says that)
   if (meta.subagents[p] === tid) return;
   meta.subagents[p] = tid;
-  scheduleMeta();
+  scheduleMeta(); sayHelpers();
+}
+/** WHICH OF ITS HELPERS WORK NOW (row B-5418), by the program's own word: a helper is a thread, its turn begins and ends, and it says so to whoever holds the one that started it; beside that its spawn, a message to it and its end stand in this conversation as
+ *  activity. The whole list is said each time it is another (as Claude says its own), so nobody has to add up begins and ends, and a hub that starts anew reads the last one. Only threads that were named as helpers of this conversation are in it */
+const HELPER_ENDS = new Set(['completed', 'interrupted', 'errored', 'closed', 'shutdown']), helpersOn = new Set(); let helpersSaid = '[]';
+function helperIs(tid, on) { if (on === helpersOn.has(tid)) return; if (on) helpersOn.add(tid); else helpersOn.delete(tid); sayHelpers(); }
+function sayHelpers() {
+  const threads = Object.entries(meta.subagents || {}).filter(([, tid]) => helpersOn.has(tid)).map(([p, tid]) => ({ id: tid, path: p })), line = JSON.stringify(threads);
+  if (line === helpersSaid) return; helpersSaid = line; meta.helpersOn = threads.length; scheduleMeta(); record('event_msg', { type: 'webui_helpers', threads });
+}
+/** …by one line of another thread: does its turn run from here on (true), or no more (false)? null: it tells nothing of that */
+function helperRuns(method, params) {
+  if (method === 'turn/started') return true; if (method === 'turn/completed' || method === 'thread/closed') return false;
+  if (method !== 'thread/status/changed') return null; const t = asString(params?.status?.type); return t === 'active' ? true : t ? false : null;
 }
 // The agent_message record — the rollout's own shape for sub-agent ↔ root
 // chatter ({author, recipient, content:[input_text envelope]}) plus the fields
@@ -995,7 +1010,7 @@ function recordAgentMessage({ id, threadId, turnId, author, recipient, text, pha
 // id-keyed dedupe downstream would then swallow the second — round-5).
 let foreignErrorSeq = 0;
 function handleForeignThreadNotification(method, params, tid) {
-  const item = params?.item;
+  const item = params?.item, runs = helperRuns(method, params); if (runs !== null) helperIs(tid, runs);
   // A CHILD's failure is the CHILD's: it must never become this conversation's
   // task_failed (which the client renders as a failed turn + a system card and
   // which ends the root's streaming state). It is recorded as a collab activity
@@ -1034,6 +1049,7 @@ function handleForeignThreadNotification(method, params, tid) {
 function handleItemStarted(item, itemId) {
   const type = item.type;
   itemState.set(itemId, { type, item, startedAt: Date.now(), turnId: itemCtx.turnId || currentTurnId || null });   // r14303: the turn it began in (a command still open at a «now» stop)
+  if (type === 'reasoning') { record('event_msg', { type: 'webui_reasons', on: true, item_id: itemId }); return; }   // row B-5418: a thought of which no word is said is seen by this alone
   if (type === 'commandExecution') {
     const command = asString(item.command) || asArray(item.command).join(' ');
     const input = { command, cwd: item.cwd || meta.cwd };
@@ -1160,6 +1176,7 @@ function handleItemCompleted(item, itemId) {
 function _handleItemCompletedInner(item, itemId) {
   const state = itemState.get(itemId) || {};
   const type = state.type || item.type;
+  if (item.type === 'subAgentActivity' && type !== item.type) noteSubagent(item);   // (its id is that of the call that caused it: whose helper it is, and that it began, is heard all the same)
   // A USER MESSAGE ENTERING THE TURN (owner 2026-09-07: "我刚才在那个codex session
   // 里全给插入了，但是我只能看到我最后插入的一条消息"). `UserMessageThreadItem`
   // {type:'userMessage', id, clientId, content:UserInput[]} (0.153.4
@@ -1281,6 +1298,7 @@ function _handleItemCompletedInner(item, itemId) {
     return;   // (a message that is over ends no turn: `streaming` goes down with the turn alone, 主开发 r19887)
   }
   if (type === 'reasoning') {
+    record('event_msg', { type: 'webui_reasons', on: false, item_id: itemId });
     const reasoningText = lastReasoningByItem.get(itemId) || '';
     if (reasoningText) {
       recordItem({
@@ -4032,6 +4050,7 @@ async function jumpRestartGo(r) {
   if (shuttingDown) return;
   lineParts = []; lineLen = 0; lineOver = false;   // the ended process's cut last line is never the new one's first
   try { r.old.stdout.removeAllListeners('data'); r.old.stderr.removeAllListeners('data'); } catch { }   // r14198 F6: a surviving descendant's bytes never splice into the new lines
+  helpersOn.clear(); sayHelpers();   // (row B-5418: they ran in the process that ended)
   startChild(); persistMeta();   // the ONE new process; its number and birth are what every reader of the side file reads from now on
   await request('initialize', { clientInfo, capabilities: { experimentalApi: true } }, 30000);
   notify('initialized');
