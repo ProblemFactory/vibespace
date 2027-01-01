@@ -10,10 +10,13 @@ import { ONE, free, keepersOf, listed, same } from './lib/exit-keeper-world.mjs'
 
 const { ok, report } = checker(), { K, keeper, cutOf, ends: worldEnds } = await keepersOf('exit-keeper-back');
 const by = (l) => l.filter((x) => x.verb === 'use').map((x) => x.startedBy); let whose = null;   // whose start each lend of a hub's line names
-/** a browser that a person started, this server started again over it while the computer is away → the new keeper, its hub, and what it says; `o`: how the computer is reached */
-const again = async (mod, o = {}) => {
+/** a browser that a person started, this server started again over it while the computer is away → the new keeper, its hub, and what it says; `o`: how the computer is reached. The browser's own port stands empty for an instant between
+ *  the two servers: where another program of this machine has taken it by then, the keeper ends that browser by name (it is never left behind a proxy that is not its own), and the scene has not formed: once more, with another port */
+const again = async (mod, o = {}, more = 5) => {
   const m = machine('mac', 'MacBook', o), h = hub([m]), k = keeper(h), p = k.shop(); await k.start(p.id, { why: 'user' }); const port = k.port(p.id), pid = k._reg().browsers[p.id].pid; await k.over(); for (const id of [...h.ex._lent.keys()]) h.ex.endProfile(id); await comes(() => m.doors.size === 0); await free(port);
-  m.sleep(); const h2 = hub([m]), k2 = keeper(h2, { dir: k.dir, mod }), state = () => (k2.row(p.id).exitLive || {}).state, lines = []; h2.ex.audit = (l) => lines.push(l); await k2.adoptAll(); const kept = k2._reg().browsers[p.id].pid === pid; await comes(() => state() === 'exit_asleep'); await comes(() => false, 30);
+  m.sleep(); const h2 = hub([m]), k2 = keeper(h2, { dir: k.dir, mod }), state = () => (k2.row(p.id).exitLive || {}).state, lines = []; h2.ex.audit = (l) => lines.push(l); await k2.adoptAll(); const lost = /cannot listen on its port \d+ again — another program holds it/.test(k2._reg().browsers[p.id].lastError || '');
+  if (lost && more) { console.log('  · NOT FORMED: the port of its browser was taken by another program before this server was back; the scene is made once more'); await k2.stop(p.id, { why: 'user' }).catch(() => { }); await k2.over(); await h2.ends(); await h.ends(); return again(mod, o, more - 1); }
+  const kept = k2._reg().browsers[p.id].pid === pid; await comes(() => state() === 'exit_asleep'); await comes(() => false, 30);
   return { m, h2, k2, p, port, state, kept, lines, over: async () => { await k2.stop(p.id, { why: 'user' }).catch(() => { }); await k2.over(); await h2.ends(); await h.ends(); } };
 };
 
