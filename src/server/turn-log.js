@@ -67,7 +67,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     queues.set(month, q);
     return q;
   }
-  const put = (line) => { queueOf(L.monthOf(line.at)).append(JSON.stringify(line) + '\n', { keep: true }); };
+  const put = (line, before = '') => { queueOf(L.monthOf(line.at)).append(before + JSON.stringify(line) + '\n', { keep: true }); };
 
   const memOf = (s) => { let m = mem.get(s); if (!m) mem.set(s, m = { open: null, last: null, stopped: null, goal: null, due: null, tells: false, off: null, causes: [], helpers: new Map(), places: new Map(), names: new Map() }); return m; };
   /** NOW, BY THE CLOCK OF THE PROGRAM'S MACHINE: the hub's, less how far behind it the freshest record came. Only for what no record of its own dates */
@@ -308,7 +308,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     return first;
   }
 
-  put(L.hubLine('up', now()));
+  put(L.hubLine('up', now()), '\n');   // (behind a line end of its own: where the one before it ended in the middle of a line, this one would be lost with that half, and the gap between the two with it)
   return {
     sent, opened, said, told, carried, begun, dropped, answers, names, launched, ended, lost, gone, moved, terminal, book, spent,
     /** the hub ends: the last moment it saw. The open turns stay open in the log: the next hub's `up` ends what it cannot know */

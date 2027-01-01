@@ -76,8 +76,10 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
     for (const [id, s] of [...sessions()]) {
       const key = chat(s) ? keyOf(s, id) : null; if (!key) continue;
       const h = H.heldNow(s); if (h) { if (!H.isEnding(h.id) && (s._holdTold === h.id || tell(id, s, h))) s._holdSettled = key; continue; }
-      const was = s._holdTold || null; if ((!was && s._holdSettled === key) || !can(id, s)) continue; s._holdSettled = key;   // (asked last: it reads a file; one that cannot, or has not said so yet, is asked again)
-      let side = null; if (!was) { try { side = await sideOf(id, s); } catch { side = null; } if (!(side && typeof side.id === 'string') || H.heldNow(s)) continue; }
+      // (WHETHER IT CAN IS NOT ASKED HERE: that may read a file on this thread, and a start of the hub asks for every conversation at once. One that was told can; of the others the side file says it, read off the loop, once: a
+      // wrapper that holds wrote so there. A file that is not there yet is asked for again)
+      const was = s._holdTold || null; if (!was && s._holdSettled === key) continue; s._holdSettled = key;
+      let side = null; if (!was) { try { side = await sideOf(id, s); } catch { s._holdSettled = null; } if (!(side && typeof side.id === 'string') || H.heldNow(s)) continue; }
       log(`${key}: its program held what is over: it hears so`); const line = await ask(id, s, was || side.id); if (line) goesIn(id, key, line);
     }
   }
