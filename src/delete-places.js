@@ -31,6 +31,7 @@ const GOES = Object.freeze({
   person: goes(['user-state.write', 'sync-store.write'], 'the name, the star, the settings and the folder a person gave it, and what was typed for it and not sent'),
   layouts: goes(['layouts.write', 'layout-points.write'], 'its windows\' names in the layouts and their rollback points'),
   owners: goes(['doc-owners.write', 'designs.write', 'conversation-index.write', 'browser-bindings.write', 'browser-kept.write', 'grants.write'], 'its name beside what it was given leave for; whose document, design or browser something is, and on which machine it lies'),
+  teams: goes([], 'its name in what is kept of deleted Task Groups: as a member, in a stretch of time, as who led or opened one (`goneTeams` of task-groups.json, which stays by the word below)'),
   jobs: goes(['jobs.write', 'jobs-archive.write', 'jobs-spec.write', 'jobs-answers.write', 'jobs-stop.write'], 'the words of background work that it started and that is over'),
 });
 /** WHAT STAYS, by the sentence of the dialog that says so */

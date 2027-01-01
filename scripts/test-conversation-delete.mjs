@@ -45,8 +45,10 @@ async function world({ del = WIRE, search = false } = {}) {
     put(HR.fileOf(buffers, id), J({ id, text: word })); put(path.join(OWN.dirOf(data, 'claude', id), 'abcdefgh.jsonl'), J({ word }) + '\n');
   };
   files(A, 'sess-1-2', WORD); files(B, 'sess-1-20', OTHER);
-  const { SessionStatusManager } = require(at('src/session-status.js')), { UserTodoManager } = require(at('src/user-todos.js')), { ConversationIndex } = require(at('src/conversation-index.js'));
+  const { SessionStatusManager } = require(at('src/session-status.js')), { UserTodoManager } = require(at('src/user-todos.js')), { ConversationIndex } = require(at('src/conversation-index.js')), { TaskGroupManager } = require(at('src/task-groups.js'));
   const status = new SessionStatusManager({ dataDir: data, onChange: quiet }), todos = new UserTodoManager({ dataDir: data, onChange: quiet }), index = new ConversationIndex({ dataDir: data }), sent = SR.create({ dataDir: data }), cleared = require(at('src/server/cleared-line.js')).create({ dataDir: data, log: quiet });
+  // a Task Group that is deleted: what the window of the usage still groups by names who was of it, and who led it
+  const teams = new TaskGroupManager({ dataDir: data, homeDir: home }); teams._state.goneTeams = [{ id: 'T-1', title: 'Harbour', at: 9, lead: A, members: [A, B].map((id) => ({ key: id, as: `claude:${id}`, by: A })), spans: [A, B].map((id) => ({ sid: id, key: id, from: 1, till: 5 })) }]; teams._save(); await teams.persisted();
   for (const [id, word] of [[A, WORD], [B, OTHER]]) {
     status.setByAgent(`claude:${id}`, { state: 'working', detail: `on ${word}` }); todos.add(`claude:${id}`, { text: `may I ${word}?`, sessionName: word, origin: 'agent' });
     index.note(id, 'm1', { cwd: `/w/${word}`, backend: 'claude' }); sent.note({ conv: id, text: `the ${word} is due`, kind: 'peer' }); cleared.note(`${id.slice(0, -4)}ffff`.replace('ffff', word === WORD ? 'ffa1' : 'ffb2'), { before: id, name: word });
@@ -60,13 +62,13 @@ async function world({ del = WIRE, search = false } = {}) {
   const run = (script, args) => new Promise((ok1, no) => execFile('sh', ['-c', RC.remoteCommand(script, args)], { env: { PATH: process.env.PATH, HOME: paired.home, TMPDIR: path.join(paired.home, 'tmp') } }, (e, out) => (e && !out ? no(e) : ok1(out))));
   const door = (L = list, D = del) => D.wire({ dataDir: data, buffersDir: buffers, activeSessions: active, list: L, told: (m) => told.push(m), log: (l) => lines.push(l), of: {
     known: (h) => !paired.removed || h !== 'm1', listAnew: async () => more.fresh !== false, hosts: () => ({ dropConversation: async (ids, o) => { asked.push(`rows:${o.rows}`); return { went: 0, rows: false }; }, machinesOf: () => (paired.stands ? ['m1'] : []), helpersOf: () => [] }), remote: async () => (paired.here ? run : null), away: async () => { const a = !paired.here; if (paired.then) { Object.assign(paired, paired.then); paired.then = null; } return a; }, rowsThere: async () => { paired.asked++; return { known: paired.here && !paired.mute, rows: paired.rows }; }, rowsHere: async () => more.rows, idChanges: () => ({ earlier: () => more.earlier }), kept: () => ({ forget: async () => false }), search: () => ix || { forgetConversations: async () => ({ removed: 0 }) }, sentRecord: () => sent, sessionStatus: () => status, userTodos: () => todos,
-    clearedLines: () => cleared, conversationIndex: () => index, ...Object.fromEntries(names.map((n) => [n, () => (notRead.has(n) ? { dropConversation: () => null } : own(n))])),
+    taskGroups: () => teams, clearedLines: () => cleared, conversationIndex: () => index, ...Object.fromEntries(names.map((n) => [n, () => (notRead.has(n) ? { dropConversation: () => null } : own(n))])),
     persistence: () => ({ dropConversation: (keys) => { let n = 0; for (const k of keys) if (person[k]) { delete person[k]; n++; } return n > 0; }, dropGoneWindows: async (ids) => { let n = 0; for (const id of ids) if (LIST.isGone(id) && layouts[id]) { delete layouts[id]; n++; } return { went: n }; } }),
     drafts: () => ({ held: () => false, getAll: () => ({ ...drafts }), delete: (k) => { delete drafts[k]; } }), browsers: () => ({ kept: { forget: async (k) => { more.browser.push(k); } }, bindings: { lookup: (id) => (id === A ? more.key || 'bk-a' : ''), dropConversation: () => ['bk-a'] } }), jobs: () => ({ workOf: () => ({ live: [], stopped: [], over: 0 }), dropConversation: () => ({ went: 0, left: [] }) }), starting: (p, id) => ways.has(`${p}|${id}`),
   } });
   const settle = () => { index.flush?.(); storeWriter().flushSync(); };
   settle();
-  return { root, home, data, buffers, paired, more, files, cleared, door, list, active, ways, lines, told, notRead, asked, status, todos, person, drafts, layouts, fake, ix, settle, who: (d) => d.look({ program: 'claude', conv: A, host: paired.stands ? 'm1' : '' }), end: () => { list.stop(); ix?.close?.(); } };
+  return { root, home, data, buffers, paired, teams, more, files, cleared, door, list, active, ways, lines, told, notRead, asked, status, todos, person, drafts, layouts, fake, ix, settle, who: (d) => d.look({ program: 'claude', conv: A, host: paired.stands ? 'm1' : '' }), end: () => { list.stop(); ix?.close?.(); } };
 }
 
 try {
@@ -102,12 +104,15 @@ try {
     ok(w.told.length === 1 && w.told[0].file === 'gone' && J(w.told[0].ids) === J([A]), 'every page is told once', w.told);
     ok(LIST.isGone(A) && LIST.keyGone(`claude:${A}`) && !LIST.isGone(B) && !LIST.isGone(A, 'codex'), 'it is a deleted one from here on, by a digest: another, and one of another program, is not', null);
     const again = await d.remove(await w.who(d), { own: true }); ok(again.ok && again.file === 'none' && !again.left.length, 'pressed twice it is once: nothing is found, and nothing is wrong', again);
+    { const its = w.teams.goneTeams()[0], file = fs.readFileSync(path.join(w.root, 'data', 'task-groups.json'), 'utf8'); ok(!file.includes(A) && file.includes(B) && its.lead === null && its.members.length === 1 && its.members[0].key === B, 'its name is out of what is kept of a deleted Task Group, on the disk too; the other member stands there still', its); }
+    { const P = { persisted: async () => false }, ask = async (T) => { const x = await world(), y = x.door(); x.teams.forgetInGoneTeams = T.forgetInGoneTeams || x.teams.forgetInGoneTeams; if (T.persisted) x.teams.persisted = T.persisted; const z = await y.places.teams({ ids: [A] }); x.end(); return z; }, late = await ask(P), shut = await ask({ forgetInGoneTeams: async () => { throw Object.assign(new Error('held'), { code: 'TASK_GROUPS_UNREAD' }); } }); ok(late.left === 'not_on_disk' && shut.left === 'held', 'where that is not on the disk yet, or the file cannot be read, it is owed, and asked for again', [late, shut]); }
     w.end();
   }
   for (const [what, rel, from, to, says] of [
     ['one place is left out', 'src/server/conversation-delete-wiring.js', "    handed: async (act) => {", "    handed: async (act) => { return { none: true };", (a) => a.some((f) => /handed/.test(f)) && a.every((f) => /handed/.test(f))],
+    ['a deleted Task Group is not thought of', 'src/server/conversation-delete-wiring.js', "    teams: async (act) => {", "    teams: async (act) => { return { none: true };", (a) => J(a) === J(['data/task-groups.json'])],
     ['its windows are not looked for', 'src/server/conversation-delete-wiring.js', "windows: w.mine, holders: w.holders, runs: w.runs };", "windows: [], holders: {}, runs: {} };", (a) => a.some((f) => /exit-tombs/.test(f)) && a.some((f) => /session-buffers/.test(f)) && a.some((f) => /chat-attachments/.test(f))],
-  ]) { const w = await world({ del: copy(rel, from, to, what) }), d = w.door(); await d.remove(await w.who(d)); w.settle(); const a = holding(w.root, WORD); ok(says(a), `RED (${what}): the word is found there`, a); w.end(); }
+  ]) { const w = await world({ del: copy(rel, from, to, what) }), d = w.door(); await d.remove(await w.who(d)); w.settle(); const a = holding(w.root, WORD, ...(/Task Group/.test(what) ? [A] : [])).filter((f) => !/Task Group/.test(what) || !/cleared-lines/.test(f)); ok(says(a), `RED (${what}): the word is found there`, a); w.end(); }
   {
     const WIDE = copy('src/server/conversation-delete-wiring.js', '(n) => n.startsWith(`${w}.`) || n.startsWith(`${w}-`)', '(n) => n.startsWith(w)', 'by its first letters'), w = await world({ del: WIDE }), d = w.door(); await d.remove(await w.who(d));
     ok(!fs.existsSync(path.join(w.data, 'exit-tombs', 'sess-1-20.wrapper.log')), 'RED (a window\'s files by the first letters of its name): the neighbour\'s last words go with it', null); w.end();

@@ -146,6 +146,9 @@ function wire({ dataDir, buffersDir, metaDir = path.join(dataDir, 'session-meta'
       }
       return all(out);
     },
+    teams: async (act) => {   // (what the window of the usage groups by once a Task Group is deleted. In memory it is gone at once; what is not on the disk yet would be back at the next start, so it is owed until it is)
+      const T = store('taskGroups'); try { const r = await T.forgetInGoneTeams(act.ids); return r.notOnDisk || !(await T.persisted()) ? { left: 'not_on_disk' } : held(r.ids); } catch (e) { if (!e || e.code !== 'TASK_GROUPS_UNREAD') throw e; return { left: 'held' }; }
+    },
     jobs: async (act) => { const r = store('jobs').dropConversation(act.ids); return r === null ? { left: 'held' } : r.left.length ? { left: r.left[0] } : held(r.went); },
   };
 
