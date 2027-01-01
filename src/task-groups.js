@@ -3434,8 +3434,8 @@ class TaskGroupManager {
   /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off. One that carries `first` changes the record itself:
    *  it runs before the lift is told, takes itself off, and tells nobody (the lift's own telling covers it) */
   onLift(fn) { if (typeof fn !== 'function') return () => { }; (this._liftHooks ||= new Set()).add(fn); return () => this._liftHooks.delete(fn); }
-  /** something that belongs to this group and lies elsewhere changed (the tasks of a team, src/server/team-tasks.js): its pages hear of it, and nothing is written here */
-  touched(id) { if (this._has(id)) this._notify(id); }
+  /** something that belongs to this group and lies elsewhere changed (the tasks of a team, src/server/team-tasks.js): its pages hear of it, and nothing is written here. They are sent what moved in the group alone, so it has a number of this hub's life that moves (`beside`) */
+  touched(id) { if (!this._has(id)) return; const all = (this._moves ||= new Map()); all.set(id, (all.get(id) || 0) + 1); this._notify(id); }
   _notify(ids = null) { this._rev = (this._rev || 0) + 1; this._primeMemberRows(); try { this._onChange({ ids: ids == null ? null : [].concat(ids) }); } catch { } }
   /** B-55dc PRIMING: a store edit (a Context row added or changed) STARTS the off-loop reads membership will need, so a
    *  synchronous asker after it finds them read; no file call here (the reads are promises), nothing when nothing is new */
@@ -3526,6 +3526,7 @@ class TaskGroupManager {
     return {
       ...t, plan: undefined, backlog: (t.backlog || []).map((b) => ({ ...b })), progress: [...(t.progress || [])], sessions: [...(t.sessions || [])],
       ...(TR.isTeam(t) ? { led: { ...TR.read(t.led, t.sessions), ...TR.asksShown(t.led) } } : {}),   // row B-5418: a team's record as it holds, never as it may lie torn in the file; and with whom its members' requests lie
+      ...(this._moves && this._moves.has(t.id) ? { beside: this._moves.get(t.id) } : {}),
       left: leftOutOf(t.left),   // row B-34bd: the names no folder brings back (the page's own folder match asks them) — [] when none, a copy that merges this answer drops its old ones
       ...(Array.isArray(t.parents) ? { parents: [...t.parents] } : {}),   // lane lg-group-parents: a copy, never the live list
       // lane lg-group-parents U5a: the lineage as the store reads it, DERIVED (never stored) — the window draws «继承自 X» and greys

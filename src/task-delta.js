@@ -32,7 +32,7 @@
 
 const ARRAYS = ['progress', 'backlog', 'sessions'];
 // what an Activity line / a Backlog item / a clock moving leaves untouched: the board, the rosters, the pickers
-const LOG_KEYS = new Set(['progress', 'progressSet', 'progressDropped', 'progressAll', 'backlog', 'backlogRemoved', 'backlogOrder', 'updatedAt', 'contentUpdatedAt', 'archiveClearedAt']);
+const LOG_KEYS = new Set(['progress', 'progressSet', 'progressDropped', 'progressAll', 'backlog', 'backlogRemoved', 'backlogOrder', 'updatedAt', 'contentUpdatedAt', 'archiveClearedAt', 'beside']);   // (`beside`: what lies beside the group moved, the tasks of a team, its line: its own window asks for it anew)
 // the patch keys that are list operations, never a field's value
 const LIST_OPS = new Set(['progress', 'progressSet', 'progressDropped', 'progressAll', 'backlog', 'backlogRemoved', 'backlogOrder', 'sessions', 'sessionsRemoved', 'unset']);
 const J = (v) => (v === undefined ? undefined : JSON.stringify(v));

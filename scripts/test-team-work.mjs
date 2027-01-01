@@ -3,7 +3,7 @@
 // In this process, the product's own: the Task Group store, the store writer and its thread, the task book on a disk of its own, the acts of a team, the command. Stood in for: the message road, the place where a line waits for an agent's next turn and the road of a turn (they write down what goes), the clock.
 //   ① one in hand, the others in line · ② who may, and nobody judges its own work · ③ handed in, sent back, taken · ④ put off, dropped, taken away · ⑤ a member that leaves, a chat that goes on under another name
 //   ⑥ the file: read back whole after a restart, a torn end, a read that fails is no empty book · ⑦ who hears of it · ⑧ one turn for all that was handed in: when nobody works, once an hour, never twice · ⑨ the turn log's question
-//   ⑩ a team without a task is told as before · ⑪ the command and its words · ⑫ what the page is told
+//   ⑩ a team without a task is told as before · ⑪ the command and its words · ⑫ what the page is told, and that it hears of a change
 //   ⑬ nobody works any more, by the word of each of the four programs, through their real readers · ⑭ a turn that was not begun: written down, asked again, a chance as what kept it is over · ⑮ a changed id, over the two real stores · ⑯ a word of a later version, a secret, the row of the backlog, what was handed in before, the person's «not wanted any more»
 // Run: node scripts/test-team-work.mjs
 import { scratchDir, scratchHome, anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
@@ -237,6 +237,13 @@ await scene(async () => {
   await red('every lift of the gate rings', () => without(WF, "whys.includes(t.why) && (!Array.isArray(places) || (t.places.length > 0 && SA.liftCovers(places, t.places)))", 'true', 'rings-for-all'), lifted, want2);
   const c = await hub(); c.gate = () => ({ ok: false, refused: 'spend', why: 'hour-cap' }); await c.do(LEAD, 'new', { text: 'a', to: ONE }); await c.do(ONE, 'in', { ids: '1', text: 'done' }); await settled(30, did(c, 'untold')); c.gate = () => ({ ok: true }); c.w.chance({ whys: ['hour-cap'], places: ['cap:another'] }); await settled(20); const no1 = c.turns.length; c.w.chance({ whys: ['hour-cap', 'day-cap'] }); await settled(30, () => c.turns.length); ok(no1 === 0 && c.turns.length === 1, 'refused with no place named: a place of somebody else is none of it, a lift for all is');
   const q = await hub(); q.gate = () => ({ ok: false, unanswered: true }); await q.do(LEAD, 'new', { text: 'a', to: ONE }); await q.do(ONE, 'in', { ids: '1', text: 'done' }); await settled(30, did(q, 'told')); ok(!q.lines().some((x) => x.did === 'untold') && q.lines().some((x) => x.did === 'told'), 'sent, and nobody can say whether it was read: it counts as begun, for it may have been one');
+});
+
+say('⑫b an open page hears that a task moved');
+await scene(async () => {
+  // it is sent what moved in the group alone, and the tasks lie beside it: so the group has a number that moves
+  const TD = at('src/task-delta.js'), view = (h) => h.tg.list().find((g) => g.id === h.T), hears = async (S) => { const h = await hub({ S }); h.w.onChange((T) => h.tg.touched(T)); const was = TD.sentOf(view(h)); await h.do(LEAD, 'new', { text: 'Count the ropes' }); const c = TD.groupChange(was, view(h)).change; return c ? { touches: TD.touches({ changed: [c] }, h.T), board: TD.metaChanged({ type: 'tasks-updated', changed: [c], removed: [] }) } : null; };
+  const now = await hears(), TGF = 'src/task-groups.js', red = await hears(M.load(TGF, anchored(text(TGF), '{ beside: this._moves.get(t.id) }', '{}', 'nothing-moved'), 'nothing-moved').TaskGroupManager); ok(now && now.touches && now.board === false && red === null, 'a task put down is news to the page of its team, and moves no board and no list. RED (no number moves): nothing is sent, and the page stands as it was', { now, red });
 });
 
 say('⑮ a changed id');
