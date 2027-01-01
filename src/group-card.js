@@ -245,7 +245,7 @@ function readReport(text) {
   if (i < rows.length && R_LEAD.test(rows[i])) i++;
   const h = R_HEAD.exec(rows[i] || '');
   if (!h || !GROUP_ID_RE.test(h[2])) return null;
-  const out = { id: h[2], name: h[1], lines: [], more: 0, cut: false, inviter: null, context: '', added: '' };
+  const out = { id: h[2], name: h[1], lines: [], more: 0, cut: false, inviter: null, context: '', added: '' }; let set = null;   // a message that VibeSpace set in lines: nothing behind its sender's name, its lines below, each set in by two (channel-groups setLines)
   for (i++; i < rows.length; i++) {
     const r = rows[i];
     if (R_FOOT.test(r) || R_HEAD.test(r)) break;
@@ -256,6 +256,9 @@ function readReport(text) {
       if (name.endsWith(MENTIONS)) { const e = m[1].indexOf(']: ', c); if (e > 0) { name = name.slice(0, -MENTIONS.length); c = e + 1; } }
       if (sys) out.lines.push({ kind: sys[1], from: null, text: sys[2] });
       else if (c > 0) out.lines.push({ kind: 'message', from: name === 'unknown' ? null : name, text: m[1].slice(c + 2).replace(R_ASKED, '') });
+      const last = out.lines[out.lines.length - 1]; set = !sys && c > 0 && !last.text.trim() ? last : null;
+    } else if (set && (!r || r.startsWith('  '))) {
+      set.text += `${set.text ? '\n' : ''}${r.slice(2)}`;
     } else if ((m = R_EARLIER.exec(r))) out.more = Number(m[1]) || 0;
     else if (R_CUT.test(r)) out.cut = true;
     else if ((m = R_ADDED.exec(r)) && !out.inviter) { out.inviter = m[1]; out.context = m[2] || ''; out.added = r; }
