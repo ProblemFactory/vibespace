@@ -336,7 +336,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     const months = files.map((f) => (L.FILE_RE.exec(f) || [])[1]).filter(Boolean).sort();
     for (const m of months.filter((x) => x >= from)) {
       const fh = await fs.promises.open(path.join(dir, L.fileOf(m)), 'r');   // (in reads of a bounded size: a busy hub's month is some hundred MiB, and the one question held all of it at once)
-      try { await eachLine(fh, (buf, at, nl) => { let l = null; try { l = JSON.parse(buf.toString('utf8', at, nl)); } catch { l = null; } B.take(l); }); } finally { await fh.close().catch(() => { }); }   // (a torn last line is no line)
+      try { await eachLine(fh, (buf, at, nl) => { let l = null; try { l = JSON.parse(buf.toString('utf8', at, nl)); } catch { l = null; } B.take(l); }); } finally { await fh.close().catch((e) => log(`[turn-log] the month ${m}: its file handle did not close (${(e && e.code) || 'error'})`)); }   // (a torn last line is no line)
     }
     for (const l of owed()) B.take(l);
     if (months.length && months[0] < from) B.born = -Infinity;   // the log is older than what was read of it
