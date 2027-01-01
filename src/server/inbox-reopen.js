@@ -52,7 +52,7 @@ const stateOf = (map, key) => {
 };
 
 function create({ getOpenConversation, activeSessions, discover = async () => null, locate = () => null, readUserState = () => ({}), defaultsFor = () => ({}),
-  taskFor = () => null, log = console.log, teamStart = null, keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
+  taskFor = () => null, log = console.log, teamStart = null, teamNarrows = (key, facts) => require('./conversation-ops.js').teamNarrows(key, facts), keptOf = (key) => require('./boot-restore.js').keptRecordOf(key) } = {}) {
   const inflight = new Map(); // conversation key → the reopen in flight
 
   async function run(item, by, accountId = null, judged = null, byKey = false, still = null, endsNone = false, leave = null) {
@@ -112,18 +112,23 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // arguments: a «skip every question» flag among them goes before any mode, and no opening of a key carries them. A person's reopen has no `judged`
     if (judged) {
       // …AND A STRICTER ONE A PERSON PICKED BY HAND FOR IT HOLDS (row B-4492, 主开发 r16957 (2)): the judging lies a wait back, in the resume line, and a pick may have come since. The stricter of the two, never a wider. A plan that stands beside the saved mode holds whoever's press it was (row B-4e07): every start is in it, and the answer names the mode it started in
-      const caps = require('../backend-caps.js').capsOf(conv.backend), mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, !judged.here && require('../saved-mode.js').planOf(stateOf(us.sessionConfigs, key)) ? 'plan' : require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
+      const caps = require('../backend-caps.js').capsOf(conv.backend); let mode = require('../mode-args.js').stricterOf(caps.modeOrder, judged.permission, !judged.here && require('../saved-mode.js').planOf(stateOf(us.sessionConfigs, key)) ? 'plan' : require('../stated-picks.js').byHandOf(stateOf(us.sessionConfigs, key)));
       // …and a sandbox or an approval a person picked by hand for it goes over EVERY mode (Codex, the one harness of that kind): it rides where it keeps within the mode judged
       // (r16227 (3)); a looser one would run in place of what was judged, so it is refused, never dropped
       if (judged.tools !== undefined) spec.data.tools = judged.tools || undefined;   // (row B-5418: the pick that was judged WITH the mode, for a team's member)
       const tp = judged.tools ? {} : require('../backend-caps.js').toolAllowlistArgs({ backend: conv.backend, pick: spec.data.tools });
       if (tp.kind === 'sandbox' && tp.dirty && !require('../codex-permission-table.js').codexPickWithin(mode, tp)) return { ok: false, code: 'permission_not_allowed', why: `its sandbox or its approvals were picked by hand (${[tp.sandbox, tp.approval].filter(Boolean).join(', ')}), and that may be looser than the permission mode ${mode || 'default'} it would come back in` };
-      spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode; if (judged.here && mode !== 'plan') spec.data._planJudged = true;
+      const less = judged.here ? null : await teamNarrows(key, { mode }); if (less) { mode = less.mode; if (less.pick !== undefined) spec.data.tools = less.pick || undefined; }   // (row B-5418: …and the narrower one that its team set for it since, 主开发 r19963)
+      spec.data.permissionMode = mode || undefined; spec.data.extraArgs = undefined; startsIn = mode; if ((judged.here || less) && mode !== 'plan') spec.data._planJudged = true;
     }
     // A MEMBER OF A TEAM DOES NO MORE UNASKED THAN ITS LEAD MAY, ON THESE ROADS TOO (row B-5418; src/server/team-acts.js atStart): a wake, or a person's reply. In which mode it comes back is asked now,
     // over what its lead may do now; the one a person set for it by hand is the person's word and stands. Nothing of the instance's own settings rides. A run that the pool ended to start it
-    // again goes on with what that run had (r16359): the same conversation, moments later
+    // again goes on with what that run had (r16359): the same conversation, moments later; but for a narrower mode that its team set in those moments (主开发 r19963)
     let team = null;
+    if (!judged && by === 'pool-restart') {
+      const less = await teamNarrows(key, { mode: kept ? require('./resume-line.js').keptFacts({ meta: kept }).permission : null });
+      if (less) { team = { ok: true, ...less }; if (team.mode !== 'plan') spec.data._planJudged = true; spec.data.permissionMode = team.mode; spec.data.extraArgs = undefined; if (team.pick !== undefined) spec.data.tools = team.pick || undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
+    }
     if (!judged && by !== 'pool-restart' && typeof teamStart === 'function') {
       const saved = stateOf(us.sessionConfigs, key), own = require('./conversation-ops.js').specTables().byBackend[conv.backend] || {};
       team = await teamStart(key, { cwd: spec.data.cwd || null, builtIn: own.permissionBuiltIn || null, builtInAlso: own.permissionBuiltInAlso || null, backend: conv.backend, hostId: spec.data.hostId || null, ranIn: kept ? require('./resume-line.js').keptFacts({ meta: kept }).permission : null, saved: require('../saved-mode.js').savedMode(saved) || null /* (row B-4e07: in the plan, while one stands beside that mode) */, ofTeam: !!kept && require('./resume-line.js').keptFacts({ meta: kept }).ofTeam, askedBy: (item && item.askedBy) || [] });
@@ -131,7 +136,7 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
       if (team) { if (!team.byHand && team.mode !== 'plan') spec.data._planJudged = true; spec.data.permissionMode = team.mode || undefined; spec.data.extraArgs = undefined; if (team.pick !== undefined) spec.data.tools = team.pick || undefined; if (spec.data.restartOf) spec.data.restartOf.states = [...spec.data.restartOf.states, 'permission']; }
     }
     { const no = typeof still === 'function' ? still({ hostId: spec.data.hostId || null }) : null; if (no) return { ...no, ofAsker: true }; }   // row B-8893: its asker's last word, with nothing left to wait for before the create (what was waited for above took seconds). It is told on which machine this start will be, by the conversation's own row: the record it judged by may name another (row B-7c5e). That asker's alone: whoever joined asks for itself (`reopen` below)
-    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', !!team || !!(judged && judged.here), byKey || endsNone, typeof leave === 'function' ? leave() : {});   // (…and a later restart of a team's member adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
+    const sock = headlessCreator(by, byKey || !!team, item && item.ranGone, typeof still !== 'function', (!!team && !(by === 'pool-restart' && spec.data.hostId)) || !!(judged && judged.here), byKey || endsNone, typeof leave === 'function' ? leave() : {});   // (…and a later restart of a team's member adds no arguments either: it goes on as a key's run)   // row B-7c5e: a person's reply has no such last word of its own, so the create has it: a conversation that may run still on another machine is not started beside that run, and the person reads why
     // THE SEAM (src/server/conversation-ops.js openConversation): with a socket it runs the ws create case itself,
     // byte-identical — a person's reopen, so no spend gate and no spec judging (those are an automation's)
     try { await open(spec.data, { kind: 'human', actBy: typeof by === 'string' ? by : null }, { ws: sock, attachedSessions: new Set() }); }

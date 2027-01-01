@@ -503,8 +503,19 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     // taken out of its team, or its team is put away: an ordinary conversation, and it was never opened with the instance's own settings. So it goes on in what it ran in
     return !ofTeam || saved ? null : typeof ranIn === 'string' ? { ok: true, mode: ranIn } : no('mode_not_known', 'it was opened in a team, and the mode it ran in is not known');
   }
+  /** `key` IS STARTED BY NOBODY'S PRESS AND GOES ON WITH WHAT IT RAN IN: an account pool starts it again, or goes on with it on another account, or a key resumes it (src/server/inbox-reopen.js). What its team set for its next start once that run had ended holds there too, where it is
+   *  THE NARROWER OF THE TWO (主开发 r19963) → { mode, pick? }, or null: it starts as it was about to. A wider word waits: whoever leads it brings it back in that, or a person. One whose mode the person picked by hand is not the team's to change. `mode`: in which it would start; null: nobody knows,
+   *  which counts as doing more, as everywhere here */
+  async function narrowed(key, { mode = null } = {}) {
+    const tk = tasks(), T = tk && !tk.isHeldUnread() ? tk.teamsWith(key)[0] : null, led = T ? tk.ledOf(T).lead : null; if (!T || (led && sameConversation(led, key))) return null;
+    const p = picks(key) || {}; if (p.byHand) return null; await askFence(); const agent = agentOf(key), f = await kept(key).catch(() => null), row = ((tk.ledOf(T) || {}).members || []).find((m) => sameConversation(m.key, key)) || {}, ended = (f && !f.unread && (f.closedAt || f.stoppedAt)) || Infinity;   // (when that run ended is not known: nor is it, then, which of the two words is the later one)
+    const word = row.mode && row.modeAt >= ended ? CEILING.startOf(agent, row.mode, fenced) : null; if (!word || !word.step) return null;
+    const own = typeof mode === 'string' ? CEILING.stepOf({ agent, mode, pick: p.tools || (f && f.tools) || null, fence: fenced }) : null; if (own && CEILING.stays(own, [word.step])) return null;
+    const both = own && !CEILING.stays(word.step, [own]) ? CEILING.ceiling({ agent, bounds: [word.step, own], fence: fenced }) : null, to = both && both.ok ? both : word;   // (two modes of which neither is within the other: the widest that fits under both)
+    return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
+  }
 
-  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, holdRunsOn: held.runsOn, resume, archive, report, answer, pass, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, show, open, set, stop, hold: held.hold, holdEnded: held.ended, holdRunsOn: held.runsOn, resume, archive, report, answer, pass, history, uses, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening
