@@ -301,8 +301,9 @@ try {
   }
 
   {
-    const dir = path.join(ROOT, 'grants'), G = require(at('src/server/grants-store.js')).create({ dataDir: dir }), give = (key, name) => ({ kind: 'conversation', key, name }), set = G.set('exit', 'h:use', { to: [give(A, WORD), give(B, OTHER)] }, 'user'); G.landNow(); const r = G.forgetNames([A]); G.landNow(); storeWriter().flushSync();
+    const dir = path.join(ROOT, 'grants'), G = require(at('src/server/grants-store.js')).create({ dataDir: dir }), give = (key, name) => ({ kind: 'conversation', key, name }), set = G.set('exit', 'h:use', { to: [give(A, WORD), give(B, OTHER)] }, 'user'), heard = []; G.landNow(); const off = G.onChange((c) => heard.push(c)); const r = G.forgetNames([A]); off(); G.landNow(); storeWriter().flushSync();
     const row = G.rowsFor('exit', 'h:use')[0], text1 = fs.readFileSync(path.join(dir, 'grants.json'), 'utf8'); ok(set.ok && r.ok && r.changed === 1 && row.to.length === 2 && !text1.includes(WORD) && text1.includes(OTHER) && text1.includes(A) && G.forgetNames([A]).changed === 0, 'what it was given leave for stands by its id, and its name is gone from there; the neighbour\'s stays', { set, r, row });
+    ok(heard.length === 1 && heard[0].door === 'exit' && heard[0].resource === 'h:use' && !J(heard[0].row).includes(WORD) && J(heard[0].row).includes(OTHER), 'and whoever holds that list in its memory is told which one it is, and reads it again without the name', heard);
   }
 
   {   // its browser is another one's by now: Claude gave a new conversation to the window that was to go on with this one, and that window has kept the browser
