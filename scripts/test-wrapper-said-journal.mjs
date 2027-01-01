@@ -1168,7 +1168,7 @@ setInterval(() => { }, 1e3);
   console.log('— ⑳ THE NEW WRAPPER UNDER THE RELEASE\'S HUB (a person put the hub back a version)');
   {
     // the release's gate, ring and card (the frozen fixture) in place of this tree's: no name of this unit is left in them
-    const relSo = anchored(splice(soA, '  if (gate) {\n    const feedAll', "  if (caught) {\n    if (session.mode === 'chat') {\n", frozen('src/server/session-stdout.js'), 'the gate'), "  if (gate) { gate.wired = true; if (gate.lost) gate.hole(); } else if (!newWrapper) require('./journal-head.js').noteHole(session);\n", '', 'the mark');
+    const relSo = anchored(splice(soA, '  if (gate) {\n    const feedAll', '  const halfLeaves = ', frozen('src/server/session-stdout.js'), 'the gate'), "  if (gate) { gate.wired = true; if (gate.lost) gate.hole(); } else if (!newWrapper) require('./journal-head.js').noteHole(session);\n", '', 'the mark');
     const evSrc = read('src/server/stdout/acp-events.js'), relEv = M.write('src/server/stdout/acp-events.js', anchored(anchored(splice(evSrc, '    ptyProcess.onData((output) => {\n      if (!inRing(session)) session.buffer += output;', '      lineBuf += output;\n', frozen('src/server/stdout/acp-events.js'), 'the ACP ring'),
       '    session._ringHeadKept = keepHead;', '    ', 'the ring\'s word'), '    if (keepHead) HEAD.noteLife(session, id);', '    ', 'the head\'s life'), 'acp-events-453');
     const REL = require(M.write('src/acp-message-manager.js', splice(read('src/acp-message-manager.js'), '  _processPermissionRequest(rec, emit) {\n', '  _resolvePermission(requestId, resolved', frozen('src/acp-message-manager.js'), 'the card'), 'acp-manager-453')).AcpMessageManager;

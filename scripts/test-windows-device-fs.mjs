@@ -451,13 +451,16 @@ for (const [lang, dict] of [['zh', zh], ['ja', ja]]) {
   ok(words.every((w) => CJK.test(w)) && words[0].includes('WIN-DESK1') && words[2].includes('sh'), `r2: the Files view words each one in ${lang}`, words);
 }
 ok(wordIn(zh)({ error: 'ENOENT: no such file' }) === 'ENOENT: no such file', 'r2: any other error keeps its own text');
-const filesSrc = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8').split('\n');
-const remoteCatches = filesSrc.filter((l, i) => /\bR\.fs\.\w+\(/.test(l + (filesSrc[i - 1] || '') + (filesSrc[i - 2] || '')) && /catch \(e\)/.test(l));
-ok(remoteCatches.length >= 13 && remoteCatches.every((l) => l.includes('fsErrorBody(e)')), 'r2: every remote Files route answers fsErrorBody(e) (the code rides along)', remoteCatches.filter((l) => !l.includes('fsErrorBody(e)')));
+// each road's own catch, to its end: one line, or a block (New File's names two answers of its own before that one)
+const filesText = fs.readFileSync(path.join(REPO, 'src/routes/files.js'), 'utf8');
+const remoteCatchesOf = (text) => { const src = text.split('\n'); return src.flatMap((l, i) => (/\bR\.fs\.\w+\(/.test(l + (src[i - 1] || '') + (src[i - 2] || '')) && /catch \(e\)/.test(l) ? [/\{\s*$/.test(l) ? src.slice(i, src.findIndex((x, k) => k > i && /^ {2}\}/.test(x)) + 1).join('\n') : l] : [])); };
+const bare = (text) => remoteCatchesOf(text).filter((c) => !c.includes('fsErrorBody(e)')), remoteCatches = remoteCatchesOf(filesText);
+ok(remoteCatches.length >= 14 && !bare(filesText).length, 'r2: every remote Files route answers fsErrorBody(e) (the code rides along)', bare(filesText));
+{ const NEW = 'return R ? res.status(400).json(fsErrorBody(e)) : res.status(e.status || 400)', cut = filesText.replace(NEW, 'return R ? res.status(400).json({ error: e.message }) : res.status(e.status || 400)'); ok(cut !== filesText && bare(cut).length === 1, 'RED CONTROL: New File\'s block with the code left out is named', bare(cut)); }
 // item 3a: du stopped at its bound SAYS so
 const duDm = { status: () => ({ info: { platform: 'win32', capabilities: ['fs-portable'] } }), fsStat: async () => ({ stat: { isDir: true, size: 0, mtimeMs: 1 } }), fsDu: async () => ({ bytes: 4096, entries: 1000000, truncated: true }) };
 const duSt = await new RFS.RemoteFs(hostsOf(duDm)).stat('h', 'C:\\big', true);
-ok(duSt.du === 4096 && duSt.duPartial === 1000000 && filesSrc.some((l) => l.includes('duPartial: s.duPartial')) && opsSrc.includes("d2.duPartial ? t('at least {size} (stopped counting after {n} entries)'") && zh['at least {size} (stopped counting after {n} entries)'] && ja['at least {size} (stopped counting after {n} entries)'], 'r2: a du the device stopped at 10^6 entries reaches Properties as "at least …" (zh / ja too)', duSt);
+ok(duSt.du === 4096 && duSt.duPartial === 1000000 && filesText.includes('duPartial: s.duPartial') && opsSrc.includes("d2.duPartial ? t('at least {size} (stopped counting after {n} entries)'") && zh['at least {size} (stopped counting after {n} entries)'] && ja['at least {size} (stopped counting after {n} entries)'], 'r2: a du the device stopped at 10^6 entries reaches Properties as "at least …" (zh / ja too)', duSt);
 // item 3b: a move across drives that fails says what is left where (the agent's own move; /dev/shm is another filesystem)
 let xdev = null;
 try { if (fs.statSync('/dev/shm').dev !== fs.statSync(SCR).dev) { xdev = fs.mkdtempSync('/dev/shm/vs-wdfs-'); process.on('exit', () => { try { fs.chmodSync(path.join(SCR, 'mv-b', 'sub'), 0o755); } catch { } try { fs.rmSync(xdev, { recursive: true, force: true }); } catch { } }); } } catch { }
