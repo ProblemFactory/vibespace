@@ -1534,6 +1534,7 @@ export default {
   "Remote hosts": "远程主机",
   "Remove": "移除",
   "Remove the VibeSpace integration from this computer?": "从本机移除 VibeSpace 集成？",
+  "The hook is taken out of Claude Code and Codex. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves. It can be installed again here at any time.": "会从 Claude Code 和 Codex 里取下这个钩子。之后 Claude Code 的对话，以及终端里的 Codex 对话，不再自动收到所在任务组的上下文和你给 agent 的守则。随时可以在这里重新安装。",
   "The hooks are taken out of Claude Code, Codex and Antigravity. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves, and Antigravity no longer waits for your answer when it asks you something. They can be installed again here at any time.": "会从 Claude Code、Codex 和 Antigravity 里取下这些钩子。之后 Claude Code 的对话，以及终端里的 Codex 对话，不再自动收到所在任务组的上下文和你给 agent 的守则；Antigravity 提问时也不再等你回答。随时可以在这里重新安装。",
   "Remove account": "移除账号",
   "Remove from task": "从任务中移除",

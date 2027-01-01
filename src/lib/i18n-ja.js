@@ -1533,6 +1533,7 @@ export default {
   "Remote hosts": "リモートホスト",
   "Remove": "削除",
   "Remove the VibeSpace integration from this computer?": "このコンピューターから VibeSpace 連携を削除しますか？",
+  "The hook is taken out of Claude Code and Codex. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves. It can be installed again here at any time.": "Claude Code と Codex からフックを外します。以後、Claude Code の会話と、ターミナルの Codex の会話は、タスクグループのコンテキストとエージェントへの指示を自動では受け取りません。ここからいつでも再インストールできます。",
   "The hooks are taken out of Claude Code, Codex and Antigravity. Claude Code conversations, and Codex ones in a terminal, then no longer get the context of their Task Groups and your instructions for agents by themselves, and Antigravity no longer waits for your answer when it asks you something. They can be installed again here at any time.": "Claude Code、Codex、Antigravity からフックを外します。以後、Claude Code の会話と、ターミナルの Codex の会話は、タスクグループのコンテキストとエージェントへの指示を自動では受け取りません。Antigravity も質問したときに回答を待たなくなります。ここからいつでも再インストールできます。",
   "Remove account": "アカウントを削除",
   "Remove from task": "タスクから削除",

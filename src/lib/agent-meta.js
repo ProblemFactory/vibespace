@@ -35,6 +35,8 @@ export const BACKEND_META = {
     // row B-6631: THE SIGN-IN THAT THE PROGRAM HAS BY ITSELF ON A MACHINE, as Manage agents reads it. `row`: the name of its line · `here` / `there`: the source of its reading on the hub's computer / on another machine
     // (manage-agents.js rosterUsageSnapshot; `part`: under which name of that machine's reading) · `facts`: its field in GET /api/hosts/:id/accounts-status · `keys`: an API key may stand there in its place · `command`: what
     // replaces a sign-in that stands · `startsBy`: the ways (the hub's word, evaluateOnHost) by which an account of the list can start there
+    // WHAT VIBESPACE'S OWN ENTRY IN ITS HOOKS FILE IS FOR (Manage agents, the row of the integration): `does`: an English key, t() at render · `here`: on the hub's own computer alone, and only where the program has run. No such row: it has none
+    integration: { does: 'Installed: conversations of a Task Group get its context by themselves' },
     ownSignIn: { row: '__global__', here: 'global', there: 'host-own', facts: 'subscription', keys: true, command: 'claude /login', startsBy: ['oat', 'host-login', 'ship'] },
     // FEATURE capabilities (P4 client descriptor): chrome gates on THESE, not
     // on backend ids — a new backend declares its features here once.
@@ -124,6 +126,7 @@ export const BACKEND_META = {
     },
     // an account's own sign-in on another machine: its folder there (~/.vibespace/<folder>/<id>), the variable that names it, and the
     // command — --device-auth, always: a plain `codex login` opens a localhost page on that machine (row B-9f45)
+    integration: { does: 'Installed: conversations of a Task Group get its context by themselves' },
     ownSignIn: { row: '__codex_global__', here: 'codex', there: 'host-codex', part: 'codex', facts: 'codex', startsBy: ['host-login', 'ship'] },   // (as claude's, above)
     hostSignIn: { folder: 'codex-subs', envVar: 'CODEX_HOME', command: 'codex login --device-auth' },
     settingsPrefix: 'codex',
@@ -199,6 +202,7 @@ export const BACKEND_META = {
     icon: '▲',
     iconSrc: '/brand/antigravity.svg',
     iconClass: 'backend-icon-antigravity',
+    integration: { does: 'Installed: when it asks you something it waits for your answer, and VibeSpace’s own commands run without a card', here: true },   // (src/agy-ask.js)
     brandColor: '#4285F4',
     fallbackModels: ['gemini-4-argon-high', 'gemini-3.8-flash-medium'],
     modelsFromAgent: true,
