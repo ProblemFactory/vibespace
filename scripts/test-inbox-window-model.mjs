@@ -231,6 +231,8 @@ const it = (x = {}) => ({ id: 'ut-1', sessionKey: 'claude:s1', text: 'Ship it?',
   ok(v.replied === 'x'.repeat(300), 'the WHOLE reply (a row shows 80 chars)', v.replied && v.replied.length);
   ok(J(v.meta) === J([{ kind: 'status', text: '«done»' }, { kind: 'by', text: 'by(reply)' }, { kind: 'age', text: 'ago(100)' }, { kind: 'resolved-at', text: 'ago(900)' }, { kind: 'origin', text: '«Agents»' }]), 'its meta: done · by your reply · filed · resolved', v.meta);
   ok(verdictOf(v.copy.endsWith('\n\n---\n\n«You replied: ' + 'x'.repeat(300) + '»')), 'Copy carries the reply too');
+  const two = it({ status: 'done', resolvedBy: 'reply', resolvedAt: 900, reply: { text: 'the second', at: 950, before: [{ text: 'the first', at: 900, pictures: 1 }] } }), v2 = L.itemView(two, ctx(two));
+  ok(v2.youSaid === '«You replied: the first · «1 picture(s)»»\n«You replied: the second»' && v2.replied === 'the second' && verdictOf(v2.copy.endsWith('\n\n---\n\n' + v2.youSaid)) && v.youSaid === '«You replied: ' + 'x'.repeat(300) + '»' && L.itemView(it(), ctx(it())).youSaid === '', 'answered twice (row B-5418) ⇒ both lines, the earliest first, in the pane and in the copy; answered once ⇒ the one line as ever; not answered ⇒ none', v2);
   const dis = it({ status: 'dismissed', resolvedAt: 5 });
   ok(L.itemView(dis, ctx(dis)).meta[0].text === '«dismissed»' && L.itemView(dis, ctx(dis)).status === 'dismissed', 'a dismissed item says dismissed');
   const inPlace = it();

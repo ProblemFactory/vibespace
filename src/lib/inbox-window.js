@@ -617,7 +617,7 @@ export function openInboxWindow(app, { itemId = null, sessionKey = null, scope: 
     if (c.cutLine.textContent !== cutTxt) c.cutLine.textContent = cutTxt;
     c.cutLine.dataset.state = v.cut ? v.cut.state : '';
     c.cutLine.style.display = cutTxt ? '' : 'none';
-    const rep = v.replied ? t('You replied: {text}', { text: v.replied }) : '';
+    const rep = v.youSaid;
     if (c.replied.textContent !== rep) c.replied.textContent = rep; // the WHOLE reply (a row shows 80 chars)
     c.replied.style.display = rep ? '' : 'none';
     // option chips (one click = a reply whose text IS the label, addressed by INDEX)

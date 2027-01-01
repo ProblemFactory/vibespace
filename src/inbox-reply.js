@@ -173,6 +173,18 @@ function replyVerdict({ item, session } = {}) {
   return { ok: true };
 }
 
+/** WHAT AN ITEM KEEPS OF WHAT WAS ANSWERED (row B-5418): every reply went into the conversation, so a second one (another device, or
+ *  words that went out after the question was over) never takes the first out of the record. The last one stands where it always did;
+ *  those before it lie in `before`, the earliest first, the last REPLIES_BEFORE of them. */
+const REPLIES_BEFORE = 4;
+function keptReply(prev, { text = '', pictures = 0, at } = {}) {
+  const one = { text: String(text == null ? '' : text).slice(0, REPLY_MAX), at };
+  if (pictures > 0) one.pictures = pictures;
+  if (!prev || typeof prev !== 'object') return one;
+  const { before, ...last } = prev;
+  return { ...one, before: [...(Array.isArray(before) ? before : []), last].slice(-REPLIES_BEFORE) };
+}
+
 /** THE REPLY BOX, both surfaces (the tray row's box and the For-you window's — lane inbox-reply-dead-session): what a
  *  DRAWN box shows for `rs` = the verdict's projection ({show, enabled, why, code} — user-todos-layout replyButtonState)
  *  and `failure` = this item's last refused send ({code, why} — the route's words) or null. A box is NEVER disabled —
@@ -194,7 +206,7 @@ function replyBoxView(rs, failure = null) {
 }
 
 module.exports = {
-  REPLY_MARKER_RE, DETAIL_QUOTE_CAP, REPLY_MAX, OPTIONS_MAX, OPTION_MAX_CHARS, SERVER_KEYS,
+  REPLIES_BEFORE, keptReply, REPLY_MARKER_RE, DETAIL_QUOTE_CAP, REPLY_MAX, OPTIONS_MAX, OPTION_MAX_CHARS, SERVER_KEYS,
   REPLY_WHY, REPLY_HIDDEN_CODES, REOPEN_CODES, CARD_ACTION_TYPES, ANSWER_ACTION_TYPES,
   checkReplyText, normalizeOptions, composeReply, parseReply, cutLine, replyVerdict, replyBoxView,
 };

@@ -766,8 +766,8 @@ function partsOf(entry, ctx) {
   let meta, ageWords = null, expWords = null; // r14: the row's VOLATILE words (the age, the lifetime) — patched in place, never in the signature
   if (resolved) {
     const by = resolvedByText(i.resolvedBy, t, i);
-    const said = replyWords(i.reply, t, REPLY_SNIPPET);   // B-51dd: its text, its pictures, or both
-    const replied = said ? ' · ' + escHtml(t('You replied: {text}', { text: said })) : '';
+    const replied = [...((i.reply && i.reply.before) || []), i.reply].map((r) => replyWords(r, t, REPLY_SNIPPET)).filter(Boolean)   // B-51dd: its text, its pictures, or both; row B-5418: and what was answered before it
+      .map((said) => ' · ' + escHtml(t('You replied: {text}', { text: said }))).join('');
     meta = (tail ? `<span class="ut-sess" title="${escHtml(t('Go to this session'))}">${escHtml(ctx.nameFor(i.sessionKey, [i]))}</span> · ` : '')
       + escHtml(statusWords(i, t)) // r3: a hidden pointer reads «hidden — nothing was decided», never «done»
       + (by ? ' · ' + escHtml(by) : '') + (endCodeOf(i) ? ` · <code class="ut-end-code">${escHtml(endCodeOf(i))}</code>` : '') + replied // r8: an end this client cannot classify — its code, typed

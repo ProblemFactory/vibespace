@@ -178,7 +178,7 @@ const windowWordsFiled = (i) => { const w = i && i.facts && typeof i.facts === '
  *   settingAsk ({press} — lane setting-doors pick 2: a proposed change's verdict against the value NOW, the caller's reading);
  *   proposalAsk ({end} — lane login-request-card piece 3b: a proposal card, its kind — the caller's reading).
  * Returns {id, sessionKey, title, detail, name, urgency, notice, resolved,
- *   status, meta:[{kind, text}], replied, options:[{idx, label}],
+ *   status, meta:[{kind, text}], replied, youSaid (every reply's line, the last one last), options:[{idx, label}],
  *   reply:{show, enabled, why}, actions:[id…], producer, copy,
  *   cut: null | {state:'loading'|'failed', text}} (the sentence under a
  *   detail that is not yet whole — never silent).
@@ -282,10 +282,10 @@ export function itemView(item, ctx = {}) {
   const title = String(ctx.words != null ? ctx.words : (i.text || ''));
   const detail = String(ctx.detail != null ? ctx.detail : (i.detail || ''));
   // B-51dd: what the reply said — its text, the pictures it carried, or both (user-todos-row.js replyWords' words; this file imports nothing)
-  const rText = i.reply && typeof i.reply.text === 'string' ? i.reply.text : '';
-  const rPics = i.reply && Number(i.reply.pictures) > 0 ? t('{n} picture(s)', { n: Number(i.reply.pictures) }) : '';
-  const replied = (rText && rPics ? `${rText} · ${rPics}` : rText || rPics) || null;
-  const copy = title + (detail ? '\n\n' + detail : '') + (replied ? '\n\n---\n\n' + t('You replied: {text}', { text: replied }) : '');
+  const repliedBy = (r) => { const text = r && typeof r.text === 'string' ? r.text : '', pics = r && Number(r.pictures) > 0 ? t('{n} picture(s)', { n: Number(r.pictures) }) : ''; return (text && pics ? `${text} · ${pics}` : text || pics) || null; };
+  const replied = repliedBy(i.reply), repliedBefore = ((i.reply && Array.isArray(i.reply.before) && i.reply.before) || []).map(repliedBy).filter(Boolean);   // row B-5418: …and what was answered before it, the earliest first
+  const youSaid = [...repliedBefore, ...(replied ? [replied] : [])].map((text) => t('You replied: {text}', { text })).join('\n');
+  const copy = title + (detail ? '\n\n' + detail : '') + (youSaid ? '\n\n---\n\n' + youSaid : '');
   // THE CUT SENTENCE: a detail that is a preview says so while the rest loads, and names the
   // reason when it could not be loaded — the pane never shows 300 chars as if they were all
   const state = ctx.detailState === 'loading' || ctx.detailState === 'failed' ? ctx.detailState : 'whole';
@@ -295,6 +295,6 @@ export function itemView(item, ctx = {}) {
   return {
     id: i.id || null, sessionKey: i.sessionKey || null, title, detail, name: String(ctx.name || ''),
     urgency: resolved || notice ? '' : urgency, notice, resolved, status: resolved ? (i.status === 'dismissed' ? 'dismissed' : 'done') : 'open',
-    meta, replied, options, reply, actions: cardActs || verbs, producer, exitAsk, hubAsk, proposal, appAsk, restartAsk, grantAsk, settingAsk, door, copy, cut,
+    meta, replied, youSaid, options, reply, actions: cardActs || verbs, producer, exitAsk, hubAsk, proposal, appAsk, restartAsk, grantAsk, settingAsk, door, copy, cut,
   };
 }

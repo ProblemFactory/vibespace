@@ -261,6 +261,16 @@ function mkStore() {
   ok(r2.status === 'dismissed' && r2.resolvedBy === 'user' && r2.reply.text === 'late reply', 'on a DISMISSED item ⇒ status + resolvedBy kept, the reply written', r2);
   ok(calls.length === n1 + 1, 'ONE broadcast for the resolved item too');
   ok(m.resolveByReply(it.id, 'x'.repeat(5000)).reply.text.length === 4000, 'a stored reply is capped at 4000');
+  // row B-5418: both answers went into the conversation, so the record keeps both: two devices, or words that went out after the question was over
+  const two = m.add('claude:s', { origin: 'agent', text: 'answered twice' });
+  m.resolveByReply(two.id, 'the first', 10, { pictures: 2 }); const r3 = m.resolveByReply(two.id, 'the second', 20);
+  ok(r3.reply.text === 'the second' && r3.reply.at === 20 && !('pictures' in r3.reply) && JSON.stringify(r3.reply.before) === JSON.stringify([{ text: 'the first', at: 10, pictures: 2 }]) && r3.resolvedAt === 10 && r3.resolvedBy === 'reply', 'a second answer ⇒ the last one stands where it did, the first before it with its pictures; how the item ended is as it was', r3.reply);
+  for (let k = 3; k <= 9; k++) m.resolveByReply(two.id, `no. ${k}`, k * 10);
+  const many = m.get(two.id).reply; ok(many.text === 'no. 9' && many.before.map((x) => x.text).join('|') === 'no. 5|no. 6|no. 7|no. 8' && many.before.every((x) => !('before' in x)), '…and of many the last five are kept, flat', many);
+  {
+    const IRF = 'src/inbox-reply.js', one = mutantCopies('inbox-reply-one-kept', REPO).load(IRF, anchored(read(IRF), "if (!prev || typeof prev !== 'object') return one;", 'return one;', 'the first answer is kept'), 'last-only', { ok });
+    ok(one.keptReply({ text: 'the first', at: 1 }, { text: 'the second', at: 2 }).before === undefined && R.keptReply({ text: 'the first', at: 1 }, { text: 'the second', at: 2 }).before.length === 1, 'control: a copy that keeps the last answer alone loses the one another device gave (today\'s record)');
+  }
   let threw = null; try { m.resolveByReply('ut-0000000000', 'x'); } catch (e) { threw = e.message; }
   ok(threw === 'item not found', 'unknown id throws');
   // the agent side after a reply
@@ -1236,7 +1246,7 @@ console.log('§10b the reply boxes take a picture (wiring census, both surfaces 
     identity: /setList\(list\(\)\.filter\(\(q\) => q !== p\)\)/.test(rp) && /const redrawAll = \(id\) => \{ sweep\(\); for \(const e of \[\.\.\.\(boxesOf\.get\(id\) \|\| \[\]\)\]\) e\.paint\(\); \};/.test(rp) && /filter\(\(p\) => !\(sent \|\| \[\]\)\.includes\(p\)\)/.test(rp),
     // XSS: the only markup the strip writes is the constant icon; a picture is drawn by its .src, its name by alt / textContent
     noMarkup: (rp.match(/\.innerHTML\s*=/g) || []).length === 1 && /btn\.innerHTML = UI_ICONS\.image;/.test(rp) && /img\.src = p\.dataUrl;/.test(rp),
-    inUse: /\|\| !!box\.querySelector\('\.ut-reply-pic-item'\);/.test(row),
+    inUse: /\|\| !!box\.querySelector\('\.ut-reply-pic-item'\)[^\n]*\n\s+\|\| !!box\.querySelector\('\.chat-voice-btn/.test(row),
     // B-51dd hosted cure: a box that leaves the page leaves the picture registry — the window's pane drop / rebuild / close
     // dispose it; the tray releases it at its one fold exit, every rows-leave stash, a dropped row and a rebuilt popup
     leaves: (win.match(/stash\(st\.cur\); st\.cur\.pics\.dispose\(\); st\.cur\.el\.remove\(\);/g) || []).length === 2 && /stash\(st\.cur\); if \(st\.cur\) st\.cur\.pics\.dispose\(\);/.test(win)
@@ -1246,7 +1256,7 @@ console.log('§10b the reply boxes take a picture (wiring census, both surfaces 
     sweeps: /annRefresh\(\);[^\n]*\n\s+sweepBoxes\(\);/.test(panel) && /sweep: sweepBoxes,/.test(panel) && /this\.app\.foryouRows\?\.arm\?\.\(view\._messageList\);\n\s+this\.app\.foryouRows\?\.sweep\?\.\(\);/.test(card) && /export function sweepBoxes\(\) \{ sweep\(\); \}/.test(rp),
     // the conversation's card of a For-you reply draws the pictures it carried (the plain bubble's media card)
     render: /if \(inboxReply\) return this\._renderInboxReply\(msg, inboxReply, content\);/.test(cr) && /content\.filter\(\(b\) => b && b\.type === 'image' && !b\.gone && b\.data\)\.map\(\(b\) => imageMediaHtml\(/.test(cr),
-    words: /const said = replyWords\(i\.reply, t, REPLY_SNIPPET\);/.test(row) && /Number\(i\.reply\.pictures\) > 0 \? t\('\{n\} picture\(s\)'/.test(lay),
+    words: /\.map\(\(r\) => replyWords\(r, t, REPLY_SNIPPET\)\)/.test(row) && /Number\(r\.pictures\) > 0 \? t\('\{n\} picture\(s\)'/.test(lay),
   });
   const live = judge(src);
   ok(verdictOf(Object.values(live).every(Boolean)), 'both reply surfaces carry the strip (button + camera on a finger device, paste of a FILE — text stays text —, drop), both sends carry the item\'s pictures (a chip says it left them), the model posts them and removes exactly those, every box of the item redraws, a ✕ removes its own picture, no markup from a picture, the chat\'s card draws them, the readers word a picture-only reply', live);

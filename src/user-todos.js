@@ -26,7 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const { timedSync } = require('./timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const crypto = require('crypto');
-const { normalizeOptions, REPLY_MAX } = require('./inbox-reply.js'); // PURE: the option-chip rule the route, the CLI and the panel share (design-user-inbox-reply D3a)
+const { normalizeOptions, keptReply } = require('./inbox-reply.js'); // PURE: the option-chip rule the route, the CLI and the panel share (design-user-inbox-reply D3a)
 const { normalizeOrigin, AGENT_WORDS_ORIGINS, AGENT_FIELDS_ORIGINS, FIELDS_FILERS, ASK_VIA, ASK_FILER, legacyAsk } = require('./inbox-origin.js'); // PURE: the closed set of PRODUCERS an item names (B-328d) — the Notices area groups by it; a filing that names none is REFUSED (r2)
 const { legacyCopyFact } = require('./job-model.js'); // PURE: THE ONE LEGACY RUNG reads a ≤ .360 job copy's fact off its own template (lane job-notify-user r4)
 const belt = require('./agent-output-belt.js'); // lane agent-output-sinks: the sink belt — a For-you item's text / detail never carries a credential in the clear
@@ -1553,8 +1553,7 @@ class UserTodoManager {
     const item = this._state.items.find((i) => i.id === id);
     if (!item) throw new Error('item not found');
     const n = Math.max(0, Math.floor(Number(pictures) || 0));
-    item.reply = { text: String(text == null ? '' : text).slice(0, REPLY_MAX), at: now };
-    if (n) item.reply.pictures = n;
+    item.reply = keptReply(item.reply, { text, pictures: n, at: now });   // row B-5418: a second answer never takes the first out of the record
     const wasOpen = item.status === 'open' && !decisionRefusal(item, 'done', 'reply') && !producerRefusal(item, 'done', 'reply') && !savingRefusal(item, 'done', 'reply');   // lane wake-approve-card r2: a typed reply never decides; B-627b follow 4: nor closes a notice only its producer closes
     if (wasOpen) { item.status = 'done'; item.resolvedAt = now; item.resolvedBy = 'reply'; }
     this._save(); this._notify();
