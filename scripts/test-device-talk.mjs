@@ -5,7 +5,7 @@
 //  ① the three connections hear the same words, and the words that are written down
 //  ② a machine whose own list is shorter refuses by name, and does nothing of it; a wrong token and another version of the frames are turned away
 //  ③ every word the agent hears has a row, every row is a word it hears, and the number of words that the talk does not say only falls
-//  ④ RED: an agent that is broken in seven ways, each seen at a line of its own; a bridge that changes one number
+//  ④ RED: an agent that is broken in nine ways, each seen at a line of its own; a bridge that changes one number; an agent that sends where there is no room
 // It takes the place of test-agentd-m3m4 (each of its legs is a line of the talk). It starts no agent program and asks no vendor: the home, the
 // conversations in it and the «claude» that holds one are made up, and the agent finds its tools in a folder of this run alone.
 //   --record                 writes recording.json anew (look at the difference: each changed line is a changed promise to every hub)
@@ -63,7 +63,7 @@ async function machine(name, { policy = null, preload = null, bridgePreload = nu
 
 const J = (x) => JSON.stringify(x);
 /** the lines of two readings that differ, in words */
-const apart = (a, b) => (a.length !== b.length ? [`${a.length} lines and ${b.length}`] : a.flatMap((x, i) => { const { can: _a, ...p } = x, { can: _b, ...q } = b[i]; return J(p) === J(q) ? [] : [`«${x.name}»: ${J(p.heard).slice(0, 220)}${p.came === undefined ? '' : ` came ${p.came}`} · written down: ${J(q.heard).slice(0, 220)}${q.came === undefined ? '' : ` came ${q.came}`}`]; }));
+const apart = (a, b) => (a.length !== b.length ? [`${a.length} lines and ${b.length}`] : a.flatMap((x, i) => { const { can: _a, name: _n, ...p } = x, { can: _b, name: _m, ...q } = b[i], keys = [...new Set([...Object.keys(p), ...Object.keys(q)])].filter((k) => J(p[k]) !== J(q[k])), of = (y) => keys.map((k) => `${k} ${(J(y[k]) ?? 'nothing').slice(0, 260)}`).join(', '); return x.name === b[i].name && keys.length === 0 ? [] : [`«${x.name}»: ${of(p)} · written down: ${of(q)}`]; }));
 
 const LESS = { v: 1, allow: ['run'], all: false, at: 1, by: 'install' };
 // Each break is made in the agent before it loads, and has to be seen at a line of its own; the agent lies or errs in all of them at once, so one reading is enough.
@@ -72,17 +72,23 @@ const MANY = {
   'a file is told as renamed and is not': ['…the old name is gone, the new one stands', "{const o=fs.renameSync;fs.renameSync=(a,b)=>(String(b).includes('zwei')?undefined:o(a,b));}"],
   'a port that leads here stands open to every address': ['…it is open to this machine alone', "{const o=net.Server.prototype.listen;net.Server.prototype.listen=function(...a){if(typeof a[0]==='number'&&typeof a[1]==='string')a[1]='0.0.0.0';return o.apply(this,a);};}", ['…that door is open to this machine alone', '…and that one', '…it is handed out to this machine alone']],
   'a command runs in another folder': ['a command told as it runs: in its folder, with its word', "for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.cwd&&/files-/.test(x.cwd))x.cwd='/';return o.apply(cp,a);};}", ['a conversation behind a pipe']],
-  'the words around a command are dropped': ['a command with a word around it', "for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.env)delete x.env.TALK_WORD;return o.apply(cp,a);};}"],
+  'the words around a command are dropped': ["a command with a word around it, and no key of the agent's own", "for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.env)delete x.env.TALK_WORD;return o.apply(cp,a);};}"],
+  'a command is told as ended and runs on': ['…that command is gone', "cp.ChildProcess.prototype.kill=function(s){this.emit('exit',null,s||'SIGTERM');this.emit('close',null,s||'SIGTERM');return true;};"],
+  'its own key goes to what it starts': ['a command told as it runs: in its folder, with its word', "{const key=process.env.VIBESPACE_DIAL_TOKEN||'made up';for(const k of ['execFile','spawn']){const o=cp[k];cp[k]=function(...a){for(const x of a)if(x&&x.env)x.env.VIBESPACE_DIAL_TOKEN=key;return o.apply(cp,a);};}}", ['a conversation behind a pipe']],
   'every time is of the year 2001': ['look at it', "fix.push(s=>s.replace(/(\"mtime(?:Ms)?\":)\\d{13}/g,'$11000000000000'));"],
   'a program is told under the number of another': ['a command that runs on', "fix.push(s=>s.replace(/\"pid\":(\\d+)/g,(m,d)=>'\"pid\":'+'9'.repeat(d.length)));"],
 };
 const BROKEN = `const cp=require('child_process'),fs=require('fs'),net=require('net'),fix=[];${Object.values(MANY).map((x) => x[1]).join('')}{const o=net.Socket.prototype.write;net.Socket.prototype.write=function(b,...r){if(typeof b==='string'||Buffer.isBuffer(b)){const s=Buffer.from(b).toString('latin1');if(/"(pid|mtime)/.test(s))b=Buffer.from(fix.reduce((x,f)=>f(x),s),'latin1');}return o.call(this,b,...r);};}`;
+// An agent that sends where there is no room for it: of this one only the lines about the long file are asked
+const GREEDY = `require(${JSON.stringify(path.join(REPO, 'src/agentd/mux.js'))}).Mux.prototype.data=function(c,b){this._raw(0,c,b);return true;};`;
+const ABOUT_LONG = ['the greeting', 'send a file longer than a window, begin', 'send it, its bytes as there is room, and its end', 'read it whole, with no room given at first'];
 // …and one that only one connection hears: the bridge that carries the stdio stream changes a number on its way
 const BRIDGE = "const w=process.stdout.write.bind(process.stdout);process.stdout.write=(b,...r)=>{const s=Buffer.from(b),i=s.indexOf('\"code\":3');if(i>=0)s[i+7]=52;return w(s,...r);};";
 const [main, less, ...reds] = await Promise.all([
   machine('whole').then((m) => m.over(['socket', 'stdio', 'websocket'])),
   machine('less', { policy: LESS }).then(async (m) => ({ less: (await m.over(['socket'], TALK.less)).socket, greetings: (await Promise.all(TALK.greetings.map((g) => m.over(['socket'], [g])))).flatMap((x) => x.socket) })),
-  ...(OTHER || RECORD ? [] : [machine('broken', { preload: BROKEN }).then(async (m) => (await m.over(['socket'])).socket), machine('bridge', { bridgePreload: BRIDGE }).then(async (m) => (await m.over(['stdio'])).stdio)]),
+  ...(OTHER || RECORD ? [] : [machine('broken', { preload: BROKEN }).then(async (m) => (await m.over(['socket'])).socket), machine('bridge', { bridgePreload: BRIDGE }).then(async (m) => (await m.over(['stdio'])).stdio),
+    machine('greedy', { preload: GREEDY }).then(async (m) => (await m.over(['socket'], TALK.lines.filter((t) => ABOUT_LONG.includes(t.name)))).socket)]),
 ]);
 for (const s of servers) { for (const c of s.clients || []) c.terminate(); s.close(); }
 
@@ -112,9 +118,10 @@ console.log('③ the words');
 }
 
 if (!OTHER && !RECORD) {
-  console.log('④ RED: an agent that is broken in seven ways, and a bridge that changes a number');
+  console.log(`④ RED: an agent that is broken in ${Object.keys(MANY).length} ways, and a bridge that changes a number`);
   const seen = new Set(apart(reds[0], WRITTEN.lines).map((x) => /^«(.*?)»/.exec(x)?.[1]));
   for (const [name, [line, , also = []]] of Object.entries(MANY)) { const not = [line, ...also].filter((l) => !seen.has(l)); ok(not.length === 0, `${name}: seen at «${line}»${also.length ? ` and ${also.length} more` : ''}`, `not seen at: ${not.join(' · ')}`); }
   const b = apart(reds[1], WRITTEN.lines); ok(b.length === 1 && b[0].startsWith('«a command that fails»'), 'one connection alone says another number: seen at the one line', b.join('\n      ') || 'nothing differed');
+  const g = apart(reds[2], WRITTEN.lines.filter((x) => ABOUT_LONG.includes(x.name))); ok(g.length === 1 && g[0].startsWith('«read it whole') && reds[2].at(-1).room === 'MORE THAN THERE WAS ROOM FOR', 'bytes are sent where there is no room for them: seen at the one line', J(reds[2].at(-1)).slice(0, 300));
 }
 report();

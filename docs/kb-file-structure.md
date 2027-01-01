@@ -3830,6 +3830,7 @@ The contract between the hub and the agent of a machine, whatever language eithe
 - The unix socket, the `--stdio` stream that ssh carries and a WebSocket the agent dials answer alike, and as recorded. ssh itself is not in it.
 - An ACT in the talk is followed by a look at what it did: an answer «ok» proves nothing (an agent that said «renamed» and renamed nothing passed the first draft).
 - What differs from one reading to the next is held against something where it can be: a time against the clock (milliseconds), a program's number against the one it says itself, a count against the bytes that came; a port that is opened is knocked at from the machine's other addresses and has to be shut there. Which field is which stands in talk.json, never in the reader.
+- Three programs that are ended (a command, a terminal, a conversation) are looked for before and after: there, then gone. A file longer than a window goes in and comes back by number and sha256; twice no room is given at first, and no more than a window may come.
 - `unspokenCeiling` in words.json: how many words the talk does not say yet. It only falls; every word of the link and of the hand is said.
 - `--record` writes the recording anew: each changed line is a changed promise to every hub, so the difference is read. `--agent "<program>"` asks another agent by the same words.
 - It took the place of test-agentd-m3m4, whose checks are lines of it. That suite asked through src/agentd/client.js; the talk does not.
