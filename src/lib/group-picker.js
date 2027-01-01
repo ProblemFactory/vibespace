@@ -98,6 +98,8 @@ export function parentsSay(groups, aside = []) {
 
 /** several by their names, each in its marks */
 export const groupsNamed = (groups) => groups.map((g) => t('“{name}”', { name: calledNow(g) })).join(t(', '));
+/** …and behind a word that says what they are: «Task Group: Harbour works» (under «belongs to» alone, whoever saw the page for the first time did not know what it belonged to) */
+export const groupsListed = (groups) => t(groups.length === 1 ? 'Task Group: {groups}' : 'Task Groups: {groups}', { groups: groups.map(calledNow).join(t(', ')) });
 /** WHAT IT HAS NO MORE, in one line. `gone`: the groups that were taken away, `lost`: the hub's count (src/may-use-model.js reachLost), or null where an older hub does not count */
 export function goneWords(gone, lost) {
   const names = groupsNamed(gone), says = [];

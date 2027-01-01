@@ -12,7 +12,7 @@ import { personChange, personPut, holdFill, PROSE } from './person-input.js';
 import { touches, metaChanged, windowVerdict } from '../task-delta.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { formOf, inPlaceOf, isTeam, kindOfNow, limitsFrom, mostFrom, parentsStand, placeNow, turnOf, waitsFirst } from './team-model.js';
-import { groupsNamed, parentsField } from './group-picker.js';
+import { groupsListed, parentsField } from './group-picker.js';
 import { limitsEditor, mostWords } from './team-limits.js';
 import { cannotLead, teamNo, uiName } from './team-words.js';
 import { usesOf } from './team-uses.js';
@@ -217,7 +217,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     const wait = v !== 'show' ? (v === 'held' ? t('Task Groups cannot be read right now — this window stays and fills in when they read again') : t('Loading…')) : facts ? null : no || t('Loading…'); root.classList.toggle('team-w-wait', !!wait); const said = at === 'talk' && !!g; root.classList.toggle('in-talk', said); body.hidden = said; talk.el.hidden = !said;
     if (g) {
       app.wm.setTitle(win.id, g.title); const up = parentsStand(g, (p) => sidebar._taskById(p)).map((p) => sidebar._taskById(p));
-      put(head, `${up.length ? `<span class="team-w-of">${escHtml(t('belongs to {groups}', { groups: groupsNamed(up) }))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
+      put(head, `${up.length ? `<span class="team-w-of">${escHtml(groupsListed(up))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
     }
     was = seen();
     put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}</button>`).join(''));
