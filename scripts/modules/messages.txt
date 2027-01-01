@@ -88,3 +88,18 @@ src/server/waiting-follow.js > src/server/groups-hold.js
 src/user-todos.js > src/job-model.js
 src/user-todos.js > src/team-answer.js
 src/user-todos.js > src/team-question.js
+data/bin/vibespace-ask = local 1
+src/agent-routes.js = local 7
+src/agent-routes/status.js = local 4
+src/delivery-wake.js = local 1
+src/foryou-actions.js = local 1
+src/inbox-reopen.js = local 1
+src/server/conversation-deliver.js = local 10
+src/server/delivery-wake.js = local 7
+src/server/gone-entries.js = local 2
+src/server/heard-marks.js = local 1
+src/server/hints-seen.js = local 1
+src/server/hooks-late.js = local 1
+src/server/inbox-reopen.js = local 2
+src/server/stash-handover.js = local 1
+src/user-todos.js = local 4

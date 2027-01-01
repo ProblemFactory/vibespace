@@ -37,3 +37,10 @@ src/server/mount-health-watch.js > src/server/loop-blame.js
 src/server/path-mounts.js > src/launch-ground.js
 src/server/push-mount-door.js > src/webdav.js
 src/webdav.js > src/machine-mounts.js
+src/device-mount.js = starts 1
+src/machine-mounts.js = starts 2 local 18 line 8
+src/mount-argv.js = local 1
+src/mounts.js = starts 13 local 1
+src/server/folder-door.js = local 3
+src/server/folder-known.js = local 1
+src/vfs-cache-place.js = local 2

@@ -32,3 +32,8 @@ src/server/piped-auth.js > src/server/interface-party.js
 src/server/plugin-install.js > src/engine-kernel.js
 src/server/plugin-loader.js > child_process
 src/server/tailnet-door.js > src/server/egress-proxy.js
+src/plugins/frp.js = starts 2
+src/plugins/tailscale.js = starts 3
+src/server/connection-door.js = local 2
+src/server/integration-store.js = local 2
+src/server/plugin-loader.js = starts 1

@@ -126,3 +126,15 @@ src/server/harness-setup.js > src/server/program-version.js
 src/server/opencode-access.js > src/server/spawn-priority.js
 src/server/opencode-access.js > src/spawn/line.js
 src/server/opencode-pty-bridge.js > src/pty-duck.js
+src/adapters/claude-code.js = local 1
+src/backend-caps.js = local 1
+src/codex-lock-home.js = starts 1
+src/harnesses/claude.js = local 1
+src/opencode-serve.js = starts 4 local 2
+src/opencode-two.js = starts 3
+src/server/cli-cmd.js = starts 1
+src/server/cli-env.js = starts 2
+src/server/cli-level-reported.js = local 1
+src/server/cli-models-door.js = starts 1
+src/server/cli-registration.js = starts 1
+src/server/opencode-access.js = local 1

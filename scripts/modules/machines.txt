@@ -124,3 +124,28 @@ src/spawn/ssh.js > src/server/spawn-priority.js
 src/spawn/ssh.js > src/spawn/line.js
 src/ssh-key.js > child_process
 src/sysinfo.js > child_process
+src/agentd/client.js = local 12 line 11
+src/ctx-sync.js = starts 1 line 2
+src/device-acts.js = local 4
+src/device-audit.js = local 1
+src/dial-facts.js = line 5
+src/discovery-facts.js = starts 1
+src/exit-proxy.js = local 9 line 7
+src/exit-reach.js = local 6
+src/hosts.js = starts 15 local 11 line 51
+src/machine-probes.js = starts 2
+src/port-forward.js = local 4 line 1
+src/server/bridge-watch.js = local 1
+src/server/device-alerts.js = local 1
+src/server/device-upgrade-watch.js = local 1
+src/server/dial-health-watch.js = line 1
+src/server/dial-holds.js = local 1 line 2
+src/server/exit-routes.js = local 5 line 5
+src/server/git-identity.js = starts 1
+src/server/remote-cli.js = line 1
+src/server/sysinfo-wiring.js = local 4
+src/spawn/dial-hold.js = local 1
+src/ssh-config-block.js = local 3
+src/ssh-key.js = starts 1
+src/sysinfo.js = starts 1
+src/writer-sweep.js = local 1 line 1

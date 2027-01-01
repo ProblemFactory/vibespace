@@ -109,3 +109,12 @@ src/vault-run.js > src/vault-scrubber.js
 src/vault-scrubber.js > src/vault-run.js
 src/why-words.js > src/team-rights.js
 src/why-words.js > src/team-values.js
+src/app-secrets.js = starts 1
+src/grant-model.js = local 2
+src/routes/sign-in-notice.js = local 3
+src/routes/vault.js = local 1
+src/server/sign-in-notice.js = local 1
+src/server/vault-run-door.js = starts 1
+src/server/who-acts.js = local 1
+src/vault-run.js = local 10
+src/vault-use-grant.js = local 2

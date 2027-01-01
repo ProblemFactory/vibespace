@@ -51,3 +51,10 @@ src/server/design-engine.js > src/server/groups-hold.js
 src/server/doc-engine.js > src/claude-lock-capture.js
 src/server/doc-engine.js > src/server/groups-hold.js
 src/server/published-pages.js > src/server/window-standing.js
+src/artifacts.js = local 2
+src/file-checkpoints.js = local 1
+src/remote-fs.js = starts 3 line 11
+src/routes/files.js = starts 16 local 10 line 2
+src/server/artifact-registry.js = local 11
+src/server/design-engine.js = local 2
+src/server/doc-engine.js = local 1

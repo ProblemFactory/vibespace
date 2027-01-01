@@ -43,3 +43,33 @@ src/server/browser-stream.js > src/server/live-socket.js
 src/server/browser-stream.js > src/ws-keepalive.js
 src/server/browser-trace.js > child_process
 src/server/engine-distribution.js > child_process
+data/bin/vibespace-browser = local 5
+src/browser-clone.js = local 2
+src/browser-daemon-check.js = local 3
+src/browser-disk.js = local 1
+src/browser-environment.js = local 1
+src/browser-facts.js = starts 5
+src/browser-human.js = local 2
+src/browser-picture.js = local 1
+src/browser-profiles.js = local 9
+src/browser-stuck.js = local 1
+src/browser-switch.js = local 3
+src/browser-trace.js = local 4
+src/routes/browser-trace.js = local 1
+src/routes/browser.js = local 16
+src/server/browser-access.js = local 7
+src/server/browser-attach-launch.js = starts 1
+src/server/browser-bindings.js = starts 1
+src/server/browser-builds-keeper.js = starts 1 local 9
+src/server/browser-cli-install.js = starts 2
+src/server/browser-disk-run.js = starts 1 local 2
+src/server/browser-env.js = local 1
+src/server/browser-goes-on.js = local 3
+src/server/browser-installs.js = starts 1
+src/server/browser-keeper.js = local 172
+src/server/browser-kept-note.js = starts 1
+src/server/browser-kept.js = starts 1
+src/server/browser-key.js = local 2
+src/server/browser-stream.js = local 4
+src/server/browser-trace.js = starts 1 local 1
+src/server/engine-distribution.js = starts 1 local 1

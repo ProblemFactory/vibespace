@@ -89,3 +89,22 @@ src/server/runtime-boot.js > child_process
 src/server/tls.js > child_process
 src/ws-handler.js > child_process
 src/ws-handler.js > src/lib/desktop-record.js
+server.js = local 8 line 2
+src/agentd/agentd.js = local 1
+src/incident.js = starts 1 line 1
+src/left-behind.js = starts 1
+src/mark-carriers.js = starts 2
+src/opslog.js = starts 2
+src/server/data-folder-notice.js = local 1
+src/server/hub-act-ask.js = local 4 line 2
+src/server/incident-wiring.js = local 4
+src/server/instance-url.js = local 1
+src/server/left-behind-door.js = local 4
+src/server/memory-pressure-watch.js = local 1
+src/server/mounts-plugins-wiring.js = starts 3 local 11 line 3
+src/server/ops-routes.js = starts 1
+src/server/pod-update-quiet-facts.js = local 1
+src/server/runtime-boot.js = starts 1
+src/server/tls.js = starts 1
+src/server/unexpected-exit.js = local 1
+src/ws-handler.js = starts 2 local 43 line 2

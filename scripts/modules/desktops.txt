@@ -57,3 +57,34 @@ src/vnc.js > child_process
 src/window-stream.js > child_process
 src/window-targets.js > child_process
 src/window-typist.js > child_process
+data/bin/vibespace-app = local 1
+src/app-card.js = local 2
+src/app-serve.js = starts 1
+src/app-witness.js = local 2
+src/desktop-apps.js = local 3 line 1
+src/desktop-display.js = starts 6
+src/desktop-handover.js = local 2
+src/desktop-machines-cache.js = local 2 line 1
+src/desktop-screens.js = local 4
+src/desktop-serve.js = local 1
+src/installed-apps.js = starts 1
+src/machine-desktop-model.js = local 2
+src/office-open.js = local 2
+src/remoteapp.js = local 2
+src/routes/apps.js = local 4
+src/routes/desktop-apps.js = local 16
+src/server/apps-engine.js = local 1
+src/server/desktop-access.js = starts 1 local 50 line 4
+src/server/desktop-app-keeper.js = local 4
+src/server/desktop-handover-engine.js = local 4
+src/server/desktop-stream.js = local 2
+src/server/desktop-webrtc.js = local 2
+src/server/machine-app.js = local 2
+src/server/stream-relay-rfb.js = local 2
+src/server/window-fill-engine.js = local 1
+src/server/window-targets-engine.js = starts 1 local 2
+src/vnc.js = starts 2
+src/window-reach.js = local 4
+src/window-stream.js = starts 2
+src/window-targets.js = starts 4
+src/window-typist.js = starts 1

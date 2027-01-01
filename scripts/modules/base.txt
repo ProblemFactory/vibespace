@@ -125,3 +125,11 @@ src/store-exit-keeper.js > ?require
 src/store-writer.js > src/server/loop-counts.js
 src/task-membership.js > src/start-ticks.js
 src/zst-plain.js > src/discovery-facts.js
+src/cli-identity.js = starts 4
+src/node-runtime.js = starts 2
+src/own-names.js = local 5
+src/proc-identity.js = starts 5
+src/server/child-starter-proc.js = starts 2
+src/server/child-starter.js = starts 3
+src/server/cwd-wait.js = starts 1
+src/task-membership.js = local 7

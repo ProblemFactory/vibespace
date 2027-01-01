@@ -22,3 +22,8 @@ src/server/channels-engine.js > src/server/loop-blame.js
 src/server/channels-engine.js > src/server/loop-counts.js
 src/server/channels-engine.js > src/server/loop-turns.js
 src/server/channels-wiring.js > src/server/boot-trace.js
+src/channel-api.js = local 3
+src/channel-groups.js = local 2
+src/routes/channels.js = local 2
+src/server/channels-wiring.js = local 1
+src/server/private-rooms.js = local 9

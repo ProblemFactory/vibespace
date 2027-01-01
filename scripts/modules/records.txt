@@ -161,3 +161,27 @@ src/transcript-search.js > src/card-search-text.js
 src/transcript-service.js > src/card-search-text.js
 src/transcript-service.js > src/hub-pool.js
 src/workflow-usage-tailer.js > src/disk-turn.js
+src/agy-backfill.js = local 4
+src/agy-discover.js = starts 1 local 1
+src/codex-fork-ledger-purge.js = local 1
+src/codex-session-store.js = local 4
+src/codex-thread-read.js = starts 1
+src/conversation-index.js = local 1
+src/local-index.js = local 1
+src/normalizers.js = local 1
+src/server/card-lines.js = local 2
+src/server/conversation-delete-wiring.js = local 3
+src/server/conversation-delete.js = local 1
+src/server/conversation-record.js = local 1
+src/server/history-floor.js = local 1
+src/server/history-release.js = local 2
+src/server/history-trim.js = local 1
+src/server/local-index.js = local 1
+src/server/own-lines-store.js = local 1
+src/server/rewind-files-door.js = local 1
+src/server/rewind-kept-door.js = local 1
+src/server/search-index.js = local 1
+src/server/short-load.js = local 2
+src/server/terminal-cards.js = local 8 line 1
+src/session-store.js = starts 1
+src/transcript-service.js = local 33

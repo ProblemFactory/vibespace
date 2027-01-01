@@ -285,3 +285,36 @@ src/ws-create.js > src/server/window-standing.js
 src/ws-create.js > src/spawn/index.js
 src/ws-create.js > src/spawn/line.js
 src/ws-create.js > src/team-opening.js
+data/bin/vibespace = local 2
+src/claude-lock-capture.js = local 4
+src/mode-reach.js = local 1
+src/routes/chat-attachments.js = local 1
+src/routes/sessions.js = local 11
+src/server/auto-resume-workflow.js = local 1
+src/server/boot-restore.js = starts 2 local 26 line 3
+src/server/bulk-resume-routes.js = local 2
+src/server/claude-there.js = local 1
+src/server/conversation-facts.js = local 2
+src/server/conversation-move.js = local 3
+src/server/conversation-ops.js = local 6
+src/server/fork-start.js = local 5
+src/server/hand-mode.js = local 1
+src/server/older-in-place.js = local 1
+src/server/permission-rules.js = starts 1 local 2
+src/server/press-road.js = local 1
+src/server/resume-thread-folder.js = local 2
+src/server/session-brain.js = local 2
+src/server/session-stdout.js = starts 2 local 4
+src/server/start-ticks.js = local 1
+src/server/stdout/claude-stream-json.js = starts 1 local 7
+src/server/stdout/codex-events.js = local 1
+src/server/terminal-says.js = local 3
+src/server/user-input.js = local 3
+src/server/window-standing.js = local 9
+src/session-schema.js = local 2
+src/sessions-assemble.js = local 2
+src/spawn/line.js = local 1
+src/spawn/local.js = local 2
+src/user-state-ops.js = local 1
+src/window-standing.js = local 4
+src/ws-create.js = starts 2 local 83

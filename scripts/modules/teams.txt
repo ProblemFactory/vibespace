@@ -39,3 +39,9 @@ src/talk-said.js > src/private-room.js
 src/task-groups.js > src/storage-facts.js
 src/team-room.js > src/channel-groups.js
 src/urgent-model.js > src/channel-groups.js
+src/server/goal-sync.js = local 1
+src/server/task-groups-wiring.js = local 4
+src/server/team-acts.js = local 3
+src/server/team-press.js = local 2
+src/task-context.js = local 3
+src/task-groups.js = local 11

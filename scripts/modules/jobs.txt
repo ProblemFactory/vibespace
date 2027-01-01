@@ -9,3 +9,8 @@ src/job-logs-sweep-worker.js > child_process
 src/jobs.js > child_process
 src/jobs.js > src/server/marked-walk.js
 src/server/jobs-wiring.js > src/server/throwaway-root.js
+src/job-logs-sweep-worker.js = starts 1
+src/jobs.js = starts 1 local 2
+src/server/automation-engine.js = local 4
+src/server/job-where.js = local 1
+src/server/jobs-wiring.js = local 1

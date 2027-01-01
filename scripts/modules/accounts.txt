@@ -102,3 +102,28 @@ src/usage-history.js > src/usage-hold-road.js
 src/usage-hold-road.js > src/usage-history.js
 src/usage-routes.js > child_process
 src/usage-routes.js > src/server/side-facts.js
+src/accounts.js = local 2 line 2
+src/billing-pick.js = local 2
+src/claude-oat-probe.js = starts 6
+src/claude-oat-trampoline.js = starts 1
+src/codex-reset-helper.js = starts 1
+src/managed-claude-settings.js = starts 1
+src/routes/account-tails.js = local 2
+src/routes/provider-models.js = local 3
+src/server/account-usage-routes.js = starts 2 local 6 line 1
+src/server/after-turn-read.js = local 1
+src/server/claude-signin.js = starts 1
+src/server/cli-self-measure.js = starts 1
+src/server/cli-usage-door.js = starts 1
+src/server/codex-here.js = local 6
+src/server/ledger-shape-notice.js = local 8
+src/server/oat-mint.js = starts 1
+src/server/provider-test.js = starts 1
+src/server/spend-guard.js = local 4
+src/server/usage-pool-engine.js = local 48
+src/spend-authorizer.js = local 3
+src/usage-anchors.js = local 6
+src/usage-history.js = local 6
+src/usage-hold-road.js = local 1
+src/usage-routes.js = starts 2 local 3
+src/weekly-lanes-unfold.js = local 1
