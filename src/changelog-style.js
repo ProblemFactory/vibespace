@@ -210,10 +210,10 @@ function parity(enText, otherText, lang) {
   if (!SECTIONS[lang]) throw new Error(`changelog-style: unknown language ${JSON.stringify(lang)}`);
   const A = structureOf(enText, 'en'), B = structureOf(otherText, lang);
   const out = [];
-  if (A.length !== B.length) out.push({ version: null, rule: 'version-count', message: `version count ${A.length} (en) vs ${B.length} (${lang})` });
+  if (A.length !== B.length) out.push({ version: null, rule: 'version-count', message: `version count ${A.length} (en) vs ${B.length} (${lang})` });   // ui-words: a problem of the changelog's own check, which runs in a suite; the page that has this file asks it for numberOf alone
   for (let i = 0; i < Math.min(A.length, B.length); i++) {
     const x = A[i], y = B[i];
-    if (x.version !== y.version) { out.push({ version: x.version, rule: 'version-order', message: `order: ${x.version} (en) vs ${y.version} (${lang}) at entry ${i + 1}` }); break; }
+    if (x.version !== y.version) { out.push({ version: x.version, rule: 'version-order', message: `order: ${x.version} (en) vs ${y.version} (${lang}) at entry ${i + 1}` }); break; }   // ui-words: a problem of the changelog's own check, which runs in a suite; the page that has this file asks it for numberOf alone
     if (x.date !== y.date) out.push({ version: x.version, rule: 'date', message: `${x.version}: date ${x.date} (en) vs ${y.date} (${lang})` });
     const xs = x.secs.map((s) => `${s.s}:${s.n}`).join(','), ys = y.secs.map((s) => `${s.s}:${s.n}`).join(',');
     if (xs !== ys) out.push({ version: x.version, rule: 'sections', message: `${x.version}: sections/bullets ${xs} (en) vs ${ys} (${lang})` });
