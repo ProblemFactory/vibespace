@@ -277,7 +277,7 @@ function iWrappers(src, rel) {
     const name = m[1] || m[4], params = (m[2] ?? m[3] ?? m[5] ?? '').split(',').map((p) => p.trim().replace(/=.*$/, '').replace(/[{}[\].\s]/g, '')).filter(Boolean);
     if (!params.length) continue;
     let k = m.index + m[0].length; while (/\s/.test(src[k])) k++;
-    const body = src[k] === '{' ? '{' + iSpan(src, k + 1) + '}' : iSpan(src, k, { stopAtComma: true });
+    const body = src[k] === '{' ? '{' + iSpan(src, k + 1, { max: Infinity }) + '}' : iSpan(src, k, { stopAtComma: true });   // (a BODY ends at its brace, as iBlockEnd's: cut at 6000 characters, boot-restore.js sessionFromMeta, 10 340 long, lost the line that makes it a wrapper as soon as one before it grew by forty)
     if (!iIsLib(rel)) {
       const code = iCode(body);
       const idx = params.map((p, i) => { const e = p.replace(/\$/g, '\\$'); const valRe = new RegExp(String.raw`(?<![\w$.'"])(error|why|message)\s*:\s*[^,}]*(?<![\w$.])${e}(?![\w$])`); return (valRe.test(code) || (['error', 'why', 'message'].includes(p) && new RegExp(String.raw`[{,]\s*${e}\s*[,}]`).test(code))) ? i : -1; }).filter((i) => i >= 0);
