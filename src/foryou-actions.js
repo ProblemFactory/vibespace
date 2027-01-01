@@ -412,7 +412,7 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
   // row B-6631 (Manage agents, made anew): the machines' own doors went to Remote and an account's «Re-login» is «Log in again on …»; the sentences of before,
-  // on the items a hub up to 2.369.467 filed, stay drawable (their zh / ja rows say today's places)
+  // on the items a hub up to 2.369.469 filed, stay drawable (their zh / ja rows say today's places)
   'agents-anew-repair': Object.freeze({ left: '2.369.469', filedBy: 'src/server/dial-health-watch.js', key: 'Re-pairing this machine from its Machines card retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).' }),
   'agents-anew-token': Object.freeze({ left: '2.369.469', filedBy: 'src/server/login-expiry-watch.js', key: 'This account\'s OAuth login and its long-lived token are two separate facts. Its own sessions start on the token, so they keep running; the usage refresh (⟳) reads the usage panel, which needs the OAuth login (the token is inference-only), and a POOL cannot use the token (a pooled session reads the login file). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.' }),
   'agents-anew-login': Object.freeze({ left: '2.369.469', filedBy: 'src/server/login-expiry-watch.js', key: 'A Claude subscription login has its own absolute lifetime — refreshing the access token does NOT extend it. When it runs out the CLI cannot refresh, every turn on this account fails, and VibeSpace can only route around it (pooled sessions) or stop (everything else). Re-login from Manage Agents → the account\'s ⋯ menu → Re-login on this machine.' }),
