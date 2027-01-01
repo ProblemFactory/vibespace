@@ -63,7 +63,7 @@ const aloneOf = (groups, team, cid) => Object.values(groups || {}).find((g) => g
 
 const LINE_MAX = 160;   // as much of its last line as a group keeps for a list
 /** is the line of a group that `words`? */
-const tells = (line, words) => { const a = String(line).trim(), b = String(words || '').replace(/\s+/g, ' ').trim(); return a === b || (a.length >= LINE_MAX - 1 && b.startsWith(a)); };
+const tells = (line, words) => { const bare = (w) => plainLine(w).replace(/\s+/g, ' ').trim(), a = bare(line), b = bare(words); return a === b || (String(line).length >= LINE_MAX - 1 && b.startsWith(a)); };   // (both without the marks of Markdown: of some lines a list keeps them, of others not)
 
 /** WHAT A TURN THAT THE PERSON BEGAN IN THAT TALK CAME TO IS NEWS THERE, like a line in any other room, and so is what the agent marked for them at the end of any other (src/to-user.js). The words stand in the chat alone; kept is `said`: { at: when that turn ended, of: the instant of its last words, n?: how many such messages nobody has seen yet, where it is more than one,
  *  seen?: in that chat itself }, and they are lines that the person has not seen while `at` lies behind the read mark (src/server/groups-engine.js). Not where the member reported the very same words in that turn, for that line is the news; not of a time in which it was not the team's; and once for the same words, whatever turn ends behind them. `turn`: private-room's lastTurn, lastMarked */

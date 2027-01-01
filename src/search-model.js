@@ -13,6 +13,7 @@
 // punctuation). The SAME segment() runs at index time and at query time.
 
 const { takenBack } = require('./card-search-text.js');   // PURE
+const { unmarked } = require('./to-user.js');   // PURE
 const MAX_ROW_BYTES = 64 * 1024;          // one message's indexed text
 const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024; // one file's bytes read for the index
 const SNIPPET_SIDE = 60;                  // chars kept each side of the first hit
@@ -97,7 +98,7 @@ function capUtf8(s, max) {
 function textOf(msg) {
   if (!msg || takenBack(msg) || (msg.role !== 'user' && msg.role !== 'assistant')) return '';
   const blocks = Array.isArray(msg.content) ? msg.content : typeof msg.content === 'string' ? [{ type: 'text', text: msg.content }] : [];
-  const text = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n').trim();
+  const raw = blocks.filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n').trim(), text = msg.role === 'assistant' ? unmarked(raw) : raw;   // (the line that says an agent's words are for the person is found and shown by no search)
   return text ? capUtf8(text, MAX_ROW_BYTES) : '';
 }
 
