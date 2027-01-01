@@ -372,7 +372,7 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   /** NOBODY SAID WHETHER ITS TURN RUNS (./turn-facts.js unread): its wrapper's file is asked again, off the loop, a few times and ever later. Its program's first word ends the asking too. `from`: a new wrapper's file tells nothing before it has read what its program said on the other machine */
   const askRuns = (session, id, from = 0) => { for (const ms of turnAsksMs) if (ms >= from && TF.unread(session)) setTimeout(() => { if (activeSessions.get(id) === session && TF.unread(session)) void require('./wrapper-files.js').readSidecarFacts(BUFFERS_DIR, id, session.socketPath).then((f) => { if (f && activeSessions.get(id) === session && TF.told(session, f.streaming)) broadcastActiveSessions(); }); }, ms).unref?.(); };
   const goalLook = (session, id) => {
-    if (!lookAtGoal || session.mode !== 'chat' || (session.backend || 'claude') !== 'claude') return;
+    if (!lookAtGoal || session.mode !== 'chat' || capsOf(session.backend || 'claude').streamProtocol !== 'stream-json') return;
     goalAt = Math.max(Date.now() + goalLookMs, goalAt + 40); const t = setTimeout(() => { if (activeSessions.get(id) === session) try { void lookAtGoal(session, id); } catch { /* the next turn's end looks */ } }, goalAt - Date.now()); t.unref?.();
   };
   /** A QUESTION THAT WAITED AS THE LAST HUB WENT waits still, and only a list of its conversation says so: nobody had one before a page opened it, so a question younger than its minute was never told to the person, and one that was over stood in For you for good.

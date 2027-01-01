@@ -420,8 +420,8 @@ console.log('— §A5 a backlog\'s turn END settles nothing');
     ok('§A5 THE FIX: an hours-old "turn completed normally" is not a loop-breaker credit', w.recovered.length === 0, JSON.stringify(w.recovered));
   }
   const mut = mutate('src/server/usage-pool-engine.js', 'noend', [[
-    '  if (recordIsLate(session, rec)) {\n    noteLateFact(session, \'turn end\', liveFactVerdict(session, rec));',
-    '  if (false) { // PRE-FIX: a backlog turn end settles like a live one\n    noteLateFact(session, \'turn end\', liveFactVerdict(session, rec));',
+    '  if (recordIsLate(session, rec)) {\n    if (heardNow.has(session)) {',
+    '  if (false) { // PRE-FIX: a backlog turn end settles like a live one\n    if (heardNow.has(session)) {',
   ]]);
   ok('§A5 NEGATIVE CONTROL: the patch hit the engine', mut.hit === true, mut.why || '');
   if (mut.hit) {

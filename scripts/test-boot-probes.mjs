@@ -572,7 +572,7 @@ try {
     };
     const soSrc = fs.readFileSync(path.join(REPO, 'src/server/session-stdout.js'), 'utf8');
     const fg = fed(soOf(require(path.join(REPO, 'src/server/session-stdout.js')), 'cu-so'));
-    const fr = fed(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, '      for (const cb of caught) { try { cb(catchUp.text); }', '      for (const cb of []) { try { cb(catchUp.text); }', 'b-cd4b-no-feed'), 'cd4b-no-feed')), 'cu-so-red'));
+    const fr = fed(soOf(require(M.write('src/server/session-stdout.js', anchored(soSrc, 'for (const cb of caught) { try { cb(text); }', 'for (const cb of []) { try { cb(text); }', 'b-cd4b-no-feed'), 'cd4b-no-feed')), 'cu-so-red'));
     ok(!fg.threw && fg.apiKeySource === 'caught-up' && fg.buffer === fg.want,
       `the consumer side: the caught-up records reach the REAL claude consumer before the pty's first byte (its init parsed: apiKeySource «${fg.apiKeySource}») and the buffer holds them once, the partial line not doubled`, fg);
     ok(!fr.threw && fr.apiKeySource === null, 'RED: the feed taken away ⇒ the consumer never sees the caught-up init (apiKeySource unset): what the CLI said in the window is lost to the conversation', fr);

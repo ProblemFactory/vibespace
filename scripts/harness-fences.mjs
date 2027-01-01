@@ -206,6 +206,8 @@ export function scanTables(files, names) {
 // ── THE EXEMPTIONS: a judgment per site and id, with its reason (the only hand-written part; a dead row is red) ──────
 /** { file, needle (a substring of `<decl> <head>`), ids: [harness ids the site rightly omits], why } */
 export const FENCE_EXEMPT = Object.freeze([
+  { file: 'scripts/test-asks-over-a-start.mjs', needle: 'FORMS', ids: ['shell', 'antigravity'], why: "the forms in which a chat's program says that it waits for a yes: a terminal has no such record, and Antigravity's wrapper never waits in the middle of a turn in this release" },
+  { file: 'scripts/test-start-whole.mjs', needle: 'PROGRAMS', ids: ['shell'], why: "the agent programs whose CHATS run on over a start of the hub, each by a stand-in; a shell has no chat and no turn" },
   { file: 'src/server/loop-day-report.js', needle: 'CLI_RE /^(', ids: ['shell'], why: "the hub's processes by kind name agent CLI PROGRAMS; a terminal session runs the person's own shell, counted as «other»" },
   { file: 'src/server/loop-day-report.js', needle: 'CLI_SCRIPT_RE', ids: ['shell'], why: "the node SCRIPTS of agent CLIs (a node process told by the script it runs); the shell harness runs no CLI script" },
   { file: 'src/home-verdict.js', needle: "'cursor-agent'", ids: ['shell'], why: "the agent CLI PROGRAMS a re-homed PATH never links by name (B-ba47 V1); the shell harness runs the person's own shell — it has no program of its own" },

@@ -96,7 +96,7 @@ say('① the record of an immediate continue does not reach the disk: nothing is
     };
   });
   leg(async () => {
-    const y = await run(arCopy('if (unwritten || session._isStreaming', "if ((globalThis.__mvPlant('A2'), false) || session._isStreaming", 'asked while the storage does not answer', 'asked-in-vain'));
+    const y = await run(arCopy('if (unwritten || mayRun(session)', "if ((globalThis.__mvPlant('A2'), false) || mayRun(session)", 'asked while the storage does not answer', 'asked-in-vain'));
     return () => {
       redIf('A2', y.kept.gates > 1, 'RED CONTROL (asked whether or not the storage answers): every tick opens its gate in vain', y);
     };
@@ -443,7 +443,7 @@ say('④ the look at the account that refused answers while the move\'s continue
   // a person writes while the record is out, and the look has answered: the turn that runs then says what comes next, no wait is set over it
   const wrote = (engine) => scene(async () => { const { w, answer } = await moved(engine, ['a'], { keep: true }), s = w.sessions.get('a'); await w.kept(); await waitFor(() => s._arFiring && !w.wait('a'), 'the record on its way'); await answer(); w.ar.noteRecovered('a', 'user sent a prompt'); s._isStreaming = true; w.letGo(); await w.settled(); await sleep(60); w.stop(); return { sent: w.sent.length, left: w.wait('a') ? w.why('a') : null }; });
   leg(async () => { const p = await wrote(ENG); return () => ok(p.sent === 0 && p.left === null, 'a person wrote meanwhile: nothing is sent, and no wait is set over the turn that runs', p); });
-  leg(async () => { const x = await wrote(engCopy('|| s._isStreaming || s._turnPersonStop === true;', "|| (globalThis.__mvPlant('W'), false);", 'a running turn not looked at', 'turn-unseen')); return () => redIf('W', x.left === 'account usable again', 'RED CONTROL (the running turn not looked at): the look sets a wait again that the person had ended', x); });
+  leg(async () => { const x = await wrote(engCopy('|| mayRun(s) || s._turnPersonStop === true;', "|| (globalThis.__mvPlant('W'), false);", 'a running turn not looked at', 'turn-unseen')); return () => redIf('W', x.left === 'account usable again', 'RED CONTROL (the running turn not looked at): the look sets a wait again that the person had ended', x); });
   // two on a ladder that gave up, one of them with a continue on its way: a filed reading frees the one, and the other is not forgotten
   const two = (engine, then = null) => scene(async () => {
     const w = await pool(engine, ['a', 'b', 'c']), [a, b] = [w.sessions.get('a'), w.sessions.get('b')], model = 'claude-fable-5'; for (const s of [a, b]) { s._stoppedBy = stopAt(Date.now(), Date.now() + 8 * HOUR); w.eng._scheduleWallProbe(s, w.P, model, 3, { once: true }); }

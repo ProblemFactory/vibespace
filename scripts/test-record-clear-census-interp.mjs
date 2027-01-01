@@ -492,6 +492,7 @@ const I_RECV = {
   'src/server/team-room-watch.js|e': ['error', 'what room a team has left could not be looked at, or the turn for it was not begun — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/hold-card.js|e': ['error', 'who is on hold in a team could not be shown in For you — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/team-hold.js|e': ['error', 'a team\'s hold, or its end, that could not be written into the group\'s record of what was done — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
+  'src/server/heard-marks.js|e': ['error', 'a piece of a stream that was not noted — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/holds-kept.js|e': ['error', 'the copy of who is on hold that could not be written — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/press-road.js|e': ['error', 'a picked mode that could not be put on the conversation\'s record — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/member-holds.js|e': ['error', 'a team\'s hold whose end could not be written, shown or told — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],

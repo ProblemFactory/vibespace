@@ -4061,7 +4061,7 @@ console.log('\n§21 the last model request is the stream\'s own request record')
       ok('§21 K2 a backlog\'s tool result (stamped 3 h ago) re-stamps nothing — parse feed AND device feed', s5._turnStartedAt === at5 && s6._turnStartedAt === at6 && at5 > 0 && at6 > 0, JSON.stringify([s5._turnStartedAt - at5, s6._turnStartedAt - at6]));
       const parseSrc = fs.readFileSync(path.join(REPO, 'src/server/stdout/claude-stream-json.js'), 'utf8'), brainSrc = fs.readFileSync(path.join(REPO, 'src/server/session-brain.js'), 'utf8');
       ok('§21 K2 WIRING: both feeds gate on the ONE predicate (sendsRequest) and call the ONE request-out writer — no inline twin',
-        /if \(sendsRequest\(msg\)\) \{\s*if \(!authoritative\) session\._isStreaming = true;\s*\(recordIsLate\?\.\(session, msg\) \? noteTurnFlight : noteRequestSent\)\(session, Date\.now\(\)\);/.test(parseSrc)
+        /if \(sendsRequest\(msg\)\) \{\s*if \(!authoritative\) \{ session\._isStreaming = true; session\._turnTold = true; \}\s*\(recordIsLate\?\.\(session, msg\) \? noteTurnFlight : noteRequestSent\)\(session, Date\.now\(\)\);/.test(parseSrc)
         && /if \(sendsRequest\(msg\) && !recordIsLate\?\.\(session, msg\)\) noteRequestSent\(session, Date\.now\(\)\);/.test(brainSrc) && !/local-command-/.test(parseSrc.slice(parseSrc.indexOf('if (sendsRequest(msg))') - 400, parseSrc.indexOf('if (sendsRequest(msg))'))));
     }
     // ── LANE CACHE-WARMTH-COMPACT (2026-11-03 — userW inc-mw1aanqt-994q, B-9769; amendment 1): THE CACHE FACT IS WHAT THE

@@ -138,7 +138,7 @@ console.log('— wiring pins');
       /require\('\.\.\/\.\.\/turn-state\.js'\)/.test(cs) && /turnStateEffect\(st, \{ hasLabel: !!session\._streamingLabel \}\)/.test(cs)
       && /reconcileAttachStreaming \} = require\('\.\/turn-state'\)/.test(wsh) && /const rec = reconcileAttachStreaming\(\{/.test(wsh));
     ok('the derived writes are GATED on the authority latch, not deleted (an old CLI keeps every one of them)',
-      /const authoritative = session\._turnStateSeen === true;/.test(cs) && /if \(!authoritative\) session\._isStreaming = false;/.test(cs) && /if \(!authoritative\) session\._isStreaming = true;/.test(cs));
+      /const authoritative = session\._turnStateSeen === true;/.test(cs) && /if \(!authoritative\) \{ session\._isStreaming = false; session\._turnTold = true; \}/.test(cs) && /if \(!authoritative\) \{ session\._isStreaming = true; session\._turnTold = true; \}/.test(cs));
     ok('the attach payload carries the tri-state turnState + the run set (null = never reported, NOT idle)',
       /turnState: session\._turnStateSeen \? \(session\._turnState \|\| null\) : null,/.test(wsh) && /inProgressTools: session\._inProgressTools \? \[\.\.\.session\._inProgressTools\] : \[\],/.test(wsh));
     const cv = read('src/lib/chat-view.js');

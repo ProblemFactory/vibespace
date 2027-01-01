@@ -887,7 +887,7 @@ console.log('R. 主开发 r11891 / r11894 — THE FOLLOW: gone is the product\'s
   const CHECKS = {
     'stopping': ["            try { const W = writer(); if (typeof W.exitStartedAt === 'function' && W.exitStartedAt() != null) return 'stopping'; } catch { }\n", ''],
     're-armed': ["            if (armed.has(id)) return 're-armed';\n", ''],
-    'streaming': ["            if (session._isStreaming || outlived(session, a2)) return 'its-own-turn';\n", " if (outlived(session, a2)) return 'its-own-turn';"],
+    'streaming': ["            if (mayRun(session) || outlived(session, a2)) return 'its-own-turn';\n", " if (outlived(session, a2)) return 'its-own-turn';"],
     'switched-off': ["            if (!mayGoOn(id, session, a2)) return 'switched-off';\n", ''],
     'account-moved': ["            const i3 = billsOn(id, session) || (pressed ? ident2 : null); if (!i3 ? !!key2 : i3.missing) return 'payer-not-known'; if ((i3 ? i3.key : null) !== key2) return 'account-moved';   // B-54e3 c3a: nobody named where somebody was is no «as before»\n", ''],
   };

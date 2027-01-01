@@ -35,7 +35,7 @@ function create({ dataDir, runs = () => false, writer, now = () => Date.now(), s
     due = false; if (timer) { clearTimeout(timer); timer = null; } load(); if (!moved.size) return; const t = now();
     const next = {}; for (const [id, m] of Object.entries(marks)) if (runs(id) || t - (Number(m && m.at) || 0) < GONE_MS) next[id] = m;
     for (const [id, { ear, session }] of moved) { const m = ear.mark(); if (m.lines.length) next[id] = { at: t, ...m, known: H.known(session) }; } moved.clear(); marks = next;
-    try { hold.owe({ v: 1, marks }, { name: 'heard-marks.write', bytes: (v) => JSON.stringify(v) }); } catch { /* held, or refused: the next one tries */ }
+    const all = { v: 1, marks }; try { hold.owe(all, { name: 'heard-marks.write', bytes: (v) => JSON.stringify(v) }); } catch { /* held, or refused: the next one tries */ }
   }
   const soon = () => { if (!timer) timer = setTimer(() => { timer = null; write(); }, SOON_MS); }, atOnce = () => { if (!due) { due = true; setImmediate(() => write()); } };
   return {

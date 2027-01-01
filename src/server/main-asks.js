@@ -23,7 +23,7 @@
  * Installed once by server.js; before install every call is a no-op.
  */
 const M = require('../main-ask.js');
-const { pendingAsksOf } = require('../helper-ask.js');
+const { pendingAsksOf, HELPER_ASK_ACTION } = require('../helper-ask.js');
 const { addAsksObserver } = require('../normalizers');
 
 let deps = null;                   // { userTodos, sessionKeyFor, activeSessions, log, readAskedAt, persistAskedAt }
@@ -191,7 +191,7 @@ const waited = (session) => Object.keys(readSaved(session)).length > 0;
 /** A QUESTION WHOSE PROGRAM IS GONE: its conversation ended while no hub ran, so no window came back and nobody's end was heard. Asked once all roads back are closed (`gone(window id)`), for a helper's question too → how many were closed */
 function sweep(gone) {
   const ut = deps && deps.userTodos; if (!ut || typeof ut.openItems !== 'function' || (typeof ut.isHeldUnread === 'function' && ut.isHeldUnread())) return 0; let n = 0;
-  for (const it of ut.openItems()) { const a = it && it.action; if (!a || (a.type !== M.MAIN_ASK_ACTION && a.type !== 'helper-ask') || !a.sessionId || !gone(String(a.sessionId))) continue; try { ut.setStatus(it.id, 'done', 'agent'); n++; } catch (e) { deps.log?.warn?.(`[main-ask] the item ${it.id} of an ended conversation was not closed (${(e && (e.code || e.name)) || 'an error'})`); } }
+  for (const it of ut.openItems()) { const a = it && it.action; if (!a || ![M.MAIN_ASK_ACTION, HELPER_ASK_ACTION].includes(a.type) || !a.sessionId || !gone(String(a.sessionId))) continue; try { ut.setStatus(it.id, 'done', 'agent'); n++; } catch (e) { deps.log?.warn?.(`[main-ask] the item ${it.id} of an ended conversation was not closed (${(e && (e.code || e.name)) || 'an error'})`); } }
   return n;
 }
 

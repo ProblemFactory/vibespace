@@ -599,7 +599,7 @@ function inboxItemFor(ask, { label = '', sessionId = null } = {}) {
   return {
     text, detail,
     i18n: { text: label ? { key: i18nKey('Helper “{name}” needs your approval to use {tool}'), params: { name: label, tool } } : { key: i18nKey('A helper needs your approval to use {tool}'), params: { tool } }, detail: [...lines, { key: at.way }] },
-    action: { type: 'helper-ask', requestId: String((ask && ask.requestId) || ''), ...(sessionId ? { sessionId: String(sessionId) } : {}) },
+    action: { type: HELPER_ASK_ACTION, requestId: String((ask && ask.requestId) || ''), ...(sessionId ? { sessionId: String(sessionId) } : {}) },
   };
 }
 
@@ -662,7 +662,8 @@ function answerSessionFor(data, sessions) {
   return null;
 }
 
-module.exports = {
+const HELPER_ASK_ACTION = 'helper-ask';   // what its item in For you is
+module.exports = { HELPER_ASK_ACTION,
   // verify r6: the WHOLE subject (F3), the hidden-character screen + the second press (F7)
   askSubject, INBOX_SUBJECT_MAX, hiddenCharsOf, revealParts, revealHidden, SECOND_PRESS_MS, secondPressVerdict,
   HELPER_ASK_INBOX_MS, helperAskOf, askRecordOf, helperParentOf, askTarget, askState, hasPendingHelperAsk, helperLabelOf,
