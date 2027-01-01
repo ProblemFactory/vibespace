@@ -181,7 +181,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     try { return notificationDelivery(capsOf(s && s.backend)) !== 'stash'; } catch { return false; }
   }
   /** What one frame has room for. Of what was filed for the end of a hold the list keeps more than thirty, and its end brings as many as the bytes hold: each further frame is a further turn */
-  const roomOf = (msg) => ({ maxEntries: HANDOVER_MAX_ENTRIES + msg.filter(SA.filedForHold).length, maxBytes: HANDOVER_MAX_BYTES, behind: (e) => cameBack.has(e) });
+  const roomOf = (msg) => ({ maxEntries: HANDOVER_MAX_ENTRIES + msg.filter(SA.filedForHold).length, maxBytes: HANDOVER_MAX_BYTES, behind: (e) => cameBack.has(e), first: (e) => callsUrgent(e && e._retry), follows: true });
   /** the entries of a frame that the program handed back, in this hub's memory: among what waited for the end of a hold, which goes in from the oldest on, they stand behind what was in no frame yet, or each further turn would bring them again */
   const cameBack = new WeakSet();
   /** The entries a hand-over under its budget would NOT carry (the same render the hand-over does — a dry run). */
