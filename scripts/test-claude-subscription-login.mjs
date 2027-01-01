@@ -293,10 +293,12 @@ try {
     [manageAgentsSource, /this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id: sa\.id, name: sa\.name \}\)/g, 'the machine\'s «Add account…» item'],
     [manageAgentsSource, /if \(isSub && selectedHost && !a\?\.pooled\)[^\n]*this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '' \}\)/g, 'a Claude row\'s menu'],
     [manageAgentsSource, /this\._loginOnHostAs\(\{ hostId: selectedHost, hostLabel, id, name: a\?\.name \|\| '', backend: 'codex' \}\)/g, 'a ChatGPT row\'s menu'],
+    [manageAgentsSource, /else this\._loginOnHostAs\(\{ hostId: m\.id, hostLabel: m\.name, id: a\.id, name: a\.name \|\| '' \}\)/g, 'a Claude row\'s «Log in on …» for each other machine'],
+    [manageAgentsSource, /label: t\('Sign in there again…'\), run: \(\) => this\._loginOnHostAs\(\{ hostId, hostLabel, id: accountId, name, backend: /g, 'the press on «another account is signed in there»'],
     [lifecycleSource, /const heldDoor = held \? \{[^\n]*run: \(\) => this\._loginOnHostAs\(\{ hostId: held\.hostId,/g, 'the button on a refused start'],
     [appSource, /this\._loginOnHostAs\(\{ hostId, hostLabel: host, id, name, backend \}\)/g, 'New Session\'s press held on that sign-in'],
   ]) assert.equal((src.match(door) || []).length, 1, `${what} goes through the one act`);
-  assert.equal([manageAgentsSource, lifecycleSource, appSource].reduce((n, s) => n + (s.match(/\bthis\._loginOnHostAs\(\{ hostId/g) || []).length, 0), 5, 'five doors, and no sixth unnamed here');
+  assert.equal([manageAgentsSource, lifecycleSource, appSource].reduce((n, s) => n + (s.match(/\bthis\._loginOnHostAs\(\{ hostId/g) || []).length, 0), 7, 'seven doors, and no eighth unnamed here');
   assert.doesNotMatch(manageAgentsSource, /CLAUDE_SECURESTORAGE_CONFIG_DIR=.*claude (?:auth login|\/login)/);
   assert.match(manageAgentsSource, /loginStatus\.attempt !== loginAttempt/);
   assert.match(manageAgentsSource, /loginStatus\.state === 'success'\) complete\(false\)/);
