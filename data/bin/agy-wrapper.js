@@ -434,7 +434,7 @@ function childArgs(run) {   // `run`: what this process is started with (needOf)
 function startChild() {
   runs = needOf(promptQueue[0]?.opts);   // B-b79a: for the first message that waits, else for what stands
   const args = childArgs(runs);
-  try { child = spawn(cmd, args, { cwd: baseCwd, env: { ...process.env, [ASK.ENV]: askDoor }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+  try { child = spawn(cmd, args, { cwd: baseCwd, env: { ...process.env, VIBESPACE_AGY_ASK: askDoor }, stdio: ['pipe', 'pipe', 'pipe'] }); }
   catch (err) { notice('error', `Could not start Antigravity (${cmd}): ${err.message}`, 'spawn-failed'); finalizeExit(1); return; }
   const mine = child;
   allApprovedOf.set(child, args.includes('--dangerously-skip-permissions'));   // r11401: a late line of THIS process is judged by it
@@ -1270,11 +1270,12 @@ function askPerson(conn, input) {
   if (shuttingDown || restarting || (activePrompt && activePrompt.cancelled)) return;   // it is on its way out: no card, and no word that it would act on
   const form = ASK.formOf(call.args), key = `agy-ask-${++askSeq}-${process.pid}`, step = { step: Number.isInteger(input.stepIdx) ? input.stepIdx : null };
   const ask = { requestId: key, sessionId: meta.sessionId, toolCall: null, askId: `ask-${Date.now().toString(36)}-${key}`, message: form.message, questions: form.questions, options: [] };
-  asks.set(key, { conn, form, ask, nth: 1, step, late: false }); askSteps.push(step); askNoted(key);
+  const helper = !!input.conversationId && !!meta.sessionId && input.conversationId !== meta.sessionId;   // (one of its helpers asks: it may work on behind the turn)
+  asks.set(key, { conn, form, ask, nth: 1, step, helper, late: false }); askSteps.push(step); askNoted(key);
   if (form.odd) notice('info', 'Antigravity asked you something in a form that VibeSpace does not know. Below is what it sent, word for word: answer it in your own words.', 'ask-odd', { says: { code: 'agy-ask-odd' } });
   record('permission_request', ask); writeMetaNow();   // (a hub that starts now reads from the file that it stands still)
 }
-const askNoted = (key) => { meta.pendingRequests = { ...(meta.pendingRequests || {}), [key]: { id: key, method: 'ask-question', toolCallId: null, options: [] } }; };
+const askNoted = (key, last = true) => { meta.pendingRequests = { ...(meta.pendingRequests || {}), [key]: { id: key, method: 'ask-question', toolCallId: null, options: [], ...(last ? { last: true } : {}) } }; };   // (`last`: of the newest turn, as a step that was left out)
 function askOver(key, outcome, more = {}) { const p = asks.get(key); asks.delete(key); if (meta.pendingRequests) delete meta.pendingRequests[key]; record('permission_resolved', { requestId: key, outcome, optionId: null, optionKind: null, ...more }); scheduleMeta(); return p; }
 /** the person's word on it. What they answered goes to the model in the questions' own words; an empty answer sends nothing, and the card asks again (as an ACP agent's form does: `resolveForm`) */
 function answerAsk(msg, key) {
@@ -1283,7 +1284,7 @@ function answerAsk(msg, key) {
   const r = FORM.contentOf(p.form, msg.answers);
   if (r.wrong.length || !Object.keys(r.content).length) {
     notice('error', 'Not sent: nothing was answered. Pick or type an answer, or press Cancel.', 'ask-again', { says: { code: 'acp-ask-empty' } });
-    const nth = p.nth + 1, again = `${p.ask.requestId}.${nth}`; asks.delete(key); asks.set(again, { ...p, nth }); delete meta.pendingRequests[key]; askNoted(again); record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
+    const nth = p.nth + 1, again = `${p.ask.requestId}.${nth}`; asks.delete(key); asks.set(again, { ...p, nth }); const { last } = (meta.pendingRequests || {})[key] || {}; delete meta.pendingRequests[key]; askNoted(again, last === true); record('permission_request', { ...p.ask, requestId: again }); scheduleMeta(); return;
   }
   askOver(key, 'answered', { answers: r.said });
   if (!p.late) { askSays(p.conn, { reason: ASK.answered(p.form, r.said) }); return; }
@@ -1291,6 +1292,11 @@ function answerAsk(msg, key) {
 }
 /** …nobody's any more: its turn was stopped, or its program is over. agy is told nothing (above); `all`: also those whose hook had ended by itself */
 function cancelAsks(reason, { all = false } = {}) { for (const [key, p] of [...asks]) if (all || !p.late) askOver(key, 'cancelled', { reason }); }
+/** THE END OF A TURN. Where agy goes away with it (Stop, a steer, a restart), as above. Where it lives on, a hook that stands here stands on, for up to seven days: a helper's question keeps its card, for the helper works on behind the turn, and any other is closed with a word to the model, for nobody could answer it any more */
+function askTurnOver() {
+  if (!child || restarting || pendingRestart || childEnding || shuttingDown) { cancelAsks('the turn is over'); return; }
+  for (const [key, p] of [...asks]) if (!p.late && !p.helper) { askOver(key, 'cancelled', { reason: 'the turn is over' }); askSays(p.conn, { reason: ASK.closed() }); }
+}
 /** a hook that went away with no answer and no word of it: agy let it go (a shorter bound in the file, a kill), and runs its tool, empty */
 function askLost(conn) {
   const [key, p] = [...asks].find(([, x]) => x.conn === conn) || []; if (!p || p.late) return; askOver(key, 'cancelled', { reason: 'the agent went on' });
@@ -1662,7 +1668,7 @@ function stopRunningTurn(why, steeredBy = null, { now = false, kill = null } = {
   return true;
 }
 function endPrompt(mine, stopReason, error, opts) {
-  cancelAsks('the turn is over');
+  askTurnOver();
   endBubbles('turn-end');   // B-f3d9 W3: a bubble still open when its turn ends (no DONE came) ends before the turn's own end record
   record('prompt_end', { promptId: mine.id, stopReason, error: error || null, ...(stopReason === 'error' ? servedField() : {}) });
   turnErrorEnd = null;   // B-882d: any end clears it — only agy's own ERROR result sets it again (the result road, after this)

@@ -9400,6 +9400,7 @@ await section(async () => {
     'src/server/otel-ingest.js': 'the telemetry pair (envFor: the hub’s receiver address + the credential it minted; the create merges it into every local claude conversation)',
     'src/claude-oat-probe.js': 'the oat probe’s own CLI (a probe child, never a conversation): its telemetry to this hub’s receiver',
     'src/adapters/claude-code.js': 'Claude’s adapter: a chat start alone (VIBESPACE_PROMPT_DIGEST)',
+    'data/bin/agy-wrapper.js': 'Antigravity’s wrapper: where the question hook of the program it starts finds it (VIBESPACE_AGY_ASK)',
     'src/server/cli-config-runner.js': 'the hook-register run for THIS machine (B-ddf3: the shipped helper through the starter, the plan in VIBESPACE_CLI_CONFIG)',
     'src/desktop-serve.js': 'a desktop app’s env (r2505: the road joined here — it finishes the app’s env and writes its handed mark: ROADS112 / SITE_ROAD112 below)',
   });
@@ -9453,7 +9454,7 @@ await section(async () => {
     for (const p of fams) if (!famHit.has(p)) red.push(`the family ${p}* has no writer (an adapter, a harness descriptor or a site)`);
     return { red, written };
   };
-  const files112 = Object.fromEntries(trackedFiles(REPO, 'src').filter((f) => /\.js$/.test(f)).concat(['server.js']).map((f) => [f, read(f)]));
+  const files112 = Object.fromEntries(trackedFiles(REPO, 'src').filter((f) => /\.js$/.test(f)).concat(['server.js', 'data/bin/agy-wrapper.js']).map((f) => [f, read(f)]));
   const real112 = census112(files112);
   ok(gateOf(Object.keys(SITES112).every((f) => files112[f] && files112[f].length)) && real112.written.size === SITE_HELD112.length && !real112.red.length,
     `§112 ${SITE_HELD112.length} site-held names (${CE112.CONVERSATION_ENV.length} + the telemetry pair) + ${WEBUI_FAMS112.length} harness families, each written by a site (${Object.keys(SITES112).length} sites); no site writes a VIBESPACE_* name the list lacks; no new injector site${real112.red.length ? ' — RED: ' + real112.red.slice(0, 6).join(' | ') : ''}`, real112.red);
@@ -9497,6 +9498,7 @@ await section(async () => {
     'src/jobs.js': ['src/jobs.js', /env: jobRunEnv\(\{ own: /],
     'src/server/boot-restore.js': ['src/server/boot-restore.js', null],
     'src/desktop-serve.js': ['src/desktop-serve.js', null],   // r2505: the app's env is finished there and marked there
+    'data/bin/agy-wrapper.js': [null, 'one name more over the env that the create’s line finished and marked; the floor takes it by its name (src/conversation-env.js)'],
     'src/hosts.js': [null, 'the remote hook-register run: an install command, no conversation runs in it'],
     'src/claude-oat-probe.js': [null, 'the oat probe’s own CLI: a probe child, no conversation runs in it'],
     'src/server/cli-config-runner.js': [null, 'the hook-register run for this machine: the shipped helper writes the CLI config and exits, no conversation runs in it'],

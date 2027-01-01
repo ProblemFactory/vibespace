@@ -220,10 +220,10 @@ function hookSays(h, dir, call) {
   });
 }
 /** every hook of the file whose matcher fits `tool`, one behind the other, till one says more than «as ever» → its answer, or {} */
-async function hooksOf(tool, args, at) {
+async function hooksOf(tool, args, at, who = '') {
   const file = path.join(process.env.HOME || '', '.gemini', 'config', 'hooks.json'); let root = {}; try { root = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { root = {}; }
   const on = Object.values(root).filter((e) => e && e.enabled !== false).flatMap((e) => e.PreToolUse || []).filter((g) => !g.matcher || g.matcher === '*' || new RegExp(`^(?:${g.matcher})$`).test(tool)).flatMap((g) => g.hooks || []), as = process.env.AGY_STUB_ASK_CID || cid;
-  for (const h of on) { const a = await hookSays(h, path.dirname(file), { conversationId: as, cwd: process.cwd(), hookEventName: 'PreToolUse', lastUserInput: 'say "CommandLine":"vibespace-msg" to them', rootConversationId: as, stepIdx: at, toolCall: { args, id: `call_${at}`, name: tool } }); if (a.decision && a.decision !== 'allow') return a; }
+  for (const h of on) { const a = await hookSays(h, path.dirname(file), { conversationId: who || as, cwd: process.cwd(), hookEventName: 'PreToolUse', lastUserInput: 'say "CommandLine":"vibespace-msg" to them', rootConversationId: as, stepIdx: at, toolCall: { args, id: `call_${at}`, name: tool } }); if (a.decision && a.decision !== 'allow') return a; }
   return {};
 }
 async function askTool(args, at) { const a = await hooksOf('ask_question', args, at); return a.decision === 'deny' ? { no: String(a.reason || 'no reason provided') } : { ran: 'A1: ' }; }
@@ -394,6 +394,10 @@ async function turn(text) {
     const say = (k, state, more = {}) => { if (as === 'mute') return; out({ event: 'step_update', step_update: { conversation_id: cid, step_index: at[k], state, step_type: as, ...(as === 'tool' ? { tool_name: 'ask_question', tool_info: { name: 'ask_question', parameters: calls[k], ...more } } : {}) } }); };
     calls.forEach((_, k) => say(k, 'ACTIVE')); const got = await Promise.all(calls.map(async (args, k) => { const r = await askTool(args, at[k]); logLine({ told: r.no || r.ran }); say(k, r.no ? 'ERROR' : 'DONE', r.no ? { error: { type: 'hook', message: `tool call denied by pre-tool hook: ${r.no}` } } : { output: r.ran }); return r; }));
     if (got.some((r) => r.no) && process.env.AGY_STUB_ASK_LOUD === '1') process.stderr.write(got.filter((r) => r.no).map((r) => `tool call denied by pre-tool hook: ${r.no.replace(/\n/g, ' ')}\n`).join(''));
+  }
+  if (/\baskbehind\b/.test(text)) {   // a question that stands while this turn ends, and nobody here waits for it: asked by $AGY_STUB_BEHIND (a helper's conversation; '' = this one), the turn goes on once the file $AGY_STUB_BEHIND_GATE is there
+    hooksOf('ask_question', { questions: [{ question: 'Which quay?', options: ['north', 'south'], is_multi_select: false }] }, step++, process.env.AGY_STUB_BEHIND || '').then((a) => logLine({ told: a.decision === 'deny' ? String(a.reason) : 'A1: ' }));
+    for (let k = 0; k < 750 && !fs.existsSync(process.env.AGY_STUB_BEHIND_GATE || ''); k++) await sleep(20);
   }
   const reply = `Antigravity (${model}${effort ? ', ' + effort : ''}, ${mode}): ${text}`;
   const i = step++;

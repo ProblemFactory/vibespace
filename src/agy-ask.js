@@ -3,7 +3,7 @@
  * ANTIGRAVITY ASKS, AND IT WAITS FOR THE PERSON (the owner, r19884 / r19885). In a stream its question tool comes back at once with an empty answer, and it goes on as if somebody had chosen. Its own hook in front of a tool
  * (`PreToolUse`, antigravity.google/docs/hooks, read 1 January 2027) is asked first and may take its time: ours holds the question (data/bin/vibespace-agy-ask.mjs) till the conversation's wrapper (data/bin/agy-wrapper.js) has the
  * person's answer from the same question card that every other program's question has, and hands it to the model as the reason why the tool itself did not run. PURE: what is registered, how a question is read, and the words that go back.
- *   ownCall(call)              may this command of its run with nobody asked: a plain call of a tool of ours
+ *   ownCall(call)              may this command of its run with nobody asked: a plain call of a tool of ours, but for one where the hub's own door counts on the program's asking (THEIRS)
  *   HOOK                       our one entry of `~/.gemini/config/hooks.json`, by its name; written by src/harness-config.js
  *   formOf(args)               → a form of src/acp-form.js { message, questions, fields }, `odd`: nothing we know in it, so the person is asked by what it sent, word for word. Never nothing
  *   isAskStep(s), askedIn(s)   a step of its stream: is it that tool's, and what does it ask
@@ -12,9 +12,12 @@
  */
 const FORM = require('./acp-form.js'), { oneOwnCall } = require('./agent-tool-rules.js');
 const { TOOL, ENV, SCRIPT, HOLD_S, RUN, OWN, HOOK } = require('./harnesses/antigravity-hook.js');
+/** ONE IS LEFT TO THE PROGRAM: a storage's own commands, a download among them. The hub's door keeps such a one in the conversation's folder where nobody was asked; for Antigravity's asking modes it does not, for there the program itself answers for EACH command (src/backend-caps.js AGY_MODE_REACH, `every`),
+ *  and a yes of ours would be nobody's: a file of another project could be written over unseen. So it is skipped as ever, and its card asks. scripts/test-mode-reach.mjs holds the two tables to each other */
+const THEIRS = Object.freeze(['vibespace-channels api']), theirs = (line) => THEIRS.some((c) => line === c || line.startsWith(`${c} `));
 /** what such a call may bring along: the line, how long it is waited for, and the program's own words about it. Anything else is not plain */
 const RUN_ARGS = new Set(['CommandLine', 'WaitMsBeforeAsync', 'NotificationTimeoutSeconds', 'BypassSandbox', 'toolSummary', 'toolAction', 'Cwd']);
-function ownCall(call) { const c = obj(call), a = c && c.name === RUN ? obj(c.args) : null; return !!a && Object.keys(a).every((k) => RUN_ARGS.has(k)) && oneOwnCall(a.CommandLine); }
+function ownCall(call) { const c = obj(call), a = c && c.name === RUN ? obj(c.args) : null; return !!a && Object.keys(a).every((k) => RUN_ARGS.has(k)) && oneOwnCall(a.CommandLine, theirs); }
 
 const TEXT_MAX = 2000, obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null), plain = (k) => String(k).toLowerCase().replace(/[^a-z]/g, '');
 const text = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' || typeof v === 'boolean' ? String(v) : '');
