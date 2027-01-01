@@ -11,6 +11,7 @@ import { visualTabOrder } from './chain-layout.js'; // the chooser lists a group
 import { registerCommand, registerMenuItem, menuItems as contribMenuItems } from './contributions.js';
 import { moreHolds } from '../phone-head.js'; // PURE (主开发 2026-11-18 23:09Z): the bar's ⋯ stands only when the window's menu holds a row
 import { otherDesktopWindows, windowSign, loudest } from '../desktop-switch.js'; // lane desktop-switch-phone: the ⧉ list's «Other desktops» group (PURE)
+import { paintTileNow, tileHover, tileLabel, tilesHearNow } from './tile-now.js'; // row B-5418: what a window's conversation does now, on its tile
 import { wearSign } from './mute-marks.js';
 import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { warmthDrawn, warmthRows, paintTile, paintOverflowChip, paintListRow, byRowTimeLeft, tileIds } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the rings, the «+N» dot, the lists' bands
@@ -186,11 +187,13 @@ export function updateTaskbar(app) {
       _paintTextInPlace(app, container, entries);
     }
     for (const el of container.children) _applyTaskbarItemState(app, el);
+    app._tilesSoon?.();
   } else {
     container._structKey = structKey;
     container._textKey = textKey;
     for (const id of _hoverSpent) if (!entries.some((e) => e.id === id && e.group)) _hoverSpent.delete(id); // a group gone from the taskbar ends its visit
     container.innerHTML = '';
+    tilesHearNow(app, sessionForWin);
     _rebuildTaskbarItems(app, container, entries);
   }
   const winCount = [...app.wm.windows.values()].filter(w => (!activeDesk || w._desktopId === activeDesk) && !app.wm.seated(w)).length;   // row B-5418: whoever sits in a team's window is no window more
@@ -375,8 +378,8 @@ function paintTaskbarText(app, item, { win, starPrefix, group }) {
   if (group) {
     const activeTab = group.tabWins[group.active] || group.tabWins[0];
     title.textContent = starPrefix + windowWords(activeTab.win);
-    subtitle.textContent = t('{n} windows grouped', { n: group.tabWins.length });
-    item.setAttribute('aria-label', `${activeTab.win.title} \u2014 ${subtitle.textContent}`);
+    subtitle.textContent = t('{n} windows', { n: group.tabWins.length });
+    item._label = [activeTab.win.title, subtitle.textContent]; tileLabel(item);
     const stack = item.querySelector(':scope > .taskbar-icon-stack');
     const key = group.active + '|' + group.tabWins.map((x) => _tileIconKey(x.win)).join('|');
     if (stack && stack._iconKey !== key) { const fresh = _buildStackIcon(app, group); fresh._iconKey = key; stack.replaceWith(fresh); refilled = true; }
@@ -388,7 +391,7 @@ function paintTaskbarText(app, item, { win, starPrefix, group }) {
     }
     return refilled;
   }
-  item.title = win.title; // full title — taskbar items truncate hard
+  item.title = tileHover(item, win); // full title — taskbar items truncate hard; what its conversation does under it
   // Split title: first part = name, second part = path (after " — ")
   const parts = win.title.split(' \u2014 ');
   // lane ui-plain-words M2b: a title-less window is named by its kind's words; the second line is the title's tail,
@@ -438,6 +441,7 @@ function _rebuildTaskbarItems(app, container, entries) {
     item.append(icon, textCol);
     paintTaskbarText(app, item, { win, starPrefix, group: null });
     paintTile(app, item); // lane cache-warmth-band: the tile's warmth ring (before the icon), from the tick's map
+    paintTileNow(app, item, sessionForWin); // row B-5418: what its conversation does now, at the tile's end
     // Draggable: allow dropping onto desktop previews
     item.draggable = true;
     item.addEventListener('dragstart', (e) => {
@@ -660,8 +664,8 @@ function _cloneTabIcon(win) {
 }
 
 // Stacked icon: the unique tab icons (active tab frontmost) offset like a card
-// stack, plus a count badge. A single unique icon gets a faded ghost behind so
-// it still reads as a stack.
+// stack. A single unique icon gets a faded ghost behind so it still reads as a
+// stack.
 function _buildStackIcon(app, group) {
   const stack = document.createElement('span');
   stack.className = 'taskbar-icon taskbar-icon-stack';
@@ -688,11 +692,7 @@ function _buildStackIcon(app, group) {
     layer.appendChild(_cloneTabIcon(layers[j]));
     stack.appendChild(layer);
   }
-  const badge = document.createElement('span');
-  badge.className = 'taskbar-stack-count';
-  badge.textContent = String(group.tabWins.length);
-  stack.appendChild(badge);
-  return stack;
+  return stack;   // (no number on it: at the corner of an icon everybody reads one as messages that were not read; how many windows it is stands in words on the tile's second line)
 }
 
 // THE activation a taskbar button performs (lane K): restore a minimized window
@@ -787,6 +787,7 @@ function _buildGroupItem(app, container, item, hostWin, starPrefix, group) {
   item.setAttribute('aria-expanded', 'false');
   paintTaskbarText(app, item, { win: hostWin, starPrefix, group });
   paintTile(app, item); // lane cache-warmth-band: the group tile's ring = the worst live tier over its tabs
+  paintTileNow(app, item, sessionForWin);
 
   const hostId = group.chain.tabs[0];
   // a REBUILD under an open chooser (a tab added, closed or made active re-keys the STRUCTURE; a title change no
@@ -939,6 +940,7 @@ export function showTabGroupList(app, anchor, chain, { hover = false, keyboard =
     label.textContent = windowTitle(win);
     item.append(icon, label);
     paintTile(app, item); // lane cache-warmth-band: the row's own ring (its tab's conversation)
+    paintTileNow(app, item, sessionForWin); // …and what it does now
     item.onclick = () => {
       app.wm.revealWindow(win.id); // the row names THIS tab — the host's own row included; its id read live (r1958: an id changed in place)
       const session = app.sessions.get(win.id);

@@ -801,6 +801,7 @@ html, body {
 }
 .status-filter-item:hover { background: var(--bg-hover); }
 .status-filter-item input[type="checkbox"] { width: 13px; height: 13px; accent-color: var(--accent); }
+.status-filter-item input[type="checkbox"]:not(:checked) { appearance: none; margin: 3px 3px 3px 4px; border: 1px solid var(--text-dim); border-radius: 2px; background: transparent; }   /* (on a dark ground the browser's own empty box is a white square: nobody could tell whether it was ticked) */
 .icon-btn {
   background: transparent; border: none; color: var(--text-secondary); cursor: pointer;
   width: 28px; height: 28px; min-width: 24px; border-radius: var(--radius-sm); display: flex; align-items: center; /* a squeezed row keeps 24 (lane desktop-small P2-6: Sort was 23×28) */
@@ -1140,7 +1141,7 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 .window-active .window-title { color: var(--text); }
 /* the window's buttons: 24×24, 4 px apart — the mouse target floor (lane desktop-small P2-6: 20×20 three px apart, a ✕ aimed at landed on □) */
 .window-controls { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
-.window-titlebar.titlebar-narrow .win-overlap-btn { display: none; } /* a title bar under 440 px (window.js _observeTitleWidth): ⧉ steps aside — the title menu's «Switch window» does its act */
+.window-titlebar.titlebar-narrow .win-overlap-btn { display: none; } /* a title bar under 440 px (window.js _observeTitleWidth): how many windows it covers steps aside — the title menu's «Switch window» does its act */
 .win-btn {
   width: 24px; height: 24px; border: none; background: transparent; color: var(--text-dim);
   border-radius: 3px; cursor: pointer; display: flex; align-items: center;
@@ -1148,9 +1149,8 @@ body.wm-dragging .window iframe, body.wm-dragging .window canvas, body.wm-draggi
 }
 .win-btn:hover { background: var(--hover-overlay); color: var(--text); }
 .win-close:hover { background: var(--red); color: #fff; }
-.win-overlap-btn { font-size: 11px; }
-.win-overlap-btn.no-overlap { opacity: 0.3; cursor: default; }
-.win-overlap-btn.no-overlap:hover { background: transparent; color: var(--text-dim); }
+.win-overlap-btn { width: auto; padding: 0 6px; white-space: nowrap; font-size: calc(10px * var(--ui-font-scale, 1)); }
+.win-overlap-btn[hidden] { display: none; }
 .window-content { flex: 1; overflow: hidden; position: relative; display: flex; flex-direction: column; }
 
 /* ── Window Type Icon ── */
@@ -1957,7 +1957,9 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
   transform: scale(var(--taskbar-icon-scale, 1.3));
   transform-origin: center;
 }
-.taskbar-text { display: flex; flex-direction: column; min-width: 0; gap: 0; }
+.taskbar-item > .taskbar-icon:not(.taskbar-icon-stack) { min-width: calc(var(--taskbar-icon-size, 18px) + 2px); }   /* (its box is as wide as it is drawn: the small mark at its corner, a chat's or a terminal's, lay over the first letter beside it) */
+.taskbar-text { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; }   /* (two lines: the name; what its conversation does, while there is something to say, and the folder) */
+.taskbar-text > .taskbar-title { grid-column: 1 / -1; } .taskbar-text > .taskbar-subtitle { grid-column: 2; } .taskbar-text > .tile-now { grid-column: 1; margin-right: 5px; }
 .taskbar-title {
   font-size: calc(var(--taskbar-title-size, 10px) * var(--ui-font-scale, 1)); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1975,7 +1977,6 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
    subtitle, never replaced) takes the press, as the release's did */
 .tb-path > span { pointer-events: none; }
 /* Tab-group stacked taskbar item (Windows-style) */
-.taskbar-group { overflow: visible; } /* let the count badge poke out */
 .taskbar-icon-stack {
   position: relative; flex-shrink: 0;
   width: calc(var(--taskbar-icon-size, 18px) + 6px);
@@ -1993,13 +1994,6 @@ html:not(.voice-absent) .voice-field-grip > textarea { padding-right: 44px; }
 }
 .taskbar-icon-stack .stack-layer svg { width: 1em; height: 1em; }
 .taskbar-icon-stack .stack-ghost { opacity: 0.4; }
-.taskbar-stack-count {
-  position: absolute; top: -5px; right: -6px; z-index: 20;
-  min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box;
-  background: var(--accent); color: var(--accent-fg);
-  font-size: 8px; font-weight: 700; line-height: 13px; text-align: center;
-  border-radius: 999px; box-shadow: 0 0 0 1.5px var(--bg-taskbar);
-}
 /* Window-count chip: stack icon + bare number (label lives in the tooltip) */
 #taskbar-status {
   display: flex; align-items: center; gap: 4px; flex-shrink: 0;
@@ -2691,6 +2685,7 @@ html { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 18
 /* the grouped taskbar button's chooser (lane K): the tab on show is marked, a keyboard row lit, the button focusable */
 .taskbar-group-chooser .overlap-switcher-item.active { box-shadow: inset 2px 0 0 var(--accent); }
 .taskbar-group-chooser .overlap-switcher-item:focus-visible { outline: none; background: var(--accent-dim); }
+.taskbar-group-chooser .taskbar-chooser-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (a long name ends in «…»: what stands behind it, a tab's state, keeps its place in the list) */
 .taskbar-group:focus-visible { outline: 1px solid var(--border-active); outline-offset: 1px; }
 
 /* Pin-to-bottom scroll button */
@@ -6329,6 +6324,10 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .now-chip.is-busy .now-sign { animation: now-breathes 2.4s ease-in-out infinite; }
 .now-chip[data-does="you"] { color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); background: color-mix(in srgb, var(--yellow, #e5c07b) 24%, transparent); padding: 0 6px; font-weight: 600; }
 .now-chip[data-does="queue"], .now-chip[data-does="away"] { color: var(--text-secondary); }   /* (yellow is the one that waits for the person, and nobody else) */
+.tile-now { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; color: var(--text-secondary); font-size: calc(var(--taskbar-sub-size, 9px) * var(--ui-font-scale, 1)); }   /* (what a window's conversation does, in the task bar: src/lib/tile-now.js) */
+.tile-now[data-does="rests"] { color: var(--text-dim); } .tile-now[data-does="busy"] { color: color-mix(in srgb, var(--green) 58%, var(--text)); } .tile-now[data-does="you"] { color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); font-weight: 600; }
+.taskbar-group .tile-now + .taskbar-subtitle { display: none; }   /* (it says «window» itself; cut short beside it, how many they are was a lone number) */
+.overlap-switcher-item > .tile-now { margin-left: auto; padding-left: 10px; font-size: calc(10px * var(--ui-font-scale, 1)); }
 .now-chip.is-press { cursor: pointer; } .now-chip.is-press:hover { filter: brightness(1.12); }
 .now-chip[data-does="you"] .now-long, .now-chip[data-does="queue"] .now-long { color: inherit; opacity: .8; }
 .session-item-card.tags-short .now-chip .now-long, .session-item-card.tags-bare .now-words, .session-item-card.tags-bare .now-said { display: none; }

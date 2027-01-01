@@ -335,7 +335,7 @@ const lineTable = (fn) => { const H = '/home/ana'; return [
   ['a drive\'s root stays whole', fn('C:\\', { home: H }), { head: '', tail: 'C:\\' }],
   ['a markup-shaped folder stays its characters (the painter writes text)', fn('/tmp/<img src=x>', { home: H }), { head: '/tmp', tail: '/<img src=x>' }],
   ['a kind\'s words: no path', fn('Machine app', { home: H }), null],
-  ['a group\'s count: no path', fn('2 windows grouped', { home: H }), null],
+  ['a group\'s count: no path', fn('2 windows', { home: H }), null],
   ['words that name a machine: no path', fn('on build-box', { home: H }), null],
   ['words with a colon: no path', fn('Exited: code 1', { home: H }), null],
   ['an empty line: no path', fn('', { home: H }), null],

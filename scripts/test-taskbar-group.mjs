@@ -473,7 +473,7 @@ console.log('§11 THE HOVER VISIT over a fake clock — a rebuild under a RESTIN
 console.log('§8 words + tree');
 {
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  for (const k of ['{n} windows grouped', 'Windows in this group']) ok(gateOf(zh.includes(JSON.stringify(k) + ':')) && verdictOf(ja.includes(JSON.stringify(k) + ':')), `"${k}" has zh + ja`);
+  for (const k of ['{n} windows', 'Windows in this group']) ok(gateOf(zh.includes(JSON.stringify(k) + ':')) && verdictOf(ja.includes(JSON.stringify(k) + ':')), `"${k}" has zh + ja`);
   for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 5 })) ok(verdictOf(r.pass), 'tree: ' + r.name + (r.pass ? '' : ' — ' + r.detail));
 }
 

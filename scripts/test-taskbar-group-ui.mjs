@@ -453,7 +453,7 @@ try {
   const env = await evalJs(`({ fine: matchMedia('(any-pointer: fine)').matches, touch: app.isTouch, mobile: app.isMobile, items: [...document.querySelectorAll('#taskbar-items .taskbar-item')].map((e) => ({ id: e.dataset.winId, group: e.classList.contains('taskbar-group'), sub: e.querySelector('.taskbar-subtitle')?.textContent, role: e.getAttribute('role'), tab: e.tabIndex, label: e.getAttribute('aria-label'), title: e.title })) })`);
   check(`the desk: a real mouse, not touch, desktop width; one GROUPED button + one single (${JSON.stringify(env.items.map((i) => (i.group ? 'G' : 'S') + ':' + i.sub))})`, gateOf(env.fine) && !env.touch && !env.mobile && env.items.length === 2 && env.items.filter((i) => i.group).length === 1, env);
   const gi = env.items.find((i) => i.group), si = env.items.find((i) => !i.group);
-  check('the grouped button is a focusable button with a name and no native tooltip over the chooser', gi.role === 'button' && gi.tab === 0 && gateOf(/2 windows grouped/.test(gi.label || '')) && !gi.title, gi);
+  check('the grouped button is a focusable button with a name and no native tooltip over the chooser', gi.role === 'button' && gi.tab === 0 && gateOf(/2 windows$/.test(gi.label || '')) && !gi.title, gi);
   check('the single button is untouched (not made focusable, keeps its tooltip)', si.role === null && si.tab === -1 && !!si.title, si);
 
   // ══ (a) ══

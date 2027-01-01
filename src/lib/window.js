@@ -3,7 +3,7 @@ import { dragEndVerdict, releaseBox, resizeRelease, insideBox, releasePoint, rea
 import { captureOn, setDragShield, attachDragFeed, underPointer } from './drag-feed.js'; // ONE feed for every drag door (verify r1)
 import { minOf, clampToMin, raiseToMin, keepInside, zoneBox, wholePx, rescaleBox } from './window-min-size.js';
 import { cascadeBox } from './window-min-size.js'; // lane desktop-small: a new window never buries a title bar on show
-/** A title bar narrower than this sets its ⧉ overlap indicator aside (lane desktop-small P2-6 — _observeTitleWidth). */
+/** A title bar narrower than this sets the word of the windows it covers aside (lane desktop-small P2-6 — _observeTitleWidth). */
 const NARROW_TITLE_PX = 440;
 import { fixedWindowPlacement } from './desktop-app-placement.js'; // lane app-window-fit-topleft (B-1f0b): where a window whose app fixed its size stands (PURE)
 import { track } from './telemetry-client.js';
@@ -133,7 +133,7 @@ class WindowManager {
     titleSpan.dataset.name = headName(title); // the regular class's head shows the name alone (style.css) — a path's last segment (lane phone-six r2)
     const controls = document.createElement('div'); controls.className = 'window-controls';
     // the four titlebar tooltips are human-visible chrome (a3 i18n: they were the last untranslated words on every window)
-    controls.innerHTML = `<button class="win-btn win-overlap-btn no-overlap" title="${escHtml(t('Overlapping windows'))}">□</button><button class="win-btn win-minimize" title="${escHtml(t('Minimize'))}">─</button><button class="win-btn win-maximize" title="${escHtml(t('Maximize'))}">□</button><button class="win-btn win-close" title="${escHtml(t('Close'))}">✕</button>`;
+    controls.innerHTML = `<button class="win-btn win-overlap-btn" title="${escHtml(t('Show overlapping windows'))}" hidden></button><button class="win-btn win-minimize" title="${escHtml(t('Minimize'))}">─</button><button class="win-btn win-maximize" title="${escHtml(t('Maximize'))}">□</button><button class="win-btn win-close" title="${escHtml(t('Close'))}">✕</button>`;
     titleBar.append(iconWrap, titleSpan, controls);
 
     const content = document.createElement('div'); content.className = 'window-content';
@@ -154,11 +154,9 @@ class WindowManager {
     if (place) { winInfo._front = () => this.activeWindowId === winInfo.id; layIn(this, winInfo, place); }   // `_front`: a window laid by a record takes the keys only in front (late-focus.js)
     this._applyTitleMeta(winInfo);
     this._setupDrag(winInfo); this._setupResize(winInfo); this._setupIconDrag(winInfo);
-    this._observeTitleWidth(winInfo); // lane desktop-small P2-6: a narrow title bar sets the ⧉ indicator aside (24 px buttons)
+    this._observeTitleWidth(winInfo); // lane desktop-small P2-6: a narrow title bar sets the word of the windows it covers aside (24 px buttons)
     controls.querySelector('.win-overlap-btn').onclick = (e) => {
       e.stopPropagation();
-      const btn = e.currentTarget;
-      if (btn.classList.contains('no-overlap')) return;
       this._showOverlapSwitcher(winInfo, e.clientX, e.clientY);
     };
     controls.querySelector('.win-minimize').onclick = (e) => { e.stopPropagation(); this.witnessGeometry(winInfo.id); this.minimize(winInfo.id); }; // the user's act: witnessed (verify r4 ③)
@@ -168,8 +166,8 @@ class WindowManager {
     titleBar.addEventListener('dblclick', (e) => { if (!e.target.closest('.window-controls')) { this.witnessGeometry(winInfo.id); this.toggleMaximize(winInfo.id); } });
     // Right-click on title bar (2.212.0): full window menu — the old direct
     // overlap-switcher popup now lives inside it as the "Switch window"
-    // submenu (scope configurable via window.titlebarSwitchScope). The □
-    // overlap BUTTON keeps the classic popup.
+    // submenu (scope configurable via window.titlebarSwitchScope). The bar's
+    // «Covers {n} windows» keeps the classic popup.
     titleBar.addEventListener('contextmenu', (e) => {
       if (e.target.closest('.window-controls')) return;
       e.preventDefault();
@@ -1628,7 +1626,7 @@ class WindowManager {
     return { w: RELEASE_KEEP.w + 2 * bx, h: RELEASE_KEEP.h + by };
   }
   /** A NARROW TITLE BAR (lane desktop-small P2-6 — the window buttons are 24×24 and 4 px apart now, 19 px more than the
-   *  20 / 3 px row): under NARROW_TITLE_PX the ⧉ overlap indicator steps aside (style.css `.titlebar-narrow` — its act is the
+   *  20 / 3 px row): under NARROW_TITLE_PX «Covers {n} windows» steps aside (style.css `.titlebar-narrow` — its act is the
    *  title menu's «Switch window»), so a narrow window's title and a split group's tabs (their doors) keep the room they
    *  had. ONE ResizeObserver over every title bar; a window's bar is unobserved when the window closes. Its own field —
    *  `_titleRO` is the tab-group mixin's (the split tail's observer: sharing the name silenced it, test-split-ux). */
@@ -1716,7 +1714,7 @@ class WindowManager {
       const host = this.windows.get(hostId);
       if (host) {
         this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
-        host.element.style.zIndex = this.zIndex++; host.element.classList.add('window-active');
+        host.element.style.zIndex = this.zIndex++; host.element.classList.add('window-active'); this._scheduleOverlapUpdate();
         const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
         if (intensity === 'subtle') host.element.classList.add('highlight-subtle');
         else if (intensity === 'strong') host.element.classList.add('highlight-strong');
@@ -1726,7 +1724,7 @@ class WindowManager {
     }
     this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
     if (this.zIndex > 9000) this._normalizeZIndices();
-    win.element.style.zIndex = this.zIndex++; win.element.classList.add('window-active');
+    win.element.style.zIndex = this.zIndex++; win.element.classList.add('window-active'); this._scheduleOverlapUpdate();   // (who covers whom is another now)
     const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
     if (intensity === 'subtle') win.element.classList.add('highlight-subtle');
     else if (intensity === 'strong') win.element.classList.add('highlight-strong');
@@ -2605,13 +2603,13 @@ class WindowManager {
     const el = win.element;
     const rect = { left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight };
 
-    const overlapping = [];
+    const overlapping = [], zOf = (w) => parseInt(w.element.style.zIndex, 10) || 0, under = (w) => zOf(w) < zOf(win);   // (those its word counts)
     for (const [id, w] of this.windows) {
       if (id === win.id || w.isMinimized || w._hiddenByDesktop || w._hiddenByStage) continue;
       if (w._tabChain && w._tabChain.tabs[0] !== w.id) continue; // skip grouped guests
       const wEl = w.element;
       const wr = { left: wEl.offsetLeft, top: wEl.offsetTop, right: wEl.offsetLeft + wEl.offsetWidth, bottom: wEl.offsetTop + wEl.offsetHeight };
-      if (this._rectsOverlap(rect, wr)) overlapping.push(w);
+      if (under(w) && this._rectsOverlap(rect, wr)) overlapping.push(w);
     }
     if (!overlapping.length) return;
 
@@ -2655,8 +2653,8 @@ class WindowManager {
   _updateOverlapIndicators() {
     if (this._restoring) return;
     // _hiddenByDesktop windows are geometrically present (visibility:hidden) —
-    // counting them lit the ⧉ indicator for windows the user can't see
-    const allWins = [...this.windows.values()].filter(w => !w.isMinimized && !w._hiddenByDesktop && !w._hiddenByStage && !(w._tabChain && w._tabChain.tabs[0] !== w.id));
+    // counting them named windows that the user can't see
+    const allWins = [...this.windows.values()].filter(w => !w.isMinimized && !w._hiddenByDesktop && !w._hiddenByStage && !(w._tabChain && w._tabChain.tabs[0] !== w.id)), zOf = (w) => parseInt(w.element.style.zIndex, 10) || 0;
     // Build rects for all visible windows
     const rects = new Map();
     for (const w of allWins) {
@@ -2667,20 +2665,10 @@ class WindowManager {
       const btn = w.element.querySelector('.win-overlap-btn');
       if (!btn) continue;
       const myRect = rects.get(w.id);
-      let hasOverlap = false;
-      for (const other of allWins) {
-        if (other.id === w.id) continue;
-        if (this._rectsOverlap(myRect, rects.get(other.id))) { hasOverlap = true; break; }
-      }
-      if (hasOverlap) {
-        btn.classList.remove('no-overlap');
-        btn.textContent = '\u29C9'; // ⧉ stacked windows
-        btn.title = t('Show overlapping windows');
-      } else {
-        btn.classList.add('no-overlap');
-        btn.textContent = '\u25A1'; // □ single window
-        btn.title = t('No overlapping windows');
-      }
+      const n = allWins.filter((other) => other.id !== w.id && zOf(other) < zOf(w) && this._rectsOverlap(myRect, rects.get(other.id))).length;
+      if ((btn._n || 0) === n) continue; btn._n = n;
+      // said in words, and only where there is something to say: how many windows lie under this one, which is what nobody sees. (A pale square that always stood there was read as a broken button; «overlaps», said on the lower ones too, as windows kept inside)
+      btn.textContent = n === 1 ? t('Covers 1 window ▾') : n ? t('Covers {n} windows ▾', { n }) : ''; btn.hidden = !n; this._fitChipsSoon(w);
     }
   }
 

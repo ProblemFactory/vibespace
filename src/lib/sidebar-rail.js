@@ -296,7 +296,7 @@ export function installSidebarRail(Sidebar) {
      *  sidebar keeps the rail as a 44px strip instead of hiding entirely. */
     _railApplyCollapsed() {
       const on = !!this._railEl && !this.isOpen && this.app.settings?.get('sidebar.railPersistent') !== false;
-      this.el.classList.toggle('rail-collapsed', on);
+      this.el.classList.toggle('rail-collapsed', on); this._railSync();
     },
 
     _railApplyTitle() {
@@ -512,9 +512,10 @@ export function installSidebarRail(Sidebar) {
       this._renderPressed(!byItself);
     },
 
+    /** the one that stands open beside the strip is lit; with the sidebar closed none does: a lit folder was read as «the files are open» */
     _railSync() {
       if (!this._railEl) return;
-      this._railEl.querySelectorAll('.rail-item').forEach((b) => b.classList.toggle('active', b.dataset.rail === this._activeTab));
+      this._railEl.querySelectorAll('.rail-item').forEach((b) => b.classList.toggle('active', !!this.isOpen && b.dataset.rail === this._activeTab));
     },
 
     /** _render() delegates here for the rail-only panel tabs. Renders once —
