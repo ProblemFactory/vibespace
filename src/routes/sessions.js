@@ -980,6 +980,7 @@ function setup(ctx) {
       if (h.store.discoverInSweep === true && !offLoop) offLoop = h.id;
       else others[h.id] = await h.store.discover({ activeSessions, webuiPids, devSnap });
     }
+    for (const id of Object.keys(others)) others[id] = require('../server/conversation-delete-wiring.js').withoutDeleted(id, others[id]);   // row B-333c: one that a person deleted, and that its program still names
     require('../server/conversation-record.js').look();   // row B-333c: is a conversation's own file gone? (not more often than every half hour, in a thread of its own)
     for (const h of listHarnesses()) {   // …what VibeSpace has of those stands in the list, behind the program's own rows: a file that is there says its own
       if (!h.store || h.store.recordFrom !== 'file') continue;

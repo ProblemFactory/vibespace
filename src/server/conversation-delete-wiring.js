@@ -196,7 +196,14 @@ function wire({ dataDir, buffersDir, metaDir = path.join(dataDir, 'session-meta'
 
 /** A DELETED CONVERSATION WHOSE PROGRAM's FILE STANDS AGAIN (a backup that a person put back, a copy on another machine) and that is begun (src/ws-create.js): it is no deleted one from then on → did it stand? */
 let current = null;
-const broughtBack = async (backend, id, host = '') => { try { return !!current && !!await current.back(backend, id, host); } catch { return false; } };
+const broughtBack = async (backend, id, host = '', o = {}) => { try { return !!current && !!await current.back(backend, id, host, o); } catch { return false; } };
+/** …AND THE ROWS OF A PROGRAM THAT STILL NAMES IT: Antigravity has the titles in an index of its own, which is not ours to write, and its rows are made of that. A deleted one is no row until the file that it is itself (`itself`, of its `ownFiles`) stands again, and not a folder that bears its id: then it is no deleted one any more. That is looked for once a minute at most */
+const asked = new Map(), AGAIN_MS = 60000;
+function withoutDeleted(backend, rows) {
+  const D = require('./deleted-list.js'), id = (r) => r && (r.backendSessionId || r.sessionId); if (!Array.isArray(rows) || !rows.some((r) => D.isGone(id(r), backend))) return rows;
+  let h = null; try { h = require('../harnesses').get(backend); } catch { /* its plugin is off */ } if (!h || !h.store || !h.store.ownFiles) return rows;   // (one whose service says what there is)
+  return rows.filter((r) => { if (!D.isGone(id(r), backend)) return true; const k = `${backend}:${id(r)}`; if (Date.now() - (asked.get(k) || 0) >= AGAIN_MS) { asked.set(k, Date.now()); broughtBack(backend, id(r), '', { itself: true }); } return false; });
+}
 
 /** THE HUB'S OWN: its stores handed in, its two routes. A PERSON ON THIS PAGE ALONE: no agent's token, no job's, no other site (src/routes/account-tails.js personOnlyDoor).
  *    POST /api/conversation-delete/read  { backend, id, host }   what the dialog says before the press (a read, asked by POST as every read that is a person's: row B-fa62)
@@ -249,8 +256,8 @@ function mount(app, deps) {
       res.status(r.ok ? 200 : 409).json({ ...named(r), ...(r.keptOn ? { keptOn: r.keptOn.map(nameOf) } : {}) });
     } catch (e) { log(`[delete] a deletion could not be done (${(e && e.code) || 'an error'})${!asked || (e && e.before) ? ': nothing of it was begun' : ': what was begun of it is asked again'}`); res.status(e && e.code === 'list_unread' ? 409 : 500).json({ ok: false, code: e && e.code === 'list_unread' ? 'list_unread' : !asked || (e && e.before) ? 'unreadable' : 'broke_off' }); }
   });
-  current = { back: async (backend, id, host) => { const h = program(backend); if (!h) return false; const there = host ? (await hosts.rowsThere(host, [id], { fresh: true })).rows.length > 0 : !!h.store.ownFiles && (await require('../program-files.js').filesHere(h.store.ownFiles, id, dataDir)).length > 0; return there && deleted.back(id); } };
+  current = { back: async (backend, id, host, { itself = false } = {}) => { const h = program(backend); if (!h) return false; const there = host ? (await hosts.rowsThere(host, [id], { fresh: true })).rows.length > 0 : !!h.store.ownFiles && (await require('../program-files.js').filesHere(itself && h.store.ownFiles.itself ? { ...h.store.ownFiles, globs: h.store.ownFiles.itself } : h.store.ownFiles, id, dataDir)).length > 0; return there && deleted.back(id); } };
   const t = setTimeout(() => { door.again().catch((e) => log(`[delete] what was owed at the last stop could not be asked (${(e && e.code) || 'an error'})`)); }, deps.againAfterMs || 45000); t.unref?.();   // once the records of the runs before are read
   return door;
 }
-module.exports = { wire, mount, broughtBack };
+module.exports = { wire, mount, broughtBack, withoutDeleted };
