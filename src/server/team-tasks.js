@@ -14,6 +14,8 @@
  */
 const fs = require('fs');
 const BOOK = require('../team-task-book.js');
+const LAB = require('../team-labels.js');
+const TREE = require('../team-tree.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
 const TR = require('../team-record.js');
 const SB = require('./stored-by.js');
@@ -75,10 +77,11 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   const landed = async (b) => ((await b.q.whenWritten().catch(() => false)) ? {} : { notOnDisk: true });
 
   // ── who is who ──
-  /** the team as the rules ask it: { lead, here, opened(key) }, or null: it is none any more */
+  /** the team as the rules ask it (src/team-task-book.js), or null: it is none any more */
   function teamOf(T) {
     const tk = store(), team = tk && tk.ledOf(T); if (!team) return null; const raw = tk.get(T), here = Array.isArray(raw.sessions) ? raw.sessions : [], at = (k) => here.find((x) => sameConversation(x, k)) || null;
-    return { T, raw, lead: at(team.lead), here, opened: (key) => team.members.filter((m) => m.by && sameConversation(m.by, key)).map((m) => at(m.key)).filter(Boolean) };
+    const tree = team.labels ? LAB.treeOf(team, here, sameConversation) : null, labels = tree ? { above: (key) => LAB.leadsOver(tree, key), lidOf: (key) => LAB.lidOf(tree, key), leadsOf: (lid) => TREE.pathOf(tree, lid).map((id) => TREE.leadOf(tree, id)).filter(Boolean), labelName: (lid) => (TREE.byId(tree, lid) || {}).name || '', labels: tree.labels } : {};
+    return { T, raw, lead: at(team.lead), here, ...labels, opened: (key) => team.members.filter((m) => m.by && sameConversation(m.by, key)).map((m) => at(m.key)).filter(Boolean) };
   }
   /** THE ROW OF THE BACKLOG THAT A TASK CAME FROM: of the team itself, or of a group above it → { group, row } | null */
   function rowAt(T, id) { const tk = store(); if (!tk) return null; for (const group of [T, ...tk.parentsOf(T)]) { const row = ((tk.get(group) || {}).backlog || []).find((x) => x.id === id); if (row) return { group, row }; } return null; }
@@ -167,17 +170,17 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   // ── what is done with a task ──
   const VERB = Object.freeze({ new: 'new', give: 'give', add: 'give', take: 'take', off: 'off', in: 'in', accept: 'accept', back: 'back', later: 'later', again: 'again', drop: 'drop' });
   /** `by`: who acts (a key of the list, or YOU). All or nothing → { ok, … } | a refusal */
-  async function act(T, by, verb, { ids: said = null, to = null, text = '', why = '', till = '', row = null, wake = false, says = null } = {}) {
+  async function act(T, by, verb, { ids: said = null, to = null, lid = null, text = '', why = '', till = '', row = null, wake = false, says = null } = {}) {
     if (!Object.hasOwn(VERB, verb)) return no('bad_args', `there is no act "${line(verb, 40)}"`);
     const r = await ready(T); if (!r.ok) return r; const { b } = r, team = teamOf(T); if (!team) return no('no_team', 'that Task Group is no team'); if (by !== BOOK.YOU && !team.here.includes(by)) return no('not_in_team', 'this conversation is not in that team');
-    if (team.raw.archived) return no('team_put_away', 'this team is put away: bring it back first');
+    if (team.raw.archived) return no('team_put_away', 'this team is put away: bring it back first'); if (lid !== null && !(team.labels || []).some((l) => l.id === lid && !l.away)) return no('no_label', 'there is no such label in this team');
     if (row !== null) { const hit = rowAt(T, row); if (!hit) return no('no_row', `there is no row ${line(row, 40)} in the backlog of this team, nor of a group above it`); if (BOOK.open(b.B).some((x) => x.row === row)) return no('row_taken', `task ${BOOK.open(b.B).find((x) => x.row === row).id} is of that row already`); if (!String(text || '').trim()) text = `${hit.row.text || ''}${hit.row.detail ? `\n\n${hit.row.detail}` : ''}`.slice(0, BOOK.TEXT_MAX); }
     let ids = []; if (verb !== 'new') { const i = BOOK.idsOf(b.B, said); if (!i.ok) return i; ids = i.ids; }
-    const p = BOOK.plan(b.B, VERB[verb], { by, team, names: name, ids, to, text: mask(String(text || '')), why: mask(String(why || '')), till: mask(String(till || '')), row, join: verb === 'add' }); if (!p.ok) return p;
+    const p = BOOK.plan(b.B, VERB[verb], { by, team, names: name, ids, to, text: mask(String(text || '')), why: mask(String(why || '')), till: mask(String(till || '')), row, join: verb === 'add', lid }); if (!p.ok) return p;
     const taken = new Map(verb === 'back' ? ids.map((id) => b.B.tasks.get(id)).filter((x) => x.state === 'done').map((x) => { const l = x.life[x.life.length - 1].who || {}; return [x.id, l.you ? 'user' : l.key]; }) : []);   // (…by whom it was taken)
     const had = new Map(verb === 'give' ? ids.map((id) => [id, b.B.tasks.get(id).have.filter((w) => !w.gone && w.key !== to).map((w) => w.key)]) : []);   // (…and who had it until now)
     write(b, p.lines); const done = p.id ? [p.id] : ids, its = done.map((id) => b.B.tasks.get(id)), begun = p.lines.filter((l) => l.did === 'begun'), rows = verb === 'accept' && (by === BOOK.YOU || by === team.lead) ? rowsDone(T, its, by) : []; if (taken.size) rowsBack(T, its, taken); tellJudges(T); if (verb === 'in') soon(T);
-    const out = { ok: true, tasks: its.map((x) => ({ id: x.id, name: x.name, state: x.state })), ...(p.id ? { id: p.id } : {}), ...(rows.length ? { rows } : {}) };
+    const out = { ok: true, ...(lid && team.labelName ? { label: team.labelName(lid) } : {}), tasks: its.map((x) => ({ id: x.id, name: x.name, state: x.state })), ...(p.id ? { id: p.id } : {}), ...(rows.length ? { rows } : {}) };
     // …whoever it is about hears of it, in one message
     const told = {}; const hear = async (key, words, { stops = false } = {}) => { if (key && key !== by && team.here.includes(key)) told[key] = stops && by === BOOK.YOU && !runs(key) && roads && roads.leaves ? (roads.leaves(key, words) ? {} : { untold: 'it could not be left for its next turn' }) : await tell(by, key, words, { wake, says }); };   // (`stops`: there is nothing to do. The person's word to one that works goes into its turn; to one that rests it waits for the next one, for no turn is worth hearing that nothing is wanted)
     const names1 = (l) => l.map((w) => line(name(w.key) || w.name || 'another one', 80)).join(' and '), lies = (x, n = 1) => `${n > 1 ? 'they' : 'it'} ${x.have.length ? `${n > 1 ? 'are' : 'is'} with ${names1(x.have)} now` : `${n > 1 ? 'lie' : 'lies'} with nobody now`}`;
@@ -202,7 +205,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   async function why(T, said) { const r = await ready(T); if (!r.ok) return r; const i = BOOK.idsOf(r.b.B, said); if (!i.ok) return i; const team = teamOf(T); return !team ? no('no_team', 'that Task Group is no team') : { ok: true, tasks: i.ids.map((id) => BOOK.wholeOf(r.b.B.tasks.get(id), team, name)) }; }
   /** for `show`: what one has in hand and in line, and what waits for it; null: this team has no task, and nothing is said of any */
   function standing(T, key) {
-    const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !b.B.tasks.size) return null; const said = (x) => ({ id: x.id, name: x.name, since: x.since }), leads = key === team.lead, all = BOOK.open(b.B);
+    const b = books.get(T), team = b && b.state === 'data' ? teamOf(T) : null; if (!team || !b.B.tasks.size) return null; const said = (x) => ({ id: x.id, name: x.name, since: x.since }), over = team.above ? (x) => key === team.lead || (x.lid && team.leadsOf(x.lid).includes(key)) || x.giver === key : () => key === team.lead, leads = key === team.lead || (!!team.labels && team.labels.some((l) => l.lead === key)), all = BOOK.open(b.B).filter(over);
     return { hand: BOOK.inHand(b.B, key).map(said), line: BOOK.inLine(b.B, key).map(said), judge: BOOK.waitsFor(b.B, key, team).map((x) => ({ ...said(x), by: (x.have[0] && (name(x.have[0].key) || x.have[0].name)) || '' })), ...(leads ? { left: all.filter((x) => x.state === 'left').map((x) => ({ ...said(x), by: x.left.name })), free: all.filter((x) => x.state === 'none' && !x.have.length).map(said), later: all.filter((x) => x.state === 'later').map((x) => ({ ...said(x), till: x.till })) } : {}) };
   }
   /** THE TASK A CONVERSATION IS AT, for the turn log: what it has in hand → { id, name, group } | { id: 'several' } | null */
@@ -211,8 +214,9 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
   async function list(T, q = {}) {
     const r = await ready(T); if (!r.ok) return r; const { B } = r.b, team = teamOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const row = (x) => BOOK.rowOf(x, team, name), days = BOOK.daysOf(B, q.tz), word = String(q.q || '').trim().toLowerCase();
     if (q.day) return { ok: true, tasks: ((days.find((d) => d.day === q.day) || {}).tasks || []).map(row) };
-    if (word || q.who) { const hit = (x) => (q.who ? x.have.some((w) => w.key === q.who || w.name === q.who) : x.id === word || `${x.name}\n${x.text}`.toLowerCase().includes(word) || x.have.some((w) => (name(w.key) || w.name).toLowerCase().includes(word))); return { ok: true, tasks: BOOK.open(B).filter(hit).map((x) => x.id), days: days.map((d) => ({ day: d.day, tasks: d.tasks.filter(hit).map(row) })).filter((d) => d.tasks.length), ended: [] }; }
-    return { ok: true, at: now(), lead: team.lead, tasks: BOOK.open(B).map(row), large: [], days: days.map((d) => ({ day: d.day, n: d.tasks.length })), labels: [], ended: 0 };
+    if (q.label && !(team.labels || []).some((l) => l.id === q.label)) return no('no_label', 'there is no such label in this team');
+    if (word || q.who || q.label) { const under = (x) => x.lid || (x.have[0] && team.lidOf ? team.lidOf(x.have[0].key) : null), hit = (x) => (q.label ? TREE.isIn({ labels: team.labels }, under(x), q.label) : q.who ? x.have.some((w) => w.key === q.who || w.name === q.who) : x.id === word || `${x.name}\n${x.text}`.toLowerCase().includes(word) || x.have.some((w) => (name(w.key) || w.name).toLowerCase().includes(word))); return { ok: true, tasks: BOOK.open(B).filter(hit).map((x) => x.id), days: days.map((d) => ({ day: d.day, tasks: d.tasks.filter(hit).map(row) })).filter((d) => d.tasks.length), ended: [] }; }
+    return { ok: true, at: now(), lead: team.lead, tasks: BOOK.open(B).map(row), large: [], days: days.map((d) => ({ day: d.day, n: d.tasks.length })), labels: (team.labels || []).filter((l) => !l.away).map((l) => ({ id: l.id, done: Object.fromEntries([1, 7, 30].map((n) => [n, [...B.tasks.values()].filter((x) => x.state === 'done' && x.lid && TREE.isIn({ labels: team.labels }, x.lid, l.id) && x.since > now() - n * 864e5).length])) })), ended: 0 };
   }
   async function one(T, id) { const r = await why(T, id); return r.ok ? { ok: true, id: r.tasks[0].task.id, ...r.tasks[0] } : r; }
 

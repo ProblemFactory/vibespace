@@ -33,7 +33,11 @@ For whoever leads, before the first member is opened. The commands follow below.
 
 ```
 vibespace-team show [<member>] [--json]
-vibespace-team open "<name>" --for "<one line>" [--say "<its first task>" | --say-file <path>]
+vibespace-team label new "<what it looks after>" [--for "<one line>"] [--under "<label>"] [--why "…"]
+vibespace-team label lead <label> <member> | none [--why "…"]
+vibespace-team label rename <label> "<name>" [--for "…"] | move <label> --under <label> | none | join <label> --into <label> | away <label> | back <label>
+vibespace-team move <member>… --to <label> | none [--why "…"]
+vibespace-team open "<name>" --for "<one line>" [--label "<label>" | none] [--say "<its first task>" | --say-file <path>]
       [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
 vibespace-team set <member> [--for "…"] [--name "…"] [--model …] [--effort …] [--mode …]
 vibespace-team set <member> --context all | none | <row>[,<row>…]
@@ -41,7 +45,7 @@ vibespace-team stop <member> [--turn] [--force]
 vibespace-team hold <member> --why "<why>" [--until reset | <time> | resume]
 vibespace-team resume <member>
 vibespace-team archive <member> [--force] [--with-questions]
-vibespace-team spent [<member>] [--since <time>] [--by task,account,model,day,starter] [--turns [--limit <n>]]
+vibespace-team spent [<member>] [--since <time>] [--by label,task,account,model,day,starter] [--turns [--limit <n>]]
 vibespace-team show [<member>] --use [--json]
 vibespace-team give <member> (<what> | --sharing)
 vibespace-team take <member> (<what> [--not] | --no-sharing)
@@ -196,6 +200,35 @@ with the name of who had it, and you give it on. `task later` puts one off witho
 
 Refusals: `no_task`, `no_right` (who may is in the words), `own_work` (you made it yourself), `not_in` (it was not handed in yet),
 `not_yours`, `not_free`, `has_it`, `task_over`, `no_row` and `row_taken` (of `--row`), `text_missing`, `text_too_long` (8,000 characters).
+
+## Labels
+
+A label is a name that conversations stand under, one at a time, changed at any moment. None exists until somebody makes it, and a team
+needs none.
+
+**When one is worth making.** When several conversations, at once or one after another, look after the same thing, and whoever comes later
+would look for them under that name. What is done and used there stays under it for good (`spent --by label`, each label with all that
+stands below it). So name it after what it looks after, not after a model, a bound or a day.
+
+**A lead of its own** (`label lead "<label>" "<member>"`) is worth its turns when questions and results would all pass through you though
+somebody in it could decide them. That one stays a conversation of the label. In it, and in every label below it, it may what you may in
+the whole team: open, stop, archive, set and move conversations, give and judge tasks, answer questions, make labels below its own and name
+their leads, and give rights over those people. Nothing outside it, nothing over itself or over whoever leads above it. Who leads its own
+label, where that stands and its end are said from above. It does not speak first to the user unless that was given to it (`manage:report`).
+
+**Who gives you work, and to whom things go.** Your lead is the nearest one above you: the lead of your label, else of the one above that,
+else of the team. What you hand in lies with that one, and so does what you ask with `vibespace-ask`. A task can be put to a label
+(`task new "…" --to "<label>"`): its lead gives it out.
+
+**What moves and what stays.** Under another label a conversation follows what is said there from then on; what it did and used stays where
+it was done. A right that a label's lead gave was given from that place: it stands when another one leads there, and goes with the label.
+`open` without `--label` puts the new one under the label of whoever opens it; the team's lead opens under none.
+
+`join` takes the people and the labels below it over to another label; the past stays under the old name. `away` is for one that holds
+nobody any more. Who made, moved or led one, and by which right, stands in the book: `vibespace-why team:label --of <member>`.
+
+Refusals: `no_label`, `name_taken` (the words say how to join the two), `name_missing`, `name_too_long` (60 characters), `circle` (it would
+stand below itself), `not_empty`, `leads_one` (one leads one label), `stands_there`, `no_right` (who may is in the words).
 
 ## Questions
 

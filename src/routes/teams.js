@@ -12,8 +12,10 @@
  *   GET    /api/teams/:id/among    ?before=&limit= what they say to each other, of all their rooms, by time → { records, more }
  *   POST   /api/teams/:id/say      { to: [<session key>], text, pictures? } what the person writes, typed in the chat of each → { ok, id, sent, not: [{ key, code, error }] }
  *   GET    /api/teams/:id/chart    who deals with whom and who manages whom, laid out by the hub for a wide window, or with ?form=tall for a narrow one: where each card stands, the way of each line, the counts of seven days without a word of them (src/server/team-chart.js)
- *   GET    /api/teams/:id/tasks    ?tz= the tasks that are open, how many were taken a day; ?day= / ?q= / ?who= the finished ones (src/server/team-tasks.js) → { at, lead, tasks: [{ id, name, by, state, since, waits?, left?, back?, till? }], days: [{ day, n }] }; …/tasks/:task one whole: { task, text, life, result? }
- *   POST   /api/teams/:id/tasks    { text, to: <session key> | null } → { ok, id }; …/tasks/:task { to } | { add } | { off } | { take: a line } | { back: a word } | { drop: true } → { ok, … }
+ *   GET    /api/teams/:id/tasks    ?tz= the tasks that are open, how many were taken a day; ?day= / ?q= / ?who= / ?label= (its id: with all that stand below it) the finished ones (src/server/team-tasks.js) → { at, lead, tasks: [{ id, name, by, state, since, waits?, left?, back?, till? }], days: [{ day, n }] }; …/tasks/:task one whole: { task, text, life, result? }
+ *   POST   /api/teams/:id/tasks    { text, to: <session key> | null, label: <label id>, whose lead gives it out } → { ok, id }; …/tasks/:task { to } | { label } | { add } | { off } | { take: a line } | { back: a word } | { drop: true } → { ok, … }
+ *   POST   /api/teams/:id/labels    { name, for?, up? } → { ok, id }: a label is made · PATCH …/labels/:label { name?, for?, up?, lead?, join?, why? }: one of them is changed, `up` and `lead` null = none · DELETE …/labels/:label: put away (src/server/team-labels.js)
+ *   POST   /api/teams/:id/label     { members: [<session key>], to: <label id> | null } | { members, name: one that is made where it is not there } → { ok, id, moved }: who stands under which
  *   GET    /api/teams/:id/uses?member=<session key>   what that one may use, each thing with by whom, what is kept from it, what it shares (src/server/team-gives.js)
  *   POST   /api/teams/:id/uses     { member, act: 'cut' | 'keep' | 'let' | 'shares' | 'shares_nothing', what? } → { ok, …, still, lost, raw? }: `still` = by whom it may use the thing all the same · `lost` = who else has it no more by that · `raw` = one chat is kept from it, and the raw API of the account reaches it
  *   POST   /api/teams/:id/rights   { member, rights: [{ act, over: 'team' | [<session key> | 'own'], pass? }], base } → { ok, rows, stamp, by, fell? }: all that one may do to the others from the lead's place; another stamp stands = `list_changed`
@@ -31,9 +33,9 @@
 const { personVerdict } = require('./vault.js');
 const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its second form, for the seven looks (the head of this file)
 
-const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, no_task: 404, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
+const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, no_task: 404, no_label: 404, label_missing: 400, name_missing: 400, name_too_long: 400, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current() }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current(), labels = () => null }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -71,13 +73,21 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   // ITS TASKS, and what the person does with one. What is said to a member by that is typed in its chat, as any word of the person's
   const work = (does2) => async (...a) => { const T = tasks(); return T ? does2(T, ...a) : { ok: false, code: 'not_ready', why: 'the tasks of the teams are not up yet: ask again in a moment' }; }, text1 = (v) => (typeof v === 'string' ? v : '');
   const typed = (team, req) => async (key, text) => { const s = said(); return s ? s.write({ team, to: [key], text, by: pressOfReq(req) }) : { ok: false, why: 'the message groups are not up yet' }; };
-  app.get('/api/teams/:id/tasks', look(work((T, id, _, req) => T.list(id, { tz: text1(req.query.tz), day: text1(req.query.day), q: text1(req.query.q), who: text1(req.query.who) }))));
+  app.get('/api/teams/:id/tasks', look(work((T, id, _, req) => T.list(id, { tz: text1(req.query.tz), day: text1(req.query.day), q: text1(req.query.q), who: text1(req.query.who), label: text1(req.query.label) }))));
   app.get('/api/teams/:id/tasks/:task', look(work((T, id, _, req) => T.one(id, String(req.params.task || '')))));
-  app.post('/api/teams/:id/tasks', person(work((T, id, b, req) => T.act(id, 'you', 'new', { text: text1(b.text), to: text1(b.to) || null, says: typed(id, req) }))));
+  app.post('/api/teams/:id/tasks', person(work((T, id, b, req) => T.act(id, 'you', 'new', { text: text1(b.text), to: text1(b.to) || null, lid: text1(b.label) || null, says: typed(id, req) }))));
   app.post('/api/teams/:id/tasks/:task', person(work((T, id, b, req) => {
-    const DO = [['to', 'give', { to: text1(b.to) }], ['add', 'add', { to: text1(b.add) }], ['off', 'off', { to: text1(b.off) }], ['take', 'accept', { text: text1(b.take) }], ['back', 'back', { text: text1(b.back) }], ['drop', 'drop', {}], ['later', 'later', { till: text1(b.later) }], ['again', 'again', {}]].filter(([k]) => b[k] !== undefined && b[k] !== null);
-    return DO.length === 1 ? T.act(id, 'you', DO[0][1], { ids: String(req.params.task || ''), why: text1(b.why), ...DO[0][2], says: typed(id, req) }) : { ok: false, code: 'bad_args', why: 'say one thing to do with the task: to, add, off, take, back, later, again or drop' };
+    const DO = [['to', 'give', { to: text1(b.to) }], ['label', 'give', { lid: text1(b.label) || null }], ['add', 'add', { to: text1(b.add) }], ['off', 'off', { to: text1(b.off) }], ['take', 'accept', { text: text1(b.take) }], ['back', 'back', { text: text1(b.back) }], ['drop', 'drop', {}], ['later', 'later', { till: text1(b.later) }], ['again', 'again', {}]].filter(([k]) => b[k] !== undefined && b[k] !== null);
+    return DO.length === 1 ? T.act(id, 'you', DO[0][1], { ids: String(req.params.task || ''), why: text1(b.why), ...DO[0][2], says: typed(id, req) }) : { ok: false, code: 'bad_args', why: 'say one thing to do with the task: to, label, add, off, take, back, later, again or drop' };
   })));
+  const tagged = (does2) => async (...a) => { const L = labels(); return L ? does2(L, ...a) : { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' }; }, withId = (r) => (r && r.ok && r.label ? { ...r, id: r.label.id } : r);
+  app.post('/api/teams/:id/labels', person(tagged(async (L, id, b) => withId(await L.act(id, 'you', 'new', { name: text1(b.name), for: text1(b.for), ...(b.up === undefined ? {} : { up: b.up === null ? null : text1(b.up) }), why: text1(b.why) })))));
+  app.patch('/api/teams/:id/labels/:label', person(tagged(async (L, id, b, req) => {
+    const label = String(req.params.label || ''), DO = [['join', () => ({ verb: 'join', into: text1(b.join) })], ['lead', () => ({ verb: 'lead', lead: b.lead === null ? null : text1(b.lead) })], ['up', () => ({ verb: 'move', up: b.up === null ? null : text1(b.up) })], ['back', () => ({ verb: 'back' })]].filter(([k]) => b[k] !== undefined), words = b.name !== undefined || b.for !== undefined;
+    if (DO.length + (words ? 1 : 0) !== 1) return { ok: false, code: 'bad_args', why: 'say one thing to change: its name and what it is for, up, lead, join or back' }; const { verb, ...what } = words ? { verb: 'rename', name: text1(b.name), for: text1(b.for) } : DO[0][1](); return withId(await L.act(id, 'you', verb, { label, ...what, why: text1(b.why) }));
+  })));
+  app.delete('/api/teams/:id/labels/:label', person(tagged(async (L, id, b, req) => withId(await L.act(id, 'you', 'away', { label: String(req.params.label || ''), why: text1(b.why) })))));
+  app.post('/api/teams/:id/label', person(tagged(async (L, id, b) => withId(await L.move(id, 'you', { keys: Array.isArray(b.members) ? b.members.filter((k) => typeof k === 'string').slice(0, 200) : [], to: b.name ? text1(b.name) : b.to ? text1(b.to) : null, make: !!b.name, why: text1(b.why) })))));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));
   app.get('/api/teams/:id/told', look((id, _, req) => teams.told(id, { member: req.query.member })));

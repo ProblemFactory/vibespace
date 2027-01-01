@@ -9,17 +9,18 @@
 const TR = require('./team-record.js');
 const RIGHTS = require('./team-rights.js');
 const GM = require('./grant-model.js');
-const { K, TEAM_HEADS } = require('./trail.js');
+const LAB = require('./team-labels.js'), TREE = require('./team-tree.js');
+const { K, TEAM_HEADS, partsOf } = require('./trail.js');
 const { sameConversation } = require('./task-membership.js');
 
 /** EVERY FIELD OF THE RECORD, AND OF A MEMBER'S ROW IN IT: the head of the keys that say it, or why no line does. One that is not here is red (test-architecture §116) */
 const FIELDS = Object.freeze({
-  lead: 'lead', limits: 'limit', manage: 'right', notFor: 'not', folders: 'team-folder', seen: 'team-settings', members: 'told',   // (of a member's row: MEMBER)
+  lead: 'lead', limits: 'limit', manage: 'right', notFor: 'not', folders: 'team-folder', seen: 'team-settings', labels: 'label', members: 'told',   // (of a member's row: MEMBER)
   follows: 'NONE what is owed still after a chat was cleared: the grants say it as it is paid', making: 'NONE a team that is not whole yet', room: 'NONE what its lead was told of the room that is left',
   asks: 'NONE which request of a member waits with whom: the answer to one is a line of its own, where it goes to that program (src/server/mode-notes.js noteAnswer)',
 });
 const MEMBER = Object.freeze({
-  told: 'told', held: 'hold', key: 'NONE it stands in every key', for: 'NONE words about a member, no right', by: 'NONE who opened it: the line of its place in the Task Group says that',
+  told: 'told', held: 'hold', lid: 'under', key: 'NONE it stands in every key', for: 'NONE words about a member, no right', by: 'NONE who opened it: the line of its place in the Task Group says that',
   mode: 'NONE the mode it runs in is an act of its own (src/server/mode-notes.js)', modeAt: 'NONE the line of that mode has its time', at: 'NONE the line has its time', goneOn: 'NONE its window went on as another conversation: the line of the clear says it', goneAt: 'NONE the same',
   outAt: 'NONE when the archive took it out: its place in the Task Group has that line', hadBy: 'NONE who had opened it, kept while it is away', stays: 'NONE from when to when it was there before: its place in the Task Group has those lines',
 });
@@ -29,7 +30,7 @@ const bare = (x) => String(x).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 11
 const convOf = (k) => GM.keyFromSessionKey(String(k)) || bare(k);
 /** …in the middle of a key, where no `|` may stand */
 const mid = (k) => convOf(k).replace(/\|/g, '/');
-const giverOf = (by) => (by === null ? 'lead' : mid(by)), overOf = (x) => (x === TR.OWN || x === 'team' ? x : mid(x));
+const giverOf = (by) => (by === null ? 'lead' : LAB.isPlace(by) ? by : mid(by)), overOf = (x) => (x === TR.OWN || x === 'team' ? x : mid(x));
 /** the keys of one row of rights: one for each one it is over; an act done to nobody has one, over nobody */
 const keysOf = (T, r) => { const over = TR.TO_NOBODY.includes(r.act) ? [''] : r.over === 'team' ? ['team'] : r.over; return over.map((x) => K.right(T, r.act, giverOf(r.by), mid(r.to), x === '' ? '' : overOf(x))); };
 const notKey = (T, r) => K.not(T, mid(r.key), r.shares === false ? 'shares' : r.all ? 'all' : `${r.door}|${bare(r.resource)}`);
@@ -49,6 +50,9 @@ function rowsOf(led, T) {
     if (m.told) out.push([K.told(T, mid(m.key)), m.told.off ? { off: true } : { only: m.told.only.length, mark: markOf(m.told.only) }, 0, '']);
     if (m.held) out.push([K.hold(T, mid(m.key)), { until: m.held.until, how: m.held.how, at: m.held.at }, m.held.at, who(m.held.by)]);
   }
+  // …the labels: each by its own id, whoever leads it, and who stands under which (src/team-labels.js)
+  for (const l of r.labels || []) { out.push([K.label(T, l.id), { name: l.name, up: l.up, ...(l.away ? { away: true } : {}) }, l.at, l.by === null ? 'user' : 'agent']); if (l.lead) out.push([K.labelLead(T, l.id, mid(l.lead)), true, 0, '']); }
+  for (const m of r.members) if (m.lid) out.push([K.under(T, mid(m.key)), m.lid, 0, '']);
   for (const f of r.folders) out.push([K.teamFolder(T, bare(f)), true, 0, 'user']);
   for (const s of r.seen) out.push([K.teamSettings(T, s.agent, bare(s.folder)), bare(s.is).slice(0, 80), s.at, 'user']);
   return out;
@@ -65,8 +69,21 @@ const cameOutOf = (k, sets) => { const five = (x) => x.split('|').slice(0, 5).jo
 function usedFor(team, here, T, me, act, { on = null, passes = false } = {}) {
   if (!me || !team) return [];
   const S = RIGHTS.standing(team, here), who = S.at(me); if (!who) return []; if (who === S.lead) return [K.lead(T, mid(S.lead))];
-  const to = on ? S.at(on) : null, reach = (r) => !to || r.now.includes(to);
+  const to = on ? S.at(on) : null, own = S.places.find((p) => p.lead === who && LAB.ACTS.includes(act) && (!to || p.reach.includes(to))); if (own) return [K.labelLead(T, own.id, mid(who))]; const reach = (r) => !to || r.now.includes(to);
   return S.rowsOf(who).filter((r) => r.act === act && reach(r) && (!passes || r.pass)).flatMap((r) => keysOf(T, { ...r, to: who, over: !to || r.over === 'team' ? r.over : r.over.filter((x) => (x === TR.OWN ? S.openedBy(who).includes(to) : sameConversation(x, to))) }));
 }
 
-module.exports = { cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey };
+/** SINCE WHEN WHOEVER LEADS A LABEL HAS SOMEBODY THERE. `near`: the last word on who is in the team, who stands under which label, and on the labels, `n`: the line that made this one its lead → the key of the line that brought the first of those who are there now, where that came later | null */
+function firstUnder(T, tree, place, who, near, n) {
+  const line = (k) => near.find((x) => x.k === k && x.set.to !== null && (partsOf(k).head !== 'label' || !x.set.from || x.set.from.up !== x.set.to.up)), path = (id) => TREE.pathOf(tree, id);
+  const since = place.reach.filter((k) => k !== who).map((k) => { const ids = path(LAB.lidOf(tree, k)); return [K.in(T, mid(k)), K.under(T, mid(k)), ...ids.slice(0, ids.indexOf(place.id)).map((id) => K.label(T, id))].map(line).filter(Boolean).sort((a, b) => b.line.n - a.line.n)[0]; });
+  const first = since.some((x) => !x) ? null : since.sort((a, b) => a.line.n - b.line.n)[0]; return first && first.line.n > n ? first.k : null;
+}
+/** …and the line by which the last one went from there, from the team, or with the label it stood under → its key | null */
+function leftUnder(T, tree, place, cid, near) {
+  const inIt = (id) => !!id && !!TREE.byId(tree, id) && TREE.isIn(tree, id, place.id), head = (x) => partsOf(x.k).head;
+  const stood = (c) => near.some((x) => x.k === K.under(T, c) && inIt(x.set.to));
+  const went = near.filter((x) => !(x.line.by.kind === 'hub' && x.line.by.id === 'clear') /* (a cleared chat took nobody away: its next conversation stands there) */ && (head(x) === 'in' ? x.set.to === null && partsOf(x.k).rest !== cid && stood(partsOf(x.k).rest) : head(x) === 'under' ? x.k !== K.under(T, cid) && inIt(x.set.from) && !inIt(x.set.to) : head(x) === 'label' && !!x.set.from && inIt(x.set.from.up) && !(x.set.to && inIt(x.set.to.up)))); return went.length ? went.sort((a, b) => b.line.n - a.line.n)[0].k : null;
+}
+
+module.exports = { firstUnder, leftUnder, cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey };

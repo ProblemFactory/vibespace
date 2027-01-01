@@ -29,6 +29,7 @@
 const fs = require('fs');
 const path = require('path');
 const L = require('../turn-lines.js');
+const { sameConversation } = require('../task-membership.js');
 const { turnOf, turnKnown, unread } = require('./turn-facts.js');
 const { readWhole } = require('../read-exact.js');
 const HEARD = require('./heard-marks.js');   // what was said while no hub listened is heard as a chat is taken up
@@ -389,7 +390,9 @@ function wire({ dataDir, usageHistory, getTasks = () => null, placeOf = PLACE_OF
   const tasks = () => { try { return getTasks(); } catch { return null; } }, keyOf = (sid, s) => `${(s && s.backend) || 'claude'}:${sid}`;
   const teams = (id) => { const tk = tasks(); return tk ? tk.teamsWith(id) : []; }, mask = (t) => require('../agent-output-belt.js').maskForSink(t, { dataDir, message: true });
   return install(create({
-    dir: path.join(dataDir, 'usage-history'), usageHistory, placeOf,
+    dir: path.join(dataDir, 'usage-history'), usageHistory,
+    // the label of its team that the conversation stands under as the turn begins (src/team-labels.js): the turn stays there, wherever it is moved later
+    placeOf: placeOf === PLACE_OF ? (sid, s) => { const key = keyOf(sid, s), T = teams(key)[0], team = T && tasks().ledOf(T), m = team && team.labels && team.members.find((r) => r.lid && sameConversation(r.key, key)), l = m && team.labels.find((x) => x.id === m.lid && !x.away); return { label: l ? { id: l.id, name: String(mask(l.name)).slice(0, L.NAME_MAX) } : null, under: null, pay: null }; } : placeOf,
     mask,
     sameTeam: (a, b) => { const of = teams(b); return of.length > 0 && teams(a).some((x) => of.includes(x)); },
     taskOf: (sid, s) => { const T = require('./team-tasks.js').current(), own = T ? T.taskOf(keyOf(sid, s)) : null; if (own) return own.name ? { ...own, name: String(mask(own.name)).slice(0, L.NAME_MAX) } : own; const tk = tasks(), l = tk ? tk.claimsOf(keyOf(sid, s)) : []; return l.length === 1 ? { id: l[0].id, group: l[0].group, name: String(mask(String(l[0].text || ''))).slice(0, L.NAME_MAX) } : l.length ? { id: 'several' } : null; },

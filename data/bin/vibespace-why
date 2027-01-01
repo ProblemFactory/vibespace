@@ -4,7 +4,7 @@
 //   vibespace-why mode                the permission mode
 //   vibespace-why group:<id>          how you come to be in that Task Group
 //   vibespace-why manage:<right>      a right inside your team, over its members
-//   vibespace-why team:lead           who leads your team; also team:limits, team:hold, team:material
+//   vibespace-why team:lead           who leads your team; also team:label, team:limits, team:hold, team:material
 //   … --of <member>                   of a member of your team whose rights you may see (its lead: everybody's)
 // The hub answers (src/routes/why.js, src/server/why.js): it asks the door whether the right holds now, and reads its book of decisions for who and when.
 const CC = (() => {
@@ -18,7 +18,7 @@ const USAGE = `usage: where a right comes from: who gave it, when, and by which 
   vibespace-why mode [--of <member>] [--json]         the permission mode you run in, and what was answered for good on your cards
   vibespace-why group:<id> [--of <member>] [--json]   how you come to be in that Task Group
   vibespace-why manage:<right> [--of <member>]        a right inside your team, over its members: manage:open, manage:stop, …
-  vibespace-why team:lead | team:limits | team:hold | team:material   who leads your team, its limits, whether you are on hold, what you are told of its material: and who decided it
+  vibespace-why team:lead | team:label | team:limits | team:hold | team:material   who leads your team, under which label you stand, its limits, whether you are on hold, what you are told of its material: and who decided it
   --of <member>: a member of your team whose rights you may see, by its name or its id; the lead may ask of everybody. It only reads, and changes nothing.`;
 
 /** a command line → { body, json } | { error } | { help } */

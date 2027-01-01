@@ -498,6 +498,8 @@ const I_RECV = {
   'src/server/browser-goes-on.js|step': ['session', 'row B-8656 (part three): one step of a window\'s browser, { key, from, to, at }: the one field a sink reads is `from`, the id of the conversation it stood for before, cut to 8 characters in the journal line that says it stays that one\'s; no record\'s text'],
   'src/server/team-room-watch.js|e': ['error', 'what room a team has left could not be looked at, or the turn for it was not begun — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/team-task-book.js|other.have[0]': ['words', 'the NAME of the member who has a task, in the refusal that tells another one of the same team whom to ask; never a word of a message or of the task'],
+  'src/team-labels.js|l': ['words', 'the NAME of a label of a team, in the refusal of an act on that label, to whoever asked for it in that team; never a word of a message'],
+  'src/team-labels.js|has': ['words', 'the NAME of the label that a conversation leads already, in the refusal to let it lead another one'],
   'src/server/hold-card.js|e': ['error', 'who is on hold in a team could not be shown in For you — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/team-hold.js|e': ['error', 'a team\'s hold, or its end, that could not be written into the group\'s record of what was done — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],
   'src/server/turn-facts.js|e': ['error', 'whoever waited for a turn\'s end and failed as it was told that none runs — the Error\'s CODE, else its class NAME, else «an error», in the journal; never its message'],

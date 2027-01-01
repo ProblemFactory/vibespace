@@ -15,7 +15,7 @@ const T = require('../trail.js'), { K, partsOf, safeKey } = T;
 const W = require('../why-words.js');
 const GM = require('../grant-model.js');
 const RIGHTS = require('../team-rights.js');
-const TR = require('../team-record.js'), TT = require('../trail-team.js');
+const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), { TO_NOBODY } = TR;
 const { SAME } = require('./team-manage.js');
 const { modeNotRead } = require('../resume-continuity.js');
 const { conversationOf, sameConversation } = require('../task-membership.js');
@@ -98,7 +98,9 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
   // ── the book, and the two put together ──
   /** roads with keys → roads with their lines. A road that leans on the doors (`own`: a share) goes as far as whoever acted there, behind VibeSpace's own steps, for the doors lead on from that one; any other goes as far as the book leads. `door`: of which thing the answer is */
   function laid(roads, a, V, subject = '', door = '') {
-    const out = [], put = (road, s) => { const on = nowIn(a, s.line), env = { ...V, day, when, subject, door, about: (k) => V.about(k, on) }, began = s.k ? a.begun[STORE[partsOf(s.k).head]] || null : null, x = W.sentenceOf(s, { ...env, began, call: (id, name) => V.call(on(id), name) }); road.push(publicOf(s, x, V, a)); };
+    /** a label of a team, as it is called now (src/team-labels.js) */
+    const label = (id) => { const tk = tasks(); for (const T of tk ? tk.teams({ all: true }) : []) { const l = ((tk.ledOf(T) || {}).labels || []).find((x) => x.id === id); if (l) return `"${belt(l.name, 60)}"`; } return 'a label that is gone'; };
+    const out = [], put = (road, s) => { const on = nowIn(a, s.line), env = { ...V, label, day, when, subject, door, about: (k) => V.about(k, on) }, began = s.k ? a.begun[STORE[partsOf(s.k).head]] || null : null, x = W.sentenceOf(s, { ...env, began, call: (id, name) => V.call(on(id), name) }); road.push(publicOf(s, x, V, a)); };
     // (a cleared chat: the very key it carried on, with one other name in it. That one is «the conversation before it», and no other one that stands in such a line)
     for (const x of Object.values(a.walks).flat()) if (x.line && x.line.by.kind === 'hub' && x.line.by.id === 'clear') { const its = T.idsIn(x.set.k), on = nowIn(a, x.line); for (const k of x.line.under || []) { const had = T.idsIn(k), i = had.findIndex((id, j) => id !== its[j]); if (i < 0 || had.length !== its.length || T.withId(k, had[i], its[i]) !== x.set.k) continue; const was = on(had[i]), is = V.before.get(on(its[i])) || on(its[i]); if (was !== is) V.before.set(was, is); } }
     for (const r of roads) {
@@ -200,8 +202,11 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
     const me = V.call(idOf(F)), tk = tasks(), id = tk.teamsWith(F.key)[0] || null, said = word.replace(/^manage:/i, '').trim().toLowerCase(), act = Object.hasOwn(SAME, said) ? SAME[said] : said; if (!id) return no('no_team', `${me} ${are(me)} in no team, and such a right is one inside a team`);
     const team = tk.ledOf(id), S = RIGHTS.standing(team, tk.get(id).sessions || []), is = S.at(F.key), cid = TT.mid(F.key), does = RIGHTS.DOES[act], may = does ? S.has(is, act) : null, thing = `manage:${act}`; if (!does) return no('no_such_thing', `there is no right "${belt(said, 40)}" in a team: ${Object.keys(RIGHTS.DOES).map((a) => `manage:${a}`).join(', ')}`);
     const over = (word1) => `${does}${/(?:of|to|from|about|with|archive)$/.test(does) ? ` ${word1}` : ''} in ${V.group(id)}`, leads = { depth: 0, head: 'whoever leads a team has that right' };
+    // …by the label that it leads (src/team-labels.js): `own`, over whoever else stands in it
+    const here = tk.get(id).sessions || [], own = is && is !== S.lead && LAB.ACTS.includes(act) ? S.places.find((p) => p.lead === is) || null : null, byOwn = () => [{ depth: 0, head: 'whoever leads a label of a team has that right in it' }, { depth: 1, k: K.labelLead(id, own.id, cid) }], under = async () => read([[{ k: K.labelLead(id, own.id, cid) }]], { whole: [`in|${id}|`, `under|${id}|`, `label|${id}|`], me: cid });
     if (may) {
-      const roads = is === S.lead ? [[leads, { depth: 1, k: K.lead(id, cid) }]] : S.rowsOf(is).filter((r) => r.act === act).flatMap((r) => TT.keysOf(id, { ...r, to: is })).slice(0, ROADS_MAX).map((k) => [{ depth: 0, k }]), L = is === S.lead || !S.lead ? '' : K.lead(id, TT.mid(S.lead)), a = await read(L ? [...roads, [{ depth: 0, k: L }]] : roads); if (!a.ok) return a;
+      let mine1 = []; if (own && (TO_NOBODY.includes(act) || own.reach.some((x) => x !== is))) { const x = await under(); if (!x.ok) return x; const l = (x.walks[safeKey(K.labelLead(id, own.id, cid))] || [])[0], first = l && l.line && !TO_NOBODY.includes(act) ? TT.firstUnder(id, LAB.treeOf(team, here, sameConversation), own, is, x.near, l.line.n) : null; mine1 = [[...byOwn(), ...(first ? [{ depth: 1, k: first }] : [])]]; }
+      const roads = is === S.lead ? [[leads, { depth: 1, k: K.lead(id, cid) }]] : [...mine1, ...S.rowsOf(is).filter((r) => r.act === act).flatMap((r) => TT.keysOf(id, { ...r, to: is })).slice(0, ROADS_MAX).map((k) => [{ depth: 0, k }])], still = !!team.labels && !!RIGHTS.standing({ ...team, lead: null }, here).has(is, act) /* (from a label's place it holds while nobody leads the team as well) */, L = is === S.lead || !S.lead ? '' : still ? '' : K.lead(id, TT.mid(S.lead)), a = await read(L ? [...roads, [{ depth: 0, k: L }]] : roads); if (!a.ok) return a;
       // (while nobody led the team it gave nothing, nor over whoever led it: the act that made this one the lead gave it back, where no road names that act already)
       const led = L ? (a.walks[safeKey(L)] || [])[0] : null, past = led && led.line ? led.line.sets.filter((s) => partsOf(s.k).head === 'lead' && s.to === null).map((s) => nowIn(a, led.line)(partsOf(s.k).rest)) : [], over1 = S.rowsOf(is).filter((r) => r.act === act);
       const n = led && led.line && !led.line.old && !led.line.found && led.set.to !== null && (!past.length || (over1.length && over1.every((r) => Array.isArray(r.over) && r.over.length && r.over.every((k) => past.includes(TT.mid(k)))))) ? led.line.n : 0, rows = roads.map((r) => a.walks[safeKey(r[r.length - 1].k)] || []);
@@ -209,22 +214,24 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
       return { thing, holds: true, title: `${thing}: ${me} may ${over('others')}`, roads: laid(roads, a, V, me) };
     }
     // nobody leads: what it was given stands, and gives nothing till somebody does
+    /** …by its label, in which nobody else stands now: who let it lead there, and how the last one went (`x`: what the book says of who is in the team, and of its labels) */
+    const empty = (x) => { const left = own ? TT.leftUnder(id, LAB.treeOf(team, here, sameConversation), own, cid, x.near) : null; return own ? [[...byOwn(), { depth: 1, head: 'nobody else stands in that label now' }, ...(left ? [{ depth: 2, k: left, ended: true }] : [])]] : []; };
     const has = S.lead ? [] : S.rowsOf(is).filter((r) => r.act === act).flatMap((r) => TT.keysOf(id, { ...r, to: is })).slice(0, ROADS_MAX);
     if (has.length) {
-      const x = await read([], { whole: [`lead|${id}|`], me: cid }); if (!x.ok) return x; const gone = x.near.filter((n) => n.set.to === null).sort((p, q) => q.line.n - p.line.n)[0], roads = has.map((k) => [{ depth: 0, k }, { depth: 1, head: 'nobody leads the team now, so nobody has a right in it until somebody does' }, ...(gone ? [{ depth: 2, k: gone.k, ended: true }] : [])]), b = await read(roads);
+      const x = await read([], { whole: [`lead|${id}|`, ...(own ? [`in|${id}|`, `under|${id}|`, `label|${id}|`] : [])], me: cid }); if (!x.ok) return x; const gone = x.near.filter((n) => partsOf(n.k).head === 'lead' && n.set.to === null).sort((p, q) => q.line.n - p.line.n)[0], roads = [...empty(x), ...has.map((k) => [{ depth: 0, k }, { depth: 1, head: team.labels ? 'nobody leads the team now, so what hangs on its lead gives nothing until somebody does' : 'nobody leads the team now, so nobody has a right in it until somebody does' }, ...(gone ? [{ depth: 2, k: gone.k, ended: true }] : [])])], b = await read(roads);
       return b.ok ? { thing, holds: false, title: `${thing}: ${me} may not ${over('anybody')} now`, roads: laid(roads, b, V, me) } : b;
     }
     // …or it reaches nobody: whoever it is over is in the team no more, or leads it. One that it had besides, and that went since, comes first
     const mine = S.lead && is !== S.lead ? S.rowsOf(is).filter((r) => r.act === act) : [], keys = is && is === S.lead ? [K.lead(id, cid)] : mine.flatMap((r) => TT.keysOf(id, { ...r, to: is })).slice(0, ROADS_MAX);
-    if (keys.length) {
-      const all = is === S.lead || mine.some((r) => r.over === 'team'), whom = new Set(mine.flatMap((r) => (Array.isArray(r.over) ? r.over : [])).map((k) => TT.mid(k))), x = await read([], { near: [`right|${id}|${act}|`], whole: [`in|${id}|`], me: cid }); if (!x.ok) return x;
-      const last = (fn) => x.near.filter((n) => n.set.to === null && fn(n)).sort((p, q) => q.line.n - p.line.n)[0], gone = last((n) => partsOf(n.k).head === 'in' && partsOf(n.k).rest !== cid && (all || whom.has(partsOf(n.k).rest))), went = last((n) => n.k.split('|')[4] === cid && !(n.line.by.kind === 'hub' && CARRIES.includes(n.line.by.id)));
-      const stand = keys.map((k) => [...(is === S.lead ? [leads] : []), { depth: is === S.lead ? 1 : 0, k }, { depth: 1, none: 'alone' }, ...(gone ? [{ depth: 2, k: gone.k, ended: true }] : [])]), roads = [...(went && went.line.n > (gone ? gone.line.n : 0) - 1 ? [[{ depth: 0, k: went.k, ended: true }]] : []), ...stand], b = await read(roads);
+    if (keys.length || own) {
+      const all = is === S.lead || mine.some((r) => r.over === 'team'), whom = new Set(mine.flatMap((r) => (Array.isArray(r.over) ? r.over : [])).map((k) => TT.mid(k))), x = await read([], { near: [`right|${id}|${act}|`, ...(LAB.ACTS.includes(act) ? [`label-lead|${id}|`] : [])], whole: [`in|${id}|`, ...(own ? [`under|${id}|`, `label|${id}|`] : [])], me: cid }); if (!x.ok) return x;
+      const last = (fn) => x.near.filter((n) => n.set.to === null && fn(n)).sort((p, q) => q.line.n - p.line.n)[0], gone = last((n) => partsOf(n.k).head === 'in' && partsOf(n.k).rest !== cid && (all || whom.has(partsOf(n.k).rest))), went = last((n) => (partsOf(n.k).head === 'label-lead' || n.k.split('|')[4] === cid) && !(n.line.by.kind === 'hub' && CARRIES.includes(n.line.by.id)));
+      const stand = keys.map((k) => [...(is === S.lead ? [leads] : []), { depth: is === S.lead ? 1 : 0, k }, { depth: 1, none: 'alone' }, ...(gone ? [{ depth: 2, k: gone.k, ended: true }] : [])]), roads = [...(went && went.line.n > (gone ? gone.line.n : 0) - 1 ? [[{ depth: 0, k: went.k, ended: true }]] : []), ...empty(x), ...stand], b = await read(roads);
       return b.ok ? { thing, holds: false, title: `${thing}: ${me} may not ${over('anybody')} now`, roads: laid(roads, b, V, me) } : b;
     }
     // it may not. What it had once, by the book: the last right that went, or that it led the team
-    const a = await read([], { near: [`right|${id}|${act}|`, `lead|${id}|`], me: cid }); if (!a.ok) return a;
-    const went = a.near.filter((n) => n.set.to === null && (partsOf(n.k).head === 'lead' || n.k.split('|')[4] === cid)).sort((p, q) => q.line.n - p.line.n)[0]; if (!went) return no('no_such_thing', `${me} may not ${over('anybody')}, and this record has no line that ${me} ever could`);
+    const a = await read([], { near: [`right|${id}|${act}|`, `lead|${id}|`, ...(LAB.ACTS.includes(act) ? [`label-lead|${id}|`] : [])], me: cid }); if (!a.ok) return a;
+    const went = a.near.filter((n) => n.set.to === null && (['lead', 'label-lead'].includes(partsOf(n.k).head) || n.k.split('|')[4] === cid)).sort((p, q) => q.line.n - p.line.n)[0]; if (!went) return no('no_such_thing', `${me} may not ${over('anybody')}, and this record has no line that ${me} ever could`);
     const roads = [[...(partsOf(went.k).head === 'lead' ? [leads] : []), { depth: partsOf(went.k).head === 'lead' ? 1 : 0, k: went.k, ended: true }]], b = await read(roads); return b.ok ? { thing, holds: false, title: `${thing}: ${me} may not ${over('anybody')} now`, roads: laid(roads, b, V, me) } : b;
   }
   /** WHAT WAS DECIDED OF ITS TEAM, AND OF IT THERE (`team:lead`, `team:limits`, `team:hold`, `team:material`): who leads and who said so; each limit; whether it is on hold; what it is told of the team's material */
@@ -234,10 +241,11 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
     /** …what stood once and is over: the last line of it, where there is one */
     const over = async (title, near, none, whole = false) => { const a = await read([], { ...(whole ? { whole: near } : { near }), me: cid }); if (!a.ok) return a; const last = a.near.filter((n) => n.set.to === null).sort((p, q) => q.line.n - p.line.n)[0]; return last ? answer1(title, [last.k], { holds: false, ended: true }) : { thing, holds: false, title, roads: [[{ depth: 0, say: none, none: 'not-recorded' }]] }; };
     if (what === 'lead') { const C = team.lead ? V.call(conversationOf(team.lead)) : ''; return team.lead ? answer1(`${C} ${C === 'you' ? 'lead' : 'leads'} ${own}`, [K.lead(id, TT.mid(team.lead))]) : over(`nobody leads ${own} now`, [`lead|${id}|`], W.NONE.line, true); }
+    if (what === 'label') { const m = team.members.find((x) => x.lid && sameConversation(x.key, F.key)), l = m && (team.labels || []).find((x) => x.id === m.lid); return l ? answer1(`${me} ${me === 'you' ? 'stand' : 'stands'} under the label "${belt(l.name, 60)}" of ${own}`, [K.under(id, cid), ...(l.lead ? [K.labelLead(id, l.id, TT.mid(l.lead))] : []), K.label(id, l.id)]) : over(`${me} ${me === 'you' ? 'stand' : 'stands'} under no label of ${own}`, [`under|${id}|`], `this record has no line that ${me} ever did`); }
     if (what === 'limits') return answer1(`the limits of ${own}: at most ${team.limits.most} members`, Object.keys(TT.trailPart(raw, id)).filter((k) => partsOf(k).head === 'limit'));
     if (what === 'hold') { const h = TR.heldOf(raw, tk.get(id).sessions || [], [F.key], Date.now()), late = h ? null : TR.holds(raw).find((x) => sameConversation(x.key, F.key)); if (late) { const r = [[{ depth: 0, k: K.hold(id, cid) }, { depth: 1, none: 'over' }]], a = await read(r); return a.ok ? { thing, holds: false, title: `${me} ${are(me)} on hold no more`, roads: laid(r, a, V, me) } : a; } return h ? answer1(`${me} ${are(me)} on hold ${h.until ? `until ${when(h.until)}` : 'until somebody lifts it'}`, [K.hold(id, cid)]) : over(`${me} ${are(me)} not on hold`, [`hold|${id}|`], `this record has no line that ${me} ever ${me === 'you' ? 'were' : 'was'}`); }
     if (what === 'material') { const c = TR.toldOf(raw, tk.get(id).sessions || [], [F.key]); return c ? answer1(`${me} ${are(me)} told ${c.off ? 'nothing' : 'a part'} of the material of ${own} by ${me === 'you' ? 'yourself' : 'itself'}`, [K.told(id, cid)]) : over(`${me} ${are(me)} told all of the material of ${own}`, [`told|${id}|`], 'nobody chose otherwise by this record'); }
-    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:limits, team:hold, team:material`);
+    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:label, team:limits, team:hold, team:material`);
   }
 
   async function aboutMode(F, V) {

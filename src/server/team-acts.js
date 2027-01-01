@@ -35,6 +35,7 @@ const SPENT = require('./team-spent.js');
 const QUESTIONS = require('./team-questions.js');
 const APPROVALS = require('./team-approvals.js');
 const WORK = require('./team-tasks.js');
+const LABELS = require('./team-labels.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const agentOf = (key) => String(key || '').slice(0, Math.max(0, String(key || '').indexOf(':')));
@@ -121,6 +122,20 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
   const listed = (w) => { const m = w.here.filter((k) => k !== w.team.lead); return m.length ? `its members are ${m.slice(0, 20).map((k) => `${called(k)} (${k})`).join(', ')}${m.length > 20 ? `, and ${m.length - 20} more` : ''}` : 'it has no members yet'; };
 
+  // ── THE LABELS (src/server/team-labels.js) ──
+  const labels = LABELS.create({ tasks, called: (key) => belt(nameNow(key) || key, 80), mask, log });
+  /** whom one leads, and who leads it: the lead of its label, else the team's */
+  const standsAt = (w, key = w.me) => (w.team.labels && labels.placeOf(w.T, key)) || { leads: key === w.team.lead ? 'team' : null, over: [], by: key === w.team.lead ? null : w.team.lead, chain: [], label: null };
+  const labelSaid = (l) => l && { id: l.id, name: belt(l.name, 60), ...(l.for ? { for: belt(l.for, 300) } : {}), ...(l.up ? { up: belt(l.up, 60) } : {}), ...(l.lead ? { lead: l.lead, leadName: belt(nameNow(l.lead) || l.lead, 80) } : {}), ...(l.away ? { away: true } : {}), ...(l.depth ? { depth: l.depth } : {}), ...(l.members ? { members: l.members } : {}) };
+  async function label({ act = '', label: word = null, name = '', for: about = '', under, lead, into = null, why = '' } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w; let who; if (lead !== undefined && !/^none$/i.test(lead)) { const m = memberOf(w, lead); if (!m.ok) return m; who = m.key; } else if (lead !== undefined) who = null; if (act === 'lead' && who === undefined) return no('member_missing', `say who leads it, or none: ${listed(w)}`);
+    const r = await labels.act(w.T, w.me, act, { label: word, name, for: about, ...(under === undefined ? {} : { up: /^none$/i.test(under) ? null : under }), ...(who === undefined ? {} : { lead: who }), into, why }); return r.ok ? { ...r, act, label: labelSaid(r.label), ...(r.into ? { into: labelSaid(r.into) } : {}) } : r;
+  }
+  async function move({ members = '', to = '', why = '' } = {}, caller) {
+    const w = where(caller); if (!w.ok) return w; if (!String(to).trim()) return no('label_missing', 'say where to: --to "<label>", or --to none'); const keys = []; for (const x of Array.isArray(members) ? members : [members]) { const m = memberOf(w, x); if (!m.ok) return m; keys.push(m.key); }
+    const r = await labels.move(w.T, w.me, { keys, to: /^none$/i.test(String(to).trim()) ? null : to, why }); return r.ok ? { ...r, label: labelSaid(r.label) } : r;
+  }
+
   // ── WHAT ONE LETS ANOTHER USE ──
   /** what one had by others of its team goes along with a chat that was cleared (src/server/team-gives.js followOver) */
   const sharesFollow = GIVES.followOver({ tasks, grants: shares.grants, doors: shares.doors, log });
@@ -203,9 +218,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     }
   }
 
-  async function open({ name, for: line, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller) {
+  async function open({ name, for: line, label: under = null, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller) {
     let w = allowed(caller, 'open'); if (!w.ok) return w;
-    const words = partOf(line); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
+    const at0 = labels.forNew(w.T, w.me, under, true); if (!at0.ok) return at0; const words = partOf(line); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
     if (!words) return no('for_missing', 'say with --for, in one line, what this member is for: the person reads it on the team\'s page, and the member is told it as its part');
     if (words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
     // …where the lead works: while it does not run, by what is kept of its end, for its members go on, and one with this right opens others then. What is not said is as it is for whoever ASKS: its own program, and its own folder
@@ -227,14 +242,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
     const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
     if (asked.length) return { ...asked[0], ...(asked[1] ? { why: `${asked[0].why}. Beside that: ${asked[1].why}`, also: asked[1].code } : {}) };
+    const place = labels.forNew(w.T, w.me, under, true); if (!place.ok) return place; const lid = place.lid;   // (behind every wait: that label may have gone, or another one leads it)
     const mine = { T: w.T, webuiId: null }, on = account || G.accountId || ''; coming.add(mine); let stays = false;   // (`on`: the account that was judged. The create reads the settings once more, behind waits of its own, and starts nobody on another one)
     try {
       const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'open')] }, () => verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
+        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word, ...(lid ? { lid } : {}) }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
       log(`${w.T}: ${w.me} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
       const left = folderOf(r.sessionId);   // row B-d4c0: nobody has said yes to what its folder brings
-      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, ...(left ? { folder: left } : {}), name: String(name).trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
+      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, ...(left ? { folder: left } : {}), name: String(name).trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(lid ? { label: belt((labels.shown(w.T) || []).find((l) => l.id === lid)?.name || '', 60) } : {}), ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
     } finally { if (!stays) coming.delete(mine); }
   }
 
@@ -337,7 +353,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** …asked of them: while a file of theirs is not read they throw that by name, and it is a refusal like any other */
   const theirs = async (ask) => { try { return (await ask()) || {}; } catch (e) { if (e && e.paused) return { ok: false, code: e.code, error: e.message }; throw e; } };
   /** A MEMBER'S QUESTION, ANSWERED OR PASSED ON TO THE PERSON (src/server/team-questions.js). Whoever leads does it, and nobody by a right: it is the lead's own word that the member waits for. A lead in a terminal may, for nothing of a mode hangs on it */
-  const asLead = (caller) => { const w = where(caller); return !w.ok || w.me === w.team.lead ? w : no(w.team.lead ? 'no_right' : 'nobody_leads', w.team.lead ? `the questions of a member are its lead's to answer: ${called(w.team.lead)}` : 'nobody leads this team now: its questions are before the person', { ask: w.team.lead }); };
+  const asLead = (caller) => { const w = where(caller); return !w.ok || w.me === w.team.lead || standsAt(w).leads ? w :   // (…of its own people alone: src/server/team-questions.js asks whose the question is)
+    no(w.team.lead ? 'no_right' : 'nobody_leads', w.team.lead ? `the questions of a member are its lead's to answer: ${called(w.team.lead)}` : 'nobody leads this team now: its questions are before the person', { ask: w.team.lead }); };
   const ofProgram = (question) => /^\s*#?perm-/i.test(String(question)), idIn = (question) => String(question).trim().replace(/^#/, '');   // (what a member's program waits for, and no question that it filed itself: src/server/team-approvals.js)
   async function answer({ question = '', text = '', 'no-wake': quiet = false } = {}, caller) { const w = asLead(caller); return !w.ok ? w : ofProgram(question) ? APPROVALS.current().answer(w.T, w.me, { question: idIn(question), text, answers: true }) : questions().answer(w.T, w.me, { question, text, quiet }); }
   async function pass({ question = '', text = null } = {}, caller) { const w = asLead(caller); return !w.ok ? w : ofProgram(question) ? APPROVALS.current().pass(w.T, w.me, { question: idIn(question), text }) : questions().pass(w.T, w.me, { question, text }); }
@@ -357,8 +374,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   /** `act`: what is done with them. A lead in a terminal may, for nothing of a mode hangs on it */
   async function task({ act = '', tasks: ids = '', to: word = null, text = '', why = '', till = '', row = null, wake = false } = {}, caller) {
     const w = where(caller); if (!w.ok) return w; const T = work(); if (!T) return noTasks(); if (act === 'in') return no('bad_args', 'what came of a task is handed in with: vibespace-team hand-in <n> "<what came of it>"');
-    let to = null; if (word !== null) { const m = memberOf(w, word); if (!m.ok) return m; to = m.key; } if (['give', 'add', 'off'].includes(act) && !to) return no('member_missing', `say which member: ${listed(w)}`); if (row !== null && !/^[\w-]{1,40}$/.test(row)) return no('bad_args', 'a row of the backlog is named by its id');
-    return said(await T.act(w.T, w.me, act, { ids, to, text, why, till, row, wake }));
+    let to = null, lid = null; if (word !== null) { const m = memberOf(w, word), l = m.ok || !['new', 'give'].includes(act) ? null : (labels.shown(w.T) || []).find((x) => x.name.toLowerCase() === String(word).trim().toLowerCase() || x.id === word); if (!m.ok && !l) return m; if (l) lid = l.id; else to = m.key; }   // (to a label: its lead gives it out)
+    if (['give', 'add', 'off'].includes(act) && !to && !lid) return no('member_missing', `say which member: ${listed(w)}`); if (row !== null && !/^[\w-]{1,40}$/.test(row)) return no('bad_args', 'a row of the backlog is named by its id');
+    return said(await T.act(w.T, w.me, act, { ids, to, lid, text, why, till, row, wake }));
   }
   async function handIn({ tasks: ids = '', text = '' } = {}, caller) { const w = where(caller); if (!w.ok) return w; const T = work(); return T ? said(await T.act(w.T, w.me, 'in', { ids, text })) : noTasks(); }
   const said = (r) => (!r.ok ? r : { ...r, tasks: r.tasks.map(taskSaid), ...(r.next ? { next: taskSaid(r.next) } : {}), ...(r.judge && r.judge.key ? { judge: { key: r.judge.key, name: belt(r.judge.name || r.judge.key, 80) } } : {}) });
@@ -412,16 +430,16 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const w = where(caller); if (!w.ok) return w; const only = member ? memberOf(w, member) : null; if (only && !only.ok) return only;
     const S = RIGHTS.standing(w.team, w.here), said = new Map(w.team.members.map((m) => [conversationOf(m.key), m])), chooses = S.has(w.me, 'context'); let rowsHere = null; const material = () => (rowsHere ||= w.tk.materialOf(w.T));
     const H = holds(), onHold = (key) => { const h = H && H.heldNow(null, key); return h && h.T === w.T ? { held: { until: h.until ? { at: new Date(h.until).toISOString(), said: when(h.until) } : null, why: belt(h.why || '', 300), since: new Date(h.at).toISOString(), ...(h.by ? { by: h.by } : {}) } } : {}; };
-    const asked = questions().open(w.T, w.me, true) || [], waits = (key, n) => (n > 0 && [...asked, ...wants].filter((q) => q.with === 'lead' && sameConversation(q.from, key)).length >= n ? 'waits for its lead' : 'waits for the person'), its = asked.filter((q) => (w.me === w.team.lead || sameConversation(q.from, w.me)) && (!only || sameConversation(q.from, only.key)));   // (with whom each waits, everybody sees; the words of a question whoever leads, and the one who asked)
+    const asked = questions().open(w.T, w.me, true) || [], waits = (key, n) => (n > 0 && [...asked, ...wants].filter((q) => q.with === 'lead' && sameConversation(q.from, key)).length >= n ? 'waits for its lead' : 'waits for the person'), place = standsAt(w), tags = labels.shown(w.T), its = asked.filter((q) => (w.me === w.team.lead || sameConversation(q.from, w.me) || place.over.some((k) => sameConversation(k, q.from))) && (!only || sameConversation(q.from, only.key)));   // (with whom each waits, everybody sees; the words of a question whoever leads, and the one who asked)
     const wants = APPROVALS.current().open(w.T, w.me, true), steps = wants.filter((q) => (w.me === w.team.lead || sameConversation(q.from, w.me)) && (!only || sameConversation(q.from, only.key)));   // …and what its program stands still for
     const { handOf = () => ({}), ...work1 } = tasksShown(w, only);
     const rowFor = (key) => {
       const m = said.get(conversationOf(key)) || null, hit = liveOf(key), r = hit ? rowOf(hit.id) : null, lead = key === w.team.lead;
-      return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : !(r && r.asks > 0) && wants.some((q) => q.with === 'lead' && sameConversation(q.from, key)) ? 'waits for its lead' : r && r.asks > 0 ? waits(key, r.asks) : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
+      return { key, name: belt(nameNow(key) || key, 80), role: lead ? 'lead' : 'member', ...(key === w.me ? { you: true } : {}), agent: agentOf(key), ...(tags ? ((l) => (l ? { label: belt(l.name, 60), ...(l.lead === key ? { leadsLabel: true } : {}) } : {}))(tags.find((l) => l.members.includes(key))) : {}), ...(m && m.for ? { for: belt(m.for, TR.WORDS_MAX) } : {}), state: !hit ? 'stopped' : !(r && r.asks > 0) && wants.some((q) => q.with === 'lead' && sameConversation(q.from, key)) ? 'waits for its lead' : r && r.asks > 0 ? waits(key, r.asks) : r && r.turn === 'running' ? 'works' : r && r.turn === 'waiting' ? 'waits for the person' : r && r.turn ? 'idle' : 'runs',
         ...(hit ? { cwd: hit.s.cwd ? belt(hit.s.cwd, 300) : null, model: hit.s._servedModel || modelOf(hit.s), effort: hit.s._effort || null, mode: hit.s._permissionMode || null } : m && m.mode ? { mode: m.mode } : {}), ...(m && m.by ? { openedBy: m.by } : {}), ...(m && m.goneOn ? { goneOn: m.goneOn } : {}), ...onHold(key), ...handOf(key), ...(lead ? {} : { ...tells.shown(w, key, material), managedBy: RIGHTS.whoMay(w.team, w.here, 'end', key, S), may: mayOf(w, key, S) }) };
     };
     const rows = (only ? [only.key] : [...w.here].sort((a, b) => (a === w.team.lead ? -1 : b === w.team.lead ? 1 : 0))).map(rowFor), soon = only ? [] : owes(w.T).map(({ id, s }) => ({ key: `webui:${id}`, name: belt(s.name || '', 80), role: 'member', state: 'starting' }));
-    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', may: mayOf(w, w.me, S) }, ...(chooses && !only ? { context: material().map((r) => ({ row: belt(r.path, 300), ...(r.note ? { note: belt(r.note, 200) } : {}), ...(r.from ? { from: belt(r.from.title, 80) } : {}) })) } : {}), members: [...rows, ...soon], ...work1, ...(its.length ? { questions: its } : {}), ...(steps.length ? { steps } : {}), ...counts(w, only && only.key, S) };
+    return { ok: true, team: { id: w.T, title: belt(w.raw.title, 200), lead: w.team.lead, limits: OPENING.limitsSaid(w.team.limits, agents), most: w.team.limits.most, taken: taken(w) }, you: { role: w.me === S.lead ? 'lead' : 'member', ...(place.leads && place.leads !== 'team' ? { leads: belt(place.leads.name, 60) } : {}), ...(place.by && place.by !== S.lead ? { by: place.by } : {}), may: mayOf(w, w.me, S) }, ...(tags && !only ? { labels: tags.map(labelSaid) } : {}), ...(chooses && !only ? { context: material().map((r) => ({ row: belt(r.path, 300), ...(r.note ? { note: belt(r.note, 200) } : {}), ...(r.from ? { from: belt(r.from.title, 80) } : {}) })) } : {}), members: [...rows, ...soon], ...work1, ...(its.length ? { questions: its } : {}), ...(steps.length ? { steps } : {}), ...counts(w, only && only.key, S) };
   }
 
   /** WHAT ROOM THE TEAM'S ACCOUNTS HAVE LEFT, and how long it lasts (src/spend-room.js). Every member may ask, and nobody is asked for it: it is what the hub keeps. An account's name, its figures and who used what are for whoever may
@@ -455,9 +473,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     const tk = tasks(); if (!tk || tk.isHeldUnread()) return null;
     const mine = [keyOf(s, id), `webui:${id}`].filter(Boolean), is = (key) => mine.some((k) => sameConversation(key, k)), on = mine.flatMap((k) => tk.teamsWith(k))[0] || null, b = on ? null : s._birthBind;
     const T = on || (b && (Array.isArray(b.groupIds) ? b.groupIds : [b.groupId]).find((g) => tk.ledOf(g) && !tk.get(g).archived)) || null; if (!T) return TOLD.NONE;
-    const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
+    const raw = tk.get(T), team = tk.ledOf(T), leads = !!team.lead && is(team.lead), me1 = (raw.sessions || []).find(is), at1 = team.labels && me1 && !leads ? labels.placeOf(T, me1) : null, over1 = (at1 && at1.by) || team.lead, line = on ? (team.members.find((m) => is(m.key)) || {}).for : b.by && b.by.says && b.by.says.for;
     const agents = leads ? [...new Set(TR.limitsFacts(team.limits).map(([a]) => a))].filter((a) => Object.hasOwn(team.limits.agents, a)) : [];   // (of the others there is nothing to say: all is allowed)
-    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: team.lead ? { key: team.lead, name: belt(nameNow(team.lead) || team.lead, 80) } : null, line: line ? belt(line, TR.WORDS_MAX) : null, material: on && !leads ? MATERIAL.standing(TR.toldOf(raw.led, raw.sessions, mine), () => tk.materialOf(T)) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act), terminal: s.mode === 'terminal' });
+    return TOLD.told({ id: T, title: belt(raw.title, 200), leads, lead: over1 ? { key: over1, name: belt(nameNow(over1) || over1, 80) } : null, ...(at1 && (at1.label || at1.leads) ? { label: { ...(at1.label ? { name: belt(at1.label.name, 60) } : {}), ...(at1.leads ? { leads: belt(at1.leads.name, 60) } : {}), ...(at1.of ? { of: belt(at1.of, 60) } : {}), ...(over1 !== team.lead && team.lead ? { top: belt(nameNow(team.lead) || team.lead, 80) } : {}) } } : {}), line: line ? belt(line, TR.WORDS_MAX) : null, material: on && !leads ? MATERIAL.standing(TR.toldOf(raw.led, raw.sessions, mine), () => tk.materialOf(T)) : null, above: leads ? tk.speaksIn(team.lead).map((g) => ({ id: g, title: belt(tk.get(g).title, 80) })) : [], allowed: leads ? OPENING.limitsSaid(team.limits, agents) : [], may: leads || !on ? [] : RIGHTS.rightsOf(team, raw.sessions || [], (raw.sessions || []).find(is)).map((r) => r.act), terminal: s.mode === 'terminal' });
   }
 
   // ── A MEMBER IS STARTED AND NOBODY PRESSED ──
@@ -561,7 +579,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
   }
 
-  return { nameOf: nameNow, show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, label, move, labels, show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening

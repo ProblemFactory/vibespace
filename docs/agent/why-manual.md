@@ -8,7 +8,8 @@ vibespace-why <thing>             a thing by its name, or by the word that `vibe
 vibespace-why mode                the permission mode you run in, and what was answered for good on your cards
 vibespace-why group:<id>          how you come to be in that Task Group
 vibespace-why manage:<right>      a right inside your team, over its members: manage:open, manage:stop, …
-vibespace-why team:lead           who leads your team, and who said so. Also team:limits, team:hold (are you on hold,
+vibespace-why team:lead           who leads your team, and who said so. Also team:label
+                                  (under which label you stand, and who leads that), team:limits, team:hold (are you on hold,
                                   by whom, for what), team:material (what you are told of the team's material)
   --of <member>                   of a member of your team whose rights you may see; the lead: of everybody
   --json                          the same as data

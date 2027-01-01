@@ -19,6 +19,7 @@ const TQ = require('../team-question.js');
 const { hearing } = require('../wake-heard.js');
 const { SAID_BYTES, bytesOf } = require('../team-approval-words.js');   // what one message of the groups hands over whole, in its lines: a longer one is folded and says where the rest stands, as ever
 const RIGHTS = require('../team-rights.js');
+const LAB = require('../team-labels.js');
 const { normalizeStoppedBy } = require('../stopped-by.js');
 const { turnOf } = require('./turn-facts.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
@@ -52,7 +53,11 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || key; };
   const line = (t, max = 300) => PT.toAgentText(String(t), { kind: 'line', max });
   /** the team a conversation is of now → { T, team, here } | null */
-  function placeOf(key) { const tk = store(), T = tk && key ? tk.teamsWith(key)[0] : null; return T ? { T, team: tk.ledOf(T), here: tk.get(T).sessions || [] } : null; }
+  function placeOf(key) { const tk = store(), T = tk && key ? tk.teamsWith(key)[0] : null; return T ? { T, team: teamFor(tk, T, key), here: tk.get(T).sessions || [] } : null; }
+  /** THE TEAM AS IT IS FOR ONE OF IT: whoever leads that one is the nearest above it, the lead of its label before the team's (src/team-labels.js). A team without labels is as it was */
+  function teamFor(tk, T, key) { const team = tk.ledOf(T); if (!team || !team.labels) return team; const here = tk.get(T).sessions || [], me = here.find((k) => sameConversation(k, key)), by = me && LAB.leadOver(LAB.treeOf(team, here, sameConversation), me); return by ? { ...team, lead: by } : team; }
+  /** …and whoever leads it from any place above */
+  const leadsIt = (T, by, key) => { const tk = store(), team = tk && tk.ledOf(T); if (!team) return false; if (team.lead && sameConversation(team.lead, by)) return true; if (!team.labels) return false; const here = tk.get(T).sessions || [], me = here.find((k) => sameConversation(k, key)); return !!me && LAB.leadsOver(LAB.treeOf(team, here, sameConversation), me).some((k) => sameConversation(k, by)); };
   /** what is known of whoever leads. A limit that stopped its last turn stands until its next one runs (src/stopped-by.js) */
   function leadFacts(key) {
     const hit = key ? liveOf(key) : null; if (!hit) return { runs: false };
@@ -131,8 +136,9 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     const it = some[0]; return it.status === 'open' ? { ok: true, u, it } : no('question_over', `${it.id} is over already: ${{ lead: 'it was answered from here', reply: 'the user answered it', user: 'the user closed it', agent: 'the member took it back' }[it.resolvedBy] || 'it was closed'}. Nothing was sent`);
   }
   const landed = async (u) => ((await u.persisted()) === false ? { notOnDisk: true } : {});
+  const theirs = (T, me, it) => (leadsIt(T, me, it.sessionKey) ? null : no('no_right', `${it.id} is of a member that another one leads: nothing was sent`));
   async function answer(T, me, { question, text, quiet = false }) {
-    const f = find(T, question); if (!f.ok) return f; const { u, it } = f, said = String(text || '').trim(); if (!said) return no('bad_args', 'the answer has no words in it: nothing was sent');
+    const f = find(T, question); if (!f.ok) return f; const not = theirs(T, me, f.it); if (not) return not; const { u, it } = f, said = String(text || '').trim(); if (!said) return no('bad_args', 'the answer has no words in it: nothing was sent');
     if (busy.has(it.id)) return no('not_ready', 'an answer to it is on its way already: nothing was sent'); busy.add(it.id);
     try {
       const r = await go({ key: me, to: it.sessionKey, text: TQ.answered(it, said), wake: !quiet }); if (!r.ok) return no(String(r.code || 'failed').replace(/-/g, '_'), `the answer did not reach ${line(nameNow(it.sessionKey), 80)}: ${line(r.error || r.why || 'no reason was given', 500)}. The question stays open`);
@@ -141,7 +147,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     } finally { busy.delete(it.id); }
   }
   async function pass(T, me, { question, text = null }) {
-    const f = find(T, question); if (!f.ok) return f; const { u, it } = f; if (busy.has(it.id)) return no('not_ready', 'an answer to it is on its way: nothing was done');
+    const f = find(T, question); if (!f.ok) return f; const not = theirs(T, me, f.it); if (not) return not; const { u, it } = f; if (busy.has(it.id)) return no('not_ready', 'an answer to it is on its way: nothing was done');
     const said = String(text || '').trim() || null, was = it.lies;
     if (was.with === 'person' && was.passed && (!said || said === was.passed.note)) return { ok: true, question: it.id, member: it.sessionKey, name: line(nameNow(it.sessionKey), 80), already: true };
     if (!u.setLies(it.id, { ...was, with: 'person', why: 'passed', since: was.with === 'person' ? was.since : now(), passed: { by: me, name: nameNow(me), at: now(), note: said } })) return no('question_over', `${it.id} is over already: nothing was done`);
@@ -187,7 +193,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     const ends = (it) => { odd.delete(it.id); if (!TQ.inWords(it)) u.resolveAnswered([it.id], 'ask-over'); else u.closeWithMember([it.id], { by: TQ.BY_USER, member: it.sessionName || nameNow(it.sessionKey) }); log(`${it.lies.team}: ${it.id} is over, for the person put its member away`); };
     for (const it of moved) { const had = odd.get(it.id); if (putAway(it.sessionKey) !== true) odd.delete(it.id); else if (!had) odd.set(it.id, { why: 'put_away', at: t }); else if (t - had.at >= TICK_MS) ends(it); }   // (half a minute on, however often somebody looks: what was archived by a slip and is back by then keeps its question)
     for (const it of waits) {
-      if (busy.has(it.id)) continue; const T = it.lies.team, team = tk.ledOf(T), raw = team ? tk.get(T) : null, lead = team && team.lead;
+      if (busy.has(it.id)) continue; const T = it.lies.team, team = teamFor(tk, T, it.sessionKey), raw = team ? tk.get(T) : null, lead = team && team.lead;
       const v = TQ.movesOn({ lies: it.lies, team, away: !raw || !!raw.archived, here: (raw && raw.sessions) || [], asker: it.sessionKey, urgency: it.urgency, lead: leadFacts(lead), rests: lead ? restsSince(lead) : null, now: t });
       if (!v) { odd.delete(it.id); if (!it.lies.told && t - it.lies.since > UNTOLD_MS) tell(it.id).catch(() => { }); continue; }   // (a stop of VibeSpace between the filing and the message)
       if (v.lead) { odd.delete(it.id); u.setLies(it.id, { ...it.lies, lead: v.lead, since: t, told: null, first: TQ.askedSince(it.lies) }); log(`${T}: ${it.id} goes to whoever leads now`); tell(it.id).catch(() => { }); continue; }
@@ -201,8 +207,8 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   const stop = () => { clearTimeout(timer); timer = null; };
   /** WHAT STILL WAITS FOR THE CONVERSATION `key`, where it leads, in words, or ''. Not what `beside` has already, the messages that ride the same turn, and not one that is only just being told. `short`: its one line, where there is no room for more */
   function waiting(key, { beside = '', short = false } = {}) {
-    const u = todos(), tk = own(key) ? store() : null; if (!u || !tk) return ''; const t = now(), leads = (T) => { const l = tk.ledOf(T); return !!l && !!l.lead && sameConversation(l.lead, key); };
-    const its = u.itemsWithLead().filter((i) => i.kind !== 'notice' && !busy.has(i.id) && leads(i.lies.team) && t - TQ.askedSince(i.lies) >= UNTOLD_MS && !beside.includes(i.id));
+    const u = todos(), tk = own(key) ? store() : null; if (!u || !tk) return ''; const t = now(), leads = (T, asker) => { const l = teamFor(tk, T, asker); return !!l && !!l.lead && sameConversation(l.lead, key); };
+    const its = u.itemsWithLead().filter((i) => i.kind !== 'notice' && !busy.has(i.id) && leads(i.lies.team, i.sessionKey) && t - TQ.askedSince(i.lies) >= UNTOLD_MS && !beside.includes(i.id));
     return TQ.stillWaits(its.map((i) => ({ id: i.id, name: line(nameNow(i.sessionKey), 60), text: line(i.text, 160), at: TQ.askedSince(i.lies), urgent: TQ.isUrgent(i.urgency) })), t, { short });
   }
   Promise.resolve(begun()).then(() => { ready = true; from = now(); const u = userTodos(); if (u && u.isHeldUnread?.()) u.whenRead(sweep, 'the questions that lie with a lead'); else sweep(); }, () => { ready = true; });

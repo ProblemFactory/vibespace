@@ -7,14 +7,17 @@
  *   · WHO BEGAN A TURN is told by its kind; a member by its name, a conversation outside the team as one of those. Who wrote into a turn that ran stands under that turn (`--turns`) and pays nothing for it.
  *   · WHAT IS NOT KNOWN IS SAID: turns from before the log, turns nobody saw begin, a model without a price, a member that had turns and no tokens.
  *   · WHOEVER LEFT IT (archived, taken out) COUNTS UP TO THEN, and is told as one that is in it no more: a lead archives whoever is done, and the sum was smaller by all of that one's part without a word. Where nobody can say when it left, it is named and not counted.
- * LABELS, `under` and `pay` have no column yet: src/turn-lines.js CUTS has them, and they are empty until the team by labels stands.
+ *   · BY LABEL (src/team-labels.js) a turn stays with the label that its conversation stood under as it began, whoever was moved since; a label's sum has all that stands below it, and what it holds by itself beside. Whoever leads a label reads what was spent by those who stand in it now.
+ * `under` and `pay` have no column yet: src/turn-lines.js CUTS has them, and they are empty until the right that pays stands.
  */
 const PEOPLE = require('../team-people.js'), TEAMS = require('../usage-teams.js');
 const { teamsNow } = require('./usage-teams.js'), { daysOf } = require('../zone-days.js');
+const LAB = require('../team-labels.js');
+const TREE = require('../team-tree.js');
 
 const HOUR = 3600e3, DAY = 24 * HOUR, USUAL = 7 * DAY, LONGEST = 92 * DAY, WAIT_MS = 25e3;
 /** what the sums may be cut by, in a word of the command; `starter` is told in every answer */
-const BY = Object.freeze(['member', 'task', 'account', 'model', 'day', 'starter']);
+const BY = Object.freeze(['member', 'label', 'task', 'account', 'model', 'day', 'starter']);
 const ROWS_MAX = 40, TURNS_USUAL = 30, TURNS_MAX = 200;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 
@@ -46,12 +49,21 @@ function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = 
   /** who is of the team, and from when to when: the one rule of this and of the Usage window (src/team-people.js) */
   const peopleOf = (w) => PEOPLE.peopleOf({ members: w.team.members, here: w.here, left: w.raw.left, createdAt: w.raw.createdAt });
 
+  /** whom one leads by its label */
+  const overIn = (w) => { if (!w.team.labels) return []; const T = LAB.treeOf(w.team, w.here, sameConversation), id = TREE.leadsWhat(T, w.me); return id && id !== TREE.TOP ? LAB.inside(T, id) : []; };
+  /** the sums of each label with all below it, the most first; those of no label last. One that was put away keeps its past under its name */
+  function byLabel(rows, team, sum) {
+    const T = { labels: team.labels || [] }, own = new Map(rows.map((b) => [b.key || '', b])), zero = () => ({ turns: 0, usd: 0, tokens: 0, requests: 0, unpriced: { requests: 0, tokens: 0 } }), all = new Map(), add = (a, b) => { for (const f of ['turns', 'usd', 'tokens', 'requests']) a[f] += b[f]; a.unpriced.requests += b.unpriced.requests; a.unpriced.tokens += b.unpriced.tokens; };
+    for (const [id, b] of own) for (const up of id ? (TREE.byId(T, id) ? TREE.pathOf(T, id).slice(0, -1) : [id]) : ['']) { if (!all.has(up)) all.set(up, zero()); add(all.get(up), b); }
+    return [...all].map(([id, b]) => { const l = TREE.byId(T, id), its = own.get(id); return { ...(id ? { id, name: belt(l ? l.name : (its && its.name) || id, 60), ...(l && l.up ? { up: belt((TREE.byId(T, l.up) || {}).name || '', 60) } : {}), ...(l && l.away ? { away: true } : {}) } : { none: true }), turns: b.turns, ...sum(b), ...(its && its.usd < b.usd ? { own: sum(its) } : {}) }; }).sort((a, b) => (a.none ? 1 : 0) - (b.none ? 1 : 0) || b.usd - a.usd || b.tokens - a.tokens);
+  }
+
   async function spent({ member = null, since = null, by = null, turns = false, limit = null } = {}, caller) {
     const w0 = where(caller); if (!w0.ok) return w0; const t0 = now(), s = sinceOf(since, { now: t0, zone: zone(), belt }); if (!s.ok) return s;
     const cuts = [...new Set(String(by || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))], odd = cuts.find((c) => !BY.includes(c)); if (odd) return no('bad_args', `--by ${belt(odd, 40)}: one of ${BY.join(', ')}, or several with a comma between them: nothing was counted`);
     const n = limit === null ? TURNS_USUAL : Number(limit); if (!Number.isInteger(n) || n < 1 || n > TURNS_MAX) return no('bad_args', `--limit is a whole number from 1 to ${TURNS_MAX}: nothing was counted`);
     if (limit !== null && !turns) return no('bad_args', '--limit is of the turns: say --turns with it. Nothing was counted');
-    const seesIn = (w, P) => (k) => w.me === w.team.lead || k === w.me || P.openedBy(k, w.me), P0 = peopleOf(w0), sees0 = seesIn(w0, P0), one = member ? memberOf(w0, member) : null; if (one && !one.ok) return one;
+    const seesIn = (w, P) => { const over = overIn(w); return (k) => w.me === w.team.lead || k === w.me || over.includes(k) || P.openedBy(k, w.me); }, P0 = peopleOf(w0), sees0 = seesIn(w0, P0), one = member ? memberOf(w0, member) : null; if (one && !one.ok) return one;
     if (one && !sees0(one.key)) return no('no_right', `what ${nameOf(one.key)} spent is for whoever leads the team, and for whoever opened that member: nothing was counted`);
     if (turns && !one) return no('member_missing', 'say whose turns: vibespace-team spent <member> --turns. Nothing was counted');
     const L = logOf(); if (!L) return no('not_ready', 'the usage ledger is not up yet: nothing was counted, ask again in a moment');
@@ -72,7 +84,7 @@ function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = 
     };
     const task = (x) => (!x || !x.key ? { none: true } : x.key === 'several' ? { several: true } : { id: String(x.key), ...(x.name ? { name: belt(x.name, 120) } : {}) });
     const added = (had, b) => { for (const f of ['turns', 'usd', 'tokens', 'requests']) had[f] += b[f]; had.unpriced.requests += b.unpriced.requests; had.unpriced.tokens += b.unpriced.tokens; }, first = (b) => ({ turns: b.turns, usd: b.usd, tokens: b.tokens, requests: b.requests, unpriced: { ...b.unpriced } });
-    const rowsOf = { member: () => r.by.member.map((b) => ({ key: b.key, name: nameOf(b.key), ...mine(b.key), turns: b.turns, ...sum(b) })), task: () => r.by.task.map((b) => ({ ...task(b), turns: b.turns, ...sum(b) })), model: () => r.by.model.map((b) => ({ model: b.key ? belt(b.key, 80) : null, turns: b.turns, ...sum(b) })), day: () => r.by.day.map((b) => ({ day: b.key, turns: b.turns, ...sum(b) })),
+    const rowsOf = { member: () => r.by.member.map((b) => ({ key: b.key, name: nameOf(b.key), ...mine(b.key), turns: b.turns, ...sum(b) })), label: () => byLabel(r.by.label, w.team, sum), task: () => r.by.task.map((b) => ({ ...task(b), turns: b.turns, ...sum(b) })), model: () => r.by.model.map((b) => ({ model: b.key ? belt(b.key, 80) : null, turns: b.turns, ...sum(b) })), day: () => r.by.day.map((b) => ({ day: b.key, turns: b.turns, ...sum(b) })),
       account: () => r.by.account.map((b) => ({ ...(b.key ? (leads ? wordSaid(accountWord(b.key)) : { hidden: true }) : { none: true }), turns: b.turns, ...sum(b) })), starter: () => started };
     const wordSaid = (x) => ({ id: x.id, ...(x.name ? { name: belt(x.name, 80) } : x.unknown ? { unknown: true } : { program: x.program, ...(x.plan ? { plan: belt(x.plan, 40) } : {}), ...(x.on ? { on: belt(x.on, 80) } : {}), ...(x.own ? { own: true } : {}) }) });
     // …the starters in one row each as they are told: two outside the team are one row, and so are the others that the asker may not read of

@@ -15,7 +15,7 @@ const { insideFolder, folderOnHost } = require('./task-membership.js');
 const SETS_MAX = 400, UNDER_MAX = 40, KEY_MAX = 1400, WORD_MAX = 200, NAME_MAX = 80, VALUE_MAX = 20000, DEPTH_MAX = 12;
 
 /** …and the heads of what a team's own record decides (src/trail-team.js): who leads · a right to manage · a limit · «not for this one» · what a member is told by itself · who is on hold · a folder that the person allowed, and what stood in one for an agent program */
-const TEAM_HEADS = Object.freeze(['lead', 'right', 'limit', 'not', 'told', 'hold', 'team-folder', 'team-settings']);
+const TEAM_HEADS = Object.freeze(['lead', 'right', 'limit', 'not', 'told', 'hold', 'team-folder', 'team-settings', 'label', 'label-lead', 'under']);
 
 /** THE ACTS, closed. `keys`: the heads of the keys such a line may name · `stands`: does what it says go on until another line of that key (else it was true that day) · `by`: the one place that writes it */
 const ACTS = Object.freeze({
@@ -74,6 +74,7 @@ const K = Object.freeze({
   mode: (c) => `mode|${c}`, answer: (c) => `answer|${c}`, folderProgram: (host, dir, program) => `folder-program|${host}|${dir}|${program}`, hubActs: (host) => `hub-acts|${host}`, runAsk: (host) => `run-ask|${host}`,
   store: (name) => `store|${name}`,
   /** …of a team, the Task Group's id first. A right: which one, who gave it (`lead`: from the lead's place, whoever stands there; a conversation), who has it, over whom (`team`, `own`: whom it opens itself, a conversation, or nobody) */
+  label: (t, l) => `label|${t}|${l}`, labelLead: (t, l, c) => `label-lead|${t}|${l}|${c}`, under: (t, c) => `under|${t}|${c}`,
   lead: (t, c) => `lead|${t}|${c}`, right: (t, act, giver, c, over) => `right|${t}|${act}|${giver}|${c}|${over}`, limit: (t, what) => `limit|${t}|${what}`, not: (t, c, what) => `not|${t}|${c}|${what}`, told: (t, c) => `told|${t}|${c}`, hold: (t, c) => `hold|${t}|${c}`,
   teamFolder: (t, f) => `team-folder|${t}|${f}`, teamSettings: (t, agent, f) => `team-settings|${t}|${agent}|${f}`,
 });
@@ -90,7 +91,7 @@ function safeKey(k) { const p = partsOf(k); if (!GRANTS.includes(p.head)) return
 
 /** the conversations that a key names, and the key with one of them under another id */
 /** …where a conversation stands in a key of a team, by its place between the `|`: what stands there and is none is one of these words */
-const TEAM_IDS = Object.freeze({ lead: [2], right: [3, 4, 5], not: [2], told: [2], hold: [2] }), NO_CONV_RE = /^(?:|lead|team|own|label:.*)$/;
+const TEAM_IDS = Object.freeze({ lead: [2], right: [3, 4, 5], not: [2], told: [2], hold: [2], 'label-lead': [3], under: [2] }), NO_CONV_RE = /^(?:|lead|team|own|label:.*)$/;
 const ITS = ['mode', 'answer'], CONV_RE = /^conversation:(.+)$/, MEMBER_RE = /^member:(\S+) (\S+) (\S+)$/, AGENT_RE = /^agent:(.+)$/;
 function idsIn(k) {
   const p = partsOf(k);

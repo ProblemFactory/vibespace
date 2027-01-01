@@ -129,7 +129,7 @@ const code = (t, ask, rights = R, here = HERE) => { const r = rights.may(t, here
   // whose rows one may take: [asked by, from] → the givers it answers yes to
   const from = (o, rights = R) => { const v = rights.mayTake(t, HERE, o); return v.ok ? [null, A, D, E].filter((k) => v.mine(k)) : v.code; };
   ok(same(from({ by: L, from: E }), [null, A, D, E]) && same(from({ person: true, from: E }), [null, A, D, E]) && same(from({ by: A, from: E }), [A]) && same(from({ by: D, from: E }), [A, D, E]) && same(from({ by: C, from: E }), []), '⑧ the lead and the person take each row; one takes what it gave itself; by the right to give over that member what any member gave it, and never what was given from the lead\'s place', [L, A, D, C].map((by) => from({ by, from: E })));
-  const wide = without('(k !== null && (wide || sameConversation(k, who)))', '(wide || (k !== null && sameConversation(k, who)))', 'takes-what-the-lead-gave'); ok(same(from({ by: D, from: E }, wide), [null, A, D, E]), '⑧ red: a copy where a member takes back what the lead gave', from({ by: D, from: E }, wide));
+  const wide = without('(k !== null && (wide || sameConversation(k, who) ||', '(wide || (k !== null && sameConversation(k, who) ||', 'takes-what-the-lead-gave'); ok(same(from({ by: D, from: E }, wide), [null, A, D, E]), '⑧ red: a copy where a member takes back what the lead gave', from({ by: D, from: E }, wide));
   ok(from({ by: A, from: L }) === 'on_lead' && from({ by: A, from: A }) === 'on_oneself' && from({ by: A, from: OUT }) === 'no_member' && from({ by: OUT, from: A }) === 'not_in_team', '⑧ from the lead, from oneself, from a stranger and by one: refused by name');
 }
 

@@ -1,7 +1,8 @@
 'use strict';
 // MAY A DO THIS TO B IN THIS TEAM? The one verdict (row B-5418; 主开发 r18273 / r18276 / r18278, lane bl-design). PURE.
 //
-// A team has two roles, the lead and its members, and no layers. Managing is a set of single rights (src/team-record.js ACTS), each given to any member over whom it says. So the
+// A team has its lead, its members, and the labels that it may have made: whoever leads a label may in it and below it what the lead may everywhere (src/team-labels.js ACTS), never over itself or over whoever leads above it. What is given from that place (`by`: `label:<id>`) stands while the label does,
+// whoever leads there, and reaches whom it reaches at the moment. Beside that managing is a set of single rights (src/team-record.js ACTS), each given to any member over whom it says. So the
 // rights are a graph, circles included: two may manage each other.
 //   A RIGHT STANDS WHILE A ROAD LEADS BACK TO ITS SOURCE. The source is whoever leads now. From there every row is followed that was given by one who has the right AND may pass it on.
 //     Whoever is not reached has nothing: two who gave a right to each other hold up nothing, and what was given on a right that is gone is gone with it at once. Its row goes with the next write of the groups (`pruned`), so nothing wakes when that right is given again.
@@ -13,6 +14,7 @@
 // `team` = the record as src/task-groups.js ledOf answers it; `here` = the group's own list. What a member may USE is not asked here.
 const { sameConversation } = require('./task-membership.js');
 const TR = require('./team-record.js'), { ACTS, TO_NOBODY, OWN } = TR;
+const LAB = require('./team-labels.js');
 
 const free = (act) => TO_NOBODY.includes(act);
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -22,7 +24,7 @@ const DOES = Object.freeze({ open: 'open members', end: 'stop, bring back or arc
 /** EVERYBODY'S RIGHTS AS THEY STAND → { lead, at(key), has(key, act) → { over: [members], pass: [members] } | null, rowsOf(key), goesOn(key, act), openedBy(key) }. an act done to nobody (TO_NOBODY) has an empty `over`, and `pass` true or false.
  *  `place`: while nobody leads, from the lead's place all the same, as if somebody stood in it. For whoever asks WHAT HANGS ON WHAT (`pruned`, and whom a taking touches); a verdict never asks so, for without a lead nobody has a right */
 function standing(team, here = [], { place = false } = {}) {
-  const at = (k) => (typeof k === 'string' && k ? here.find((x) => sameConversation(x, k)) || null : null), lead = team ? at(team.lead) : null, held = new Map(), rows = new Map(), given = [];
+  const places = team && team.labels ? LAB.placesOf(LAB.treeOf(team, here, sameConversation)) : [], at = (k) => (typeof k !== 'string' || !k ? null : LAB.isPlace(k) ? (places.some((p) => p.place === k) ? k : null) : here.find((x) => sameConversation(x, k)) || null), lead = team ? at(team.lead) : null, held = new Map(), rows = new Map(), given = [];
   const all = here.filter((k) => k !== lead), opened = new Map();
   for (const m of team ? team.members : []) { const k = at(m.key), by = at(m.by); if (k && by && k !== lead) opened.set(by, [...(opened.get(by) || []), k]); }
   for (const r of team ? team.manage : []) {
@@ -38,6 +40,7 @@ function standing(team, here = [], { place = false } = {}) {
   };
   // the flood: only what somebody may pass on goes further, and it goes again only when it grew, so a circle ends
   const next = lead || place ? ACTS.map((act) => { add(lead, act, all, all, true, true); return `${lead} ${act}`; }) : [];
+  for (const p of places) for (const act of LAB.ACTS) for (const k of [p.place, ...(p.lead ? [p.lead] : [])]) { add(k, act, free(act) ? [] : p.reach.filter((x) => x !== k), free(act) ? [] : p.reach.filter((x) => x !== k), true, false); next.push(`${k} ${act}`); }
   while (next.length) {
     const id = next.shift(), from = held.get(id);
     for (const r of rows.get(id) || []) { const reach = r.over.filter((k) => from.pass.has(k)); if (add(r.to, r.act, reach, r.pass ? reach : [], r.pass, r.all && from.wide)) next.push(`${r.to} ${r.act}`); }
@@ -46,7 +49,9 @@ function standing(team, here = [], { place = false } = {}) {
   const rowsOf = (key) => { const k = at(key); return given.filter((g) => g.to === k).map(({ id, over, row }) => { const from = held.get(id), now = from ? here.filter((x) => x !== k && over.includes(x) && from.pass.has(x)) : []; return { act: row.act, over: row.over, pass: row.pass, by: row.by, at: row.at, now }; }); };
   /** may `key` pass `act` on → { over: [members], wide } | null. That it reaches nobody at this moment is no No */
   const goesOn = (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return h && h.passes ? { over: here.filter((x) => h.pass.has(x)), wide: h.wide } : null; };
-  return { lead, at, rowsOf, goesOn, openedBy: (key) => opened.get(at(key)) || [], has: (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return !h || (!free(act) && !h.over.size) ? null : { over: here.filter((x) => h.over.has(x)), pass: free(act) ? h.passes : here.filter((x) => h.pass.has(x)) }; } };
+  /** from which place one gives: as the lead of its label where all of them stand in it, else as itself */
+  const placeFor = (who, act, names) => { const p = places.find((x) => x.lead === who); return p && LAB.ACTS.includes(act) && (free(act) || (Array.isArray(names) && names.every((k) => p.reach.includes(at(k))))) ? p.place : who; };
+  return { lead, at, places, placeFor, rowsOf, goesOn, openedBy: (key) => opened.get(at(key)) || [], has: (key, act) => { const k = at(key), h = k && held.get(`${k} ${act}`); return !h || (!free(act) && !h.over.size) ? null : { over: here.filter((x) => h.over.has(x)), pass: free(act) ? h.passes : here.filter((x) => h.pass.has(x)) }; } };
 }
 
 /** WHAT WAS GIVEN «OVER THOSE IT OPENS» BY ONE THAT HAS THE RIGHT OVER SOME (`may`) is over the ones that are meant now, by their names: left as that word it would sleep when its giver's right is made less, wake when that is widened again, and grow with whom either of them opens later */
@@ -90,10 +95,10 @@ function mayPass(team, here, { act, by = null, to, over = [], person = false } =
   if (free(act) ? !h.pass : !h.pass.length) return no('not_to_pass_on', `this conversation may ${DOES[act]}${free(act) ? '' : ' members'} and may not pass that on: ask its lead`, { ask: s.lead });
   const beyond = Array.isArray(names) && !free(act) ? names.filter((k) => k !== OWN && !h.pass.includes(k)) : []; if (beyond.length) return no('not_to_pass_on', 'it may not pass that on over', { ask: s.lead, beyond });
   // over the whole team, whoever comes: from one that has it so. Whoever has it over some gives it over those, by their names: said as the whole team it would grow with the giver's own right, and come back whole after that was made less
-  if (names === 'team' && !on1.wide) { names = h.pass.filter((k) => k !== on); return names.length ? { ok: true, by: who, over: names, bound: true } : no('not_to_pass_on', 'it may pass that on over that very member alone, and nobody acts on itself', { ask: s.lead }); }
+  if (names === 'team' && !on1.wide) { names = h.pass.filter((k) => k !== on); return names.length ? { ok: true, by: s.placeFor(who, act, names), over: names, bound: true } : no('not_to_pass_on', 'it may pass that on over that very member alone, and nobody acts on itself', { ask: s.lead }); }
   // over whom that member opens itself: whoever has it over names alone gives it over those of them that are there now, by their names (byNames), never over the ones to come
-  if (names.includes(OWN) && !on1.wide) { names = byNames(s, names, on, h.pass); return names.length ? { ok: true, by: who, over: names, bound: true } : no('not_to_pass_on', 'it may pass that on over some by name, and whom that member opens itself is none of them', { ask: s.lead }); }
-  return { ok: true, by: who, over: names };
+  if (names.includes(OWN) && !on1.wide) { names = byNames(s, names, on, h.pass); return names.length ? { ok: true, by: s.placeFor(who, act, names), over: names, bound: true } : no('not_to_pass_on', 'it may pass that on over some by name, and whom that member opens itself is none of them', { ask: s.lead }); }
+  return { ok: true, by: s.placeFor(who, act, names), over: names };
 }
 /** WHOSE ROWS MAY IT TAKE FROM THAT MEMBER? Its own. By the right to `give` over that member, what any member gave it. Whoever leads, and the person: every one. What was given from the lead's place a member does not take → { ok: true, mine(by) } | a refusal */
 function mayTake(team, here, { by = null, from, person = false } = {}) {
@@ -101,7 +106,7 @@ function mayTake(team, here, { by = null, from, person = false } = {}) {
   const s = standing(team, here), who = person ? null : s.at(by), on = s.at(from); if (!person && !who) return no('not_in_team', 'this conversation is not in that team'); if (!on) return no('no_member', 'that conversation is not in this team');
   if (on === s.lead) return no('on_lead', 'that conversation leads the team: only the person says who leads instead'); if (on === who) return no('on_oneself', 'nobody takes a right from itself: ask whoever may', { ask: s.lead });
   const all = person || who === s.lead, wide = all || ((s.has(who, 'give') || {}).over || []).includes(on);
-  return { ok: true, all, mine: (k) => all || (k !== null && (wide || sameConversation(k, who))) };
+  return { ok: true, all, mine: (k) => all || (k !== null && (wide || sameConversation(k, who) || (LAB.isPlace(k) && s.places.some((p) => p.place === k && p.lead === who)))) };
 }
 /** WHAT ONE MEMBER MAY DO, for `show` and for the page → [{ act, over: [members], pass }], whom it may act on alone. `pass` = the ones it may pass that right on over. `s`: as it stands, where the caller has worked that out for all of them */
 function rightsOf(team, here, key, s = standing(team, here)) { return ACTS.map((act) => ({ act, ...s.has(key, act) })).filter((r) => r.over).map((r) => ({ ...r, over: r.over.filter((k) => k !== s.at(key)) })).filter((r) => free(r.act) || r.over.length); }
