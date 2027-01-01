@@ -3,7 +3,7 @@
 //   ONE LINE OF THE BOOK IS ONE SAVE, and may be of several things: each has a row, with the line's number. What belongs to another one is told with it and has none: under which label one was opened, and what was picked for it then; that it stands under none as it goes.
 //   WHAT FELL WITH SOMETHING ELSE (a right over one that went) is one row, `fell`, with the list of it.
 //   A LABEL HAS THE NAME THAT IT HAD THEN: read from the newest line to the oldest, each new name on the way gives the one before.
-// ACTS: open (opened in the team), takein (it was there, and was put in), end (archived), out (taken out of the team) · label (made), rename, relabel (put below another one), away, unaway · lead · move (one goes under another label) · set (a value of a layer, or for one) · give, take (a right) · pay, unpay ·
+// ACTS: open (opened in the team), takein (it was there, and was put in), end (archived), out (taken out of the team) · label (made), rename, relabel (put below another one), away, unaway · lead · move (one goes under another label) · set (a value of a layer, or for one) · give, take (a right) · pay, unpay, nopay (it spends no more), asteam (…it does again, as the team may) ·
 //   limit, not, unnot, folder, settings, hold, unhold · fell.
 const TT = require('./trail-team.js');
 const { partsOf } = require('./trail.js');
@@ -32,7 +32,7 @@ function actsOf({ line, sets }, stood = () => null) {
   // (a right over several is one act, and so is what was given with one save for the same)
   const rights = new Map(); for (const x of its('right')) { const [act, giver, cid, over] = parts(take(x)), sign = x.to ? 'give' : 'take', k = [sign, act, giver, cid, !!(x.to || x.from).pass].join('|'), r = rights.get(k) || { sign, act, cid, pass: !!(x.to || x.from).pass, over: [] }; r.over.push(over); rights.set(k, r); }
   for (const r of rights.values()) put(r.sign, one(r.cid), { k: r.act, ...overOf(r.over), ...(r.pass ? { pass: true } : {}) });
-  for (const x of its('team-pay')) { const [to] = parts(take(x)); put(x.to ? 'pay' : 'unpay', to === 'team' ? TEAM : one(to), { from: x.from, to: x.to }); } for (const x of its('hold')) put(x.to ? 'hold' : 'unhold', one(parts(take(x))[0]), { from: x.from, to: x.to });
+  for (const x of its('team-pay')) { const [to] = parts(take(x)); put(x.to && x.to.none ? 'nopay' : x.to ? 'pay' : x.from && x.from.none ? 'asteam' : 'unpay', to === 'team' ? TEAM : one(to), { from: x.from, to: x.to }); } for (const x of its('hold')) put(x.to ? 'hold' : 'unhold', one(parts(take(x))[0]), { from: x.from, to: x.to });
   for (const x of its('not')) { const [cid, ...what] = parts(take(x)); put(x.to ? 'not' : 'unnot', one(cid), { k: what.join('|') }); } for (const x of its('limit')) put('limit', TEAM, { k: parts(take(x)).join('|'), from: x.from, to: x.to });
   for (const x of its('team-folder')) { const f = parts(take(x)).join('|'); put('folder', TEAM, { from: x.from ? f : null, to: x.to ? f : null }); } for (const x of its('team-settings')) { const [agent, ...f] = parts(take(x)); put('settings', TEAM, { k: agent, folder: f.join('|') }); }
   if (fell.length) put('fell', TEAM, { list: fell }); return out;

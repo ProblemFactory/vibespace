@@ -81,6 +81,7 @@ const STARTS = require('./room-starts.js');   // row B-5418: a stopped member is
 const ANSWERS = require('./room-answers.js'), ROOM_OWED = require('../room-owed.js');   // row B-5418: what a member owes the person there, and where the last words of its turn go
 const ROOM = require('../team-room.js');   // PURE (row B-5418): the room of a team, whose members are the team's
 const TALK = require('../team-talk.js');   // PURE (row B-5418): how much the members of a team write to each other
+const dayIn = (ms) => require('../zone-days.js').daysOf(OF.zone().zone || 'UTC').at(ms).day;   // (a day of these counts is the owner's)
 const GC = require('../group-card.js');
 const GT = require('../group-tails.js');   // the newest records of each group's log, kept in memory
 const UNCONFIRMED_MS = require('../turn-carry.js').LIMITS.claimBoundMs;   // B-0ec4: how long an answer nobody confirmed may still be
@@ -2000,11 +2001,13 @@ function create({
     const from = rec.author.id; if (from === G.OWNER) return; if (rec.raw.report || (g.team && !mentions.length)) return;   // (what is for the person is no talk between two of the team)
     try {
       const others = g.members.map((m) => m.member).filter((id) => id !== from), named = !g.pair && mentions.length > 0;
-      const talk = TALK.withMessage(g.talk, { from, to: named ? mentions.map((m) => m.id) : others, kind: handed ? 'handed' : g.pair ? 'direct' : named ? 'named' : 'group', at: rec.at, teamOf }); if (talk) g.talk = talk;
+      const talk = TALK.withMessage(g.talk, { from, to: named ? mentions.map((m) => m.id) : others, kind: handed ? 'handed' : g.pair ? 'direct' : named ? 'named' : 'group', at: rec.at, day: dayIn(rec.at), teamOf }); if (talk) g.talk = talk;
     } catch (e) { const cause = (e && (e.code || e.name)) || 'an error'; (log.warn || log.log || (() => {})).call(log, `[groups] ${g.id}: a message between two of a team was not counted (${cause})`); }
   }
-  /** who of that team wrote to whom in the last seven days (src/team-talk.js pairsOf), each under the id it has now. `here(id)`: is it in the team still */
-  const talkIn = (team, here) => TALK.pairsOf(Object.values(all()), { team, at: now(), here, nowOf: (g, id) => (g.members.find((m) => m.member === id || G.wasOf(m).some(([was]) => was === id)) || { member: id }).member });
+  /** who of that team wrote to whom in the seven days up to `day`, today where none is said (src/team-talk.js pairsOf), each under the id it has now. `here(id)`: is it in the team still, or was it then */
+  const talkIn = (team, here, day = null) => TALK.pairsOf(Object.values(all()), { team, day: day || dayIn(now()), here, nowOf: (g, id) => (g.members.find((m) => m.member === id || G.wasOf(m).some(([was]) => was === id)) || { member: id }).member });
+  /** …the evenings of which that can be told, today's last */
+  const talkDays = (team) => TALK.evenings(Object.values(all()), { team, today: dayIn(now()) });
   /** an await entry is kept a day past its `until` (read's clause), then dropped on the next write */
   function pruneAwaits(awaits, at) {
     const out = {};
@@ -3323,6 +3326,7 @@ function create({
     clearMessages: ['refused', 'async', 'a log rewrite and a groups.json write'],
     takeBack: ['refused', 'async', 'a message its sender takes back: a groups.json write over marks nobody read'],
     ownUnread: ['refused', 'async', 'how many of a sender’s messages wait unread — a count over marks nobody read; the answer to a send then names none'],
+    talkDays: ['refused', 'sync', 'which evenings of a team can be shown — none over records nobody read'],
     talkIn: ['refused', 'sync', 'how much the members of a team write to each other — «nothing» over records nobody read'],
     takenBackWhole: ['refused', 'sync', 'whether a message was taken back from everybody — «no» or «yes» over marks nobody read'],
     reportsNotSent: ['allow', 'sync', 'a composed report that did not go: the engine’s own memory, no family'],
@@ -3344,7 +3348,7 @@ function create({
     list, aloneList, aloneAt, listFor, markRead, liveRoster, pacerFor, noteRoster, talksOf, get: (id) => { const g = getGroup(id); return g ? view(g, null) : null; }, resolveGroup, resolveMember, resolveTarget, reach,
     sharesGroup, dispatchLedger,   // lane worker-dispatch verify r1 ④ / ②
     create: createGroup, invite, leave: (o) => remove({ ...o, kick: false }), kick: (o) => remove({ ...o, kick: true }),
-    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, maskPreview, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, roomsFor, roomPage, takeBack, ownUnread, takenBackWhole, talkIn, clearMessages, clearedCopies, clearedCopiesAsync,
+    rename: renameGroup, archive: archiveGroup, setPerson, setNotify, post, report, maskPreview, sendToAgent, findPair, findOrCreatePair, wake: wakeOrPark, readPage, logsReady, roomsFor, roomPage, takeBack, ownUnread, takenBackWhole, talkIn, talkDays, clearMessages, clearedCopies, clearedCopiesAsync,
     reportsForTurn, reportsNotSent, reportStarts, turnBegan, commitReports,
     WAKE_BUDGET, TURN_BUDGET, MIN_REPORT_ROOM,
   }, GROUP_HELD_DOORS, { held: groupsPaused, error: groupsPausedError, answer: groupsPausedAnswer, say: sayPausedDoor });

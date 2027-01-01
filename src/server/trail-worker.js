@@ -142,6 +142,7 @@ function runOp(op, p = {}) {
     case 'walk': return asked((book) => ({ steps: T.walk(book, p.key, { ...(p.below ? { below: p.below } : {}), ...(p.max ? { max: p.max } : {}) }) }));
     case 'why': return asked((book) => whyOf(book, p));
     case 'since': return asked((book) => sinceOf(book, p));
+    case 'stood': return asked((book) => { const at = new Map(), all = aboutOf(book, { heads: p.heads }); for (const x of all) if (x.line.at <= p.at && !at.has(x.k)) at.set(x.k, x.set.to); return { standing: [...at].filter(([, v]) => v !== null), first: all.length ? all[all.length - 1].line.at : null }; });   // (what each key said at a moment, and since when the book knows of it: the lines come the newest first)
     case 'changes': return asked((book) => { const C = require('../team-changes.js'); return C.changesOf({ ...p.of, lines: aboutOf(book, { heads: p.heads }), labels: new Map(p.labels || []) }); });   // (what was changed in a team, a page of it: all of its lines are read, for a name goes back from the newest one)
     case 'size': try { return { size: fs.statSync(p.path).size }; } catch (e) { if (e && e.code === 'ENOENT') return { size: 0 }; throw e; }
     default: throw Object.assign(new Error('unknown op of the book: ' + op), { code: 'EBADOP' });
