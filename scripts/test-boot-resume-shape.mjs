@@ -671,14 +671,16 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
   check(`${label}: the live buffers settled (each size read the same twice)`, await settled(liveIds));
   fs.mkdirSync(BUF, { recursive: true });
   const bufs = [...liveIds].map((id) => id + '.buf');
+  // each line with its own uuid, as the program writes them: a «running» or an «idle» that is the same to the letter as the turn's before would be taken, by its digest, for the one that was heard (src/heard-marks.js placeIn: the last line of the file, and nothing behind it)
+  const one = (o) => S({ ...o, uuid: crypto.randomUUID() });
   const turn = (sid) => [
-    S({ type: 'system', subtype: 'session_state_changed', state: 'running', session_id: sid }),
-    S({ type: 'system', subtype: 'init', session_id: sid, cwd: CWDS[0], model: 'claude-sonnet-4-5', tools: ['Read', 'Edit', 'Bash'], apiKeySource: 'none' }),
-    S({ type: 'assistant', message: { id: 'msg_' + hex(24), role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: 'toolu_' + hex(24), name: 'Read', input: { file_path: '/src/a.js' } }], usage: { input_tokens: 9, output_tokens: 80 } }, session_id: sid }),
-    S({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_' + hex(24), content: words(5000) }] }, session_id: sid }),
-    S({ type: 'assistant', message: { id: 'msg_' + hex(24), role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'text', text: words(1200) }], usage: { input_tokens: 9, output_tokens: 300 } }, session_id: sid }),
-    S({ type: 'result', subtype: 'success', is_error: false, duration_ms: 8000 + Math.floor(Math.random() * 9000), num_turns: 2, result: words(400), session_id: sid, total_cost_usd: 0.05 + Math.random() / 10, usage: { input_tokens: 18, cache_read_input_tokens: 90000, output_tokens: 380 }, modelUsage: { 'claude-sonnet-4-5': { inputTokens: 18, outputTokens: 380, costUSD: 0.07 } } }),
-    S({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: sid }),
+    one({ type: 'system', subtype: 'session_state_changed', state: 'running', session_id: sid }),
+    one({ type: 'system', subtype: 'init', session_id: sid, cwd: CWDS[0], model: 'claude-sonnet-4-5', tools: ['Read', 'Edit', 'Bash'], apiKeySource: 'none' }),
+    one({ type: 'assistant', message: { id: 'msg_' + hex(24), role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: 'toolu_' + hex(24), name: 'Read', input: { file_path: '/src/a.js' } }], usage: { input_tokens: 9, output_tokens: 80 } }, session_id: sid }),
+    one({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_' + hex(24), content: words(5000) }] }, session_id: sid }),
+    one({ type: 'assistant', message: { id: 'msg_' + hex(24), role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'text', text: words(1200) }], usage: { input_tokens: 9, output_tokens: 300 } }, session_id: sid }),
+    one({ type: 'result', subtype: 'success', is_error: false, duration_ms: 8000 + Math.floor(Math.random() * 9000), num_turns: 2, result: words(400), session_id: sid, total_cost_usd: 0.05 + Math.random() / 10, usage: { input_tokens: 18, cache_read_input_tokens: 90000, output_tokens: 380 }, modelUsage: { 'claude-sonnet-4-5': { inputTokens: 18, outputTokens: 380, costUSD: 0.07 } } }),
+    one({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: sid }),
   ].join('\n') + '\n';
   // WHAT IS WRITTEN IS HEARD by the hub that comes (row B-5418), no longer only drawn: so each file is ITS OWN conversation's. Till
   // 2027-01-01 each turn named a conversation of its own, some sixty clears of one window in a few minutes: nobody heard the lines then,
