@@ -113,7 +113,7 @@ function heldRow(v) {
   return { id: v.id, until, how: v.how, by: keyOk(v.by) ? v.by : null, why: line(v.why), at: Number(v.at) || 0, ...(goalRow(v.goal) ? { goal: goalRow(v.goal) } : {}) };
 }
 /** a row of `members` as it holds, or null: it names nobody */
-const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(Number(r.outAt) > 0 ? { outAt: Number(r.outAt) } : {}), ...(toldRow(r.told) ? { told: toldRow(r.told) } : {}), ...(heldRow(r.held) ? { held: heldRow(r.held) } : {}), ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
+const memberRow = (r) => (isObj(r) && keyOk(r.key) ? { key: r.key, for: line(r.for), by: keyOk(r.by) ? r.by : null, ...(keyOk(r.hadBy) ? { hadBy: r.hadBy } : {}), mode: typeof r.mode === 'string' && r.mode ? r.mode.slice(0, 40) : null, modeAt: Number(r.modeAt) || 0, at: Number(r.at) || 0, ...(Number(r.outAt) > 0 ? { outAt: Number(r.outAt) } : {}), ...(toldRow(r.told) ? { told: toldRow(r.told) } : {}), ...(heldRow(r.held) ? { held: heldRow(r.held) } : {}), ...(keyOk(r.goneOn) ? { goneOn: r.goneOn, goneAt: Number(r.goneAt) || 0 } : {}) } : null);
 /** a row of `follows` as it holds, or null: what `from` had by others of the team, and let them use, is owed to `to`, whole ('all') or what lies in the vault alone */
 const followRow = (r) => (isObj(r) && keyOk(r.from) && keyOk(r.to) && !sameConversation(r.from, r.to) && ['all', 'vault'].includes(r.owed) ? { from: r.from, to: r.to, owed: r.owed, at: Number(r.at) || 0 } : null);
 /** a row of `manage` as it holds, or null. `over`: the whole `team`, or a list of names, OWN among them. One that cannot be read gives nothing */
@@ -273,7 +273,7 @@ function withRights(raw, to, rows, at = 0) {
 const rightsFacts = (rows) => rows.flatMap((r) => [[r.act, r.pass ? 'pass' : 'has'], ...(r.over === 'team' ? [[r.act, 'over', 'team']] : r.over.map((k) => [r.act, 'over', k]))]);
 
 /** WHERE A ROW NAMES A CONVERSATION. Whoever adds a list of rows adds it here: an id that changes would else leave its old name standing in it */
-const NAMED = Object.freeze({ members: ['key', 'by', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'], follows: ['from', 'to'] });
+const NAMED = Object.freeze({ members: ['key', 'by', 'hadBy', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'], follows: ['from', 'to'] });
 /** A CONVERSATION'S ID CHANGED: every place of the record that names it. Two rows of one member become one: the later one, with what the other alone says */
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
@@ -329,7 +329,9 @@ function kept(raw, sessions) {
   // …and what one that left keeps from another is the lead's word from then on: nobody is told to ask somebody who is not here
   const theirs = (r) => isObj(r) && keyOk(r.by) && !onList(sessions, r.by); if (Array.isArray(raw.notFor) && raw.notFor.some(theirs)) next = { ...next, notFor: raw.notFor.map((r) => (theirs(r) ? { ...r, by: null } : r)) };
   if (Array.isArray(next.manage) && next.manage.some((r) => isObj(r) && Array.isArray(r.over) && r.over.length)) { const here = new Set((Array.isArray(sessions) ? sessions : []).map((k) => conversationOf(k) || k)), named = manageWithout(next.manage, (k) => !here.has(conversationOf(k) || k)); if (named !== next.manage) next = { ...next, manage: named }; }
-  const own = (r) => isObj(r) && keyOk(r.key) && keyOk(r.by) && !onList(sessions, r.key); if (Array.isArray(raw.members) && raw.members.some(own)) next = { ...next, members: raw.members.map((r) => (own(r) ? { ...r, by: null } : r)) };   // (…nor is it one that somebody «opened itself»: whoever brings it back does that)
+  // …nor is it one that somebody «opened itself»: whoever brings it back does that. While it is away its row says who had opened it (`hadBy`): that one may still read what it spent (src/team-people.js), and it gives nobody anything
+  const own = (r) => isObj(r) && keyOk(r.key) && keyOk(r.by) && !onList(sessions, r.key), back = (r) => isObj(r) && r.hadBy !== undefined && keyOk(r.key) && onList(sessions, r.key), home = ({ hadBy: _, ...r }) => r;
+  if (Array.isArray(raw.members) && raw.members.some((r) => own(r) || back(r))) next = { ...next, members: raw.members.map((r) => (own(r) ? { ...r, by: null, hadBy: r.by } : back(r) ? home(r) : r)) };
   // …whoever left is on hold no more, nor is whoever leads (nobody could end it there), and coming back, or leading no more, brings no old hold along; one that somebody put on who has left since stays, and is nobody's
   const free = (r) => isObj(r) && r.held !== undefined && (!keyOk(r.key) || !onList(sessions, r.key) || (keyOk(next.lead) && sameConversation(r.key, next.lead))), alone = (r) => isObj(r) && isObj(r.held) && keyOk(r.held.by) && !onList(sessions, r.held.by);
   if (Array.isArray(next.members) && next.members.some((r) => free(r) || alone(r))) next = { ...next, members: next.members.map((r) => { if (free(r)) { const { held: _, ...rest } = r; return rest; } return alone(r) ? { ...r, held: { ...r.held, by: null } } : r; }) };

@@ -33,6 +33,7 @@ const { turnOf, turnKnown, unread } = require('./turn-facts.js');
 const { readWhole } = require('../read-exact.js');
 const HEARD = require('./heard-marks.js');   // what was said while no hub listened is heard as a chat is taken up
 const { eachLine } = require('../ndjson-lines.js');
+const { daysOf } = require('../zone-days.js');
 
 const CAUSES_MAX = 30, HELPERS_MAX = 300, PLACES_MAX = 60, CAUSE_KEEP_MS = 24 * 3600e3, HEAD = 160, LONG = 40, JOIN_MS = 10e3;   // JOIN_MS: a post that did not go is known by then
 const GOAL_DOOR = 'set-goal', REVIEW_DOOR = 'review-start';   // the ids of the two doors that ask for a turn and send no message (src/ws-handler.js)
@@ -349,13 +350,13 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
   /** THE SUMS (the later verb and page ask this; no route yet): every request of the ledger in [since, until], once, by its first cause →
    *  { since, until, bookedUpTo, total, afterLimit, notKnown, by: { <cut>: rows } }. `by` from src/turn-lines.js CUTS; `only(row, place, book)`
-   *  leaves out what is not asked for. The total is the ledger's own over that time, to the token. `memberOf(row)`: whose a request is, for the cut `member`, by whoever asks */
-  async function spent({ since, until = now(), by = ['starter'], only = null, memberOf = null, zoneMin = 0 } = {}) {
+   *  leaves out what is not asked for. The total is the ledger's own over that time, to the token. `memberOf(row)`: whose a request is, for the cut `member`, by whoever asks · `zone`: whose days (src/zone-days.js, as the Usage window cuts them) */
+  async function spent({ since, until = now(), by = ['starter'], only = null, memberOf = null, zone = 'UTC' } = {}) {
     if (!usageHistory) throw Object.assign(new Error('the usage ledger is not wired'), { code: 'not_ready' });
     const bad = by.filter((c) => !L.CUTS.includes(c)); if (bad.length) throw Object.assign(new Error(`no such cut: ${bad.join(', ')} (one of ${L.CUTS.join(', ')})`), { code: 'bad_args' });
     const B = await book(since), first = await firsts(B, since, until);
-    let S = null;
-    await usageHistory.eachRow(since, until, { begin: () => { S = L.sums(B, { by, only, memberOf, zoneMin, first: new Map(first), price: (row) => usageHistory._priced(row) }); }, row: (r) => S.take(r) });
+    let S = null; const days = daysOf(zone), dayOf = (ts) => days.at(ts).day;
+    await usageHistory.eachRow(since, until, { begin: () => { S = L.sums(B, { by, only, memberOf, dayOf, first: new Map(first), price: (row) => usageHistory._priced(row) }); }, row: (r) => S.take(r) });
     return { since, until, bookedUpTo: usageHistory.bookedUpTo(), ...S.answer() };
   }
   /** when a helper's file began, for one that ran before `since` already and whose launch the log did not see: looked for further back only while

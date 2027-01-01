@@ -53,11 +53,15 @@ function make(zone) {
   /** THE SAME CLOCK TIME `n` days earlier, whatever the clock did between: 23 or 25 hours on the two days a year it is changed. A time that day passed over is the instant it would have been without the
    *  change (its clock reads an hour later); one it had twice is the first of the two */
   function sameClock(ms, n = 1) {
-    const local = ms + ahead(ms) - n * DAY, near = local - ahead(ms);
+    return whenReads(ms + ahead(ms) - n * DAY, ahead(ms));
+  }
+  /** the instant at which this zone's clock reads `local` (a time written down as if it were UTC), by the same rule where the clock was changed */
+  function whenReads(local, about = ahead(local)) {
+    const near = local - about;
     const both = [local - ahead(near - DAY), local - ahead(near + DAY)], real = both.filter((t) => t + ahead(t) === local);
     return real.length ? Math.min(...real) : Math.max(...both);
   }
-  return { zone, at, startOf, dayPlus, sameClock };
+  return { zone, at, startOf, dayPlus, sameClock, whenReads };
 }
 
 /** THE SPANS A SCREEN NAMES (none of them is computed by a page): today so far, the day before up to the same clock time, the last seven days with today, and the seven before them up to the same clock time.

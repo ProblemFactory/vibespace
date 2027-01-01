@@ -10,7 +10,7 @@
  * LABELS, `under` and `pay` have no column yet: src/turn-lines.js CUTS has them, and they are empty until the team by labels stands.
  */
 const PEOPLE = require('../team-people.js'), TEAMS = require('../usage-teams.js');
-const { teamsNow } = require('./usage-teams.js');
+const { teamsNow } = require('./usage-teams.js'), { daysOf } = require('../zone-days.js');
 
 const HOUR = 3600e3, DAY = 24 * HOUR, USUAL = 7 * DAY, LONGEST = 92 * DAY, WAIT_MS = 25e3;
 /** what the sums may be cut by, in a word of the command; `starter` is told in every answer */
@@ -19,11 +19,11 @@ const ROWS_MAX = 40, TURNS_USUAL = 30, TURNS_MAX = 200;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 
 /** `--since` → { ok, at } | a refusal: a stretch back from now, or a day, or a moment, on the owner's clock */
-function sinceOf(word, { now, zoneMin = 0, belt = (t) => t }) {
-  const t = String(word == null ? '' : word).trim(); if (!t) return { ok: true, at: now - USUAL };
-  const back = /^(\d{1,4}(?:\.\d+)?)\s*(h|d|w)$/i.exec(t), day = /^\d{4}-\d{2}-\d{2}$/.test(t) ? Date.parse(`${t}T00:00:00Z`) - zoneMin * 60e3 : NaN;
+function sinceOf(word, { now, zone = 'UTC', belt = (t) => t }) {
+  const days = daysOf(zone), t = String(word == null ? '' : word).trim(); if (!t) return { ok: true, at: now - USUAL };
+  const back = /^(\d{1,4}(?:\.\d+)?)\s*(h|d|w)$/i.exec(t), day = days.startOf(t) ?? NaN;
   let at = back ? now - Number(back[1]) * { h: HOUR, d: DAY, w: 7 * DAY }[back[2].toLowerCase()] : day;
-  if (Number.isNaN(at) && /^\d{4}-\d{2}-\d{2}T/.test(t)) at = /(?:Z|[+-]\d{2}:?\d{2})$/.test(t) ? Date.parse(t) : Date.parse(`${t}Z`) - zoneMin * 60e3;
+  if (Number.isNaN(at) && /^\d{4}-\d{2}-\d{2}T/.test(t)) at = /(?:Z|[+-]\d{2}:?\d{2})$/.test(t) ? Date.parse(t) : Number.isNaN(Date.parse(`${t}Z`)) ? NaN : days.whenReads(Date.parse(`${t}Z`));
   if (Number.isNaN(at)) return no('bad_since', `--since ${belt(t, 60)}: say a stretch (24h, 7d, 2w), a day (2027-01-05) or a moment (2027-01-05T09:00): nothing was counted`);
   if (at >= now) return no('bad_since', `--since ${belt(t, 60)}: that is not past yet: nothing was counted`);
   return at < now - LONGEST ? no('bad_since', `--since ${belt(t, 60)}: at most ${LONGEST / DAY} days back: nothing was counted`) : { ok: true, at };
@@ -37,8 +37,9 @@ function sinceOf(word, { now, zoneMin = 0, belt = (t) => t }) {
  * @param {() => object|null} o.logOf                            the turn log (src/server/turn-log.js installed)
  * @param {(id: string) => object} o.accountWord                 an account in words, as `room` says it (src/server/spend-room-read.js)
  * @param {(ms: number) => string} o.when                        a time on the owner's clock
+ * @param {() => string} o.zone                                  …and its zone, by whose calendar the days are cut (src/zone-days.js)
  */
-function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = (id) => ({ id }), belt, when, zoneMin = () => 0, now = () => Date.now(), waitMs = WAIT_MS, log = () => { } }) {
+function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = (id) => ({ id }), belt, when, zone = () => 'UTC', now = () => Date.now(), waitMs = WAIT_MS, log = () => { } }) {
   let line = Promise.resolve(); const asked = new Map();   // one sum at a time: each walks the ledger · the same question again while it is out: the same answer
   const inLine = (id, run) => { if (asked.has(id)) return asked.get(id); const p = line.then(run); line = p.catch(() => { }); asked.set(id, p); p.then(() => asked.delete(id), () => asked.delete(id)); return p; };
 
@@ -46,7 +47,7 @@ function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = 
   const peopleOf = (w) => PEOPLE.peopleOf({ members: w.team.members, here: w.here, left: w.raw.left, createdAt: w.raw.createdAt });
 
   async function spent({ member = null, since = null, by = null, turns = false, limit = null } = {}, caller) {
-    const w0 = where(caller); if (!w0.ok) return w0; const t0 = now(), s = sinceOf(since, { now: t0, zoneMin: zoneMin(), belt }); if (!s.ok) return s;
+    const w0 = where(caller); if (!w0.ok) return w0; const t0 = now(), s = sinceOf(since, { now: t0, zone: zone(), belt }); if (!s.ok) return s;
     const cuts = [...new Set(String(by || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))], odd = cuts.find((c) => !BY.includes(c)); if (odd) return no('bad_args', `--by ${belt(odd, 40)}: one of ${BY.join(', ')}, or several with a comma between them: nothing was counted`);
     const n = limit === null ? TURNS_USUAL : Number(limit); if (!Number.isInteger(n) || n < 1 || n > TURNS_MAX) return no('bad_args', `--limit is a whole number from 1 to ${TURNS_MAX}: nothing was counted`);
     if (limit !== null && !turns) return no('bad_args', '--limit is of the turns: say --turns with it. Nothing was counted');
@@ -60,7 +61,7 @@ function create({ where, memberOf, nameOf, conversationOf, logOf, accountWord = 
     const only = (row, p, B) => { book = B; const k = keyAt(row.sid, row.ts); if (!k || !chosen.has(k) || (Number(row.ts) || 0) < s.at) return false; seen.add(k); return true; };
     const all = [...new Set(['member', 'starter', ...cuts, ...(turns ? ['turn'] : [])])], id = JSON.stringify([w0.T, w0.me, [...chosen], since, all]); let bell = null, r = null;
     try {
-      r = await Promise.race([inLine(id, async () => { const got = await L.spent({ since: Math.min(...from.values()), until: t0, by: all, only, memberOf: (row) => keyAt(row.sid, row.ts), zoneMin: zoneMin() }); return { ...got, quiet: book ? [...chosen].filter((k) => !seen.has(k) && [...book.bySid].some(([sid, l]) => l.some((x) => x.at >= s.at && x.at <= t0 && keyAt(sid, x.at) === k))) : [] }; }), new Promise((_, late) => { bell = setTimeout(() => late(Object.assign(new Error('late'), { code: 'ETIMEDOUT' })), waitMs); if (bell.unref) bell.unref(); })]);
+      r = await Promise.race([inLine(id, async () => { const got = await L.spent({ since: Math.min(...from.values()), until: t0, by: all, only, memberOf: (row) => keyAt(row.sid, row.ts), zone: zone() }); return { ...got, quiet: book ? [...chosen].filter((k) => !seen.has(k) && [...book.bySid].some(([sid, l]) => l.some((x) => x.at >= s.at && x.at <= t0 && keyAt(sid, x.at) === k))) : [] }; }), new Promise((_, late) => { bell = setTimeout(() => late(Object.assign(new Error('late'), { code: 'ETIMEDOUT' })), waitMs); if (bell.unref) bell.unref(); })]);
     } catch (e) { const code = (e && (e.code || e.name)) || 'an error'; log(`${w0.T}: what it spent could not be counted (${code})`); return no('not_ready', code === 'ETIMEDOUT' ? 'the usage ledger is still being read: ask again in a moment' : 'the usage ledger or the turn log could not be read now, so nothing is told: ask again in a moment'); } finally { clearTimeout(bell); }
     const w = where(caller, w0.T); if (!w.ok) return w; const P = peopleOf(w), sees = seesIn(w, P), leads = w.me === w.team.lead; if ([...chosen].some((k) => !(w.here.includes(k) || (P0.left.has(k) && P.left.get(k) === P0.left.get(k))) || !sees(k))) return no('team_changed', 'the team changed while this was counted: ask again');   // (behind the wait: whom it may read of is asked anew)
     const round = (x) => Math.round(x * 1e4) / 1e4, sum = (b) => ({ usd: round(b.usd), tokens: b.tokens, requests: b.requests, ...(b.unpriced.requests ? { unpriced: { requests: b.unpriced.requests, tokens: b.unpriced.tokens } } : {}) }), iso = (ms) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null), time = (ms) => (iso(ms) ? { at: iso(ms), said: when(ms) } : null);
