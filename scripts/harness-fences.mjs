@@ -230,6 +230,7 @@ export const FENCE_EXEMPT = Object.freeze([
   { file: 'scripts/test-queue-steer.mjs', needle: "[['codex', 'codex']", ids: ['shell'], why: 'the queue verbs per chat harness; a terminal has no queue' },
   { file: 'scripts/test-queue-steer-pins.mjs', needle: "=== 'codex'|=== 'claude'", ids: ['shell'], why: 'the no-id-branch pin over the queue-op case and the composer: a terminal has no queue, nothing there can branch on it' },
   { file: 'scripts/test-team-room.mjs', needle: 'TURNS', ids: ['shell'], why: 'the end of a turn of each agent program, through the hub\'s own converters: a terminal is in no team and says no last words (row B-5418)' },
+  { file: 'scripts/test-states-by-program.mjs', needle: "[['claude', [state('running')", ids: ['shell'], why: 'what a chat of each agent program does when its program is killed in a step, a question or a helper\'s work: a terminal has no chat (row B-5418)' },
   { file: 'scripts/test-settings-view.mjs', needle: 'harnesses', ids: ['shell'], why: 'the installed-CLI facts of the Settings view; shell has no settings section' },
   { file: 'scripts/test-typed-resume.mjs', needle: "[['claude', 'terminal', (id)", ids: ['shell'], why: 'the flag by which each agent program brings a conversation back, typed into the extra arguments: a terminal keeps no conversation and has no such flag' },
   { file: 'src/artifacts.js', needle: 'AGENT_CONFIG_DIR', ids: ['antigravity', 'shell'], why: "keyed by the agent's config DOTDIR, not its id: antigravity's is .gemini (listed); a terminal has none" },

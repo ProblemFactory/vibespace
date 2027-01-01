@@ -308,7 +308,7 @@ const [late, startCtl, heldStop, sizeHeld, exited, tooLarge, refused, afterReady
   // what the window begins with, by the wrapper's own line, over a mode of its own that writes everywhere
   const begunWith = (line, asItRuns) => new Function('asItRuns', 'withToolsPick', 'resolvePermissionMode', 'permissionMode', `${lineOf('const NOT_READ = ')}\n${line}\nreturn currentPermission;`)(asItRuns, (p) => p, () => ({ approvalPolicy: 'never', sandbox: 'danger-full-access' }), '');
   const resumesBy = async (currentPermission) => {
-    let sent = null; const own = { shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission, jumpRestartHold: null, threadPolicy: null, threadStyle: '', meta: { threadId: 'th-old' }, personality: '', model: '',
+    let sent = null; const own = { shuttingDown: false, lineParts: [], lineLen: 0, lineOver: false, startChild() { }, persistMeta() { }, helpersOn: new Set(), sayHelpers() { }, clientInfo: {}, notify() { }, baseCwd: '/p', currentPermission, jumpRestartHold: null, threadPolicy: null, threadStyle: '', meta: { threadId: 'th-old' }, personality: '', model: '',
       asksExcludeTurns: () => false, folderTrust: null, reviewer: null, restartWatch: false, restartTurnCount: 0, restartTurnIds: [], restartCid: '', JUMP_RESTART_BOUND_MS: 1, request: async (m, p) => { if (m === 'thread/resume') { sent = p; throw new Error('seen'); } return {}; } };
     await new Function('own', `with (own) { return ${GO}; }`)(own)({ old: null, entry: null }).catch(() => { }); return sent && Object.keys(JSON.parse(JSON.stringify(sent))).join(' ');   // as it goes out: JSON leaves out what is not said
   };

@@ -833,6 +833,16 @@
    "sites": 2
   },
   {
+   "id": "states-read-on",
+   "file": "src/harnesses/claude.js",
+   "keyedOn": "version",
+   "needsReleaseOnOrdinaryUpdate": false,
+   "road": "nowFrom (row B-5418): each row names the build on which its sign of a state was recorded, a label in the table of docs/kb-features.md; nothing compares it with the build that runs, and a sign that a later build leaves out is a state nobody tells of",
+   "suite": "test-states-by-program",
+   "match": "version-literal",
+   "sites": 4
+  },
+  {
    "id": "mode-of-a-project-file",
    "file": "src/permission-rules.js",
    "keyedOn": "version",
