@@ -254,6 +254,14 @@ function formatToolName(name) {
   return String(name);
 }
 
+// What a tool of an MCP server answered, as its card says it: the words of each part, one that has none by its kind. ONE reading for the two that tell it: the line of the
+// program's file (`McpToolCall`) and the chat's wrapper, which hands on the form as it came, as one text of JSON
+function mcpWords(result) {
+  const res = result && typeof result === 'object' ? result : null;
+  const parts = Array.isArray(res?.content) ? res.content.map((b) => (b && typeof b === 'object' ? (typeof b.text === 'string' ? b.text : (b.type ? `[${b.type}]` : '')) : String(b ?? ''))).filter(Boolean) : [];
+  return parts.length ? parts.join('\n') : (res ? JSON.stringify(res.structuredContent ?? res).slice(0, 20000) : (typeof result === 'string' ? result : ''));
+}
+
 // A finished sleep's total, as the card's own output text. The ONE place a
 // duration becomes words on the server side — the renderer's countdown formats
 // a different thing (time REMAINING) and never re-derives this.
@@ -1834,7 +1842,8 @@ class CodexMessageManager extends MessageWindow {
     // output twin in the rollout is [{type:'input_image', image_url:'data:…'}]
     // — lifted to {mediaType, bytes} + a one-line marker, exactly like the
     // claude normalizer's splitToolResultContent; the renderer draws the file.
-    const raw = item.output;
+    let raw = item.output;
+    if (typeof raw === 'string' && /^mcp__/.test((this.messageIndex.get(this.toolCallMessageIds.get(toolCallId)) || {}).toolName || '')) { const form = safeJsonParse(raw, null); if (form && Array.isArray(form.content)) raw = mcpWords(form); }
     const images = [];
     // lane chat-attachments-persist (the cut): each picture's PLACE in its record — the rollout (tx), the output's call_id
     // (key), its ordinal among the output's pictures — so the view draws it FROM THE RECORD (src/transcript-picture.js)
@@ -2106,7 +2115,9 @@ class CodexMessageManager extends MessageWindow {
     const it = event.item && typeof event.item === 'object' && !Array.isArray(event.item) ? event.item : null;
     if (!it) return;
     const known = emit || !CODE.isInner(it.id) ? null : this.toolCallMessageIds.has(it.id);   // null: none of a script's
+    const now = this._currentTs; if (known === false) this._currentTs = Number(event.started_at_ms) || now;   // (its card has the time at which it began, as the chat was told it; the line is that of its end)
     if (known === null || !this._drawInner(it, known)) this._routeItemCompleted(event, it, emit);
+    this._currentTs = now;
     if (known !== null) this._scriptDid(it.id, { at: Number(event.started_at_ms) || this._currentTs, proc: it.process_id, words: Array.isArray(it.command) ? String(it.command[it.command.length - 1] || '') : '', fresh: !known });
     if (this._unknownCarded === event) return; // an unknown item type/kind is the fall-back card by name — the whole event is on it (the event hook clears the mark)
     this._noteShapeDrift(it, 'item', emit); // AFTER routing (§3): the item judged as item/<type>
@@ -2186,9 +2197,8 @@ class CodexMessageManager extends MessageWindow {
       const args = it.arguments && typeof it.arguments === 'object' ? it.arguments : (typeof it.arguments === 'string' ? safeJsonParse(it.arguments, { input: it.arguments }) : {});
       this._processFunctionCall({ call_id: id, name: `mcp__${server}__${tool}`, arguments: JSON.stringify(args) }, emit, true);
       const res = it.result && typeof it.result === 'object' ? it.result : null;
-      const parts = Array.isArray(res?.content) ? res.content.map((b) => (b && typeof b === 'object' ? (typeof b.text === 'string' ? b.text : (b.type ? `[${b.type}]` : '')) : String(b ?? ''))).filter(Boolean) : [];
-      const output = parts.length ? parts.join('\n') : (res ? JSON.stringify(res.structuredContent ?? res).slice(0, 20000) : (typeof it.result === 'string' ? it.result : ''));
-      const isError = !!res?.isError || it.status === 'failed' || it.status === 'error';
+      const why = it.error && (typeof it.error === 'string' ? it.error : it.error.message || JSON.stringify(it.error)), output = why || mcpWords(it.result);
+      const isError = !!why || !!res?.isError || it.status === 'failed' || it.status === 'error';
       this._finalizeToolCall(id, { output, isError, rawName: `mcp__${server}__${tool}` }, emit);
       return;
     }
@@ -2778,7 +2788,7 @@ class CodexMessageManager extends MessageWindow {
           : [event.stdout, event.stderr].filter(Boolean).join('\n');
         this._finalizeToolCall(callId, {
           output,
-          isError: event.success === false || !!event.error || event.status === 'failed',
+          isError: event.success === false || !!event.error || (!!event.status && event.status !== 'completed'),   // (one that the person declined was not made either)
           extraInput: event.changes ? { changes: event.changes } : null,
           rawName: pending?.rawName || 'apply_patch',
         }, emit);
