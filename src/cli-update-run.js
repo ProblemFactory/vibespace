@@ -41,7 +41,7 @@ function create({ cliCmds, versionOf, harnessOf = (id) => require('./harnesses')
   const lstatOf = async (f) => { try { return await fsp.lstat(f); } catch { return null; } };
   const listOf = async (d) => { try { return await fsp.readdir(d); } catch { return null; } };
   /** does it begin as a script does → true | false | null: it could not be read */
-  const scriptAt = async (f) => { let h = null; try { h = await fsp.open(f, 'r'); const b = Buffer.alloc(2); return (await readExact(h, b, 0, 2, 0)) === 2 && b.toString('latin1') === '#!'; } catch { return null; } finally { await h?.close().catch(() => { }); } };
+  const scriptAt = async (f) => { let h = null; try { h = await fsp.open(f, 'r'); const b = Buffer.alloc(2); return (await readExact(h, b, 0, 2, 0)) === 2 && b.toString('latin1') === '#!'; } catch { return null; } finally { if (h) await h.close().catch((e) => log(`[cli-update] a program's file whose first bytes were read did not close (${(e && e.code) || 'error'})`)); } };
   const readlinkOf = async (f) => { try { return await fsp.readlink(f); } catch { return null; } };
   const versionAt = async (backend, p) => { if (!p) return null; try { return (await versionOf(backend, p)) || null; } catch { return null; } };
 
