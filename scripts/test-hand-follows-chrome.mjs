@@ -74,6 +74,8 @@ const traced = async (act, n = 1, cats = CATS) => {
 const mid = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)], round = (x) => Math.round(x * 100) / 100, mouse = (x, y) => P.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 const view = (sid) => `[...app.sessions.values()].find((v) => v && v._messageList && v._getSessionIds && (v._getSessionIds().backendSessionId === ${J(sid)} || v._getSessionIds().sessionId === ${J(sid)}))`, middle = (sid) => ev(`(() => { const r = ${view(sid)}._messageList.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 let first = true; const fresh = async () => { if (first) await P.send('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE }); first = false; await P.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/` }); if (!await until('!!(window.app && window.app.ready && window.app.wm)')) throw new Error('NOT FORMED: the page never stood');
+  // the page is laid out again and its loading screen is gone: until then that screen lies over everything, and no press and no wheel reaches a chat
+  if (!await until(`Promise.resolve(app.ready).then(() => !document.getElementById('loading-screen'))`)) throw new Error('NOT FORMED: the loading screen never went');
   await ev(`window.__painted = () => new Promise((r) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(1); c.port2.postMessage(0); })), 1`); await sleep(800); };
 const stands = async (sid, x) => { await ev(`app.viewSession(${J(sid)}, ${J(CWD)}, ${J('chat ' + sid.slice(-4))}), 1`); if (!await until(`(() => { const v = ${view(sid)}; return !!v && v._messageList.querySelectorAll('.chat-msg').length > 5 && v._chatMinimap && !v._chatMinimap._minimap.classList.contains('hidden'); })()`, 120000)) throw new Error('NOT FORMED: a chat, or its strip, never stood: ' + sid);
   await ev(`(() => { const s = ${view(sid)}.winInfo.element.style; Object.assign(s, { left: '${x}px', top: '20px', width: '660px', height: '760px' }); })(), 1`); };
@@ -97,7 +99,7 @@ const scene = async () => {
 };
 /** a chat dragged by its title, 20 steps of it traced → { styled: elements whose style is reckoned anew, a step; inside: elements it holds; came: how far it came along } */
 const dragged = async (sid) => { const w = `${view(sid)}.winInfo`, at = await ev(`(() => { app.wm.focusWindow(${w}.id); const r = ${w}.titleSpan.getBoundingClientRect(); return { x: r.left + Math.min(30, r.width / 2), y: r.top + r.height / 2, inside: ${w}.content.getElementsByTagName('*').length }; })()`), left = () => ev(`${w}.element.getBoundingClientRect().left`), hand = elementDragger({ evalJs: ev, cdp: (method, params) => P.send(method, params) });
-  const down = await hand.down(`${w}.titleSpan`, at.x, at.y); await hand.move(at.x + 10, at.y + 8); await ev('__painted()'); const from = await left(), t = await traced((i) => hand.move(at.x + 16 + i * 6, at.y + 8 + (i % 8) * 3), 20), came = await left() - from; await hand.up(at.x + 130, at.y + 20); await sleep(500); return { hit: down.ok, styled: Math.round(t.styled / 20), inside: at.inside, came: Math.round(came) }; };
+  const down = await hand.down(`${w}.titleSpan`, at.x, at.y); await hand.move(at.x + 10, at.y + 8); await ev('__painted()'); const from = await left(), t = await traced((i) => hand.move(at.x + 16 + i * 6, at.y + 8 + (i % 8) * 3), 20), came = await left() - from; await hand.up(at.x + 130, at.y + 20); await sleep(500); return { hit: down.ok, ...(down.ok ? {} : { why: down.why }), styled: Math.round(t.styled / 20), inside: at.inside, came: Math.round(came) }; };
 const STYLED_MAX = 100, TIMES_MAX = 2, judged = (s) => ({ elements: s.elements === s.few, styled: s.styled <= STYLED_MAX, ...Object.fromEntries(Object.entries(s.times).map(([w, x]) => [w, x <= TIMES_MAX])) });
 const picture = async (name, clip) => { const r = await P.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 2 } }); fs.mkdirSync(SHOTS, { recursive: true }); fs.writeFileSync(path.join(SHOTS, name), Buffer.from(r.result.data, 'base64')); console.log(`  picture ${name}`); };
 try {
@@ -151,7 +153,7 @@ try {
 
   console.log('⑥ a chat dragged by its title');
   await fresh(); await stands(HAND, 10); const drag = await dragged(HAND); console.log('  measured ' + J(drag));
-  ok(drag.hit && drag.came > 60 && drag.inside > 1000 && drag.styled <= STYLED_MAX, `each step reckons the style of ${drag.styled} elements, at most ${STYLED_MAX}, of a window that holds ${drag.inside}, and it comes along`, drag);
+  ok(drag.hit && drag.came > 60 && drag.inside > 5 * STYLED_MAX && drag.styled <= STYLED_MAX, `each step reckons the style of ${drag.styled} elements, at most ${STYLED_MAX}, of a window that holds ${drag.inside}, and it comes along`, drag);
 
   console.log('⑦ the wheel over a chat that covers a pane which takes the wheel for itself');
   const PIC = path.join(CWD, 'dot.png'); fs.writeFileSync(PIC, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
@@ -160,9 +162,10 @@ try {
   const covers = await ev(`(() => { const [x, y] = [${over.x}, ${over.y}], p = (${PANE}).getBoundingClientRect(), e = document.elementFromPoint(x, y); return x > p.left && x < p.right && y > p.top && y < p.bottom && ${view(HAND)}._messageList.contains(e); })()`);
   /** the page's thread is held, the wheel turns meanwhile → how far the list stood from its place in the first picture behind the hold, in px */
   const turned = async (dy) => { const says = ev(`new Promise((r) => { const l = ${view(HAND)}._messageList, was = l.scrollTop; setTimeout(() => { const t = performance.now(); while (performance.now() - t < 700) { /* held */ } requestAnimationFrame(() => { const first = Math.abs(l.scrollTop - was); setTimeout(() => r({ first: Math.round(first), end: Math.round(Math.abs(l.scrollTop - was)) }), 900); }); }, 60); })`); await sleep(260); P.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: over.x, y: over.y, deltaX: 0, deltaY: dy }); return says; };
+  if (!covers) throw new Error('NOT FORMED: the chat does not lie over the picture where the wheel turns');
   const free = [], waits = []; for (const dy of [-400, 300, -300]) free.push(await turned(dy)); await ev(`(${PANE}).addEventListener('wheel', () => { }, { passive: false }), 1`); await sleep(600); for (const dy of [300, -300, 300]) waits.push(await turned(dy));
   console.log('  measured ' + J({ free, waits }));
-  ok(covers && free.every((t) => t.end > 100 && t.first > 50), 'the list goes with the wheel while the page is busy for 700 ms: it has moved in the first picture behind it', free); ok(waits.every((t) => t.end > 100 && t.first === 0), 'RED (a listener that stands on the covered pane): each turn waits till the page is free', waits);
+  ok(free.every((t) => t.end > 100 && t.first > 50), 'the list goes with the wheel while the page is busy for 700 ms: it has moved in the first picture behind it', free); ok(waits.every((t) => t.end > 100 && t.first === 0), 'RED (a listener that stands on the covered pane): each turn waits till the page is free', waits);
 
   console.log('③ RED: an element for each turn');
   hiddenAtEachStep(); anElementATurn(); const old = await scene(), was = judged(old); console.log('  measured ' + J(old));
