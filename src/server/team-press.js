@@ -66,7 +66,8 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(s: object) => boolean} o.copyWaits   a copy that shows its source's id still
  * @param {(agent: string) => { caps: object, told: boolean }} o.program   what an agent program takes, and does VibeSpace tell it anything
  * @param {() => string[]} o.programs   the agent programs a chat can be started with here
- * @param {(key: string) => string|null} o.nameOf    an ended conversation's name
+ * @param {(key: string) => string|null} o.nameOf    what the person calls a conversation, else null
+ * @param {(key: string) => Promise<object|null>} o.rowOf   its row on the hub's list of conversations: the title its program gave it, its first words
  * @param {(team: string) => Promise<object[]>} o.wider     who runs in it and does more unasked than its lead may now, or may do more: `unknown` (src/server/team-acts.js)
  * @param {(team: string) => string[]} o.picked     …and in a mode that the person picked for it by hand
  * @param {(agent: string) => Promise<string|null>} o.accountOf   what kind the account is that the settings give a new conversation of that program: 'subscription' | 'billed' | 'beside' | null, not known | 'unread' | 'none' (src/server/team-acts.js accountType)
@@ -78,7 +79,7 @@ const hears = (caps) => ['cli-inbox', 'rpc-queue'].includes(caps.peerDelivery);
  * @param {(said: { text: string, i18n: object }) => void} o.notice   a line for the open pages: who has a thing no more, because the person took somebody else off its list
  * @param {object} o.shares   what src/server/team-gives.js asks beside this: { grants, teams, answers, groupName, doors }
  */
-function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, lastWindow = () => null, open = TR.teamsOpen, notice = () => { }, now = Date.now, log = () => { } } = {}) {
+function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, program, programs = () => [], nameOf = () => null, rowOf = async () => null, wider = async () => [], picked = () => [], accountOf = () => null, beside = async () => [], tighten = () => { }, talk = () => null, bindWindow = () => { }, lastWindow = () => null, open = TR.teamsOpen, notice = () => { }, now = Date.now, log = () => { } } = {}) {
   const began = now();   // (this start of VibeSpace: what a page makes from here on has that page behind it)
   /** the store, or why nothing can be done to it now */
   const store = (act) => { const tk = tasks(); return !tk ? no('not_ready', 'the server is still starting: try again in a moment') : tk.isHeldUnread() ? no('TASK_GROUPS_UNREAD', tk.unreadRefusal(act)) : { ok: true, tk }; };
@@ -203,7 +204,9 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   const place = (act, { stands = false } = {}) => ({ team: id, me = null }) => { const h = teamIn(act, id); if (!h.ok) return h; if (stands && h.raw.archived) return no('team_away', 'that team is put away: bring it back first'); const here = Array.isArray(h.raw.sessions) ? h.raw.sessions : []; return { ok: true, tk: h.tk, T: id, raw: h.raw, team: h.team, here, me: me === null ? null : here.find((k) => sameConversation(k, me)) || null }; };
   const memberOf = (w, key) => { const k = w.here.find((x) => sameConversation(x, String(key || ''))); return k ? { ok: true, key: k } : no('no_member', 'that conversation is not in this team'); };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || null; };
-  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log }), telling = TELLS.create({ called, where: place('what a member is told by itself', { stands: true }), memberOf, now, log }), drawn = CHART.create({ where: place('the chart of a team'), talk, runs: (key) => !!liveOf(key), nameOf: called, now, log });
+  /** what is at hand of how one is called: of one that runs its own facts, the person's own name for it, and what the hub says of it elsewhere */
+  const known = (key) => { const hit = liveOf(key), s = hit && hit.s; return { live: s ? { webuiName: s.name || null, nameExplicit: s._nameExplicit === true, cliTitle: s._cliTitle || null, cwd: s.cwd || null } : null, custom: nameOf(key) || '', said: nameNow(key) || '' }; };
+  const called = (key) => nameNow(key) || key, own = GIVES.create({ ...shares, person: true, log, called, where: place('what a member of a team may use'), memberOf }), managing = MANAGE.create({ person: true, called, where: place('who may do what in a team', { stands: true }), memberOf, now, log }), telling = TELLS.create({ called, where: place('what a member is told by itself', { stands: true }), memberOf, now, log }), drawn = CHART.create({ where: place('the chart of a team'), talk, runs: (key) => !!liveOf(key), known, rowOf, now, log });
   /** `rights`: all that one has from the lead's place from now on, over the stamp the page read (`base`) */
   const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what one is told of the team's material by itself, with the rows to pick from; and saved, over the stamp the page read (`base`) */

@@ -7,6 +7,8 @@
  *   A PIECE AT A TIME: a first picture takes up to a tenth of a second, and the hub's loop is everybody's. PURE stops every SLICE steps, and the loop turns in between (no thread of its own: measured, one started for it takes twice as long and 8 to 29 MB,
  *     and there is a new first picture once a team and form in a run of VibeSpace). Two that look at one moment wait for one another, so the second is handed what the first had laid out.
  *   WHO IS STOPPED IS NOT ON IT (the person, 2026-12-31): `stopped` says who, and the page has a word for them. Where one stood is kept, and it stands there again once it runs. Whoever leads is on it always, for a picture without it says something else.
+ *   A CARD IS AS WIDE AS THE NAME THAT THE PAGE WRITES ON IT: both ask `calledOf` (src/session-name.js). A name that somebody gave, and the title of a program that runs, are at hand here; of whoever has neither, the hub's list is asked for its row.
+ *     It is waited for a moment (NAMES_MS) and no longer: a sweep of the list may take seconds. What comes later is told by `more`, so the page looks again, and the card has its width then.
  *   A PICTURE THAT GOES ON (主开发 r18931). PURE lets nobody go further than a stride at once: where somebody has not come all the way, the next look lays the next picture from this one though the facts are the same, and `more` tells the page
  *     to look once more. One of them in PACE_MS, however many pages look, so nobody goes two strides at once; GO_ON of them at the
  *     most over the same facts: whoever does not get there is no reason to ask for ever.
@@ -20,23 +22,46 @@ const CHART = require('../team-chart.js');
 const RIGHTS = require('../team-rights.js');
 const { ACTS, TO_NOBODY } = require('../team-record.js');
 const { sameConversation } = require('../task-membership.js');
+const { calledOf, sessionGivenName, sessionDisplayName } = require('../session-name.js');
 
 /** so many pictures go on from one another over the same facts, and so long each of them stands (a page asks again after 700 ms) */
 const GO_ON = 16, PACE_MS = 500;
+/** so long a look waits for the rows of whoever has no name at hand, and so long a row that had none is not asked for again */
+const NAMES_MS = 400, ROW_MS = 5000;
 /** what one may do to another, as the panel of a line says it */
 const OVER = Object.freeze(ACTS.filter((act) => !TO_NOBODY.includes(act)));
+
+/** `all`, NAMES_MS at the most */
+const atMost = (all) => { let t = null; return Promise.race([all, new Promise((r) => { t = setTimeout(r, NAMES_MS); })]).finally(() => clearTimeout(t)); };
 
 /**
  * @param {object} o
  * @param {(what: { team: string }) => object} o.where   the team as the person's page asks about it: { ok, tk, T, team, here } (src/server/team-press.js place)
  * @param {(team: string, here: (id: string) => boolean) => object[]|null} o.talk   who wrote to whom (src/server/groups-engine.js talkIn); null: the message groups are not up
  * @param {(key: string) => boolean} o.runs   does that conversation run now
- * @param {(key: string) => string} o.nameOf   what it is called: a card is as wide as its name
+ * @param {(key: string) => { live: object|null, custom: string, said: string }} o.known   what is at hand of how it is called: the facts of one that runs ({ webuiName, nameExplicit, cliTitle, cwd }), the person's own name for it, what the hub says of it elsewhere
+ * @param {(key: string) => Promise<object|null>} o.rowOf   its row on the hub's list of conversations
+ * @param {(all: Promise) => Promise} o.within   waits for it, NAMES_MS at the most
  * @param {() => Promise<void>} o.turn   the loop turns once
  */
-function create({ where, talk = () => null, runs = () => true, nameOf = (key) => key, turn = () => new Promise((r) => setImmediate(r)), now: clock = Date.now, log = () => { } }) {
+function create({ where, talk = () => null, runs = () => true, known = () => ({ live: null, custom: '', said: '' }), rowOf = async () => null, within = atMost, turn = () => new Promise((r) => setImmediate(r)), now: clock = Date.now, log = () => { } }) {
   const last = new Map(), dark = new Set(), queue = new Map();   // «team form» → { of: the facts it was drawn from, picture, went: how many went on over these facts, at: when it was drawn, pairs: what was counted then, null = nothing ever, rest: where those stood who are not on it now } · the teams whose counts could not be read, said once · «team form» → the look that is on its way
-  const teamOf = (at) => at.slice(0, at.lastIndexOf(' '));
+  const teamOf = (at) => at.slice(0, at.lastIndexOf(' ')), rows = new Map();   // `rows`: team → key → { row, at: when it was asked for, on: the question that is out }
+
+  /** the rows of those of `here` who have no name at hand → does one of them come later */
+  async function askNames(T, here) {
+    const own = new Map([...(rows.get(T) || [])].filter(([k]) => here.includes(k))); rows.set(T, own);
+    for (const k of here) {
+      const f = known(k), r = own.get(k); if (sessionGivenName(f.live, f.custom) || (r && (r.on || (r.row && (r.row.name || r.row.cliTitle)) || Math.abs(clock() - r.at) < ROW_MS))) continue;
+      const one = { row: r ? r.row : null, at: clock(), on: null }; one.on = Promise.resolve().then(() => rowOf(k)).then((row) => { one.row = row || one.row; }, () => { /* the list did not answer: what is at hand stands, and it is asked again later */ }).then(() => { one.on = null; }); own.set(k, one);
+    }
+    const out = () => [...own.values()].filter((r) => r.on).map((r) => r.on); if (out().length) await within(Promise.all(out())); return out().length > 0;
+  }
+  /** what the page writes on the card of `k`: the facts of one that runs go before those of its row, as on the page's own list. `member`: what the team's record says of it */
+  function nameFor(T, k, lead, member) {
+    const f = known(k), row = ((rows.get(T) || new Map()).get(k) || {}).row || null, s = f.live || row ? { ...(row || {}), webuiName: null, ...(f.live || {}), cliTitle: (f.live && f.live.cliTitle) || (row && row.cliTitle) || null, cwd: (row && row.cwd) || (f.live && f.live.cwd) || null } : null;
+    return calledOf({ s, custom: f.custom, said: f.said, key: k, for: (member && member.for) || '' }) || (k === lead ? sessionDisplayName(s, f.custom) || f.said || k : `Member ${k.slice(k.indexOf(':') + 1).slice(0, 6)}`);
+  }
 
   /** who wrote to whom, by the names of the team's list → [{ a, b, direct, named, handed, group, weight, last }] | null */
   function talked(w) {
@@ -60,17 +85,18 @@ function create({ where, talk = () => null, runs = () => true, nameOf = (key) =>
   /**
    * `form`: 'wide' | 'tall', the window that asks → { ok, form, box, at: { key: { x, y, w, h } }, lines: [{ a, b, talk, ab, ba, way: [{ x, y }], can: { ab: [acts], ba: [acts] } }], whole: [keys], stopped: [keys], managed: { key: [keys] },
    * talk: [{ a, b, direct, named, handed, group, weight, last }] | null, more?: true }
-   * `more`: somebody goes on in the next picture, so there is one to ask for; `whole`: whoever may manage the whole team, whoever leads among them; `stopped`: who is not on it; `managed`: who may manage that one, whoever leads first
+   * `more`: somebody goes on in the next picture, or a name comes later, so there is one to ask for; `whole`: whoever may manage the whole team, whoever leads among them; `stopped`: who is not on it; `managed`: who may manage that one, whoever leads first
    */
   function chart(id, { form = 'wide' } = {}) {
     const own = `${id} ${form}`, work = (queue.get(own) || Promise.resolve()).then(() => look(id, form)), done = work.then(() => { }, () => { }).then(() => { if (queue.get(own) === done) queue.delete(own); }); queue.set(own, done); return work;
   }
   async function look(id, form) {
-    const own = `${id} ${form}`, w = where({ team: id }); if (!w.ok) { if (w.code === 'no_team') { for (const f of Object.keys(CHART.FORMS)) last.delete(`${id} ${f}`); dark.delete(id); } return w; }
-    for (const k of last.keys()) if (!w.tk.ledOf(teamOf(k))) last.delete(k); for (const T of dark) if (!w.tk.ledOf(T)) dark.delete(T);
+    const first = where({ team: id }), led = first.ok && RIGHTS.standing(first.team, first.here).lead, late = first.ok ? await askNames(id, first.here.filter((k) => k === led || runs(k))) : false;   // (…and the team is read behind that, for it may be another by now)
+    const own = `${id} ${form}`, w = where({ team: id }); if (!w.ok) { if (w.code === 'no_team') { for (const f of Object.keys(CHART.FORMS)) last.delete(`${id} ${f}`); dark.delete(id); rows.delete(id); } return w; }
+    for (const k of last.keys()) if (!w.tk.ledOf(teamOf(k))) last.delete(k); for (const T of dark) if (!w.tk.ledOf(T)) dark.delete(T); for (const T of rows.keys()) if (!w.tk.ledOf(T)) rows.delete(T);
     const S = RIGHTS.standing(w.team, w.here), had = last.get(own) || null, counted = talked(w), pairs = counted || (had && had.pairs) || [], all = w.here, stopped = all.filter((k) => k !== S.lead && !runs(k)), here = all.filter((k) => !stopped.includes(k));
     const rights = Object.fromEntries(here.filter((k) => k !== S.lead).map((k) => [k, S.rowsOf(k).filter((r) => S.has(k, r.act)).map((r) => ({ act: r.act, whole: r.over === 'team', now: r.now }))]));   // (while nobody leads nobody has a right: no arrow, and no mark. The record says «the whole team» only where it is so: src/team-rights.js pruned)
-    const { lines, whole } = CHART.linesOf({ here, lead: S.lead, rights, pairs }), sizes = Object.fromEntries(here.map((k) => [k, CHART.cardOf(nameOf(k), whole.includes(k))])), of = JSON.stringify([here.map((k) => [k, sizes[k].w, sizes[k].h]), S.lead, lines.map((l) => [l.a, l.b, l.ab, l.ba, l.talk])]);
+    const { lines, whole } = CHART.linesOf({ here, lead: S.lead, rights, pairs }), sizes = Object.fromEntries(here.map((k) => [k, CHART.cardOf(nameFor(id, k, S.lead, w.team.members.find((m) => sameConversation(m.key, k))), whole.includes(k))])), of = JSON.stringify([here.map((k) => [k, sizes[k].w, sizes[k].h]), S.lead, lines.map((l) => [l.a, l.b, l.ab, l.ba, l.talk])]);
     const still = !!had && had.of === of && !(counted && !had.pairs), goesOn = (h) => h.picture.short && h.went < GO_ON; let picture = still && !(goesOn(had) && Math.abs(clock() - had.at) >= PACE_MS) ? had.picture : null, more = still && goesOn(had);
     if (!picture) {
       const beside = Object.fromEntries(w.team.members.flatMap((m) => { const k = S.at(m.key), by = S.at(m.by); return k && by ? [[k, by]] : []; })), goes = had && (had.pairs || !counted), rest = goes ? { ...had.rest, ...had.picture.at } : {};
@@ -79,7 +105,7 @@ function create({ where, talk = () => null, runs = () => true, nameOf = (key) =>
     }
     const may = new Map(all.map((k) => [k, new Map(OVER.map((act) => [act, new Set((S.has(k, act) || {}).over || [])]))])), can = (a, b) => OVER.filter((act) => may.get(a).get(act).has(b));
     return { ok: true, form, box: picture.box, at: picture.at, whole, stopped, lines: lines.map((l, i) => ({ ...l, way: picture.roads[i], can: { ab: can(l.a, l.b), ba: can(l.b, l.a) } })),
-      managed: Object.fromEntries(all.filter((k) => k !== S.lead).map((k) => [k, all.filter((x) => x !== k && CHART.ARROWS.some((act) => may.get(x).has(act) && may.get(x).get(act).has(k))).sort((x, y) => (y === S.lead) - (x === S.lead))])), talk: counted, ...(more ? { more: true } : {}) };
+      managed: Object.fromEntries(all.filter((k) => k !== S.lead).map((k) => [k, all.filter((x) => x !== k && CHART.ARROWS.some((act) => may.get(x).has(act) && may.get(x).get(act).has(k))).sort((x, y) => (y === S.lead) - (x === S.lead))])), talk: counted, ...(more || late ? { more: true } : {}) };
   }
   return { chart, held: () => [...new Set([...last.keys()].map(teamOf))] };
 }
