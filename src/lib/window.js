@@ -2154,13 +2154,14 @@ class WindowManager {
   setTitle(id, t) {
     const win = this.windows.get(id); if (!win) return;
     if (win.title === t) return; // no-op guard: called per 5s identity sync for every window
+    win.titleSpan._fitT = null;   // what _titleWidths kept of the words before goes with them: a bar that covers nothing any more is not measured again, and the name of a record that was cleared would stay in the page
     win.title = t; win.titleSpan.textContent = t; if (win.titleSpan.dataset) win.titleSpan.dataset.name = headName(t);
     // Update tab label if in a chain
     if (win._tabChain) {
       const host = this.windows.get(win._tabChain.tabs[0]);
       if (host) {
         const tabEl = host.titleBar.querySelector(`.tab-item[data-win-id="${id}"] .tab-label`);
-        if (tabEl) { tabEl.textContent = t; this._titleTab?.(tabEl.parentElement); }
+        if (tabEl) { tabEl._fitT = null; tabEl.textContent = t; this._titleTab?.(tabEl.parentElement); }
       }
     }
     this._fitChipsSoon(win); // a new title may need the room the billing chip holds (or give it back)

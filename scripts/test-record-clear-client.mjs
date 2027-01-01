@@ -535,6 +535,15 @@ try {
   await sleep(400);
   check('verify r7: a press on another window closed the For-you popup — and a closed popup holds no rows (a clear while it is closed has nothing there to miss)', verdictOf(await P1.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); return !!p && p.classList.contains('hidden') && !p.querySelector('.ut-item'); })()`)), pp);
 
+  // row B-5418: A TITLE IS MEASURED where its window covers another (how much room the words «Covers 2 windows» may take), and measured again only while it does. The window whose title names
+  // the job is raised over the others here and then laid under them all: what was measured stands for the old title, and nothing will ask for it again. The heap is read for it below
+  const JOBT = `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.action === 'openJobInteract')`, COVERS = `${JOBT}.element.querySelector('.win-overlap-btn')`;
+  await P1.evalJs(`app.wm.focusWindow(${JOBT}.id); true`);
+  const measured = await P1.waitFor(`!${COVERS}.hidden && !!${JOBT}.titleSpan._fitT && ${JOBT}.titleSpan._fitT.text === ${JOBT}.title`, 6000);
+  await P1.evalJs(`(() => { const j = ${JOBT}; for (const w of [...app.wm.windows.values()]) if (w !== j) app.wm.focusWindow(w.id); return true; })()`);
+  const under = await P1.waitFor(`${COVERS}.hidden`, 6000);
+  check('(the title that names the job was measured while its window covered another, and the window covers none as the clear comes)', gateOf(measured) && gateOf(under), [measured, under]);
+
   console.log('② the owner clears the five records (one request per kind, the status history entry last)');
   check('setup: an earlier status broadcast reached both pages (the owner set another session\'s status)', (await statusBroadcastFirst()).success === true);
   await sleep(1200);

@@ -226,6 +226,27 @@ const judge = (WM) => {
   ok(badX.length >= 6, `CONTROL — measuring the room as the label alone lands on the wrong form (or a different one per starting form) in ${badX.length} of ${CASES.length * 3} cases`, badX.slice(0, 4));
 }
 
+console.log('§3b what was measured goes with its words (row B-5418): a window measured while it covered another, which covers none as its title changes');
+{
+  const src = read('src/lib/window.js'), OLD = 'Rotate the key of the old shop', NOW = '(content cleared)';
+  /** the title span and a tab's label measured once, the bar then with no chip and nothing under it; the title changes → what the two elements still hold, in words */
+  const keeps = async (WM) => {
+    const quiet = { querySelector: () => null, querySelectorAll: () => [] }, el = () => ({ textContent: OLD, dataset: {}, parentElement: null }), own = el(), tab = el(), wm = Object.create(WM.prototype);
+    const host = { id: 'h', title: 'Host', titleSpan: el(), titleBar: { ...quiet, querySelector: (q) => (/\.tab-item\[data-win-id="w"\] \.tab-label$/.test(q) ? tab : null) } }, alone = { id: 'a', title: OLD, titleSpan: own, titleBar: quiet }, grouped = { id: 'w', title: OLD, titleSpan: el(), titleBar: quiet, _tabChain: { tabs: ['h', 'w'] } };
+    Object.assign(wm, { windows: new Map([['a', alone], ['h', host], ['w', grouped]]), _notify() {} });
+    const seen = [own, tab, grouped.titleSpan].map((x) => wm._titleWidths(x).full);
+    wm.setTitle('a', NOW); wm.setTitle('w', NOW); await new Promise((r) => setTimeout(r, 20));
+    return { seen, held: [own, tab, grouped.titleSpan].filter((x) => JSON.stringify(x).includes(OLD)).length, drawn: [own, tab, grouped.titleSpan].every((x) => x.textContent === NOW), again: wm._titleWidths(own).full };
+  };
+  const { WindowManager } = await import('../src/lib/window.js');
+  const now = await keeps(WindowManager);
+  ok(now.seen.every((w) => w === OLD.length * TEXT_PX) && now.drawn && now.held === 0 && now.again === NOW.length * TEXT_PX, 'measured, then named anew with nothing under it ⇒ no element holds the old words: a window of its own, a tab\'s label, a grouped window\'s own title; the new ones are measured afresh', now);
+  const a = "    win.titleSpan._fitT = null;", b = 'tabEl._fitT = null; ';
+  const { WindowManager: WO } = await import(MUT.write('src/lib/window.js', editAnchor(editAnchor(src, a, '', 'src/lib/window.js'), b, '', 'src/lib/window.js'), 'keeps-the-old-words'));
+  const before = await keeps(WO);
+  ok(before.drawn && before.held === 3, 'CONTROL — a copy that lets the measure stand keeps the cleared words on all three, though nothing draws them', before);
+}
+
 console.log('§4 wiring pins');
 {
   const wj = read('src/lib/window.js'), tg = read('src/lib/tab-group.js'), css = read('public/style.css');
@@ -236,7 +257,7 @@ console.log('§4 wiring pins');
   ok(gateOf(/tip = words\.full \+ ' · ' \+ t\('Pooled account'\)/.test(sab)) && gateOf(/el\.dataset\.tip = tip \+ ' · ' \+ t\('Click to switch billing'\);/.test(sab)) && verdictOf(/tip = words\.full \+ ' · ' \+ \(auth\.source === 'codex-subscription'/.test(sab)), 'the tooltip LEADS with the full words ("全部 → UCI Max"; a login\'s name) — what compact / icon drop is one hover away');
   ok(verdictOf(/el\.onclick = \(e\) => \{ e\.stopPropagation\(\); this\.app\?\.showBillingSwitcher\?\.\(win\.id, el\); \};/.test(sab)), 'the click still opens the billing switcher (it names the pool AND its member: "全部 → UCI Max")');
   ok(gateOf(/setChipMode\(el, win\._chipMode \|\| 'full'\);/.test(sab)) && verdictOf(/this\._fitChipsSoon\(win\);\n    \};/.test(sab)), 'a (re)built chip starts in the window\'s LAST form (no flash of every word on a tab-bar rebuild) and is re-decided next frame');
-  ok(verdictOf(/win\.title = t; win\.titleSpan\.textContent = t;[\s\S]{0,420}this\._fitChipsSoon\(win\);/.test(fnBody(wj, '  setTitle(id, t) {'))), 'setTitle re-decides (a new title may need the chip\'s room or give it back)');
+  ok(verdictOf(/win\.title = t; win\.titleSpan\.textContent = t;[\s\S]{0,450}this\._fitChipsSoon\(win\);/.test(fnBody(wj, '  setTitle(id, t) {'))), 'setTitle re-decides (a new title may need the chip\'s room or give it back)');
   ok(verdictOf(/else this\._fitChipsSoon\(win\);/.test(fnBody(wj, '  setTitleMeta(id, meta = {}) {'))), 'setTitleMeta re-decides a standalone bar (a chain re-renders, which re-applies the chips)');
   ok(gateOf(/else if \(win\._ownerBadgeKey !== key\) this\._fitChipsSoon\(win\);/.test(fnBody(wj, '  setOwnerBadge(id, badge) {'))) && (fnBody(wj, '  _placeInboxBadge(win) {').match(/this\._fitChipsSoon\(win\)/g) || []).length === 2, 'the sibling badges re-decide when they appear, change or go (owner dots, the mini inbox)');
   ok(verdictOf(/this\._fitChipsSoon\?\.\(hostWin\);/.test(fnBody(tg, '  switchTab(chain, index, { follow = true, pressed = false } = {}) {'))), 'a tab switch re-decides the strip (the active label is drawn bolder)');
