@@ -104,7 +104,7 @@ else await (async () => {
     const live = async () => { const r = await (await fetch(`${BASE}/api/active`)).json(); return (r.sessions || r).find((s) => (s.id || s.webuiId) === SID) || {}; }, holds = async () => { const s = await live(); return s.backendSessionId || s.claudeSessionId || null; };
     const told = () => { try { return fs.readFileSync(TOLD, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); } catch { return []; } };
     const win = `[...app.wm.windows.values()].find((w) => { const v = app.sessions.get(w.id); return v && v.sessionId === ${J(SID)}; })`;
-    const bar = (P) => P.ev(`(() => { const w = ${win}, b = w && w.content.querySelector('.term-standing-bar'), m = b && b.querySelector('.term-standing-more'), r = b && b.getBoundingClientRect(); return { kind: b ? b.dataset.standing : null, more: m ? m.textContent : null, presses: b ? [...b.querySelectorAll('button')].map((x) => x.dataset.press).join() : '', inside: !r || (r.left >= -1 && r.right <= innerWidth + 1), title: w ? w.titleBar.textContent.trim().slice(0, 80) : null }; })()`);
+    const bar = (P) => P.ev(`(() => { const w = ${win}, b = w && w.content.querySelector('.term-standing-bar'), m = b && b.querySelector('.term-standing-more'), r = b && b.getBoundingClientRect(); return { kind: b ? b.dataset.standing : null, text: b ? b.querySelector('.term-standing-words').firstChild.textContent : null, more: m ? m.textContent : null, presses: b ? [...b.querySelectorAll('button')].map((x) => x.dataset.press).join() : '', inside: !r || (r.left >= -1 && r.right <= innerWidth + 1), title: w ? w.titleBar.textContent.trim().slice(0, 80) : null }; })()`);
     const shows = async (P, want, ms = 15000) => { let last = null; const at = await until(async () => { last = await bar(P); return want(last); }, ms, 200); return { ok: !!at, last }; };
     const attach = (P) => P.ev(`(app.attachSession(${J(SID)}, 'Harbor notes', ${J(CWD)}, { mode: 'terminal', backend: 'claude' }), true)`);
     /** a person's keys on the page: into the terminal's own text field */
@@ -116,8 +116,9 @@ else await (async () => {
 
     console.log('① brought back');
     await types(D, `/resume ${X}`); const s1 = await shows(D, (b) => b.kind === 'other' && !!b.more);
-    ok(s1.ok && /^Write to it, and this terminal is its own/.test(s1.last.more) && s1.last.presses === 'open,restart' && s1.last.inside && (await holds()) === null, 'the bar of before, with one line more under it: what a message does. The window is nobody\'s', s1.last); await D.shot('en-1-brought-back');
-    { const R = await newPage({ plant: NO_WORD }); await R.boot(); await attach(R); const r = await shows(R, (b) => b.kind === 'other'); ok(r.ok && r.last.more === null, 'RED CONTROL: a page whose live list lacks that word shows the bar without the line', r.last); await R.close(); }
+    ok(s1.ok && /^Send a message below to go on with the conversation “.*”$/.test(s1.last.text) && /account of this terminal/.test(s1.last.more) && s1.last.presses === 'open' && s1.last.inside && (await holds()) === null, 'the bar says what to do, whose account it then uses, and one other way. The window is nobody\'s', s1.last); await D.shot('en-1-brought-back');
+    for (const phone of [false, true]) { const P = await newPage({ phone, lang: 'zh' }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.text || '').startsWith('发一条消息')); ok(r.ok && r.last.inside, `the same in Chinese, ${phone ? 'on a phone' : '1280 wide'}`, r.last); await P.shot(`zh-${phone ? '390' : '1280'}-brought-back`); await P.close(); }
+    { const R = await newPage({ plant: NO_WORD }); await R.boot(); await attach(R); const r = await shows(R, (b) => b.kind === 'other'); ok(r.ok && r.last.more === null && r.last.presses === 'open,restart' && /^This terminal now runs/.test(r.last.text), 'RED CONTROL: a page whose live list lacks that word shows the bar of before, which invites nobody', r.last); await R.close(); }
 
     console.log('② nobody wrote');
     ctl.send(J({ type: 'attach', sessionId: SID })); await sleep(300); ctl.send(J({ type: 'input', sessionId: SID, data: '/self\r' })); await until(() => told().find((t) => t.words.startsWith('<task-notification>')), 12000); const self = [await holds(), (await bar(D)).kind];
@@ -125,7 +126,7 @@ else await (async () => {
     ok(J([self, program]) === J([[null, 'other'], [null, 'other']]), 'a prompt that the program made, and keys that came by a socket which is no person\'s page: the window stays nobody\'s', { self, program });
 
     console.log('③ this terminal may do more');
-    await types(D, '/mode acceptEdits'); await types(D, 'go on with the pier'); await heard('go on with the pier'); const s3 = await shows(D, (b) => /may do more without asking/.test(b.more || ''));
+    await types(D, '/mode acceptEdits'); await types(D, 'go on with the pier'); await heard('go on with the pier'); const s3 = await shows(D, (b) => /permission mode that asks you more/.test(b.more || ''));
     ok(s3.ok && (await holds()) === null, 'it asks less than that conversation starts with: it stays nobody\'s, and the bar says why, and what to do', s3.last); await D.shot('en-3-asks-less');
     for (const [lang, w] of [['zh', '更严格的权限模式'], ['ja', 'より厳しい権限モード']]) { const P = await newPage({ phone: true, lang }); await P.boot(); await attach(P); const r = await shows(P, (b) => (b.more || '').includes(w)); ok(r.ok && r.last.inside, `the same on a phone, ${lang}, and the bar is no wider than it`, r.last); await P.shot(`${lang}-390-asks-less`); await P.close(); }
 

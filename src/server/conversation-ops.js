@@ -878,7 +878,7 @@ function opsOver(getDeps) {
   /** …AN OLDER CONVERSATION GOES ON IN A TERMINAL THAT RUNS ON ANOTHER ACCOUNT, and the record of its last window, which alone says whose it was, goes as soon as a live window shows it: that account is saved with it first, as the hub's own word (stated-picks ⑫), into an empty
    *  field alone → false: the list takes nothing now, and then nobody goes on with it */
   function keepsRan(program, id, account) {
-    const save = D().savePicks; try { return typeof save === 'function' && save([{ key: `${program}:${id}`, config: { account, accountRan: account } }]) !== null; } catch (e) { console.warn(`[picks] ${id}: the account its last window ran on was not saved with it (${errWord(e)})`); return false; }
+    const save = D().savePicks; try { return typeof save === 'function' && save([{ key: `${program}:${id}`, config: { account, accountRan: account } }]) !== null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: the account its last window ran on was not saved with it — ${cause}`); return false; }
   }
   /** …the name that a person gave it, '' = none, or it cannot be read now · …and what its team holds it to, as at a Resume (teamResumes): null = it is of none */
   const givenName = (key) => { try { const read = D().userState, v = typeof read === 'function' ? PICKS.ofKey((read() || {}).customNames, key) : ''; return typeof v === 'string' ? v.trim() : ''; } catch { return ''; } };

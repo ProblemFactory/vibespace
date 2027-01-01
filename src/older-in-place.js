@@ -14,6 +14,9 @@
  *  ③ X BRINGS ITS OWN, by its id; of the one before it nothing goes along. Which field that is said of, a field at a time: src/session-sides.js OLDER.
  *  ④ THE WAY HOME (`homeOf`): what the window had of the conversation it leaves for X is put by in its record, and laid back when its program returns to that one, by the lock alone, as in step one.
  *
+ *  ⑤ A COMMAND THAT ONE OF THEM LEFT RUNNING SPEAKS FOR ITSELF ALONE (`frontsWith`, `speaksFor`). The token is the window's, and every process of the program has it. So the window notes which conversation was in front from when on, in the kernel's own count of a process's start, and our tools say under which processes they run:
+ *    the one right under the program began in somebody's time, and it is that one's.
+ *
  * For a terminal that runs Claude on this computer, and for no other: a Codex terminal, one of a paired machine and a chat stay as they were. The asking and the writing: src/server/older-in-place.js, src/server/window-standing.js.
  */
 const { byName } = require('./waits-as-typed.js');
@@ -88,6 +91,8 @@ function staysOf({ backend = 'claude', its = null, run = {} } = {}) {
   if (its.mode !== 'bypassPermissions' && here.allow.some((t) => !x.allow.includes(t))) return 'tools';   // (…let through without a question)
   return typedMore(run.words, run.own || []) ? 'not-told' : null;
 }
+/** of two modes the one that asks less, by the program's one order; where that cannot tell, the second */
+const wider = (backend, a, b) => (byName(capsOf(backend).modeOrder, { whole: true })(b, a) ? a : b);
 /** the tools this run refuses: by the pick it was started with, and by the words typed for its start */
 const refusedHere = (backend, tools, words) => { const a = toolAllowlistArgs({ backend, pick: tools }); return toolAllowlistArgs({ backend, pick: { deny: [...(a.deny || []), ...typedDenied(words)] } }).deny || []; };
 /** …and those of them that X may use: a Restart of X goes on without them, for it is never wider than the run it replaces → a list, or null */
@@ -133,7 +138,21 @@ function olderFields(values) {
   return { fields, patch };
 }
 
+/** WHO WAS IN FRONT, FROM WHEN ON (`_fronts`, the record's `fronts`), once an older conversation was gone on with → [{ of: a conversation's id, from: a process's start from which on it is that one's }], the newest last. A clear in between makes no entry: the next one has the groups and the leave
+ *  of the one before it, and what that one left running has always spoken for it */
+const FRONTS_MAX = 16, LINEAGE_MAX = 24;   // (as many processes as src/cli-call.js names)
+const frontsWith = (fronts, was, x, from) => [...(Array.isArray(fronts) && fronts.length ? fronts : [{ of: was || '', from: 0 }]), { of: x, from: Number.isFinite(from) ? from : Number.MAX_SAFE_INTEGER }].slice(-FRONTS_MAX);
+/** …as the record has it → { program, list }, or null: nothing in it can be read */
+const frontsBack = (raw) => { const list = (raw && Array.isArray(raw.list) ? raw.list : []).filter((f) => f && typeof f.of === 'string' && Number.isFinite(f.from) && f.from >= 0).map((f) => ({ of: f.of.slice(0, 80), from: f.from })).slice(-FRONTS_MAX); return list.length ? { program: String(raw.program || ''), list } : null; };
+/** WHOSE IS THE COMMAND THAT CALLS? `line` = the processes it says it runs under, itself first ({ pid, start }), `program` = the start of the window's own program. What began no earlier than the program is under it, or was let go by it (a command that outlived its shell hangs under the first process of the
+ *  computer): the farthest of those is the one that the program started → 'its': begun in the time of the one in front now · 'before': in another one's · null: nothing says it (an older tool, a request made by hand, a computer without a process table) */
+function speaksFor(fronts, line, program) {
+  const now = fronts && fronts[fronts.length - 1], born = Number(program); if (!now || !born) return null;
+  let top = null; for (const p of line || []) { const at = Number(p.start); if (!(at > born)) break; top = at; } if (top === null) return null;
+  const then = fronts.filter((f) => f.from <= top).pop(); return then && then.of === now.of ? 'its' : 'before';
+}
+
 /** WHAT THE AGENT OF X IS TOLD, once, with that first message: as it was brought back it heard that these are off */
 const ON_AGAIN = 'This terminal is this conversation\'s own from here on: VibeSpace\'s tools, its Task Groups and its messages are on again.';   // ui-words: read by a program, not by a person
 
-module.exports = { STAYS, HEADER, PROMPT, promptOf, wrote, wordOf, turnAt, BEGINS_MS, typedOf, flagsOf, typedMore, staysOf, deniedHere, pickHere, ownPick, homeOf, homeFields, isHome, asOpened, olderFields, ON_AGAIN };
+module.exports = { STAYS, HEADER, PROMPT, promptOf, wrote, wordOf, turnAt, BEGINS_MS, typedOf, flagsOf, typedMore, staysOf, deniedHere, pickHere, ownPick, homeOf, homeFields, isHome, asOpened, olderFields, frontsWith, frontsBack, speaksFor, FRONTS_MAX, LINEAGE_MAX, wider, ON_AGAIN };

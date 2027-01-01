@@ -60,11 +60,11 @@ let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;
 
-function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, carries = null, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, byName = () => true, could = () => true, byId = () => true, letsGo = () => { }, fullRow = () => null, owes = () => false, forgets = () => { }, asksGo = () => { }, cut = () => { }, over = () => { }, older = null, pinned = () => true, restedAt = () => 0, cleared = () => { }, drawsAnew = async () => null, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
+function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => { }, notice = () => { }, kept = () => false, keptReady = async () => { }, startsNow = () => false, moves = () => true, carries = null, along = () => true, landing = async () => { }, stillOwed = () => true, owedYet = () => [], leaves = () => false, byName = () => true, could = () => true, byId = () => true, letsGo = () => { }, fullRow = () => null, owes = () => false, forgets = () => { }, asksGo = () => { }, cut = () => { }, over = () => { }, older = null, pinned = () => true, restedAt = () => 0, uptime = () => os.uptime(), cleared = () => { }, drawsAnew = async () => null, sessionsDir = path.join(os.homedir(), '.claude', 'sessions'), projectsDir = path.join(os.homedir(), '.claude', 'projects'),
   locks = null, procDir = '/proc', fsp = fs.promises, hung = (fp) => require('../adapters/codex').fileStorageHung(fp), sidecar = (id) => require('./wrapper-files.js').readSidecarFacts(buffersDir, id, null), now = Date.now, later = setTimeout, drop = clearTimeout, log = console, isClaude = (pid) => require('../cli-identity.js').isCliProcess(pid, 'claude') } = {}) {
   /** what is known of a window beside its fact: its program { pid, start } (`witness`; `mute`: one whose lock carries no stamp of its writer, so that nothing here can prove what it runs), when it was last heard to run what it holds, its chain, and what was told on the way */
   const KEPT = new WeakMap();
-  const of = (s) => { let k = KEPT.get(s); if (!k) KEPT.set(s, k = { witness: null, mute: null, asksSpoken: 0, wrapper: null, heardAt: 0, at: 0, i: 0, timer: null, late: null, told: null, said: '', by: { id: '', source: '' }, made: new Map(), air: false, waits: null, busy: null, ends: [], name: null, version: '', cwd: '', early: null, turn: 0, lead: null, readAt: 0, inside: new Map(), past: null, doubt: null, seen: null, back: false, chat: null, sides: null, took: [], came: null, prompted: 0, parked: null, judges: null, onAgain: '', sent: 0, rest: 0, mode: '' }); return k; };
+  const of = (s) => { let k = KEPT.get(s); if (!k) KEPT.set(s, k = { witness: null, mute: null, asksSpoken: 0, wrapper: null, heardAt: 0, at: 0, i: 0, timer: null, late: null, told: null, said: '', by: { id: '', source: '' }, made: new Map(), air: false, waits: null, busy: null, ends: [], name: null, version: '', cwd: '', early: null, turn: 0, lead: null, readAt: 0, inside: new Map(), past: null, doubt: null, seen: null, back: false, chat: null, sides: null, took: [], came: null, prompted: 0, parked: null, judges: null, onAgain: '', sent: 0, rest: 0, mode: '', act: null }); return k; };
   const how = new WeakMap();   // the requests judged already → what their call was
   const counts = { own: 0, other: 0, unread: 0, back: 0, clear: 0, branch: 0, older: 0, nobody: 0 };
   const stands = (id, s) => activeSessions.get(id) === s, isHere = (s) => W.byRecord(s) && !s.host;   // (`isHere`: a Claude terminal of this computer: its record, its files and its processes are read here)
@@ -342,6 +342,7 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
       if (k.name) { s.name = k.name.name; s._nameExplicit = k.name.explicit; }
       Object.assign(patch, { nextWaits: s._nextWaits, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, letGoThreads: s._letGoThreads, begunId: s._begunId, begunNot: s._begunNot, name: s.name, nameExplicit: s._nameExplicit });
     }
+    if (s._fronts && s._fronts.list[s._fronts.list.length - 1].of !== was) Object.assign(patch, inFront(s, was, was, now()));   // (what the older one left running is not this one's)
     Object.assign(patch, browser().back(s));
     k.heardAt = now(); counts.back++;
     keepMeta(id, s, { ...more, ...patch }); payOut(id, s); finish(id, s);
@@ -526,19 +527,20 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const over = () => !stands(id, s) || W.nobodyOf(s) !== n || n.named !== x || !W.olderHere(s) || (!!n.heard && n.heard !== x), turn = {}; k.judges = turn;   // (one message at a time: a later one is judged by itself)
     const due = paid(x); if (due) await due; if (over()) return;
     const its = await older.itsOf(x, { cwd: k.cwd || s.cwd }), before = said.mode === 'plan' ? n.mode || await older.modeBefore(s, k.cwd || s.cwd) : ''; if (over()) return;   // (`n.mode`: the last one it was in that was no plan, by its own prompts: a mode changed inside a terminal is heard there alone)
-    const begun = await turnBegan(id, s, x, { ...turn0, came, over: () => over() || k.judges !== turn }); if (begun === 'rests' && k.sent === came) k.sent = turn0.last; if (begun !== 'begins' && begun !== 'not-told') return;
+    const begun = await turnBegan(id, s, x, { ...turn0, came, over: () => over() || k.judges !== turn }); if (!begun) return; if (begun.is === 'rests' && k.sent === came) k.sent = turn0.last; if (begun.is !== 'begins' && begun.is !== 'not-told') return;
     if (startHeld(x)) { broadcast(); return; }   // (what a person left the one before it out of is owed to it still: its bar says so)
-    let stays = elsewhere(id, x) ? 'elsewhere' : begun === 'not-told' ? 'not-told' : O.staysOf({ backend: s.backend || 'claude', its, run: { named: said.mode, before, tools: s._toolPick, words: O.typedOf(s), own: older.args() } }); let next = null; if (!stays) { next = olderIs(id, s, x, its, said.mode); if ((its.ran && !ops.keepsRan(s.backend || 'claude', x, its.ran)) || (s._poolPin && !pinned(s, null))) stays = 'not-read'; }   // (all that is to stand is made first: a value that lacks there stops this with nothing touched. WHO PAYS FOR IT LATER is saved with it before the record that says so goes)
+    let stays = elsewhere(id, x) ? 'elsewhere' : begun.is === 'not-told' ? 'not-told' : O.staysOf({ backend: s.backend || 'claude', its, run: { named: said.mode, before, tools: s._toolPick, words: O.typedOf(s), own: older.args() } }); let next = null; if (!stays) { next = olderIs(id, s, x, its, said.mode); if ((its.ran && !ops.keepsRan(s.backend || 'claude', x, its.ran)) || (s._poolPin && !pinned(s, null))) stays = 'not-read'; }   // (all that is to stand is made first: a value that lacks there stops this with nothing touched. WHO PAYS FOR IT LATER is saved with it before the record that says so goes)
     if (stays) { if (n.stays !== stays) { n.stays = stays; keepMeta(id, s, { nobody: n }); broadcast(); } log.log(`[standing] ${id}: somebody wrote to conversation ${x}, and the window does not go on with it (${stays})`); return; }
-    takesOlder(id, s, x, next); how.set(req, 'own');
+    const words = O.typedOf(s), tools = s._toolPick, own = older.args(); takesOlder(id, s, x, next, begun); how.set(req, 'own');
+    k.act = { x, came, mode: said.mode, stays: (mode) => O.staysOf({ backend: s.backend || 'claude', its, run: { named: mode, before, tools, words, own } }) };
     require('./member-holds.js').wrote(s);   // (a person's words end its hold in a team; as they were typed the window was nobody's yet, so nobody could say whose hold that is)
   }
-  /** DID A TURN OF ITS PROGRAM BEGIN WITH THAT PROMPT (O.turnAt), and does the program run `x`: by its own record, read behind every other wait, and asked again for as long as it says that it rests: the program may write it some ms behind the call → a word of turnAt, or null: it is over, or runs another one */
+  /** DID A TURN OF ITS PROGRAM BEGIN WITH THAT PROMPT (O.turnAt), and does the program run `x`: by its own record, read behind every other wait, and asked again for as long as it says that it rests: the program may write it some ms behind the call → { is: a word of turnAt, program: its start, at: when it took up `x` }, or null: it is over, or runs another one */
   async function turnBegan(id, s, x, { came, last, rest, over }) {
     const k = of(s); for (let i = 0; ; i++) {
       const w = await witnessOf(id, s), lock = w ? await lockOf(w.pid) : null, says = lock ? W.lockSays(lock, w) : null, word = O.wordOf(lock); if (over() || !says || says.id !== x) return null;
       if (word.is === 'idle') { k.rest = Math.max(k.rest, word.at); if (word.at <= came) rest = Math.max(rest, word.at); }
-      const is = O.turnAt(word, { rest, last, came }); if (is !== 'rests' || i >= TURN_LOOKS_MS.length) return is;
+      const is = O.turnAt(word, { rest, last, came }); if (is !== 'rests' || i >= TURN_LOOKS_MS.length) return { is, program: w.start, at: says.at };
       await new Promise((r) => { const t = later(r, TURN_LOOKS_MS[i]); if (t && t.unref) t.unref(); }); if (over()) return null;
     }
   }
@@ -557,13 +559,19 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     return O.olderFields({ ...LC().idFields(s, x), _nobody: null, _home: home, _begunNot: { is: 'older', why: 'resumed', id: x, groups: [] },
       name: name || plainName(id), _nameExplicit: !!typed || its.given, _autoResume: its.autoResume, _picks: { ...SAVED }, _savedAtStart: its.note, _openedMode: its.opened, _permissionMode: mode, _argsLeftOut: true, _toolPick: O.pickHere(s.backend || 'claude', its, s._toolPick, O.typedOf(s)) });
   }
-  function takesOlder(id, s, x, { fields, patch }) {
-    const k = of(s); untell(id, s); if (!s._home) k.parked = browser().aside(s);
+  /** a moment of this computer's clock as the kernel counts the start of a process (hundredths of a second since it started up, asleep too) */
+  const startedBy = (at) => Math.round((uptime() - (now() - at) / 1000) * 100);
+  /** `x` is in front from `at` on: what is begun from then on is its own (src/older-in-place.js ⑤) → what the record takes */
+  function inFront(s, was, x, at, program = s._fronts && s._fronts.program) {
+    const same = s._fronts && s._fronts.program === program; s._fronts = { program, list: O.frontsWith(same ? s._fronts.list : null, was, x, startedBy(at)) }; return { fronts: s._fronts };
+  }
+  function takesOlder(id, s, x, { fields, patch }, { program, at }) {
+    const k = of(s), front = inFront(s, W.nobodyOf(s).was, x, at, program); untell(id, s); if (!s._home) k.parked = browser().aside(s);
     Object.assign(s, fields); s.backendSessionId = fields.backendSessionId; s._letGoThreads = require('./boot-restore.js').letGoThreadsOf((s._letGoThreads || []).filter((y) => y !== x));   // (its id by name: whoever sets one reports it, below)
     k.name = null; k.took = []; k.onAgain = x;
     require('./sent-record.js').adoptFor(s); try { cut(); } catch { }
     k.heardAt = now(); counts.older++;
-    keepMeta(id, s, { ...patch, home: s._home, letGoThreads: s._letGoThreads }); payOut(id, s); finish(id, s);
+    keepMeta(id, s, { ...patch, ...front, home: s._home, letGoThreads: s._letGoThreads }); payOut(id, s); finish(id, s);
     log.log(`[standing] ${id}: somebody wrote to conversation ${x}, which was brought back here: the window goes on as that one`);
   }
   /** …and the record of its pool member did not take that now. The window shows the one that was pinned, and that record decides at the next start of the hub: it is written once more, and where it does not take it then either, the person hears of it */
@@ -573,10 +581,22 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     if (t && t.unref) t.unref();
   }
   /** …ITS PROGRAM IS BACK IN THE ONE BEFORE IT, by its lock alone: what was put by is laid back, and the road is the one of every way back. The older one was let go by then as any that a window leaves */
-  function goesHome(id, s) {
+  function goesHome(id, s) { back(id, s, laysHome(id, s)); }
+  /** …what was put by is the window's again, and it is nobody, with that one as the last it held → what the record takes */
+  function laysHome(id, s) {
     const k = of(s), home = s._home, { fields, patch } = O.homeFields(home), own = s._poolPin || fields._poolPin; Object.assign(s, fields); if (own && !pinned(s, fields._poolPin)) pinsAgain(id, s, fields._poolPin);
     s._home = null; s._nobody = { ...home.n }; s._letGoThreads = [...home.list, home.n.was]; k.name = home.name;
-    const dropped = browser().home(s, k.parked); k.parked = null; back(id, s, { ...patch, ...dropped, home: null });
+    const dropped = browser().home(s, k.parked); k.parked = null; return { ...patch, ...dropped, home: null };
+  }
+  /** TWO PROMPTS OF ONE TURN, MOMENTS APART, AND TWO MODES. One of the two was made by hand in the very moment of a person's message, and nobody can say which: the wider one counts. Where that is wider than the older conversation may be, it is let go again, as any that a window leaves, and the window is nobody's as it was before that message.
+   *  A mode that the person changes while the turn runs is named later than that, and is their own */
+  function oneTurnTwoModes(id, s, mode, came) {
+    const k = of(s), act = k.act; if (!act) return; if (W.heldIdOf(s) !== act.x || !s._home || came - act.came > O.BEGINS_MS || Math.max(k.rest, restedAt(s)) > act.came) { k.act = null; return; }
+    if (!mode || mode === act.mode) return; const stays = act.stays(mode); if (!stays) { s._permissionMode = O.wider(s.backend || 'claude', act.mode, mode); keepMeta(id, s, { permissionMode: s._permissionMode }); return; }
+    k.act = null; enter(id, s, act.x, { noted: false }); letGo(id, s); const more = laysHome(id, s);
+    s._nobody = { ...s._nobody, named: act.x, since: now(), left: true, why: 'known', brought: true, calls: true, stays }; k.came = { id: act.x, at: now() }; k.onAgain = '';
+    keepMeta(id, s, { claudeSessionId: null, backendSessionId: null, ...more, nobody: s._nobody, letGoThreads: s._letGoThreads, name: s.name, nameExplicit: s._nameExplicit === true }); finish(id, s);
+    log.log(`[standing] ${id}: two prompts of one turn named two permission modes: conversation ${act.x} is let go again (${stays})`);
   }
 
   /** A TURN THAT BEGAN WITH NO PROMPT HOOK (a plan accepted with its context cleared): a tool's call while the window waits for the first word asks the conversation's own file, off the call, whether its program has
@@ -842,7 +862,9 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const call = W.callOf(req.headers); if (!call) return false;
     const n = W.nobodyOf(s), held = W.heldIdOf(s), k = of(s); if (k.early) early(id); if (s._outOwed) payOut(id, s, { names: call.id });   // (what a store that was held kept back goes to the one that was left, before this call hears anything under the window's name)
     if (!n && (!held || LC().liveForkPending(s))) return false;   // before its first id, and while a fork shows its parent's: the create's own chain is the one that adopts
-    if (!n && held === call.id && older && isHere(s)) { const p = O.promptOf(req); if (p && p.sent) sends(id, s, p, now()); }   // (row B-0848, step two: which mode it was in before a plan, and when it last sent one, is asked of the next conversation)
+    if (!n && held === call.id && older && isHere(s)) {   // (row B-0848, step two: which mode it was in before a plan, and when it last sent one, is asked of the next conversation)
+      const p = O.promptOf(req); if (p && p.sent) { const came = now(); sends(id, s, p, came); oneTurnTwoModes(id, s, p.mode, came); if (W.nobodyOf(s)) return heard(req, res, route, s, id); }
+    }
     if (!n && held === call.id && (k.witness || told(s))) { k.heardAt = now(); return false; }
     how.set(req, 'unread');
     if (!n && held === call.id) { k.heardAt = now(); whose(id, s, call).then((w) => { if (w.is === 'own' && !k.witness && stands(id, s)) k.witness = w.witness; }, () => { }); return false; }   // (the first call after a start of the hub tells the window's program; nobody waits for that)
@@ -861,7 +883,11 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
   function gate(req, res, next) {
     if (W.OPEN_PATHS.includes(req.path)) return next();
     let at = null, whose = null;
-    for (const [id, s] of activeSessions) {
+    for (const [, s] of activeSessions) {   // (row B-0848, step two: a command that an earlier conversation left running in a window that went on with an older one speaks for nobody there)
+      if (!s || !s._fronts || s._nobody || !sameToken(W.agentTokenOf(req), s.agentToken)) continue;
+      if (O.speaksFor(s._fronts.list, W.lineOf(req.headers, O.LINEAGE_MAX).parents, s._fronts.program) === 'before') at = 'before'; if (at) whose = s; break;
+    }
+    if (!at) for (const [id, s] of activeSessions) {
       if (!s || !sameToken(W.agentTokenOf(req), s.agentToken) || !(s._nobody || waitsWord(s))) continue;
       whose = s; at = W.standsAt(s); if (!at && !W.saysFor(s)) spokenTo(id, s).catch((e) => log.warn(`[standing] ${id}: whether its next conversation was spoken to could not be asked (${(e && e.code) || 'an error'})`)); break;
     }

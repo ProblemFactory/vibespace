@@ -433,6 +433,7 @@ const SESSION_NO_CARD = [
   ["_leftBehindLines", "said line data, process names and flags"],
   ["_letGoAt", "a time in ms"],
   ["_nobody", "which conversation the terminal ran last and which one its program runs now, and the settings saved with the last one"],
+  ["_fronts", "which conversation was in front in the terminal from when on: ids, and the starts of processes"],
   ["_home", "which conversation the terminal goes back to, and what its window had of that one: ids, group ids, a given name, settings"],
   ["_startGave", "the stated name of the start"],
   ["_nextWaits", "a yes or no"],

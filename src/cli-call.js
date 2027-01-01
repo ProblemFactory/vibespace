@@ -197,12 +197,22 @@ const responseOf = (res, body, method) => {
  *   onExpiry                  'exit' (default: print THE line, exit 124) | 'throw' (reject an Error{code:'CLI_CALL_EXPIRED', line, phase});
  *   tool                      the line's head (default: configure()'s).
  */
+/** WHERE A CALL COMES FROM (row B-0848, step two): this tool and the processes above it, the nearest first, `number:start:` each, as the hook hands on its own (data/bin/vibespace-hook.mjs `whose`; no program file here), a `.` at the end where the list
+ *  reached the top → a header's value, '' = nothing can be read (no process file system). A window's token says which terminal calls, and not which conversation: a command that an earlier one left running there has the same token, and a window that went on
+ *  with an older conversation is asked whose it is (src/server/window-standing.js gate) */
+const LINEAGE_MAX = 24;
+function lineage(first = process.pid, readStat = (pid) => require('node:fs').readFileSync(`/proc/${pid}/stat`, 'utf8')) {
+  const list = []; let pid = first;
+  try { while (pid > 0 && list.length < LINEAGE_MAX) { const t = readStat(pid), f = t.slice(t.lastIndexOf(')') + 2).split(' '); if (!/^\d+$/.test(f[19] || '')) return ''; list.push(`${pid}:${f[19]}:`); pid = Number(f[1]) || 0; } } catch { return list.length ? list.join(',') : ''; }
+  return list.join(',') + (pid > 0 ? '' : '.');
+}
 function call(url, opts = {}) {
   const method = String(opts.method || 'GET').toUpperCase();
   const cls = classOf(method, opts.cls);
   const tool = opts.tool || CONF.tool;
   const budget = budgetOf({ cls, ms: opts.ms, extraMs: opts.extraMs, override: CONF.override });
   const headers = headerObject(opts.headers);
+  if (process.platform === 'linux' && /^Bearer vsst_/.test(String(headers.authorization || '')) && !headers['x-vibespace-parents']) { const from = lineage(); if (from) headers['x-vibespace-parents'] = from; }
   return new Promise((resolve, reject) => {
     let u;
     try { u = new URL(String(url)); } catch (e) { reject(e); return; }
@@ -289,4 +299,4 @@ function stepAhead(res, key) {
   try { res.writeEarlyHints({ link: '</api/agent/docs>; rel=preconnect', [STEP_HEADER]: k }); return true; } catch { return false; }
 }
 
-module.exports = { cliStart, wholeOutput, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, call };
+module.exports = { cliStart, wholeOutput, stepAhead, BUDGETS, EXPIRED_EXIT, STEP_HEADER, STEP_WORDS, stepWords, parseDuration, takeTimeout, budgetOf, classOf, phaseOf, expiryLine, notOnDiskLine, configure, lineage, LINEAGE_MAX, call };

@@ -92,7 +92,7 @@ function homeBack(raw) {
   return { n: { ...n, left: true, why: null }, name: raw.name && typeof raw.name.name === 'string' ? { name: raw.name.name.slice(0, NAME_MAX), explicit: raw.name.explicit === true } : null, list: (Array.isArray(raw.list) ? raw.list : []).filter(idOk), fields: { ...raw.fields } };
 }
 /** …and what a record says of it, at a start of the hub (boot-restore, beside task-membership startBack) */
-const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _home: byRecord(s) && meta ? homeBack(meta.home) : null, _nextWaits: !!meta && meta.nextWaits === true, _startAs: standsFor(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: (standsFor(s) || saysFor(s)) && meta ? outOwedBack(meta.outOwed) : null, _outDone: standsFor(s) && meta ? outDoneBack(meta.outDone) : null });
+const standingBack = (s, meta) => ({ _nobody: nobodyBack(s, meta), _home: byRecord(s) && meta ? homeBack(meta.home) : null, _fronts: byRecord(s) && meta && meta.fronts ? require('./older-in-place.js').frontsBack(meta.fronts) : null, _nextWaits: !!meta && meta.nextWaits === true, _startAs: standsFor(s) && meta ? startAsBack(meta.startAs) : null, _outOwed: (standsFor(s) || saysFor(s)) && meta ? outOwedBack(meta.outOwed) : null, _outDone: standsFor(s) && meta ? outDoneBack(meta.outDone) : null });
 /** the ones it has left out once though they are not proven its own (leftWithToo `done`), as a record holds them → a list, or null */
 const outDoneBack = (raw) => { const list = (Array.isArray(raw) ? raw : []).filter(idOk).slice(-RAN_MAX); return list.length ? list : null; };
 
@@ -221,14 +221,19 @@ const refusedBy = ([wid, s], id, name) => (!(nobodyOf(s) && mayRunIds(s).include
  *  `parents`: the processes above the hook, the nearest first; `file` names the program file a process runs (its device and number, never a path); `whole`: the list reached the top */
 const HEADER = Object.freeze({ id: 'x-vibespace-conversation', source: 'x-vibespace-source', parents: 'x-vibespace-parents' });
 const PARENTS_MAX = 8;
-function callOf(headers) {
-  const h = headers || {}, id = String(h[HEADER.id] || '');
-  if (!idOk(id)) return null;
-  const said = String(h[HEADER.parents] || ''), whole = said.endsWith('.'), parents = [];
-  for (const one of (whole ? said.slice(0, -1) : said).split(',').slice(0, PARENTS_MAX)) {
+/** the processes that a call says it came from, the nearest first → { parents: [{ pid, start, file }], whole: the list reached the top } */
+function lineOf(headers, max) {
+  const said = String((headers || {})[HEADER.parents] || ''), whole = said.endsWith('.'), parents = [];
+  for (const one of (whole ? said.slice(0, -1) : said).split(',').slice(0, max)) {
     const m = /^(\d{1,10}):(\d{1,20}):([0-9a-f]{0,40})$/.exec(one); if (!m) break;
     parents.push({ pid: Number(m[1]), start: m[2], file: m[3] });
   }
+  return { parents, whole };
+}
+function callOf(headers) {
+  const h = headers || {}, id = String(h[HEADER.id] || '');
+  if (!idOk(id)) return null;
+  const { parents, whole } = lineOf(h, PARENTS_MAX);
   return { id, source: /^[a-z]{1,20}$/.test(String(h[HEADER.source] || '')) ? String(h[HEADER.source]) : '', parents, whole: whole && parents.length > 0 };
 }
 
@@ -245,6 +250,7 @@ const OPEN_PATHS = Object.freeze(['/api/agent/task-context', '/api/agent/prompt-
 const SENTENCE = Object.freeze({
   checking: { code: 'window_checking', text: 'VibeSpace is checking which conversation this terminal runs now. Try again in a moment.' },   // ui-words: read by a program, not by a person
   'went-on': { code: 'window_went_on', text: 'This terminal went on with another conversation, so VibeSpace\'s tools are off here. The terminal shows the user the ways on.' },   // ui-words: read by a program, not by a person
+  before: { code: 'command_of_another', text: 'This command was started by another conversation, which ran in this terminal before the one that runs there now. VibeSpace\'s tools answer a command of this terminal in the name of the conversation in front, so this one is not answered. Start it again in the conversation that is to speak.' },   // ui-words: read by a program, not by a person
   unknown: { code: 'window_went_on', text: 'VibeSpace cannot tell which conversation this terminal runs now, so its tools are off here. It asks again at the user\'s next message; the terminal shows the user the ways on.' },   // ui-words: read by a program, not by a person
 });
 /** …of a chat (row B-8656): it is nobody for one thing alone, and nothing but that write is waited for */
@@ -378,4 +384,4 @@ function wentOn(s, listing = () => []) {
   return { was, hand };
 }
 
-module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, anewHeldWords, typedBack, listsBack, madeByCodex, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, byRecord, byLocks, locksThere, holdsOpen, nobodyOf, nobodyKept, nobodyBack, standingBack, homeBack, olderHere, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };
+module.exports = { sentenceOf, endsIn, hasLeft, leftOf, helperRan, LEFT_MS, justLeft, LOOKS_MS, FIRST_MS, firstWaits, IN_TERMINAL, MAY_BE_IN_TERMINAL, wentOn, startAs, startAsRan, startAsNew, startAsNow, startOver, START_NOT_KNOWN, START_NOT_KNOWN_SAID, answeredIn, OUT_WHY, outOwedBack, outOwedKept, owedMarks, windowKeys, leftOutRefusal, anewRefusal, anewHeldWords, typedBack, listsBack, madeByCodex, nobodyYet, WAITS_FOR_WINDOW, RAN_MAX, goneOn, saysFor, idOk, windowSince, windowScope, rightsOf, copyNoted, windowNames, CALL_MS, GRACE_MS, SAID_MS, WHY, runsNow, leftWith, leftWithToo, ranSince, UNPROVEN, HEADER, PARENTS_MAX, agentTokenOf, OPEN_PATHS, SPEAKS, SENTENCE, standsAt, standsFor, byRecord, byLocks, locksThere, holdsOpen, nobodyOf, nobodyKept, nobodyBack, standingBack, homeBack, olderHere, heldIdOf, mayRunIds, windowMayRun, inTerminalRefusal, heldInWindow, refusedBy, callOf, lineOf, whoseCall, lockSays, headOf, beganHere, lookSays, standingShown };

@@ -2787,7 +2787,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             savedAtStart: session._savedAtStart || null, // r15096: …kept in the record, so a hub restart in between knows it (boot-restore)
             beforePlan: session._beforePlan || undefined, // row B-4e07: …and what it was in before its plan
             startGave: session._startGave || undefined,   // row B-0848: what the start stated, for the next conversation that begins in this window
-            startAs: session._startAs || undefined, nobody: session._nobody || undefined, home: session._home || undefined,   // row B-0848: how this window was started, and that it is nobody yet; and the way back from an older conversation it went on with (step two)
+            startAs: session._startAs || undefined, nobody: session._nobody || undefined, home: session._home || undefined, fronts: session._fronts || undefined,   // row B-0848: how this window was started, and that it is nobody yet; and the way back from an older conversation it went on with (step two)
             picks: session._picks,   // 主开发 r15027: what the conversation still owes of its stated picks, or that none are owed (a restart of the hub asks again)
             outputStyle: session._outputStyle || null, // 2.369.58: the EFFECTIVE response style survives a server restart (the chip otherwise reported "default" for a session really running one)
             fileCheckpoints: session._fileCheckpointsFacts || null, // B-437e U1: the files switch as this start set it (a hub restart restores it: boot-restore)

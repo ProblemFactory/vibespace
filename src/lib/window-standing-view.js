@@ -26,21 +26,22 @@ const REASON = Object.freeze({
   'no-program': () => t('its program was not found'),
   record: () => t('VibeSpace lost its note of it'),
 });
-/** THE LINE MORE while an older conversation stands there that the window would go on with (row B-0848, step two; the hub's words of it: src/window-standing.js standingShown): what a message to it does, or why the last one did not */
+/** THE BAR OVER AN OLDER CONVERSATION that the window would go on with (row B-0848, step two; the hub's words of it: src/window-standing.js standingShown): what to do, one line for what goes with it, and the one other way. It says what a message does, or why the last one did not; not what is off meanwhile, for a
+ *  message is all it takes. → { text, more?, older: true, presses: ['open'] | [] } or null */
 const STAYS = Object.freeze({
-  mode: (name) => t('This terminal may do more without asking than “{name}” may, so it did not become its own. Pick a stricter permission mode in it and write again.', { name }),
-  tools: (name) => t('“{name}” may not use every tool of this terminal, so it did not become its own.', { name }),
-  'not-told': (name) => t('VibeSpace cannot tell whether this terminal may do more than “{name}” may, so it did not become its own.', { name }),
-  'not-read': (name) => t('VibeSpace cannot read right now what “{name}” may do, so this terminal did not become its own. Write again in a moment.', { name }),
-  elsewhere: (name) => t('“{name}” runs in another window, or is being opened there, so this terminal did not become its own.', { name }),
+  mode: (name) => ({ text: t('You cannot go on here yet: this terminal does not ask you first as the conversation “{name}” does', { name }), more: t('Press Shift+Tab for a permission mode that asks you more, then send a message again.') }),
+  tools: (name) => ({ text: t('You cannot go on here: this terminal has a tool that the conversation “{name}” may not use', { name }) }),
+  'not-told': (name) => ({ text: t('You cannot go on here: this terminal may be allowed more than the conversation “{name}”', { name }) }),
+  'not-read': (name) => ({ text: t('You cannot go on here yet: VibeSpace cannot read right now what the conversation “{name}” may do', { name }), more: t('Send a message again in a moment.') }),
+  elsewhere: (name) => ({ text: t('You cannot go on here yet: the conversation “{name}” may still be open in another window', { name }), more: t('Go on there, or send a message again in a moment.'), presses: [] }),   // (its window is not known here, or the bar would lead to it: a press would end this terminal for a start the hub may refuse)
 });
-const moreOf = (st, name) => { const more = st.stays ? (STAYS[st.stays] || STAYS['not-told'])(name) : st.invites ? t('Write to it, and this terminal is its own: its groups, messages and tools are on here from then.') : ''; return more ? { more } : {}; };
+const olderWords = (st, name) => { const w = st.stays ? (STAYS[st.stays] || STAYS['not-told'])(name) : st.invites ? { text: t('Send a message below to go on with the conversation “{name}”', { name }), more: t('It then uses the account of this terminal.') } : null; return w ? { presses: ['open'], ...w, kind: 'other', older: true } : null; };
 const short = (id) => String(id || '').slice(0, 8);
 const idOf = (s) => (s && (s.backendSessionId || s.sessionId)) || '';
 const isChat = (s) => !!s && s.webuiMode === 'chat', goesOn = (s) => !!s && capsOf(s.backend).terminalGoesOn === true, onOf = (s) => (s && s.host) || null;   // (`onOf`: the machine of a row, null: this one. Two machines may hold a copy each of one conversation: a terminal of one runs nothing of the other's)
 
 /** THE BAR (and the terminal's own row), or null: nothing to say. `name` = the name the list has for the conversation it runs · `at` = { id, name } of another open window that holds
- *  that conversation → { kind, text, more?: a line of its own under it, presses: ['open' | 'go' | 'restart'] } */
+ *  that conversation → { kind, text, more?: a line of its own under it, older?: the text is what to do (olderWords), presses: ['open' | 'go' | 'restart'] } */
 export function standingWords(st, { name = '', at = null, chat = false } = {}) {
   if (!st) return null;
   if (chat) return chatWords(st);
@@ -54,11 +55,12 @@ export function standingWords(st, { name = '', at = null, chat = false } = {}) {
       : st.out === 'full' && st.full ? t('This terminal now runs “{name}”. You left the conversation before it out of “{row}”, and the list of who is left out there is full. Until this one is on it, groups, messages and VibeSpace\'s tools are off here. Take an entry off that list: VibeSpace tries again at your next message.', { name: who, row: [t(st.full.kind), st.full.name].filter(Boolean).join(' · ') })
         : t('This terminal now runs “{name}”. You left the conversation before it out of a permission, and VibeSpace could not save that for this one yet. Until it is saved, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.', { name: who }) };
   if (st.is === 'asking') return st.late ? { kind: 'asking', text: t('Checking which conversation this terminal runs now…'), presses: [] } : null;
+  const older = st.is === 'other' && !at && !st.fresh ? olderWords(st, who) : null; if (older) return older;
   if (st.is === 'other' && st.ran) return at ? { kind: 'held', text: t('This terminal is back in “{name}”, which ran here before the last new conversation. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] }   // (it is the very one it was opened for, or one that began here: row B-9a0f, round 991)
-    : { kind: 'other', text: t('This terminal is back in “{name}”, which ran here before the last new conversation. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), ...moreOf(st, who), presses: ['open', 'restart'] };
+    : { kind: 'other', text: t('This terminal is back in “{name}”, which ran here before the last new conversation. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), presses: ['open', 'restart'] };
   if (st.is === 'other' && at) return { kind: 'held', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. “{name}” is open in “{window}”: go on there.', { name: who, window: at.name }), presses: ['go', 'restart'] };
   if (st.is === 'other' && st.fresh) return { kind: 'fresh', text: t('VibeSpace could not confirm that this new conversation began here. Groups, messages and VibeSpace\'s tools are off here. Restart begins a new one in this terminal, with the groups and settings it was opened with.'), presses: name ? ['restart', 'open'] : ['restart'] };
-  if (st.is === 'other') return { kind: 'other', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), ...moreOf(st, who), presses: ['open', 'restart'] };
+  if (st.is === 'other') return { kind: 'other', text: t('This terminal now runs “{name}”, not the conversation it was opened for. Groups, messages and VibeSpace\'s tools are off here. In a window of its own “{name}” has them. This terminal is terminated for that, and what its program is doing now ends.', { name: who }), presses: ['open', 'restart'] };
   return { kind: 'unknown', text: t('VibeSpace cannot tell which conversation this terminal runs now ({reason}). Groups, messages and VibeSpace\'s tools are off here. It asks again at your next message.', { reason: (REASON[st.why] || REASON['no-answer'])() }), presses: ['restart'] };
 }
 /** …AND OF A CHAT (row B-8656): it is nobody for one thing alone, what a person left the conversation before the clear out of is not saved for the new one yet. No press stands with it: it is tried again by itself */
@@ -69,7 +71,7 @@ function chatWords(st) {
       : st.out === 'full' && st.full ? t('This chat went on with a new conversation. You left the one before it out of “{row}”, and the list of who is left out there is full. Until the new one is on it, groups, messages and VibeSpace\'s tools are off here. Take an entry off that list: VibeSpace tries again at your next message.', { row: [t(st.full.kind), st.full.name].filter(Boolean).join(' · ') })
         : t('This chat went on with a new conversation. You left the one before it out of a permission, and VibeSpace could not save that for the new one yet. Until it is saved, groups, messages and VibeSpace\'s tools are off here. VibeSpace tries again at your next message.') };
 }
-export const pressLabel = (press, { name = '', window = '' } = {}) => (press === 'open' ? t('Terminate and open “{name}”', { name }) : press === 'go' ? t('Go to “{window}”', { window }) : t('Restart'));
+export const pressLabel = (press, { name = '', window = '', older = false } = {}) => (press === 'open' && older ? t('Go on with it in a window of its own (this terminal ends)') : press === 'open' ? t('Terminate and open “{name}”', { name }) : press === 'go' ? t('Go to “{window}”', { window }) : t('Restart'));
 
 /** THE OPEN TERMINAL THAT RUNS CONVERSATION `id`, OR MAY, among the live rows → { terminal, window, maybe, text, out? } or null. `maybe`: it was opened for that one, and is not proven to have left it · `out`: it is opened
  *  nowhere yet, with that terminal ended or not (leftOutRefusal, as the hub says it) */
@@ -88,7 +90,7 @@ export function insideOf(rows, { id, name = '', except = null, hostId } = {}) { 
  *  has left says so, and which of its Task Groups the window's next conversation is not in. `rows` = the live rows with something to say (standRowsOf) */
 export function rowWords(s, rows, { name = '', named = null, at = null } = {}) {
   if (!goesOn(s)) return null;
-  if (s.standing) { const w = standingWords(s.standing, { name: named || '', at, chat: isChat(s) }); return w ? { kind: w.kind, text: w.more ? `${w.text} ${w.more}` : w.text, press: w.presses[0] || null, add: w.presses[0] ? pressLabel(w.presses[0], { name: named || short(s.standing.named), window: at ? at.name : '' }) : '' } : null; }
+  if (s.standing) { const w = standingWords(s.standing, { name: named || '', at, chat: isChat(s) }); return w ? { kind: w.kind, text: w.more ? `${w.text} · ${w.more}` : w.text, press: w.presses[0] || null, add: w.presses[0] ? pressLabel(w.presses[0], { name: named || short(s.standing.named), window: at ? at.name : '', older: w.older === true }) : '' } : null; }
   if (s.webuiId || s.runsIn || !(rows || []).length) return null;   // (it has a window, or runs in one that goes by another conversation, row B-8c35: no terminal is ended for it)
   const id = idOf(s), inside = insideOf(rows, { id, name, hostId: onOf(s) });
   if (inside && inside.out) return { kind: 'left-out', text: inside.text };
@@ -116,7 +118,7 @@ export const statusThere = (s, opens) => (!s.keeperSid && s.status === 'remote-r
 
 function barEl(words, labels, onPress) {
   const bar = document.createElement('div'), text = document.createElement('span');
-  bar.className = 'term-standing-bar'; bar.dataset.standing = words.kind; text.className = 'term-standing-words'; text.textContent = words.text; bar.appendChild(text);
+  bar.className = 'term-standing-bar'; bar.dataset.standing = words.kind; text.className = 'term-standing-words' + (words.older ? ' lead' : ''); text.textContent = words.text; bar.appendChild(text);
   if (words.more) { const more = document.createElement('div'); more.className = 'term-standing-more'; more.textContent = words.more; text.appendChild(more); }
   for (const press of words.presses) {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'term-standing-btn' + (press === words.presses[0] ? '' : ' secondary'); b.dataset.press = press; b.textContent = labels(press);
@@ -172,7 +174,7 @@ export function installWindowStanding(App) {
         const x = st && st.named ? this._knownOf(st.named, s.webuiId) : { name: '', at: null }, words = standingWords(st, { ...x, chat }), sig = words ? JSON.stringify([words, x.at]) : '';
         if (sig === (term._standingSig || '')) continue;
         term._standingSig = sig; term._standingEl?.remove(); term._standingEl = null;
-        if (words) box.insertBefore(term._standingEl = barEl(words, (p) => pressLabel(p, { name: x.name || short(st.named), window: x.at ? x.at.name : '' }), (p) => this._standingPress(s.webuiId, p)), term._waitsEl || foot || box.firstChild);
+        if (words) box.insertBefore(term._standingEl = barEl(words, (p) => pressLabel(p, { name: x.name || short(st.named), window: x.at ? x.at.name : '', older: words.older === true }), (p) => this._standingPress(s.webuiId, p)), term._waitsEl || foot || box.firstChild);
       }
     },
     /** …AND UNDER IT WHAT STILL WAITS FOR THE CONVERSATIONS BEFORE (waitsLine), in a chat and in a terminal alike */

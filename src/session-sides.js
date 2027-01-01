@@ -41,7 +41,7 @@ const FIELDS = {
     _endSettle _endState _killPresses _stopAskedAt _ptyOpenedAt _restoreBuf _attachFailed _attachPending _bridgeHeldInputs _attachProbeHeals _bridgeHeals _bridgeCatchUp _bridgeEmptyHeals
     _interactiveKept _pendingEditor _inputAt _holdTold _holdSettled _holdLook _reattachAttempts _ladder _droppedLines _cwdRecreated _resumeSwept _resumeWarning _remoteState _metaUnread _vaultWait _remotePort _noticeThere _agentdSession
     _agentdCfgFile _agentPressAt _dialDeviceId _dialReversePort _bridgePort _bareRemote _sizeOwnerWs _childPid _childIdentity _restoreAgentTasks _sbSeen _codexThreadBaseline _captureReservedThreadId
-    _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _codexRests _codexOpen _frontThere _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _home _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
+    _codexPicking _codexCaptureEnded _ownWrapper _codexWitness _codexRests _codexOpen _frontThere _idThere _startAskedAt _openedThere _copyOwn _letGoThreads _letGoOlder _letGoAt _home _fronts _begunId _begunNot _birthBind _ticked _ticksHere _initialGroupId _initialGroupIds
     _browserWent _nobody _startGave _nextWaits _startAs _outOwed _outDone _startedByKey _pressedBy _purpose _picks _resumeSpawn _sawFirstId _recordClock _usageHeard _lateBurst _heldLate _peekStamp _streamingLabel _streamingKind _hintsSeen
   `),
   run: words(`
@@ -163,7 +163,7 @@ const RECORD = {
   spawnContext: '_spawnContext', settingsFileGoverns: '_settingsFileGoverns', agentToken: 'agentToken', taskId: '_initialGroupId', taskIds: '_initialGroupIds', startOwes: '_birthBind', ticked: '_ticked', ticksHere: '_ticksHere',
   begunNot: '_begunNot', begunId: '_begunId', unsaid: '_unsaid', openedThere: '_openedThere', frontThere: '_frontThere', copyOwn: '_copyOwn', toolPick: '_toolPick', accountId: '_accountId', billingHow: '_billingHow', oatRoad: '_oatRoad', oatGen: '_oatGen',
   poolMark: '_poolMark', heldPoolMember: '_heldPoolMember', heldPoolOrigin: '_heldPoolOrigin', poolFallback: '_poolFallback', poolFallbackDwell: '_poolFallbackDwell', poolPin: '_poolPin',
-  authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', home: '_home', hintsSeen: '_hintsSeen',
+  authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', home: '_home', fronts: '_fronts', hintsSeen: '_hintsSeen',
   nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', outOwed: '_outOwed', outDone: '_outDone', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
   helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
   prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
@@ -193,7 +193,7 @@ const OLDER = {
   _savedAtStart: ['read', 'what is saved with it now, by the per-conversation settings of the user state: its Restart compares with that'],
   _openedMode: ['read', 'the kept record of its last window, before a live window that shows it takes that record away; none there, not known'],
   // written for it
-  backendSessionId: ['anew', 'its id'], claudeSessionId: ['anew', 'its id'], _nobody: ['anew', 'null: the window is a conversation again'], _home: ['anew', 'what was put by of the one before it, or as it stands where that was done already'],
+  backendSessionId: ['anew', 'its id'], claudeSessionId: ['anew', 'its id'], _nobody: ['anew', 'null: the window is a conversation again'], _fronts: ['stays', 'which conversation was in front from when on: written beside this, for what each of them left running (src/older-in-place.js ⑤)'], _home: ['anew', 'what was put by of the one before it, or as it stands where that was done already'],
   _begunNot: ['anew', 'it was there before this window'], _permissionMode: ['anew', 'the mode that its first message names: the program is in that one, and a Restart is no wider'],
   _argsLeftOut: ['anew', "yes: a Restart names that mode, and the instance's arguments lay no other one over it"], _toolPick: ['anew', "the run's, and beside it what it refuses though this conversation may use it: a Restart goes on without those"],
   // none of the one before it, nor of what the window's start gave
