@@ -95,7 +95,7 @@ const belt = require('../agent-output-belt.js'); // lane agent-output-sinks: the
 const { REDACTED } = require('../secret-shapes.js');
 const marksIn = (t) => String(t == null ? '' : t).split(REDACTED).length - 1;
 const msgAcl = require('../msg-acl.js');
-const { sameConversation } = require('../task-membership.js');
+const { conversationOf } = require('../task-membership.js');
 const GM = require('../grant-model.js');   // B-96a4: who shares a Task Group is the grant model's answer
 // "Clear content…" (2026-09-28): the replacement record, the fold every reader applies, the clear itself
 const RC = require('../record-clear.js');
@@ -206,7 +206,7 @@ function create({
   };
   const all = () => store.groups.live().groups;
   /** is this member on hold in its team now? One reading for all that one turn of the loop asks: every list of the groups asks it of each member */
-  let heldTold = null; const isHeld = (cid) => { if (!heldTold) { try { heldTold = (heldKeys() || []).map(String); } catch { heldTold = []; } queueMicrotask(() => { heldTold = null; }); } return heldTold.some((k) => sameConversation(k, String(cid))); };
+  let heldTold = null; const isHeld = (cid) => { if (!heldTold) { try { heldTold = new Set((heldKeys() || []).map(conversationOf)); } catch { heldTold = new Set(); } queueMicrotask(() => { heldTold = null; }); } const c = conversationOf(cid); return !!c && heldTold.has(c); };
   /** WHAT THE USER SAYS TO ALL PASSES OVER WHOEVER IS ON HOLD (the rule of the team's own box, r19835): it does not end the hold and no turn is begun or owed for it, for a word of thanks would bring each of them back to work. It stands in
    *  the group, and that member reads it with its next turn. Named by itself (G.namesAlone) it gets it, and the hold is over */
   const passesHeld = (g, member, rec) => !!(rec && rec.author && rec.author.id === G.OWNER) && !G.namesAlone(g, member, rec) && isHeld(member);

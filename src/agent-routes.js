@@ -35,6 +35,7 @@ const WS = require('./window-standing.js'), { agentTokenOf } = WS;   // the one 
 const { BLOCK_MAX_BYTES: MSG_STASH_BLOCK_MAX_BYTES } = require('./channel-filter.js');
 const { stashHeading } = require('./channel-policy.js'); // lane channel-direct-send-sync: a held batch's heading by cause (busy / paced / unreachable), the ONE speller
 const { repeatMark } = require('./delivery-wake.js'); // PURE: a line's word that it may be a repeat
+const { filedForHold } = require('./spend-authorizer.js'); // PURE: it waits for the end of its team's hold
 const { searchTouches } = require('./channel-touch.js'); // §26 (B-099e): a search's hits → one touch per conversation (PURE)
 // the backlog's ONE read order (priority, then newest) + its closed priority set
 const { PRIORITIES: BACKLOG_PRIORITIES, sortBacklog, nudgeThreshold, backlogNudge, nudgeText } = require('./backlog-select.js');
@@ -246,8 +247,12 @@ function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'pee
 // keeps the OLDEST: its entries expire 60 min after their first miss, and a frame that kept the newest left the oldest —
 // the ones nearest the bound — parked for the next frame, where the bound dropped them to the stash (the one that
 // waited longest was the one that never rode a retry); the rest follow in the next frame, 30 s on, in time order.
-function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes = MSG_STASH_MAX_BYTES, keep = 'newest', heading = null, restWords = null } = {}) {   // the stash HAND-OVER (src/server/stash-handover.js) renders every entry at once under a larger budget
+// WHAT WAITED FOR THE END OF A TEAM'S HOLD GOES IN FROM THE OLDEST ON, at every door (the hand-over, a prompt, the pull): it follows part by part, each a turn of its own, and a member that read «leave it» first and «take it out»
+// two turns later did what it read last. The agent is told how many newer ones stand behind, and to read them before it acts. `behind`: those that stand behind all others (its program gave them back: src/server/stash-handover.js)
+const fromOldest = (entries, behind = () => false) => [...entries].sort((a, b) => behind(a) - behind(b) || (Number(a.ts) || 0) - (Number(b.ts) || 0));
+function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes = MSG_STASH_MAX_BYTES, keep = 'newest', heading = null, restWords = null, behind } = {}) {   // the stash HAND-OVER (src/server/stash-handover.js) renders every entry at once under a larger budget
   if (!entries || !entries.length) return { text: '', shown: [], rest: [] };
+  const held0 = keep === 'newest' && entries.some(filedForHold); if (held0) { entries = fromOldest(entries, behind); keep = 'oldest'; }
   const line = (e) => {
     const again = repeatMark(e.held);
     const stamp = OF.when(Number(e.ts) || Date.now());   // B-7960 a: the owner's zone, named, the date kept (a drained stash is read later)
@@ -296,7 +301,8 @@ function renderMsgStash(entries, { maxEntries = MSG_STASH_MAX_ENTRIES, maxBytes 
   const rest = keep === 'oldest' ? entries.slice(shown.length) : entries.slice(0, entries.length - shown.length);
   // r10645 R3: the PULL's own page names its rest as the verb run again (`restWords: 'pull'`); every other render keeps its words
   const pullRest = restWords === 'pull' && rest.length ? `\n(${rest.length} more ${rest.length === 1 ? 'waits' : 'wait'} — run vibespace-msg stash again to read ${rest.length === 1 ? 'it' : 'them'})` : '';
-  const held = pullRest || (rest.length ? (keep === 'oldest' ? `\n(${rest.length} newer message(s) follow in the next message)` : `\n(${rest.length} older message(s) held for your next turn)`) : '');
+  const follow = held0 && !pullRest ? rest.filter((e) => (filedForHold(e) || e._retry) && !(behind && behind(e))).length : 0;
+  const held = pullRest || (follow ? `\n(${follow} newer message(s) wait behind these and follow by themselves, part by part. A later one may take back what stands here: read them before you act on it, in this turn: vibespace-msg stash)` : '') || (rest.length ? (keep === 'oldest' && !held0 ? `\n(${rest.length} newer message(s) follow in the next message)` : `\n(${rest.length} ${held0 ? '' : 'older '}message(s) held for your next turn)`) : '');
   // r10175 (1): the rest is NAMED with the verb that reads it in this turn (the pull) — the held line's own words stay as they were
   const pullWord = rest.length && keep !== 'oldest' && !pullRest ? '\n(read them now, in this turn: vibespace-msg stash)' : '';
   const hints = [];

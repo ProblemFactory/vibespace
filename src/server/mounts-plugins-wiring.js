@@ -818,7 +818,7 @@ memberHolds.onEnd(async (h) => { const sum = await holdWrappers.over(h).catch(()
 // …and the user sees who was put off, with a press for each (src/server/hold-card.js)
 const holdCard = require('./hold-card.js').create({ holds: () => memberHolds, tasks: () => getTasks && getTasks(), userTodos: () => userTodos, nameOf: (key) => { try { return teamActs.nameOf(key) || key; } catch { return key; } }, log: (m) => console.warn(`[hold] ${m}`) });
 memberHolds.onChange((T) => holdCard.draw(T)); holdCard.look();
-memberHolds.onChange(() => { try { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; if (g) g.noteRoster(); } catch { } });   // …and in every group it stands beside its name, for the page says before it sends whom a word to all passes over
+let holdsTold = false; memberHolds.onChange(() => { if (holdsTold) return; holdsTold = true; setImmediate(() => { holdsTold = false; try { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; if (g) g.noteRoster(); } catch { } }); });   // …and in every group it stands beside its name, for the page says before it sends whom a word to all passes over (once for all that change in one turn: at a start each team with a hold says so)
 memberHolds.onChange(() => { holdWrappers.settle().catch(() => { }); });   // …and the wrappers of the conversations hear what changed: a hold goes along where one goes on under another id
 // …and its lead hears once that room turns tight, by the ends of its members' turns (src/server/team-room-watch.js): the line waits for its next turn, a newer one in the place of the one before
 if (deliver) {

@@ -181,7 +181,9 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     try { return notificationDelivery(capsOf(s && s.backend)) !== 'stash'; } catch { return false; }
   }
   /** What one frame has room for. Of what was filed for the end of a hold the list keeps more than thirty, and its end brings as many as the bytes hold: each further frame is a further turn */
-  const roomOf = (msg) => ({ maxEntries: HANDOVER_MAX_ENTRIES + msg.filter(SA.filedForHold).length, maxBytes: HANDOVER_MAX_BYTES });
+  const roomOf = (msg) => ({ maxEntries: HANDOVER_MAX_ENTRIES + msg.filter(SA.filedForHold).length, maxBytes: HANDOVER_MAX_BYTES, behind: (e) => cameBack.has(e) });
+  /** the entries of a frame that the program handed back, in this hub's memory: among what waited for the end of a hold, which goes in from the oldest on, they stand behind what was in no frame yet, or each further turn would bring them again */
+  const cameBack = new WeakSet();
   /** The entries a hand-over under its budget would NOT carry (the same render the hand-over does — a dry run). */
   function heldOf(msg) {
     if (!msg.length) return 0;
@@ -548,7 +550,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   const capDue = new Map(), CAP_DUE_MS = 2 * 60 * 1000, isCap = (q) => !!(q && q.held && SA.isPacketWhy(q.held));   // (a hold of its team's too: one packet at its end)
   const capWaits = (cid) => (capDue.get(cid) || 0) > now() || isCap(wakeQuiet.get(cid)) || [...armedHeld.values()].some((q) => q.cid === cid && isCap(q));
   const capSoon = (cid) => { if (capDue.has(cid)) capDue.set(cid, now() + CAP_DUE_MS); };
-  const capOver = (cid, went) => { if (!capDue.delete(cid) || went) return; const d = getDeliver(); if (d && typeof d.capAgain === 'function') d.capAgain(cid); };   // it was not made: what the park held for it is told its lift again
+  const capOver = (cid, went) => { const due = capDue.delete(cid); if (went ? leftOf(cid).length : !due) return; const d = getDeliver(); if (d && typeof d.capAgain === 'function') d.capAgain(cid); };   // it was not made: what the park held for it is told its lift again. Made, and nothing of its own is left to come: what the frames had no room for of the park's is told it as well
   const offCap = [require('./spend-guard.js').keepsCapWait(capWaits)];
   { const d0 = getDeliver(); if (d0 && typeof d0.onPacket === 'function') offCap.push(d0.onPacket(capWaits)); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); if (d0 && typeof d0.keepsLifts === 'function') d0.keepsLifts(waitsForLift); }
   /** …and what an earlier hub filed for the end of a hold (`owes`, on the entry): the hold may stand for days, so a start of the hub waits for that end anew. Asked behind the start's first minute, when the holds are read and the
@@ -1449,6 +1451,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     // agent never got. Nothing came back at all (a throw): the marks go, the frame goes as itself
     // (each goes back where it stood, under the id its frame went out under, and on from there with the conversation: row B-8893)
     const jm = jobsReady(), toList = !!(rec.msg.length && d && typeof d.restoreStash === 'function');
+    for (const e of rec.msg) if (e && typeof e === 'object') cameBack.add(e);
     if (meta && meta.held) for (const e of rec.msg) e.held = { ...(e.held || {}), ...meta.held };   // B-6b6b: taken back for a lowered spending cap: each message is held for that, and kept past the list's own bound (what an earlier send said of it stays; a job's notice goes back into the jobs' own list, under that list's bound, as before its hand-over)
     if (meta && meta.maybe === true) {
       for (const e of rec.msg) e.held = { kind: 'not-reachable', ...(e.held || {}), maybeDelivered: true, unanswered: true };
