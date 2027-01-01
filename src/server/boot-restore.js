@@ -12,6 +12,7 @@ const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-5
 const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): the kinds a governing file covers, for a restored session
 const { restoredStreaming, sideTurn } = require('../turn-state.js'); // PURE (lane parked-ask-stall): the ring's last turn-state record
 const { leftWaitingOf } = require('../queue-putback.js'); // PURE (row B-b79a): what waited with a wrapper, by its own file
+const HM = require('../heard-marks.js'), HEARD = require('./heard-marks.js');   // how far the hub before this one had heard each chat
 const SJ = require('../said-journal.js'); // B-cd4b (the wrapper's hold): which wrapper answers a fence (its sidecar's caps.fence)
 const pty = require('node-pty');
 const { createMessageManager } = require('../normalizers');
@@ -2192,7 +2193,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
     // 主开发 r15459: never under an end that is under way, nor on a row ENDED and not proven gone (the re-attach ladder's words, src/server/session-stdout.js
     // ladderNext): a retry armed before the person's Terminate opened an attach the end had not named. Looked at again meanwhile: an end that broke clears its marks
     if (session._ending || session._endState) { if (session._ending && !entry.timer) look(entry, ATTACH_RETRY_MS[Math.max(0, entry.tries - 1)]); return; }
-    const cu = restoreCatchUp(session._restoreBuf);   // the SAME turn as the attach below (the round's law: one turn, as at the release)
+    const cu = catchUpOf(session._restoreBuf);   // the SAME turn as the attach below (the round's law: one turn, as at the release)
     if (cu && cu.skipped && !session._restoreBuf.answers) console.warn(`[boot-restore] ${id}: what it wrote since the restore's read is not caught up — ${cu.skipped}`);   // B-54e3: an older wrapper's file, met half rewritten, is read again behind its answer — that gate says what it could not read
     // B-cd4b (the wrapper's hold): its fence reads on from where THIS catch-up's read ended (or the registration's, nothing written since)
     // (r1236: a catch-up that fed text reads on from ITS end, never the registration's — the lines it fed are never fed again)
@@ -2240,7 +2241,7 @@ function wrapperReadAtRestore(id, meta, sockPath) {
   let sidecarText = null, raw = null, none = false;
   try { sidecarText = fs.readFileSync(wrapperFiles.sidecar, 'utf-8'); } catch {}
   try { raw = fs.readFileSync(wrapperFiles.buf); } catch (e) { none = !!e && e.code === 'ENOENT'; }
-  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none);
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none, HEARD.current()?.markOf(id));
 }
 /** lane hub-loop-stalls, unit 2 of (g) (主开发 r6456): THE SAME READ, OFF THE LOOP — the files resolved (r6050's resolveWrapperFilesAsync:
  *  the expected side file, else the dtach master's argv by /proc), the side file and the history file read by fs.promises, in the
@@ -2252,11 +2253,11 @@ async function wrapperReadOffLoop(id, meta, sockPath) {
   try { sidecarText = await fs.promises.readFile(wrapperFiles.sidecar, 'utf-8'); } catch {}
   // «no such file» is the read's own answer: the disk asked again a moment later, a file written meanwhile read as one that could not be read
   try { raw = await fs.promises.readFile(wrapperFiles.buf); } catch (e) { none = !!e && e.code === 'ENOENT'; }
-  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none);
+  return wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none, HEARD.current()?.markOf(id));
 }
 /** PURE over the bytes a read got (a side file's text or null, a history file's bytes or null; `none` = there is no such file) → the facts, by
  *  the restore's names */
-function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
+function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false, heard = null) {
   // Detect mode and streaming state from wrapper metadata
   let sessionMode = meta.mode || 'terminal';
   let wrapperStreaming = null;   // (null: nobody says whether its turn runs)
@@ -2317,6 +2318,9 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false) {
   // the connect never lands glued to its head. No fence follows (a wrapper we could not read is never asked one)
   else if (restoreBuf && !wrapperObs && sessionMode === 'chat') restoreBuf.wholeLines = true;
   restoreBuf = answersOf(restoreBuf, { none, file: wrapperFiles.buf, caps: wrapperObs && wrapperObs.caps, backend: meta.backend, mode: sessionMode });   // B-54e3: an older ACP or Antigravity wrapper that still runs
+  // WHAT THE HUB BEFORE THIS ONE HAD HEARD ends here; what its wrapper said since is no history yet: it goes to the readers of the stream with the attach's catch-up, in front of it (../heard-marks.js, `catchUpOf`). Only where that is joined to the live line: a wrapper that answers
+  const from = raw && heard && restoreBuf && (restoreBuf.fence || restoreBuf.answers) && sessionMode === 'chat' ? HM.goesOn(raw, heard) : null;
+  if (from !== null && from < restoreBuf.lineAt) { savedBuffer = raw.subarray(0, from).toString('utf-8'); restoreBuf.unheard = raw.subarray(from, restoreBuf.lineAt).toString('utf-8'); }
   return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf, wrapperLoading };
 }
 /** …and what that read gives the restored session, the same on both roads: the kept pictures' preload, the normalizer (the
@@ -3042,7 +3046,7 @@ function reopenPipeSession(sockFile, meta) {
       // r5852 (3): THE OFFSET IS CHOSEN AFTER THE CATCH-UP IS KNOWN — the attach at the END only where the read, its catch-up (the SAME turn
       // as the attach below, as on the dtach road) and a FENCE join it; a catch-up skipped, or a wrapper with no fence, keeps the release's
       // numeric offset (never «end» with nothing to join it), said
-      const caught0 = R && R.restoreBuf && R.restoreBuf.fence ? restoreCatchUp(R.restoreBuf) : null;
+      const caught0 = R && R.restoreBuf && R.restoreBuf.fence ? catchUpOf(R.restoreBuf) : null;
       const fence0 = R ? restoreFenceOf(R.restoreBuf, caught0) : null;
       const fenced = !!fence0;
       let offset = 0, caught = null, fence = null;
@@ -3365,6 +3369,11 @@ function restoreCatchUp(rb, { max = RESTORE_CATCHUP_MAX } = {}) {
     if (fd !== null) { try { fs.closeSync(fd); } catch (e) { console.warn(`[boot-restore] the catch-up could not close its descriptor of ${rb.file} (${(e && e.code) || (e && e.message) || e})`); } fd = null; }
   }
 }
+/** …with what the read itself held and no hub had heard (`rb.unheard`, whole lines) in front of it: that text is in hand, so a file that is cut at its front between the read and the attach takes nothing of it away */
+function catchUpOf(rb) {
+  const cu = restoreCatchUp(rb), said = (rb && rb.unheard) || ''; if (!said) return cu;
+  return cu && cu.text ? { ...cu, text: said + cu.text, drop: '' } : { text: said, drop: '', rb, ...(cu && cu.skipped ? { skipped: cu.skipped } : {}) };
+}
 // B-cd4b: the LAST billing source a buffer holds (the restore's backfill reads the copy the restore already holds) — PURE
 const API_KEY_SOURCE = 'apiKeySource":"';
 function lastApiKeySource(text) { const k = text.lastIndexOf(API_KEY_SOURCE); if (k < 0) return null; const m = /^apiKeySource":"([^"]*)"/.exec(text.slice(k, k + 200)); return m ? m[1] : null; }
@@ -3377,7 +3386,7 @@ function restoreScript() {
     + `exec node "$HOME/.vibespace/bin/vibespace-remote-keeper" run "$k" "$o" --caps mayrun`;   // B-0bd4 U2 (r7574 (1)): the wrappers read the may-live sentinel
 }
 
-module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
+module.exports = { create, resumeLoadingOf, lastResumeStateOf, restoreScript, lastApiKeySource, restoreBufOf, restoreCatchUp, catchUpOf, answersOf, restoreAnswerOf, heldOriginOf, persistNoStart, resumeIdOf, turnRan, pairedSession, poolPinFromMeta, poolFallbackOf, STOP_DEAD_SOCKET, STOP_ENDED, STOP_PROCESS_GONE,
   STOP_EXITED_AFTER_ERROR, keptMetaOfSession, keptRunOf, leftRunOf, forkFactsKeptOf, exitedAfterErrorRecordOf, afterErrorMarked, afterErrorCarried,   // B-882d: an exit after the vendor's error
   STOP_EXITED_BY_ITSELF, exitedByItselfRecordOf, lastRanOf,   // B-882d's wider gap: an exit BY ITSELF — its reason and its PURE record · row B-eccc: the dates of the run a record is of
   keepExitedAfterError: (...a) => (liveKeepExitedAfterError ? liveKeepExitedAfterError(...a) : Promise.resolve(null)),

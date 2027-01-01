@@ -640,7 +640,7 @@ if (!STOPS) {
     } finally { console.log = origLog; global.__vsEvent = prevEv; }
     // order-of-operations pins (the fix IS the order)
     const eng2 = read('src/server/usage-pool-engine.js');
-    const DEMOTE_FIRST = /function onWalledTurn\(session, sigs(?:, said = null)?\) \{[\s\S]{0,900}demoteWalledAccount\(session, sigs\)[\s\S]{0,4200}?const v = quotaVerdictFor\(scope, \{ model, session \}\)/;   // the turn-wall unit's row of refusals booked on no account (r8297 (2)) sits between   // the ARM's verdict (U1 cure: anchored on it, not on any later call)
+    const DEMOTE_FIRST = /function onWalledTurn\(session, sigs(?:, said = null)?\) \{[\s\S]{0,900}demoteWalledAccount\(session, sigs\)[\s\S]{0,4300}?const v = quotaVerdictFor\(scope, \{ model, session \}\)/;   // the turn-wall unit's row of refusals booked on no account (r8297 (2)) sits between   // the ARM's verdict (U1 cure: anchored on it, not on any later call)
     ok('PIN: onWalledTurn demotes BEFORE the verdict, and the verdict is session-aware', verdictOf(DEMOTE_FIRST.test(eng2)));
     ok('PIN CONTROL: the arm\'s verdict moved ABOVE the demotion is red', verdictOf((() => { const VL = '    const v = quotaVerdictFor(scope, { model, session });\n'; if (!eng2.includes(VL) || !eng2.includes('demoted = demoteWalledAccount(session, sigs)')) return false; const moved = eng2.replace(VL, '').replace('demoted = demoteWalledAccount(session, sigs)', 'quotaVerdictFor(scope, { model, session }); demoted = demoteWalledAccount(session, sigs)'); return DEMOTE_FIRST.test(eng2) && !DEMOTE_FIRST.test(moved); })()));
     // (reset credits r3: the held process's cold-restart re-ask follows the pool

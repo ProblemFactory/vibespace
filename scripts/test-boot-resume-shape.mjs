@@ -525,7 +525,7 @@ const PLANTS = {
   // two records appended, written whole (tmp + rename) as the wrapper does — a write PLACED just before each attach in the copy
   // (no load made); the catch-up then reads the whole ring and finds the read's end in it. The placed write's own cost is in the
   // batch it measures (an upper bound)
-  'rewritten-ring': (t) => { const at = '    const cu = restoreCatchUp(session._restoreBuf);'; if (!once(t, at)) return null;
+  'rewritten-ring': (t) => { const at = '    const cu = catchUpOf(session._restoreBuf);'; if (!once(t, at)) return null;
     return t.replace(at, `    try { const f = session._restoreBuf && session._restoreBuf.file; if (f) { const fsx = require('fs'); const old = fsx.readFileSync(f); const add = Buffer.from(${S(SCENE_ADD)}); fsx.writeFileSync(f + '.scene', Buffer.concat([old.subarray(Math.min(old.length, add.length + 4096)), add])); fsx.renameSync(f + '.scene', f); } } catch { }   // CD4B SCENE: the placed write\n` + at); },
   'one-pass-attach': (t) => (once(t, 'const ATTACH_BATCH = 8,') ? t.replace('const ATTACH_BATCH = 8,', 'const ATTACH_BATCH = Infinity,') : null),
   'forking-backfill': (t) => { if (!once(t, BACKFILL_FROM)) return null; const i = t.indexOf(BACKFILL_FROM), j = t.indexOf(BACKFILL_TO, i); return j < 0 ? null : t.slice(0, i) + RELEASE_BACKFILL + t.slice(j + BACKFILL_TO.length); },

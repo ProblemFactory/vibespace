@@ -29,6 +29,7 @@ const STORES = Object.freeze({
   'session-meta.read': row('read', 'session-meta/<sock>', 'src/server/session-stdout.js'),
   'pool-pin.write': row('write', 'pool-pins/<pool>/<sock>', 'src/pool-pin-record.js', ['write']),   // lane lg-group-parents B-526c unit 2: the person's pin, before its answer
   'pool-pin.read': row('read', 'pool-pins/<pool>', 'src/pool-pin-record.js'),
+  'heard-marks.write': row('write', 'heard-marks', 'src/server/heard-marks.js', ['write']),   // how far each chat was heard — through the store writer
   'member-holds.write': row('write', 'member-holds', 'src/server/holds-kept.js', ['keep']),   // who was on hold as the Task Groups were read last — through the store writer
   'pool-marks.write': row('write', 'pool-marks', 'src/server/pool-marks.js', ['write']),   // B-4373 unit B (主开发 r6902): the member-bound pool's mark, its ONE home — through the store writer
   'interactive-counts.write': row('write', 'interactive-counts', 'src/server/interactive-counts.js', ['note']),   // row B-1c52 (主开发 r19194 D): how often one is sent to the terminal, a sum — through the store writer

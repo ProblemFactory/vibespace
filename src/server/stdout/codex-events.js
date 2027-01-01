@@ -16,6 +16,7 @@ const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane au
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const TURNS = require('../../server/turn-log.js');   // the turn log: a turn's start, the message it began with, its end, each by its record's own stamp: a backlog's too, told when it happened
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
+const { standing: heardLate } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 const { activityCode } = require('../../turn-state.js');   // PURE: which sentence the line over the input box is (r18136)
 const SEEN = require('../../seen-marks.js'), { untell } = require('../../turn-carry.js');   // what the agent counts as told, and what of it a compaction takes (主开发 r18315)
@@ -331,7 +332,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           // (a backlog's record is not why it stopped NOW; an error the app-server says it will RETRY ended nothing; the stop's
           // instant is the record's own)
           if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && msg.payload.turn_id && msg.payload.willRetry !== true && msg.payload.will_retry !== true) { try { deliverRef?.noteTurnFailed?.(session, msg, { late: !!recordIsLate?.(session, msg) }); } catch (e) { console.warn(`[deliver] ${id}: the end of a failed turn was not told (${(e && (e.code || e.name)) || 'an error'})`); } }   // row B-5418: it has no end record behind it. (an error in the middle of a turn, and a line that never reached the program, name no turn). One out of a backlog closes what waited for that turn, and nothing else
-          if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && !recordIsLate?.(session, msg) && msg.payload.willRetry !== true && msg.payload.will_retry !== true) {
+          if (msg.type === 'event_msg' && msg.payload?.type === 'task_failed' && (!recordIsLate?.(session, msg) || heardLate.has(session)) && msg.payload.willRetry !== true && msg.payload.will_retry !== true) {
             try { const p = msg.payload; const said = typeof p.error === 'string' ? p.error : (p.error && typeof p.error.message === 'string' ? p.error.message : null); noteTurnError?.(session, codexErrorEnum(p.codexErrorInfo ?? p.codex_error_info).name || null, said, { final: true, at: Date.parse(msg.timestamp) || null }); } catch { }
           }
           // B-e243 (lane lg-providers, 主开发 r12733): the vendor REFUSED this conversation's model — said ONCE in the journal by its codes and

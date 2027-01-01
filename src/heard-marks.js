@@ -1,0 +1,69 @@
+'use strict';
+/**
+ * PURE — HOW FAR THE HUB HAS HEARD A CONVERSATION, so that it hears what was said while nobody listened, and nothing twice. A wrapper writes each line it says into its file first (src/said-journal.js); what it says while no hub is connected, or while the line to it is down, is there and was
+ * told to nobody. The hub keeps the digests of the last lines it heard (never a word of them): the newest of them that the file still holds is the place to go on from.
+ *   createEar(said)   fed with each piece of a stream, as its reader is → `mark()`: { lines: the digests, the oldest first, end: that of the last turn's end } · `said(line)` at each whole line that can be looked for
+ *   placeIn(raw, lines)   where in the file's bytes the first line begins that was not heard | null: none of them is there any more
+ *   goesOn(raw, mark)   the same, where more was said than the file keeps: none of those lines is there, so all that is there came behind them. null where that is not sure: its last ended turn is one that was heard
+ *   weighty(line)   a line that something follows from: a turn's begin and end, a question and its end, what became of a message. Behind one of those the place is written at once, behind any other in a while
+ *   standing(text)  [before, its last turn, behind]: the last turn of it that has ended and that no other came behind. How that one ended is how the conversation stands NOW, however long ago it was; of every older one a late end says nothing any more
+ *   slices(text, most)   its lines, in pieces that one turn of the loop takes
+ */
+const crypto = require('crypto');
+
+const KEPT = 8, SLICE = 64 * 1024;
+const digest = (line) => `${Buffer.byteLength(line)}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`;
+// lines that stand in no file: a transport's own records, and the letters of a text that is being written. Their type stands first, or none
+const inNoFile = (line) => line[0] !== '{' || /^\{"type":"_/.test(line);
+const CONNECT = /^(?:\x1b\[H|\x1b\[[0-3]?J)+/;
+const WEIGHTY = /"(?:type|subtype|kind)":"(?:result|control_request|control_cancel_request|session_state_changed|compact_boundary|task_started|task_complete|task_failed|turn_aborted|server_request|server_request_resolved|prompt_start|prompt_end|permission|permission_resolved|form|peer_message_result|peer_result|queue_op_result|queue_dropped|prompt_cut|webui_hold|input_handover)"/;
+const BEGINS = /"(?:type|kind)":"(?:task_started|prompt_start)"|^\{"type":"system","subtype":"init"/, ENDS = /^\{"type":"result"|"(?:type|kind)":"(?:task_complete|task_failed|turn_aborted|prompt_end)"/;
+const HEAD = 400;   // these words stand in front: what comes behind them is somebody's text
+const headOf = (line) => (line.length > HEAD ? line.slice(0, HEAD) : line), weighty = (line) => WEIGHTY.test(headOf(line));
+
+function createEar(said = () => { }) {
+  let tail = '', last = [], end = null;
+  return {
+    take(piece) {
+      const s = tail + String(piece); let at = 0;
+      for (let nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
+        const line = s.slice(at, s[nl - 1] === '\r' ? nl - 1 : nl).replace(CONNECT, ''); if (!line || inNoFile(line)) continue;
+        const d = digest(line); last.push(d); if (last.length > KEPT) last = last.slice(-KEPT); if (ENDS.test(headOf(line))) end = d; said(line);
+      }
+      tail = s.slice(at); if (tail.length > 16 * 1024 * 1024) tail = '';   // (no line of a wrapper is that long)
+    },
+    mark: () => ({ lines: last.slice(), end }),
+    begin(mark) { last = ((mark && mark.lines) || []).slice(-KEPT); end = (mark && mark.end) || null; },
+  };
+}
+
+function placeIn(raw, lines) {
+  const want = new Set(lines || []); if (!want.size || !raw || !raw.length) return null;
+  for (let end = raw.lastIndexOf(10); end >= 0;) {
+    const at = end > 0 ? raw.lastIndexOf(10, end - 1) + 1 : 0, line = raw.subarray(at, end);
+    if (line.length && want.has(`${line.length}.${crypto.createHash('md5').update(line).digest('base64').slice(0, 14)}`)) return end + 1;
+    if (at === 0) break; end = at - 1;
+  }
+  return null;
+}
+
+function goesOn(raw, mark) {
+  const lines = (mark && mark.lines) || [], at = placeIn(raw, lines); if (at !== null || !lines.length || !raw || !raw.length) return at;
+  const turn = standing(raw.toString('utf8'))[1].trimEnd(); return turn && mark.end === digest(turn.slice(turn.lastIndexOf('\n') + 1)) ? null : 0;
+}
+
+function standing(text) {
+  const s = String(text || ''); let begin = 0, from = -1, to = -1;
+  for (let at = 0, nl = s.indexOf('\n'); nl >= 0; at = nl + 1, nl = s.indexOf('\n', at)) {
+    const head = s.slice(at, Math.min(nl, at + HEAD)); if (BEGINS.test(head)) { begin = at; from = to = -1; } else if (ENDS.test(head)) { from = begin; to = nl + 1; begin = nl + 1; }
+  }
+  return to < 0 ? [s, '', ''] : [s.slice(0, from), s.slice(from, to), s.slice(to)];
+}
+
+function slices(text, most = SLICE) {
+  const s = String(text || ''), out = [];
+  for (let at = 0; at < s.length;) { let end = s.length; if (end - at > most) { const nl = s.lastIndexOf('\n', at + most); end = nl >= at ? nl + 1 : (s.indexOf('\n', at + most) + 1) || s.length; } out.push(s.slice(at, end)); at = end; }
+  return out;
+}
+
+module.exports = { createEar, placeIn, goesOn, weighty, standing, slices, KEPT, SLICE };

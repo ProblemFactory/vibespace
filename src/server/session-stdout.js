@@ -22,6 +22,7 @@ const { noteTurnFlight } = require('../turn-state.js'); // PURE: the turn's send
 const { timedSync } = require('../timed-sync.js'); // PURE: the store-write clock (design 011 lane 1, store-timing)
 const FC = require('../fd-close.js');   // B-574d (lane lg-store-writes, 主开发 r6516): a conversation's FIRST record by the synced replace; an ended one's tail by its twin off the loop
 const { readExact } = require('../read-exact.js');   // the short-read law's one counted reader, off the loop: an ended conversation's tail
+const HM = require('../heard-marks.js'), HEARD = require('./heard-marks.js');   // how far a chat was heard: over a start of the hub, and over a line that is made again
 const SJ = require('../said-journal.js'); // B-cd4b: the fence's words and its gap (PURE fenceGap) — the restore's last gap
 const INTERACTIVE = require('./interactive-road.js');   // row B-1c52: a conversation of the third mode, whose terminal carries its wrapper's lines
 const inputRoad = require('./input-road.js'); // B-54e3: the answers no bridge has taken yet — told when one connects, when the ladder stops, when the process ends
@@ -265,6 +266,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     }
     if (consumer) {
       consumer.attach(session, id, ptyProcess, helpersFor(id));
+      const ear = HEARD.current()?.hear(session, id); if (ear) ptyProcess.onData(ear);   // beside its reader, and behind it: what that was given is heard
     } else {
       // Chat backend with NO registered protocol (reported loudly above):
       // raw passthrough — visible garbage beats silently mis-parsed claude.
@@ -310,6 +312,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   }
 
   if (caught || gate) { if (onDataOwn) Object.defineProperty(ptyProcess, 'onData', onDataOwn); else delete ptyProcess.onData; }
+  let askOnce = () => { };
   if (gate) {
     const feedAll = (text) => { for (const cb of gate.cbs.slice()) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's fence: a consumer threw (${e && e.message})`); } } };
     // B-54e3 (主开发 r15182): A GATE THAT OPENS WITHOUT ITS GAP CLOSED (no fence in time, too many bytes before it, a file that could not be
@@ -341,6 +344,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     };
     const openGate = (why, { exit = false } = {}) => {
       if (gate.open) return;
+      gate.rest?.();
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
       let held = SJ.sinceConnect(gate.held.join('')); gate.held = []; gate.size = 0; gate.tail = '';
       // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read
@@ -371,6 +375,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.fed = '';   // B-54e3: a copy of the whole read is not kept for the life of this bridge
       gate.lineTail = ''; gate.answer = null;   // …nor the last piece it held, nor its answer
     };
+    askOnce = () => askFence();
     const askFence = () => {   // ONCE: dtach's at its first byte (its client is connected and raw — the ask is never echoed); a daemon pipe's at once (below)
       gate.id = `${process.pid.toString(36)}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       try { ptyProcess.write((fence.answers ? SJ.ANSWER_ASK : SJ.fenceAsk(gate.id)) + '\n'); } catch (e) { openGate(`its fence could not be asked (${(e && e.message) || e})`); return false; }
@@ -379,6 +384,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     // THE GAP CLOSED: `readOn` gives the file past the catch-up, `line` is the fence in it, `k` its place in the held bytes `all`, `end` where what
     // is fed after it begins (past a `_fence`, which is no record; AT an older wrapper's answer, which is one)
     const closeGap = (readOn, line, all, k, end) => {
+      gate.rest?.();   // what was said before it, and waits for its turn of the loop still
       gate.held = []; gate.size = 0; gate.tail = ''; gate.lineTail = ''; gate.answer = null;
       let before = SJ.sinceConnect(all.slice(0, k)); const after = all.slice(end);   // B-54e3: nothing of the connect itself is fed — its preamble stood inside a line the connect tore
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
@@ -433,6 +439,8 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     realOn.call(ptyProcess, (data) => {
       if (gate.open) { feedAll(data); return; }
       gate.held.push(data); gate.size += data.length;
+      if (gate.met) { if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came while its file was read`); return; }
+      if (!gate.id && gate.rest) { gate.spoke = true; return; }   // (asked once it has heard what the file held: `hearOn`)
       if (!gate.id && !askFence()) return;   // the first byte: dtach's client is connected and raw — the ask is never echoed
       if (fence.answers) { hearAnswer(data); return; }
       const fl = SJ.fenceLine(gate.id), win = gate.tail + data, kw = win.indexOf(fl);   // r1236/r1266: the previous tail + the NEW bytes only
@@ -448,7 +456,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (kw < 0) { gate.tail = win.slice(Math.max(0, win.length - fl.length + 1)); if (gate.size > FENCE_HELD_MAX) openGate(`${gate.size} bytes came before its fence`); return; }
       const all = gate.held.join(''), k = gate.size - win.length + kw;   // ONE join, when the fence is found
       let end = k + fl.length; if (all[end] === '\r') end++; if (all[end] === '\n') end++;
-      closeGap(() => fence.read(fence.rb), fl, all, k, end);
+      if (!fence.readOff) { closeGap(() => fence.read(fence.rb), fl, all, k, end); return; }
+      // A HUB THAT RUNS reads no file on its loop: what comes meanwhile waits behind the fence
+      gate.met = true; fence.readOff().then((cu) => { if (!gate.open) closeGap(() => cu, fl, gate.held.join(''), k, end); }, (e) => openGate(`its file could not be read (${(e && e.code) || 'an error'})`));
     });
     // B-5a4d (lane bl-keys-misc, 主开发 r5757 (1)): a daemon PIPE has no preamble — attached at its file's END it sends nothing until the
     // wrapper speaks — so its fence is asked AT ONCE. The daemon reads the ask after the attach (one link, in its order), so the answer
@@ -465,15 +475,24 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) { waitTurn(left - 1); lookForAnswer(); } else openGate(`${notHad()} in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
       if (gate.timer.unref) gate.timer.unref();
     };
-    waitTurn(FENCE_WAIT_TURNS);
+    gate.wait = () => waitTurn(FENCE_WAIT_TURNS); if (!caught || catchUp.text.length <= HM.SLICE) gate.wait();   // (a long catch-up: counted from its end)
     try { ptyProcess.onExit(() => openGate(null, { exit: true })); } catch { }   // r5852 (2): an exit before the fence reads the file once more
   }
   if (caught) {
     if (session.mode === 'chat') {
       if (catchUp.drop && session.buffer.endsWith(catchUp.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - catchUp.drop.length);
       const lastAt = session._lastPtyDataAt;
-      for (const cb of caught) { try { cb(catchUp.text); } catch (e) { console.warn(`[${id}] the restore's catch-up: a consumer threw (${e && e.message})`); } }
-      session._lastPtyDataAt = lastAt;   // the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone
+      const feed = (text) => { for (const cb of caught) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's catch-up: a consumer threw (${e && e.message})`); } } };
+      // ITS LAST TURN, IF IT ENDED WHILE NOBODY LISTENED, is how it stands now, however long ago that was (src/heard-marks.js standing)
+      const parts = HM.standing(catchUp.text).flatMap((text, i) => HM.slices(text, gate ? undefined : Infinity).map((t) => [t, i === 1])), hear = ([text, stands]) => { if (stands) HEARD.standing.add(session); try { feed(text); } finally { HEARD.standing.delete(session); session._lastPtyDataAt = lastAt; } };   // (the stamp: the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone)
+      // A LONG ONE IN PIECES, one a turn of the loop, and what comes live waits behind them all: a start hears many chats, and none of them may hold it. Who cannot wait (an end, the fence's answer) has the rest at once
+      let size = 0; while (parts.length && (!gate || gate.open || size + parts[0][0].length <= HM.SLICE || !size)) { size += parts[0][0].length; hear(parts.shift()); }
+      if (parts.length) {
+        const ready = () => { gate.rest = null; if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
+        gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); };
+        const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return; } hear(parts.shift()); if (parts.length) setImmediate(hearOn); else ready(); };
+        setImmediate(hearOn);
+      } else if (gate && !gate.open && !gate.timer) gate.wait();
     }
   }
   // B-54e3: an older wrapper's gate holds for about a second, and a person's send in it goes into the ring at once: the read's half line leaves
@@ -600,7 +619,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
         const notStarted = () => { if (once) return; once = true; session._reattachAttempts = (session._reattachAttempts || 0) + 1; ladderNext(lad, session._reattachAttempts, 'not-started'); };
         let began = false;
         // repaint: this is a RE-attach — replay the buffer so clients aren't left blank (dtach replays nothing; shells never repaint)
-        if (session.socketPath && fs.existsSync(session.socketPath)) { try { attachToDtach(id, session.socketPath, session, { repaint: true, onNotStarted: notStarted }); began = true; } catch { } }
+        if (session.socketPath && fs.existsSync(session.socketPath)) { try { attachToDtach(id, session.socketPath, session, { repaint: true, fence: goesOnFrom(id, session), onNotStarted: notStarted }); began = true; } catch { } }
         if (!began) notStarted();
       };
       setTimeout(again, 1000 * tries);
@@ -1489,6 +1508,14 @@ function ptyQuietSince(session, since) { return !(Number(session._lastPtyDataAt)
  *  The TRIGGERS differ because the evidence differs (no bytes since attach vs
  *  no ack + no bytes since the write); the HEALING is one implementation.
  *  Deliberately local: the daemon is the thing under suspicion. */
+/** A LINE TO A CHAT THAT IS MADE AGAIN WITH NO START OF THE HUB: dtach drops what is said while nobody is connected, and its wrapper's file has it. The place its reader had heard to (./heard-marks.js), and the fence that says up to where the file goes before the new line: as at a start
+ *  (boot-restore.js). null: a terminal, a wrapper that answers no fence, one of which nothing was heard yet */
+function goesOnFrom(id, session) {
+  const from = HEARD.current()?.place(session); if (session.mode !== 'chat' || !from || !session.socketPath) return null;
+  let caps = null; try { caps = WF.wrapperCaps(BUFFERS_DIR, id, session.socketPath); } catch { return null; } if (!(caps && caps.caps && caps.caps.fence === SJ.FENCE_VERSION)) return null;
+  const file = WF.resolveWrapperFiles(BUFFERS_DIR, id, session.socketPath).buf, past = (raw) => { const at = HM.goesOn(raw, from), to = raw.lastIndexOf(10) + 1; return at === null ? { skipped: 'the last line that was heard is not in its file any more' } : { text: raw.subarray(at, to).toString('utf-8'), drop: '' }; };
+  return { rb: { file }, read: () => past(fs.readFileSync(file)), readOff: async () => past(await fs.promises.readFile(file)) };
+}
 function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
   if (!activeSessions.has(id) || !session.socketPath) return false;
   if (session._ending || session._endState) return false;   // B-318f: never under an end that is under way (its holder is being ended on purpose) — 主开发 r9058 (1): nor on a row ENDED and not proven gone (the dead-bridge watch and the broken-stdin heal land here: they stand aside)
@@ -1499,6 +1526,7 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
   if (session.pty && session.pty._pipe) { console.warn(`[${id}] ${why} — NOT re-attached: a daemon pipe session has no dtach socket (its pipe is left alone)`); return false; }
   console.log(`[${id}] ${why} — re-attaching dtach locally`);
   try { global.__vsEvent?.('pty-reattach-local', why); } catch { }
+  const fence = goesOnFrom(id, session);   // …and its wrapper's file, from where its reader had heard: what was said while this line was down
   const silentSince = Number(session._lastPtyDataAt) || null;   // the last byte the OLD bridge carried (the catch-up's "lost at" floor)
   const replay = takeHeldInputs(session);                        // B-c20d: read BEFORE the new pty re-stamps _ptyOpenedAt
   if (session.pty) { try { session.pty.kill(); } catch { } }
@@ -1506,7 +1534,7 @@ function reattachLocalPty(id, session, why, { kind = 'reattach' } = {}) {
     name: 'xterm-256color', cols: 120, rows: 30,
     env: { ...agentEnv(), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   });
-  setupSessionPty(session, id, newPty);
+  setupSessionPty(session, id, newPty, { fence });
   repaintFromBuf(id, session);   // B-c20d: a terminal's clients get the .buf tail (the hole the dead client swallowed), as the onExit ladder's re-attach does
   if (replay.length) replayHeldInputs(session, newPty, replay);
   // lane-dead-bridge: a stuck attach client a dead server left (an ORPHAN) is what makes a bridge dead; the new attach is

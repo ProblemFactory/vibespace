@@ -3765,13 +3765,41 @@ function recordIsLate(session, msg) {
   try { return !!msg && liveFactVerdict(session, msg).verdict === 'late'; } catch { return false; }
 }
 /** Run `run` only when `msg` is a live fact; a late one is counted instead. */
-function gateLiveFact(session, msg, what, run) {
+function gateLiveFact(session, msg, what, run, limit = null) {
   if (!session || !msg) return run();
   let v = null;
   try { v = liveFactVerdict(session, msg); } catch { v = null; }
   if (!v || v.verdict !== 'late') return run();
+  if (limit && metUnheard(session, v, limit)) return undefined;
   noteLateFact(session, what, v, () => gateLiveFact(session, msg, what, run)); // held while the stream has no declared offset: re-judged at the declaration (verify r7 ④)
   return undefined;
+}
+// HOW THE LAST TURN ENDED, WHERE IT ENDED WHILE NOBODY LISTENED (row B-5418; src/heard-marks.js `standing`): that one is how the conversation
+// stands now, however long ago it was. Its readings, its requests and its walls are as old as they are: no account is marked by them and no
+// switch is asked. But the CONVERSATION stands at the limit it met, as at a refusal that is booked on no account (unknownRejection): its stop
+// is said, and its one try goes by the gate before a continue, which reads the account first.
+const { standing: heardNow } = require('./heard-marks.js');
+/** …a limit that it met (`limit()` → {resetsAt (s), kind, scopedName, lane?} | null). → true: taken so */
+function metUnheard(session, v, limit) {
+  if (!heardNow.has(session)) return false;
+  let ev = null; try { ev = limit(); } catch { ev = null; }
+  if (!ev) return false;
+  if ((session._turnWallSigs || []).some((s) => s && s.bucket === ev.kind && (!Number(ev.resetsAt) || s.resetsAtMs))) return true;   // (the banner behind its own record: one limit)
+  unknownRejection(session, ev, `it was met ${recordLateness.lateWords(v.lateMs)} before this hub heard of it`);
+  return true;
+}
+/** …which may have lifted meanwhile: its one try is due, by the same gate */
+const dueUnheard = (session, stated) => (stated && stated <= Date.now() && heardNow.has(session) ? Date.now() + 45000 : stated);
+/** …and its end */
+function endedUnheard(session, rec) {
+  const said = (rec && typeof rec.result === 'string' && rec.result) || (session._turnLastError && session._turnLastError.said) || null;
+  if (rec && rec.is_error === true && said && !(session._turnWallSigs || []).length) { const hit = ClaudeCodeAdapter.parseLimitBanner(said); if (hit) unknownRejection(session, { kind: hit.kind, scopedName: hit.name || null }, 'it was met while no hub listened'); }   // (its own record was heard by the hub before this one)
+  const sigs = session._turnWallSigs || [];
+  if (sigs.length && (session._turnWorkAfterSig || 0) <= 1) { onWalledTurn(session, sigs, said); return; }
+  const ov = session._turnLastError ? stoppedBy.stopVerdict({ lastError: session._turnLastError.error, overloadErrors: harnesses.overloadErrorsOf(session.backend), said, at: Date.now() }) : null;
+  if (ov) { noteStoppedBy(session, ov); return; }
+  if ((rec && rec.is_error === true) || session._promptStopReason === 'error') return;   // another error: nothing is known to have gone well
+  clearStoppedBy(session, 'its last turn ended meanwhile'); getAutoResume()?.noteRecovered?.(session._webuiId, 'its last turn ended normally meanwhile');
 }
 // THE FIRST MINUTE OF AN OFFSET STREAM IS HELD, NOT DROPPED (lane reset-path verify r7 ④, reproduced on the real engine):
 // a skewed codex stream whose FIRST record was the wall dropped it for good — no arm, no switch, said only as "a stalled
@@ -4271,7 +4299,7 @@ function sessionWallVerdict(session) {
 
 /** Main-thread assistant output — work evidence for turn classification. */
 function noteSessionProduced(session, rec = null) {
-  if (recordIsLate(session, rec)) return; // a backlog's work proves nothing about the turn running NOW
+  if (recordIsLate(session, rec)) { if (heardNow.has(session) && (session._turnWallSigs || []).length) session._turnWorkAfterSig = (session._turnWorkAfterSig || 0) + 1; return; } // a backlog's work proves nothing about the turn running NOW (…but that its own turn went on behind a limit: endedUnheard)
   if (session._turnWallSigs && session._turnWallSigs.length) session._turnWorkAfterSig = (session._turnWorkAfterSig || 0) + 1;
   if (session._stoppedBy) noteTurnRunning(session); // lane auto-resume-bulk: a turn that produces is a turn that runs
 }
@@ -4285,7 +4313,8 @@ function noteTurnEnd(session, rec = null) {
   // loop-breaker credit. The per-turn state is still cleared, so a turn that
   // began live before the stall cannot carry its pins into the next live turn.
   if (recordIsLate(session, rec)) {
-    noteLateFact(session, 'turn end', liveFactVerdict(session, rec));
+    if (heardNow.has(session)) { try { endedUnheard(session, rec); } catch (e) { console.warn('[wall] how its last turn ended was not taken:', (e && (e.code || e.name)) || 'error'); } }
+    else noteLateFact(session, 'turn end', liveFactVerdict(session, rec));
     { const sid = session && session._webuiId, p = sid ? _markProofs.get(sid) : null; if (p && p.sentAt) markProofEnded(sid, p, 'late-end'); }   // 主开发 r7378 (2): a SENT proof's turn that can no longer tell ends here (journal; its mark stays spent)
     session._turnWallSigs = []; session._turnWorkAfterSig = 0;
     session._turnLaneDefer = null; session._turnBannerLane = null;
@@ -4857,7 +4886,7 @@ function onWalledTurn(session, sigs, said = null) {
       const n = ((_unknownWalls.get(id) || {}).n || 0) + 1;
       _unknownWalls.set(id, { n, at: Date.now() });
       if (_unknownWalls.size > 512) _unknownWalls.delete(_unknownWalls.keys().next().value);
-      const stated = Math.max(0, ...(sigs || []).map((s2) => (s2 && s2.resetsAtMs) || 0));
+      const stated = dueUnheard(session, Math.max(0, ...(sigs || []).map((s2) => (s2 && s2.resetsAtMs) || 0)));
       if (n === 1 && stated > Date.now()) {
         ar.armIfEnabled(id, session, stated, 'one try at the time the refusal stated, or the pool\'s own move if it moves this conversation first — it was booked on no account', { lane: null, bucket: null, scopedName: null });
         console.log(`[wall] ${id}: a refusal booked on no account — ONE try: the pool's own move if it moves this conversation first, else at the time it stated (${new Date(stated).toISOString()}); a second such refusal in a row stops it for a person`);
@@ -7171,7 +7200,8 @@ async function beforeAutoResumeFire(id, session, { personAsked = false } = {}) {
 /** A `rate_limit_event` from either feed — taken only when it is a LIVE fact
  *  (gateLiveFact: a backlog's reading describes a window as it WAS). */
 function recordRateLimitEvent(session, msg) {
-  return gateLiveFact(session, msg, 'rate_limit_event', () => { const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session, { ended: false }); return r; });   // B-54e3 c3a (M4): its turn's first word on its account
+  return gateLiveFact(session, msg, 'rate_limit_event', () => { const r = recordRateLimitEventNow(session, msg); spendGuard.turnSpoke(session, { ended: false }); return r; },   // B-54e3 c3a (M4): its turn's first word on its account
+    () => { const s = quotaSourceFor(session.backend).signalFromStream(msg), ev = s && s.source === 'rate_limit_event' ? s.ev : null; return ev && ev.status === 'rejected' ? ev : null; });
 }
 // ── THE OWNER's FIVE-HOUR REPORT (主开发 r8606 / r8610, lane bl-accounts, the 2.369.430 hotfix) ─────────────────────────────────────
 // A FIVE-HOUR WINDOW IS WRITTEN ON A MEMBER ONLY AS THAT MEMBER's OWN. A record names no account, and a hot move keeps the program
@@ -9841,6 +9871,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
       let v = null;
       try { v = ownReply ? null : liveFactVerdict(session, rec); } catch { v = null; }
       if (v && v.verdict === 'late') {
+        if (payload.type === 'task_failed' && metUnheard(session, v, () => { const at = Date.parse(rec.timestamp || ''), s = quotaSourceFor(session.backend).signalFromStream({ type: 'event_msg', payload }, Number.isFinite(at) ? at : now); return s && s.kind === 'exhausted' ? { kind: 'sevenDay', resetsAt: s.resetsAtSec || 0, lane: arSignal.laneOf(s.snapshot) } : null; })) { noteTurnEnd(session, rec); return; }
         noteLateFact(session, payload.type === 'task_failed' ? 'codex wall' : 'codex reading', v, (at) => recordCodexQuotaSignal(session, payload, rec, { asOf: at })); // held while no offset is declared (verify r7 ④); replayed at its own instant (verify r8 ②)
         if (payload.type === 'rate_limits_updated') settleLive(session, { ok: false, reason: `the reading is a backlog record (${recordLateness.lateWords(v.lateMs)} late) — not taken as live` });
         return;
@@ -10011,7 +10042,7 @@ function recordCodexQuotaSignal(session, payload, rec = null, { asOf = null } = 
 /** A limit banner (`rec` = the record that carried it, when the caller has
  *  one) — taken only when that record is a LIVE fact (gateLiveFact). */
 function markLimitBanner(session, text, rec = null) {
-  return gateLiveFact(session, rec, 'limit banner', () => markLimitBannerNow(session, text));
+  return gateLiveFact(session, rec, 'limit banner', () => markLimitBannerNow(session, text), () => { const hit = ClaudeCodeAdapter.parseLimitBanner(text); return hit ? { kind: hit.kind, scopedName: hit.name || null } : null; });
 }
 function markLimitBannerNow(session, text) {
   try {

@@ -521,7 +521,7 @@ const SESSION_NO_CARD = [
   ["_resetCreditsSeen", "a count, a time and an identity key"],
   ["_residentStart", "a file inode, device and byte offsets, a count of records, names of messages, a folder of the hub's"],
   ["_restoreAgentTasks", "tool_use ids and agent ids"],
-  ["_restoreBuf", "a file name, lengths and offsets"],
+  ["_restoreBuf", "a file name, lengths and offsets, and for the moment until its attach what the wrapper said while no hub listened"],
   ["_resumeLoad", "a loading state word, a byte count, a time and two yes or no"],
   ["_resumeSpawn", "a yes or no"],
   ["_resumeSwept", "process ids"],

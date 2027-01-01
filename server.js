@@ -402,6 +402,7 @@ const { checkClaudeGoalStatus } = require('./src/server/goal-sync.js').create({
 });
 // ── Session stdout engine (src/server/session-stdout.js, decomposition #6) ──
 // setupSessionPty + attachToDtach + the session-meta store.
+require('./src/server/heard-marks.js').configure({ dataDir: path.join(__dirname, 'data'), runs: (id) => activeSessions.has(id) });   // before one chat is wired: how far each was heard
 const { setupSessionPty, attachToDtach, readSessionMeta, writeSessionMeta, patchSessionMeta,
   readSessionMetaOff, owedMeta, metaSeqOf, deleteSessionMeta, sessionMetaOwnerConflict, _metaTombstones, keptMetaCensus,
   applyTaskToolUpdate, emitTaskListTodos, updateSessionTodos, reattachLocalPty, ptyQuietSince, writeSessionInput, takeUngiven, giveBack, unpin, inRing,
@@ -1847,7 +1848,7 @@ function shutdownNow() {
   try { hubMemory.stop(); } catch {} try { spendGuard.stop(); } catch {} // r12252: the mark's clean stop, rank 0 — landed by the exit flush below · B-574d: and the spend ledger's own — the exact count, no slots left open (the next start counts what a stop leaves open)
   try { const SW0 = require('./src/store-writer.js').storeWriter(); SW0.beginExit(); SW0.exitFlush({ only: 'rank0' }); } catch {} try { require('./src/server/drive-gate.js').current().closing(); } catch { /* no gate */ } const tDebt = Date.now(); try { require('./src/server/local-index.js').stop(); } catch {} // lane human-cli: the index says the hub STOPPED (a reader tells a clean stop from a crash) · lane hub-loop-stalls commit 2: the store writer's exit BEGINS here (a store's own flush only marks it dirty; exitFlush writes all, rank 0 first, with no bound of ours — r6: the manager's grace is the only one)
   try { poolLinksBeat.stop(); } catch {} // no read of the pools' links begins past here
-  bridgeWatch.endAttachPtys(); // THE teardown of every attach pty — shared with the crash path (lane-dead-bridge)
+  bridgeWatch.endAttachPtys(); try { require('./src/server/heard-marks.js').current()?.stop(); } catch {} // (nothing is heard from here on: how far each chat was, for the hub that comes) // THE teardown of every attach pty — shared with the crash path (lane-dead-bridge)
   try { mounts.endDirectRuns('hub-exit'); } catch {} // B-1e09: an orderly exit ends every direct rclone run by its handle (its group, at once)
   // SyncStores + layouts persist on a debounce — flush so changes made within
   // the last couple seconds aren't lost across a restart

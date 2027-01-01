@@ -219,6 +219,7 @@ const { lockFrame } = require('../../server/stream-wall.js'); // (spelled from s
 const browserHelpers = require('../../server/browser-helpers.js'); // (spelled from src/ like every require here — suites rebase '../../') MULTIVIEW §4 (B-89d0): a helper's browser is named by WITNESS — the Task that opened it + its `vibespace-browser new-child`
 const { acked, linkStateOf, withAge } = require('../../server/input-road.js'); // (spelled from src/) the wrapper's word that it read a line (主开发 r15374: a press counts from it)
 const { opensLate } = require('../../server/turn-facts.js');   // PURE (row B-5418): a turn whose beginning came out of a backlog
+const { standing: heardLate } = require('../../server/heard-marks.js');   // whose last turn, which ended while nobody listened, is being heard
 const { notSaved } = require('../../server/press-road.js');   // the words beside a mode's yes when its record is not on disk (主开发 r15762)
 /** Is a press of THIS mode on its way? The program's bare word of it may be that press's own echo, never the word of a plan the person allowed (主开发 r15807, r15824). */
 const pressedNow = (session, mode) => [...(session._pendingModeReqs?.values() || [])].some((p) => p.mode === mode);
@@ -1105,7 +1106,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
           // lane auto-resume-bulk: the turn's last TYPED error — the CLI's `error` enum on a main-thread assistant record
           // (synthetic ones included: a 529 / overloaded_error ends the turn as `error: "overloaded"`). The turn end's stop
           // verdict reads it (src/stopped-by.js); a later record without one clears it; a backlog's is not this turn's.
-          if (msg.type === 'assistant' && !msg.parent_tool_use_id && !msg.isSidechain && !recordIsLate?.(session, msg)) {
+          if (msg.type === 'assistant' && !msg.parent_tool_use_id && !msg.isSidechain && (!recordIsLate?.(session, msg) || heardLate.has(session))) {   // (…but of the last turn, which ended while nobody listened: how it ended is how it stands)
             try { const tb = Array.isArray(msg.message?.content) ? msg.message.content.find((b) => b && b.type === 'text') : null; noteTurnError?.(session, typeof msg.error === 'string' ? msg.error : null, tb && typeof tb.text === 'string' ? tb.text : null); } catch { }
             try { for (const b of (Array.isArray(msg.message?.content) ? msg.message.content : [])) if (b && b.type === 'tool_use' && b.name === 'Workflow' && typeof b.id === 'string') session._wfToolIds = [...(session._wfToolIds || []), b.id].slice(-16); } catch { }   // B-3437: whose results are a Workflow launch ack
           }

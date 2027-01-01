@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// WHAT WAS SAID WHILE NOBODY LISTENED IS HEARD, ONCE (src/heard-marks.js, src/server/heard-marks.js; the readers: src/server/boot-restore.js, src/server/session-stdout.js).
+//   ① the place, PURE: the digests of the last lines, found again in a file that grew, was cut at its front, or has other lines beside them; which turn is how it stands
+//   ② a hub that starts anew: a turn that ended, a question that was asked, a message that was handed back in between reach the readers, each once, before what comes live; started three times, still once
+//   ③ a hub that was killed hears nothing again that something hung on
+//   ④ a line that is made again with no start between: the same
+//   ⑤ a long stretch is heard in pieces, one a turn of the loop, and what comes live waits behind it
+//   ⑦ what follows from it is done by the gates of ever, and once: a limit met meanwhile is waited for and gone on from one time, however often the hub starts; a question in a conversation that runs without asking is answered, one behind a narrower mode that was picked is not
+//   ⑥ how its last turn ended counts for the conversation, however long ago (the real engine, pool and continue): a limit stops it and marks no account; what an older turn says does not
+// FAST, in process: the real restore, the real bridge wiring, the real readers; the suite's own is the program behind the bridge, which writes each line into its file first. RED CONTROLS: copies with ONE edit.
+import { anchored, scratch } from './scratch.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { checker } from './lib/check.mjs';
+import { mutantCopies } from './mutant-copy.mjs';
+import { REPO, require, read, sleep, until, giveConsoleBack, bridge, setNextBridge, SS, REAL } from './lib/bridge-world.mjs';
+const { ok, report } = checker(), J = JSON.stringify, PURE = 'src/heard-marks.js', KEEPER = 'src/server/heard-marks.js', BOOT = 'src/server/boot-restore.js';
+const H = require(path.join(REPO, PURE)), HEARD = require(path.join(REPO, KEEPER)), SJ = require(path.join(REPO, 'src/said-journal.js')), M = mutantCopies('heard-marks', REPO), ROOT = scratch('heard-marks-world');
+const at = (ms = 0) => new Date(Date.now() + ms).toISOString(), lines = (...r) => r.map((x) => (typeof x === 'string' ? x : J(x)) + '\n').join('');
+const CX = { begin: (id, ms) => ({ timestamp: at(ms), type: 'event_msg', payload: { type: 'task_started', turn_id: id } }), end: (id, ms) => ({ timestamp: at(ms), type: 'event_msg', payload: { type: 'task_complete', turn_id: id } }), word: (t, ms) => ({ timestamp: at(ms), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: t }] } }),
+  back: (t) => ({ timestamp: at(), type: 'event_msg', payload: { type: 'peer_message_result', ok: false, reason: 'stopped', text: t } }) };
+
+console.log('① the place');
+{
+  const ear = H.createEar(), a = { type: 'assistant', n: 1 }, b = { type: 'user', n: '试' }, c = { type: 'result', n: 3 }; const s = lines(a, { type: '_letters', text: 'x' }, b); ear.take('\x1b[H\x1b[J' + s.slice(0, 20)); ear.take(s.slice(20).replace(/\n/g, '\r\n')); ear.take('{"type":"half');
+  const file = (t) => Buffer.from(t, 'utf8'), whole = lines(a, b, c), p = H.placeIn(file(whole), ear.mark().lines);
+  ok(ear.mark().lines.length === 2 && p === Buffer.byteLength(lines(a, b)), 'the line behind the last one that was heard, by bytes; a transport\'s own line, letters and a half line are none', { heard: ear.mark().lines.length, p });
+  ok(H.placeIn(file(lines(b, c)), ear.mark().lines) === Buffer.byteLength(lines(b)) && H.placeIn(file(lines(a, { type: 'other' }, c)), ear.mark().lines) === Buffer.byteLength(lines(a)), 'the file was cut at its front, or its newest line was written over: the newest that is there counts');
+  ok(H.placeIn(file(lines(c)), ear.mark().lines) === null && H.placeIn(file(''), ear.mark().lines) === null && H.placeIn(file(whole), []) === null && !/试/.test(J(ear.mark())), 'none of them there: no place, and nothing is guessed; what is kept has no word of the conversation');
+  const m = ear.mark(), d = { type: 'result', n: 4 }, e2 = H.createEar(); e2.take(lines(a, c)); const ended = e2.mark();
+  ok(m.end === null && H.goesOn(file(whole), m) === Buffer.byteLength(lines(a, b)) && H.goesOn(file(lines(c, d)), m) === 0 && H.goesOn(file(lines(c, d)), { lines: ['gone'], end: ended.end }) === 0 && H.goesOn(file(lines(c)), { lines: ['gone'], end: ended.end }) === null && H.goesOn(file(lines(c)), null) === null && H.goesOn(file(''), m) === null,
+    'more was said than the file keeps: all that is there came behind what was heard; where its last turn is one that was heard, nothing is guessed', { m, ended });
+  const many = H.createEar(); for (let i = 0; i < 50; i++) many.take(lines({ type: 'x', i })); ok(many.mark().lines.length === H.KEPT, 'no more than a few are kept');
+  const whole3 = lines(CX.begin('1'), CX.end('1'), CX.begin('2'), CX.word('w'), CX.end('2'), { type: 'event_msg', payload: { type: 'token_count' } }), [x, y, z] = H.standing(whole3);
+  ok(x + y + z === whole3 && /"1"/.test(x) && !/"2"/.test(x) && /"2"/.test(y) && !/"1"/.test(y) && /token_count/.test(z) && H.standing(lines(CX.end('1'), CX.begin('2')))[1] === '' && H.standing('')[1] === '', 'the last turn that ended stands by itself; behind one that runs, none does');
+  const t = lines(...Array.from({ length: 300 }, (_, i) => ({ i, t: 'y'.repeat(900) }))), cut = H.slices(t); ok(cut.join('') === t && cut.length > 3 && cut.every((q) => q.endsWith('\n') && q.length <= H.SLICE) && H.slices('a'.repeat(200000)).length === 1, 'a long text in pieces of whole lines; a line is never cut');
+}
+
+// ── a hub over one folder: the real restore and the real bridge wiring, and the program behind it ──
+let n = 0;
+const BASE = { SS: require(path.join(REPO, SS)), BR: require(path.join(REPO, BOOT)), HEARD };
+/** a chat's wrapper: what it says is in its file first, and with whoever is connected */
+const wrapperIn = (dir, backend = 'codex') => {
+  const sock = `cw-${++n}-1793300000001`, id = 'sess-' + sock.slice(3), buf = path.join(dir, 'buffers', id + '.buf');
+  fs.writeFileSync(path.join(dir, 'sockets', sock), ''); fs.writeFileSync(buf, ''); fs.writeFileSync(path.join(dir, 'buffers', id + '.json'), J({ mode: 'chat', backend, streaming: false, activeTurnId: null, caps: { fence: SJ.FENCE_VERSION, receipts: true } }));
+  fs.writeFileSync(path.join(dir, 'meta', sock + '.json'), J({ webuiSessionId: id, name: 'a chat', cwd: dir, backend, mode: 'chat', backendSessionId: 'conv-' + n, createdAt: Date.now() }));
+  const w = { id, sock, buf, line: null, asked: 0, say(...r) { for (const x of r) { fs.appendFileSync(buf, lines(x)); if (w.line && w.line.up) w.line.say(x); } } };
+  w.got = []; w.read = (x) => { let f = null; try { f = JSON.parse(x); } catch { return; } if (f.type !== 'webui_fence') { w.got.push(f); return; } w.asked++; fs.appendFileSync(buf, SJ.fenceLine(f.id) + '\n'); if (w.line) w.line.say(JSON.parse(SJ.fenceLine(f.id))); }; return w;
+};
+const folder = () => { const d = path.join(ROOT, 'd' + (++n)); for (const x of ['sockets', 'meta', 'buffers']) fs.mkdirSync(path.join(d, x), { recursive: true }); return d; };
+const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map() } = {}) => {
+  const met = [], turns = { n: 0 }, on = () => act.get(w.id), note = (what, more) => met.push({ what, stands: K.HEARD.standing.has(on()), turn: turns.n, ...more });
+  const keeper = K.HEARD.configure({ dataDir: dir, writer: null, runs: (id) => act.has(id) });
+  const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() { } }, recordIsLate: () => false, noteTurnEnd: (s, r) => { note('end', { id: r && r.payload && r.payload.turn_id || null }); ends?.(s, r, act); } }, { get: (t, k) => (k in t ? t[k] : () => undefined), has: () => true });
+  const E = K.SS.create({ rootDir: REPO, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), DTACH_CMD: 'never-run-here', USAGE_SCANNER_PATH: '', CLAUDE_STREAM_TYPES: new Set(['system', 'assistant', 'user', 'result', 'control_request', 'control_response', 'control_cancel_request', '_stdin_ack']), _seenStreamTypes: new Set(), activeSessions: act, engine, checkClaudeGoalStatus() { },
+    broadcastToSession() { }, broadcastActiveSessions() { }, noteModelSeen() { }, noteHarnessModels() { }, recordUsageAttribution() { }, daemonPtyShim: (h) => h, agentEnv: () => ({}), sbSeenFirst: () => true, getDeviceMgr: () => null, getHosts: () => null, getUsageHistory: () => null, getTelemetry: () => null, getNoConvoRef: () => ({ map: new Map() }),
+    getDeliver: () => ({ settleRpcDelivery: (cid, a) => note('back', { ok: a.ok }), noteTurnBegan() { }, noteTurnFailed() { } }), getPages: () => null, getPermissionRules: () => null, getBrain: () => null, getSyncStore: () => null });
+  setNextBridge(() => { const b = bridge({ prog: w }); w.line = b; if (connects) setImmediate(() => b.connect()); return b; });
+  const road = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince }; REAL.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast() { }, road }); REAL.PR.install({ road, broadcast() { }, buffersDir: path.join(dir, 'buffers'), heldBack: () => 0, patch: async () => true, adapterOf: (b) => REAL.adapterRegistry.get(b) });
+  const api = K.BR.create({ rootDir: dir, PORT: 0, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), SOCKETS_DIR: path.join(dir, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: E.attachToDtach, setupSessionPty: E.setupSessionPty,
+    readSessionMeta: (x) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'meta', x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta() { }, patchSessionMeta: async () => true, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd() { } }), agentEnv: () => ({}) });
+  api.restoreSessions();
+  return { E, act, met, turns, keeper, s: on, heard: (what) => met.filter((m) => m.what === what), drawn: (t) => String(on().buffer).split('\n').filter((l) => l.includes(t)).length,
+    /** the hub ends: as a stop has it, or killed (`hard`: nothing more is written) */ dies({ hard = false } = {}) { act.clear(); w.line = null; if (!hard) keeper.stop(); } };
+};
+const settled = (h, w, asked) => until(() => w.asked >= asked, 2000).then(() => sleep(8));
+
+console.log('② a hub that starts anew');
+const between = async (K = BASE, { starts = 1, cut = false } = {}) => {
+  const dir = folder(), w = wrapperIn(dir), a = hub(dir, w, K); await settled(a, w, 1); w.say(CX.begin('t1'), CX.word('the first words')); await sleep(5); const runs = a.s()._isStreaming; a.dies();
+  w.say(CX.word('said to nobody'), CX.back('a message that did not go in'), CX.end('t1')); if (cut) { const t = fs.readFileSync(w.buf, 'utf8'); fs.writeFileSync(w.buf, t.slice(t.indexOf('\n', t.indexOf('the first words')) + 1)); } const out = { runs, ends: 0, backs: 0 }; let h = null;
+  for (let i = 0; i < starts; i++) { h = hub(dir, w, K); await settled(h, w, 2 + i); w.say(CX.word('live ' + i)); await sleep(5); out.ends += h.heard('end').length; out.backs += h.heard('back').length; out.first = out.first || h.met.map((m) => m.what).join(); out.now = h.s()._isStreaming; out.drawn = [h.drawn('the first words'), h.drawn('said to nobody'), h.drawn('live 0')]; h.dies(); }
+  return out;
+};
+{
+  const g = await between(); ok(J(g) === J({ runs: true, ends: 1, backs: 1, first: 'back,end', now: false, drawn: [1, 1, 1] }), 'a turn that ended, and a message that was handed back, while no hub ran: both reach their readers, once and in their order, the turn is over, and every line stands once in what is drawn', g);
+  const three = await between(BASE, { starts: 3 }); ok(three.ends === 1 && three.backs === 1 && J(three.drawn) === '[1,1,1]', 'the hub starts three times: heard once all the same', three);
+  const cut = await between(BASE, { starts: 3, cut: true }); ok(J([cut.ends, cut.backs, cut.now, cut.drawn]) === J([1, 1, false, [0, 1, 1]]), 'more was said meanwhile than the wrapper\'s file keeps, so the lines heard last are not there any more: what is there is heard, once in three starts', cut);
+  const LAST = { ...BASE, BR: M.load(BOOT, anchored(read(BOOT), 'HM.goesOn(raw, heard)', 'HM.placeIn(raw, heard.lines)', 'by-its-lines'), 'by-its-lines') }, rc = await between(LAST, { cut: true }); ok(rc.ends === 0 && rc.drawn[1] === 1, 'RED CONTROL (by those lines alone): drawn, and nobody hears it', rc);
+  { const f = path.join(folder(), 'x.buf'), was = lines(CX.begin('t1'), CX.end('t1')); fs.writeFileSync(f, was); const rb = Object.assign(BASE.BR.restoreBufOf(f, Buffer.from(was)), { fence: true, unheard: lines(CX.end('t1')) }), same = BASE.BR.catchUpOf(rb); fs.appendFileSync(f, lines(CX.word('later'))); const more = BASE.BR.catchUpOf(rb); fs.writeFileSync(f, lines(CX.word('another')));
+    const gone = BASE.BR.catchUpOf(rb), n = (c) => (c.text.match(/task_complete|later|another/g) || []).join(); ok(n(same) === 'task_complete' && same.rb === rb && n(more) === 'task_complete,later' && !!more.rb && n(gone) === 'task_complete' && !!gone.skipped, 'the file is cut at its front between the read and the attach: what nobody had heard is in hand, and is heard', { same: n(same), more: n(more), gone: [n(gone), gone.skipped] }); }
+  const NO = { ...BASE, BR: M.load(BOOT, anchored(read(BOOT), '? HM.goesOn(raw, heard) : null;', '? null : null;', 'from-its-own-read'), 'from-its-own-read') }, r = await between(NO);
+  ok(r.ends === 0 && r.backs === 0 && r.drawn[1] === 1, 'RED CONTROL (a start goes on from its own read): the lines are drawn, and nobody hears them', r);
+  const dir = folder(), w = wrapperIn(dir, 'claude'), a = hub(dir, w); await settled(a, w, 1); w.say({ type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u1', session_id: 's' }); await sleep(5); a.dies();
+  w.say({ type: 'control_request', request_id: 'R1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 'T1' } }, { type: 'system', subtype: 'session_state_changed', state: 'requires_action', uuid: 'u2', session_id: 's' });
+  const b = hub(dir, w); await settled(b, w, 2); ok(b.s()._turnState === 'requires_action' && b.drawn('"R1"') === 1, 'a question that was asked meanwhile: the conversation stands still for it from the start on', { state: b.s()._turnState }); b.dies();
+  const c = folder(), v = wrapperIn(c), f = hub(c, v); await settled(f, v, 1); v.say(CX.begin('t1')); await sleep(5); f.dies(); fs.writeFileSync(path.join(c, 'heard-marks.json'), '{"v":1,'); v.say(CX.end('t1')); const q = hub(c, v); await settled(q, v, 2);
+  ok(q.heard('end').length === 0 && q.drawn('task_complete') === 1, 'the file of the places cannot be read: what was said is drawn, as before, and nothing is heard twice', q.met); q.dies();
+}
+
+console.log('③ a hub that was killed');
+{
+  const killed = async (K = BASE) => { const dir = folder(), w = wrapperIn(dir), a = hub(dir, w, K); await settled(a, w, 1); w.say(CX.begin('t1'), CX.word('x')); await sleep(5); a.keeper.write(); w.say(CX.end('t1')); await sleep(12); w.say(CX.word('behind it')); await sleep(5); const first = a.heard('end').length; a.dies({ hard: true }); const b = hub(dir, w, K); await settled(b, w, 2); const r = { first, again: b.heard('end').length, drawn: b.drawn('behind it') }; b.dies(); return r; };
+  const g = await killed(); ok(J(g) === J({ first: 1, again: 0, drawn: 1 }), 'the end of a turn is written down the step after it was heard: a hub that is killed behind it hears it no second time', g);
+  const slow = M.write(KEEPER, anchored(read(KEEPER), 'if (H.weighty(line)) atOnce(); else soon();', 'soon();', 'all-in-a-while'), 'all-in-a-while'), asks = (rel) => M.load(rel, anchored(read(rel), "HEARD = require('./heard-marks.js');", `HEARD = require(${J(slow)});`, 'asks-the-slow-one'), 'asks-the-slow-one');
+  const r = await killed({ SS: asks(SS), BR: asks(BOOT), HEARD: require(slow) }); ok(r.first === 1 && r.again === 1, 'RED CONTROL (every line is written down in a while alone): the end of that turn is heard twice', r);
+}
+
+console.log('④ a line that is made again');
+{
+  const again = async (K = BASE) => {
+    const dir = folder(), w = wrapperIn(dir), h = hub(dir, w, K); await settled(h, w, 1); w.say(CX.begin('t1'), CX.word('heard')); await sleep(5); w.line = null; w.say(CX.word('while it was down'), CX.end('t1'));
+    h.E.reattachLocalPty(w.id, h.s(), 'the suite'); await settled(h, w, 2); await sleep(20); w.say(CX.word('live')); await sleep(8); const r = { ends: h.heard('end').length, runs: h.s()._isStreaming, drawn: [h.drawn('"heard"'), h.drawn('while it was down'), h.drawn('"live"')] }; h.dies(); return r;
+  };
+  const g = await again(); ok(J(g) === J({ ends: 1, runs: false, drawn: [1, 1, 1] }), 'the line to its wrapper went and came back, and the turn ended between: it is over for the hub too, and every line stands once', g);
+  const NO = { ...BASE, SS: M.load(SS, anchored(read(SS), '  setupSessionPty(session, id, newPty, { fence });', '  setupSessionPty(session, id, newPty);', 'line-alone'), 'line-alone') }, r = await again(NO); ok(r.ends === 0 && r.runs === true && r.drawn[1] === 0, 'RED CONTROL (the line alone): the turn runs on for ever, and the words are in no history', r);
+}
+
+console.log('⑤ a long stretch');
+{
+  const long = async (K = BASE) => {
+    const dir = folder(), w = wrapperIn(dir), a = hub(dir, w, K); await settled(a, w, 1); w.say(CX.begin('t0')); await sleep(5); a.dies(); const N = 400; w.say(CX.end('t0')); for (let i = 0; i < N; i++) w.say(CX.word(`w${i}. ` + 'z'.repeat(1400))); w.say(CX.begin('t1'), CX.end('t1'));
+    const h = hub(dir, w, K); let on = true; const spin = () => { h.turns.n++; if (on) setImmediate(spin); }; spin(); const atOnce = h.s().buffer.length; await sleep(3); w.say(CX.begin('t2')); await settled(h, w, 2); await until(() => h.drawn('"t2"') > 0, 2000); on = false;
+    const words = h.s().buffer.split('\n').map((l) => /w(\d+)\. /.exec(l)).filter(Boolean).map((m) => Number(m[1])), r = { atOnce: atOnce < 3 * H.SLICE, apart: new Set(h.heard('end').map((m) => m.turn)).size, ends: h.heard('end').map((m) => m.id).join(), order: words.length === N && words.every((x, i) => x === i), last: h.s()._isStreaming }; h.dies(); return r;
+  };
+  const g = await long(); ok(J(g) === J({ atOnce: true, apart: 2, ends: 't0,t1', order: true, last: true }), 'half a megabyte is heard in pieces, one a turn of the loop, whole and in order; what came live meanwhile stands behind it', g);
+  const ONE = { ...BASE, SS: M.load(SS, anchored(read(SS), 'HM.slices(text, gate ? undefined : Infinity)', 'HM.slices(text, Infinity)', 'all-at-once'), 'all-at-once') }, r = await long(ONE); ok(r.atOnce === false, 'RED CONTROL (all at once): one turn of the loop takes it whole', r);
+}
+
+console.log('⑥ how it stands');
+{
+  const dir = folder(), w = wrapperIn(dir), a = hub(dir, w); await settled(a, w, 1); w.say(CX.begin('t1')); await sleep(5); a.dies(); const AGO = -5 * 3600e3; w.say(CX.end('t1', AGO), CX.begin('t2', AGO), CX.end('t2', AGO)); const h = hub(dir, w); await settled(h, w, 2);
+  ok(J(h.heard('end').map((m) => [m.id, m.stands])) === J([['t1', false], ['t2', true]]) && !HEARD.standing.has(h.s()), 'two turns ended hours ago: the last one is how the conversation stands, the one before it is history, and the mark is off again', h.heard('end')); h.dies();
+  // THE REAL ENGINE, THE REAL POOL AND THE REAL CONTINUE: what that last turn says of a limit, hours later
+  const ENG = 'src/server/usage-pool-engine.js', { AccountManager } = require(path.join(REPO, 'src/accounts.js')), AR = require(path.join(REPO, 'src/server/auto-resume.js')), HOUR = 3600e3;
+  const met = ({ engine = require(path.join(REPO, ENG)), stands = true, resetsIn = 2 * HOUR, feed = 'event', after = [], armed = false } = {}) => {
+    const root = folder(), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true }); const am = new AccountManager({ dataDir }), sessions = new Map(), now = Date.now(), sec = (ms) => Math.floor((now + ms) / 1000);
+    const ids = ['one', 'two'].map((name) => { const id = am.createSubscription({ name }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), J({ claudeAiOauth: { accessToken: 'made-up-' + id, refreshToken: 'r', expiresAt: now + 10 * HOUR, subscriptionType: 'max' } }), { mode: 0o600 }); fs.writeFileSync(path.join(cacheDir, id + '.json'), J({ fetchedAt: now - 60e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: sec(2 * HOUR) }, sevenDay: { utilization: 0.2, resetsAt: sec(72 * HOUR) } })); return id; });
+    const P = am.createPool({ name: 'both' }).id; am.setPoolTarget(P, ids[0]); am.updatePool(P, { auto: true, hot: true }); const ar = AR.create({ dataDir, activeSessions: sessions, serverSetting: () => true, log() { }, notify() { }, sendToSession: () => true, beforeFire: () => false, fireIdentity: () => null }), asks = [];
+    const eng = engine.create({ app: { get() { }, post() { }, put() { }, delete() { }, use() { }, locals: {} }, rootDir: root, USAGE_CACHE_DIR: cacheDir, activeSessions: sessions, wss: { clients: new Set() }, WS_OPEN: 1, broadcastToSession() { }, serverNotice() { }, serverSetting: () => undefined, getAccounts: () => am, getHosts: () => null, getUsageHistory: () => null, recordUsageAttribution() { }, adapterRegistry: { get() { return null; } }, getAutoResume: () => ar, getQuotaProbe: () => null, getUserTodos: () => ({ add: (k, it) => { asks.push(it.origin); return { id: 't' }; }, get: () => null, setStatus() { } }) });
+    const SID = 'sess-9-1793300000009', s = { backend: 'claude', mode: 'chat', host: null, _webuiId: SID, claudeSessionId: 'conv-9', _accountId: P, _autoResume: true, _servedModel: 'claude-opus-5-6', _servedModelAt: now, pty: { write() { } }, name: 'a chat' }; sessions.set(SID, s); am.ensureSessionPoolLink(P, SID, ids[0], { why: 'spawn' });
+    const kept = () => ids.map((id) => fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')).join(), was = kept(), link = am.poolCurrentFor(P, SID); if (armed) { ar.armIfEnabled(SID, s, now + HOUR, 'usage limit', {}); }
+    const say = (r) => { eng.noteStreamRecord(s, r); if (r.type === 'rate_limit_event') eng.recordRateLimitEvent(s, r); else if (r.type === 'assistant') { const t = r.message.content[0].text; if (r.isApiErrorMessage) eng.markLimitBanner(s, t, r); else eng.noteSessionProduced(s, r); } else eng.noteTurnEnd(s, r); };
+    const word = (t, more = {}) => ({ type: 'assistant', timestamp: new Date(now - 3 * HOUR).toISOString(), message: { model: 'claude-opus-5-6', content: [{ type: 'text', text: t }] }, ...more }), LIMIT = "You've hit your session limit · resets 3pm", event = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: sec(resetsIn) } };
+    if (stands) HEARD.standing.add(s); say(word('at work')); if (feed === 'event') { say(event); say(word(LIMIT, { isApiErrorMessage: true })); } for (const t of after) say(word(t)); say({ type: 'result', subtype: 'success', is_error: feed !== 'none' && !after.length, result: feed !== 'none' && !after.length ? LIMIT : 'done' }); HEARD.standing.delete(s);
+    const a = ar._armed.get(SID), r = { stop: s._stoppedBy ? s._stoppedBy.kind : null, member: (s._stoppedBy && s._stoppedBy.memberId) || null, waits: a && !a.fired ? Math.round((a.resetsAt - now) / 60e3) : null, accounts: kept() === was, link: am.poolCurrentFor(P, SID) === link, asks: asks.length }; ar.stop?.(); eng.stop?.(); return r;
+  };
+  const still = met(), lifted = met({ resetsIn: -HOUR }), word = met({ feed: 'end' });
+  ok(J(still) === J({ stop: 'quota', member: null, waits: 120, accounts: true, link: true, asks: 0 }), 'a limit that the last turn met three hours ago: the conversation stands at it and waits for the hour it named; no account is marked by it, and no switch is made', still);
+  ok(J(lifted) === J({ stop: 'quota', member: null, waits: 1, accounts: true, link: true, asks: 0 }), '…one whose hour has passed meanwhile: its one try is due, by the gate that reads the account first', lifted);
+  ok(word.stop === 'quota' && word.waits === null && word.accounts && word.link, '…one that only the end itself tells of: said as the stop, and nothing goes on by itself, for nobody knows until when', word);
+  const on = met({ after: ['it went on', 'and on'], armed: true }), fine = met({ feed: 'none', armed: true }), old = met({ stands: false }); ok(on.stop === null && on.waits === null && fine.stop === null && fine.waits === null && on.accounts && fine.accounts, 'a last turn that went on behind a limit, or met none: it is no stop, and a wait from before it is over', { on, fine });
+  ok(old.stop === null && old.waits === null && old.accounts && old.asks === 1, 'a turn that another one came behind, or one of a line that stood still: as ever, none of it counts, and a limit in it is told to the user', old);
+  const loud = M.load(ENG, anchored(read(ENG), "  if (limit && metUnheard(session, v, limit)) return undefined;\n", '  if (heardNow.has(session)) return run();\n', 'as-of-now'), 'as-of-now'), rl = met({ engine: loud }); ok(rl.accounts === false, 'RED CONTROL (taken as met now): the account that the conversation is on today is marked by it', rl);
+}
+console.log('⑦ what follows from it');
+{
+  const AR = require(path.join(REPO, 'src/server/auto-resume.js')); require(path.join(REPO, 'scripts/lib/auto-resume-landed.cjs')).landEveryAutoResumeSave();
+  const limited = async (K = BASE) => {
+    const dir = folder(), w = wrapperIn(dir, 'claude'), sent = [], waits = [], at = Date.now() + 1000, LIMIT = { type: 'result', subtype: 'success', is_error: true, result: 'limit reached', num_turns: 1, uuid: 'u9', session_id: 's' };
+    const life = async (n) => {
+      const act = new Map(), ar = AR.create({ dataDir: dir, activeSessions: act, serverSetting: () => true, sendToSession: (id) => { sent.push(id); return true; }, authorizeSpend: () => ({ ok: true }), noteSpend() { }, releaseSpend() { } });
+      const h = hub(dir, w, K, { act, ends: (s, r) => { if (r.is_error) { s._autoResume = true; s._stoppedBy = { kind: 'quota', at: Date.now(), resetsAt: at }; if (ar.armIfEnabled(w.id, s, at, '5h')) waits.push(1); } } });
+      await settled(h, w, n); ar.tick(at + 60e3); await ar.whenSettled(); await sleep(5); h.dies();
+    };
+    await life(1); { const h = hub(dir, w, K); await settled(h, w, 2); w.say({ type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u1', session_id: 's' }); await sleep(5); h.dies(); } w.say(LIMIT, { type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'u10', session_id: 's' }); const before = sent.length; for (const n of [3, 4, 5]) await life(n); return { before, waits: waits.length, sent: sent.length };
+  };
+  const g = await limited(); ok(J(g) === J({ before: 0, waits: 1, sent: 1 }), 'a limit that a turn met while no hub ran: its wait is set, and gone on from by the gate of ever, one time in three starts', g);
+  const first = M.write(KEEPER, anchored(read(KEEPER), 'const next = {}; for', 'if (Object.values(marks).some((m) => m.lines.length > 1 || m.lines.length)) { moved.clear(); return; } const next = {}; for', 'never-moves-on'), 'never-moves-on');
+  const stuck = (rel) => M.load(rel, anchored(read(rel), "HEARD = require('./heard-marks.js');", `HEARD = require(${J(first)});`, 'never-moves'), 'never-moves'), r = await limited({ SS: stuck(SS), BR: stuck(BOOT), HEARD: require(first) }); ok(r.waits === 3 && r.sent === 1, 'RED CONTROL (the place is not moved on): each start waits for that limit anew (the gate of the continue itself still lets one go)', r);
+
+  const open = async ({ mode = 'bypassPermissions', picked = null } = {}) => {
+    const dir = folder(), w = wrapperIn(dir, 'claude'), meta = path.join(dir, 'meta', w.sock + '.json'), set = (o) => fs.writeFileSync(meta, J({ ...JSON.parse(fs.readFileSync(meta, 'utf8')), ...o })); set({ permissionMode: mode }); const a = hub(dir, w); await settled(a, w, 1); w.say({ type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u1', session_id: 's' }); await sleep(5); a.dies();
+    if (picked) set({ modeAsked: [{ id: 'req-1', mode: picked, at: Date.now(), person: true }] });
+    w.say({ type: 'control_request', request_id: 'R1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'make' }, tool_use_id: 'T1' } }); const b = hub(dir, w); await settled(b, w, 2); await sleep(30); const r = w.got.filter((f) => f.type === 'control_response').map((f) => f.response.response.behavior).join(); b.dies(); const c = hub(dir, w); await settled(c, w, 3); await sleep(20); const again = w.got.filter((f) => f.type === 'control_response').length; c.dies(); return { r, again };
+  };
+  const free = await open(), left = await open({ picked: 'default' }), plain = await open({ mode: 'default' });
+  ok(J(free) === J({ r: 'allow', again: 1 }) && left.r === '' && plain.r === '', 'a question asked while no hub ran, in a conversation that runs without asking: answered as ever, once; not where a narrower mode was picked before that, nor where the person is asked', { free, left, plain });
+}
+try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
+giveConsoleBack();
+report('test-heard-marks');
+process.exit(process.exitCode || 0);
