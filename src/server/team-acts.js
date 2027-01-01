@@ -34,6 +34,8 @@ const HOLD = require('./team-hold.js');
 const SPENT = require('./team-spent.js');
 const QUESTIONS = require('./team-questions.js');
 const APPROVALS = require('./team-approvals.js');
+const TREE = require('../team-tree.js');
+const { nameOf: nameOfTask } = require('../team-task-book.js');
 const WORK = require('./team-tasks.js');
 const LABELS = require('./team-labels.js');
 const VALUES = require('./team-values.js');
@@ -107,6 +109,8 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const raw = tk.get(id), team = tk.ledOf(id), here = Array.isArray(raw.sessions) ? raw.sessions : [];
     return { ok: true, tk, T: id, raw, team, here, me: here.find((k) => sameConversation(k, caller.sessionKey)) };
   }
+  /** …THE PERSON, ON THE PAGE OF THE TEAM: as nobody of it (`me` null), and asked for no right */
+  function youIn(T) { const tk = tasks(); if (!tk || tk.isHeldUnread()) return no('not_ready', 'the Task Groups are not read yet: nothing was done, ask again in a moment'); const team = tk.ledOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const raw = tk.get(T); return raw.archived ? no('team_put_away', 'this team is put away: bring it back first') : { ok: true, tk, T, raw, team, here: Array.isArray(raw.sessions) ? raw.sessions : [], me: null }; }
   /** …and may it do `act` to that member. `on`: its key, as an earlier look found it */
   function allowed(caller, act, { on = null, T = null } = {}) {
     const w = where(caller, T); if (!w.ok) return w; if ((w.me === w.team.lead || ['open', 'set'].includes(act)) && inTerminal(w.team.lead)) return no('lead_in_terminal', LEAD_IN_TERMINAL);
@@ -192,9 +196,9 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     return (was && was !== PLAN && CEILING.stepsOfSession({ backend: agentOf(lead), _permissionMode: was, _toolPick: hit ? hit.s._toolPick : f.tools }, { fence: fenced })) || [];
   }
   /** the bounds of an opening and of a change: the lead's, and whoever acts. What it may do NOW: while it plans, by a press or by itself, that is a plan, whatever its mode lets run beside it, and whoever is opened then begins in no more */
-  async function boundsFor(w) {
+  async function boundsFor(w, near = null) {
     const nowOf = async (key) => { const all = await stepsNow(key), hit = liveOf(key); return all && hit && CEILING.inPlan(hit.s) ? [CEILING.stepOf({ agent: agentOf(key), mode: PLAN, fence: fenced, bound: true })] : all; };
-    const all = await Promise.all([...new Set([w.team.lead, w.me].filter(Boolean))].map(nowOf));
+    const all = await Promise.all([...new Set([w.team.lead, w.me || near].filter(Boolean))].map(nowOf));
     return all.length && all.every(Boolean) ? all.flat() : null;
   }
 
@@ -229,43 +233,62 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     }
   }
 
-  async function open({ name, for: line, task: n = null, label: under = null, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller) {
-    let w = allowed(caller, 'open'); if (!w.ok) return w;
-    const at0 = labels.forNew(w.T, w.me, under, true); if (!at0.ok) return at0; if (n !== null) { const T = work(); if (!T) return noTasks(); const x = await T.taskFor(w.T, w.me, n); if (!x.ok) return x; if (line === null || line === undefined) line = x.name; }   // (what one is here for, where nobody said it: the first line of its task)
-    const words = partOf(line); if (!String(name || '').trim()) return no('name_missing', 'give the new member a name');
+  async function open({ name, for: line, task: n = null, label: under = null, cwd = null, agent = null, model = null, effort = null, mode = null, account = null } = {}, caller, you = null) {   // `you`: { T, by, near } of the person's own press (openByYou)
+    const may1 = (T = null) => (you ? youIn(you.T) : allowed(caller, 'open', T ? { T } : {})), who = () => (you ? TREE.YOU : w.me); let w = may1(); if (!w.ok) return w;
+    const at0 = labels.forNew(w.T, who(), under, true); if (!at0.ok) return at0; if (n !== null) { const T = work(); if (!T) return noTasks(); const x = await T.taskFor(w.T, w.me, n); if (!x.ok) return x; if (line === null || line === undefined) line = x.name; }   // (what one is here for, where nobody said it: the first line of its task)
+    const words = partOf(line), me1 = you ? you.near(w, at0.lid) : w.me; if (!you && !String(name || '').trim()) return no('name_missing', 'give the new member a name');
     if (!words) return no('for_missing', 'say with --for, in one line, what this member is for: the person reads it on the team\'s page, and the member is told it as its part');
     if (words.length > TR.WORDS_MAX) return no('for_too_long', `--for is one line of at most ${TR.WORDS_MAX} characters`);
     // …where the lead works: while it does not run, by what is kept of its end, for its members go on, and one with this right opens others then. What is not said is as it is for whoever ASKS: its own program, and its own folder
-    const led = w.team.lead, lead = liveOf(led), was = lead ? null : await kept(led).catch(() => null), home = lead ? lead.s.cwd : (was && !was.hostId && was.cwd) || null, program = agent || agentOf(w.me), F = agentFacts(program);
+    const led = w.team.lead || (you && me1), lead = led ? liveOf(led) : null, was = lead || !led ? null : await kept(led).catch(() => null), home = lead ? lead.s.cwd : (was && !was.hostId && was.cwd) || null, program = agent || (me1 ? agentOf(me1) : programs()[0]), F = agentFacts(program);
     if (!F || !F.chat) return no('agent_unknown', `"${belt(program, 40)}" is no agent program that VibeSpace can open in a chat here`);
     // (a path that is not whole would be looked up in VibeSpace's own folder: it is refused here, before anything reads it)
     if (cwd !== null && !String(cwd).startsWith('/')) return no('bad_cwd', `--cwd is a full path, one that begins with "/", and "${belt(cwd, 300)}" is none: nothing was opened. Left out, the member works where you do`);
-    const at = cwd || (liveOf(w.me) || {}).s?.cwd || home || ''; let real = null, unread = null; try { real = await realpath(at); } catch (e) { if (!GONE.includes(e && e.code)) unread = String((e && e.code) || 'no answer'); }
+    const at = cwd || (me1 && (liveOf(me1) || {}).s?.cwd) || home || ''; if (you && !at) return no('no_folder', 'nobody of this team works in a folder that is known here: open its first one by hand, in the folder it shall work in'); let real = null, unread = null; try { real = await realpath(at); } catch (e) { if (!GONE.includes(e && e.code)) unread = String((e && e.code) || 'no answer'); }
     if (!real) return no('bad_cwd', unread ? `the folder ${belt(at, 300)} could not be read now (${belt(unread, 40)}), so nothing was opened: ask again in a moment, or name another` : `the folder ${belt(at, 300)} could not be found: name one that is there, by its full path`);
-    const homeReal = home ? await realpath(home).catch(() => null) : null, found = await brings(w.T, program, real, await boundsFor(w));
+    const homeReal = home ? await realpath(home).catch(() => null) : null, found = you ? null : await brings(w.T, program, real, await boundsFor(w));
     const G = agentFacts(program) || F, paid = await G.accountType(account || G.accountId);   // (behind the look into the folder: the person may have set another account meanwhile)
     // …everything that was looked up may have taken a while: who may, in which mode the lead is, how many and what the person allows are asked again over what stands now, and from here to the create nothing waits. The create itself
     // does (the program's place, its settings, the account): a lead that may do less by then is met behind it, by `tighten`
-    w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w; const bounds = await boundsFor(w); w = allowed(caller, 'open', { T: w.T }); if (!w.ok) return w;
+    w = may1(w.T); if (!w.ok) return w; const leadsNear = !!you && !!me1 && !!standsAt(w, me1).leads, bounds = await boundsFor(w, leadsNear ? me1 : null); w = may1(w.T); if (!w.ok) return w;
     if (!account && (agentFacts(program) || G).accountId !== G.accountId) return no('not_ready', 'the account that the settings give was changed at this moment: nothing was opened, ask again');
-    const place = labels.forNew(w.T, w.me, under, true); if (!place.ok) return place; const lid = place.lid, L = values.layer(w.T, { lid });   // (behind every wait: that label may have gone, another one leads it, or it says less)
+    const place = labels.forNew(w.T, who(), under, true); if (!place.ok) return place; const lid = place.lid, L = values.layer(w.T, { lid });   // (behind every wait: that label may have gone, another one leads it, or it says less)
     const lay = L.models || L.effort ? OPENING.layerFits({ agent: program, model, effort, layer: L, rows: G.rows, takesOf: G.takesOf, fixedOf: G.fixedOf, runsOn: G.model || null }) : { ok: true, model, effort }; if (!lay.ok) return lay; model = lay.model || null; effort = lay.effort || null;
     const runsOn = model || G.model || null, v = OPENING.opening({ limits: w.team.limits, agent: program, model: runsOn, effort, account: { named: !!account, type: paid, pool: !!G.isPool && G.isPool(account || G.accountId) }, members: taken(w), rows: G.rows, takes: G.takesOf(runsOn), fixed: G.fixedOf(runsOn) });
     if (!v.ok) return OPENING.withDoor(v, w.T, program);   // (…with the address of the setting that said no)
-    const c = modeUnder({ agent: program, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }, L); if (!c.ok) return c;
+    const noLead = !!you && !w.team.lead && !leadsNear, c = noLead && w.team.limits.alone !== 'ask' && !L.mode ? { ok: true, word: null, mode: null, pick: null } : modeUnder({ agent: program, want: mode, bounds: noLead ? [L.mode ? CEILING.stepOf({ agent: MODES_OF, mode: L.mode.v, bound: true }) : CEILING.ASK] : bounds, alone: w.team.limits.alone, fence: fenced }, L); if (!c.ok) return c;   // (the person opens one in a team that nobody leads: in the mode that their settings give, or that its label lets it)
     // …the person is asked last, for what no other limit stands against, and for both at once. (Where another one leads by now the folder of the one before is nobody's leave)
-    const by = { key: w.me, name: nameNow(w.me) }, asked = [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
+    const by = { key: w.me, name: w.me ? nameNow(w.me) : null }, asked = you ? [] : [OPENING.folderFits({ cwd: real, home: sameConversation(w.team.lead, led) ? homeReal : null, allowed: w.team.folders, free: !!bounds && bounds.every((s) => s.free.includes('all')) }) ? null : ask({ T: w.T, team: w.raw.title, by, what: 'folder', folder: real }), settled(w.T, program, found, by)].filter(Boolean);
     if (asked.length) return { ...asked[0], ...(asked[1] ? { why: `${asked[0].why}. Beside that: ${asked[1].why}`, also: asked[1].code } : {}) };
     const mine = { T: w.T, webuiId: null }, on = account || G.accountId || ''; coming.add(mine); let stays = false;   // (`on`: the account that was judged. The create reads the settings once more, behind waits of its own, and starts nobody on another one)
     try {
-      const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'open')] }, () => verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', name: String(name).trim(), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), permission: c.mode, task: w.T, ...(account ? { pool: account } : {}) },
-        ctxOf(caller, w, 'open', null, { says: { for: words, mode: c.word, ...(lid ? { lid } : {}) }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
+      const r = await TRAIL.saying({ under: [...modesOver(w), ...mayBy(w, 'open')] }, () => verbs['conversations.open']({ cwd: real, backend: program, mode: 'chat', ...(name ? { name: String(name).trim() } : {}), ...(model ? { model } : {}), ...(v.effort ? { effort: v.effort } : {}), ...(c.mode ? { permission: c.mode } : {}), task: w.T, ...(account ? { pool: account } : {}) },
+        ctxOf(caller, w, 'open', null, { ...(you ? { press: you.by } : {}), says: { for: words, ...(c.word ? { mode: c.word } : {}), ...(lid ? { lid } : {}) }, pick: c.pick, modeNamed: false, mayFolder: !!found, judgedOn: on === 'subscription' ? '' : on, opened: (id) => { mine.webuiId = id; }, keeps: () => { stays = true; }, over: () => { coming.delete(mine); } })));
       if (!r || !r.ok) return r || no('failed', 'the opening gave no answer');
-      log(`${w.T}: ${w.me} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
+      log(`${w.T}: ${w.me || 'the person'} opened ${r.sessionKey || `webui:${r.sessionId}`} (${program}, ${c.word})`);
       const given = n === null ? null : await work().act(w.T, w.me, 'give', { ids: n, to: r.sessionKey || `webui:${r.sessionId}`, wake: true });   // (it is open by now: a task that could not be given is said, and the member stands)
       const left = folderOf(r.sessionId);   // row B-d4c0: nobody has said yes to what its folder brings
-      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, ...(given ? (given.ok ? { task: String(n), ...(given.told && given.told.woke ? { woke: true } : {}), ...(given.told && given.told.untold ? { untold: given.told.untold } : {}) } : { task: String(n), taskNot: given.why }) : {}), ...(left ? { folder: left } : {}), name: String(name).trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(lid ? { label: belt((labels.shown(w.T) || []).find((l) => l.id === lid)?.name || '', 60) } : {}), ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
+      return { ok: true, sessionId: r.sessionId, sessionKey: r.sessionKey || null, pending: !!r.pending, ...(given ? (given.ok ? { task: String(n), ...(given.told && given.told.woke ? { woke: true } : {}), ...(given.told && given.told.untold ? { untold: given.told.untold } : {}) } : { task: String(n), taskNot: given.why }) : {}), ...(left ? { folder: left } : {}), name: String(name || '').trim(), agent: program, cwd: real, model: runsOn, effort: v.effort || null, mode: c.word, ...(lid ? { label: belt((labels.shown(w.T) || []).find((l) => l.id === lid)?.name || '', 60) } : {}), ...(c.picked ? { modePicked: true } : {}), ...(v.effortPicked ? { effortPicked: true } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
     } finally { if (!stays) coming.delete(mine); }
+  }
+
+  /** THE PERSON OPENS ONE, with what it shall do first (the team's page, «Open a new one»): in the program and the folder of whoever leads there, in the widest mode that one lets its members have, under what the label and the person's limits say. `text` is its first task, and reaches it as words typed in its chat (`says`).
+   *  Nobody is asked anything, for it is the person who presses; and no name is given to it, so it is called after what it does, as any chat. → { ok, key, name, task } ; a task that could not be given is said, and the chat stands */
+  async function openByYou(T, { label: lid = null, text = '' } = {}, { by = 'human:local', says = null } = {}) {
+    const first = nameOfTask(text); if (!first) return no('text_missing', 'say what it shall do first'); if (!work()) return noTasks();
+    const near = (w, at) => { const l = at && (labels.shown(T) || []).find((x) => x.id === at); return (l && l.lead) || w.team.lead || w.here.find((k) => liveOf(k)) || w.here[0] || null; };
+    const r = await open({ for: first.slice(0, TR.WORDS_MAX), label: lid === null ? 'none' : lid }, { sessionKey: null, name: 'the user' }, { T, by, near }); if (!r.ok) return r;
+    const w = youIn(T), key = r.sessionKey && w.ok && w.here.some((k) => sameConversation(k, r.sessionKey)) ? r.sessionKey : null, t = await work().act(T, TREE.YOU, 'new', { text, ...(key ? { to: key } : { lid }), says });
+    return { ok: true, key: key || `webui:${r.sessionId}`, sessionId: r.sessionId, name: belt(first, 60), ...(r.label ? { label: r.label } : {}), ...(t.ok ? { task: t.id, ...(key ? {} : { taskWaits: true }), ...(t.told && t.told.untold ? { untold: t.told.untold } : {}) } : { taskNot: t.why }), ...(r.folder ? { folder: r.folder } : {}), ...(r.notOnDisk ? { notOnDisk: true } : {}) };
+  }
+
+  /** THE PERSON PUTS ONE THAT IS THERE INTO THE TEAM: onto its list, under that label. It goes on with its work, and keeps what the person picked for it (src/server/team-values.js cameIn) */
+  async function takeInByYou(T, { member = '', label: lid = null, why = '' } = {}) {
+    const w = youIn(T); if (!w.ok) return w; const key = typeof member === 'string' && /^[a-z][a-z0-9-]*:[^:]/.test(member) ? member : null; if (!key) return no('bad_args', 'say which conversation, by its key'); if (w.here.some((k) => sameConversation(k, key))) return no('in_it_already', `${called(key)} is in this team already`);
+    const other = tasks().teamsWith(key)[0]; if (other) return no('in_another_team', `${belt(nameNow(key) || key, 80)} is in another team, and one conversation is in one team`); const place = labels.forNew(T, TREE.YOU, lid === null ? 'none' : lid, true); if (!place.ok) return place;
+    if (taken(w) >= w.team.limits.most) return OPENING.withDoor(no('team_full', `you allow at most ${w.team.limits.most} members in this team, and ${taken(w)} are there: archive one first, or set more`), T, agentOf(key));
+    try { TRAIL.saying(reason(why), () => w.tk.bind(T, key)); } catch (e) { return no((e && e.code) || 'failed', String((e && e.message) || 'it could not be put there').slice(0, 300)); }
+    const moved = place.lid ? await labels.move(T, TREE.YOU, { keys: [key], to: place.lid, why }) : { ok: true }; return { ok: true, key, name: belt(nameNow(key) || key, 80), ...(moved.ok ? (moved.label ? { label: belt(moved.label.name, 60) } : {}) : { labelNot: moved.why }), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
   }
 
   /** the member a verb is about, for whoever may do `act` to it → { ok, w, key } | a refusal */
@@ -648,7 +671,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
   }
 
-  return { nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, openByYou, takeInByYou, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening

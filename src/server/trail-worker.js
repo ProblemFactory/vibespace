@@ -5,7 +5,7 @@
  *   · THE FILE IS GONE THROUGH ONCE, by slices, and what is kept of it is WHERE THE LINES OF EACH KEY STAND (`Filed`), never a line: a start's four beginnings are one reading, a question reads the few lines that it needs, and what was written since is read on from there.
  *     A file that is another one than it was (its end differs, a line is not where it stood) is gone through anew
  *   held   what stands in a store against the last word of each key → the lines to write: a beginning with what stood already, or what was found otherwise. They are made here, so the loop only hands them on
- *   walk   from one key up to whoever began it (src/trail.js walk) · why: one whole question of src/server/why.js · size: how large the file is now
+ *   walk   from one key up to whoever began it (src/trail.js walk) · why: one whole question of src/server/why.js · since: every line about the keys that begin so, from an hour on (src/server/team-went.js) · size: how large the file is now
  */
 const fs = require('fs');
 const { parentPort, isMainThread } = require('worker_threads');
@@ -127,12 +127,20 @@ function whyOf(book, { keys = [], near = [], me = '', at = {}, group = null, sai
   return { walks, near: last, way: group ? way(group) : null, said: answers, begun: Object.fromEntries(stores.map((s) => [s, book.of(T.K.store(s)).filter((l) => l.act === 'begins').map((l) => l.at).pop() || null])), now };
 }
 
+/** EVERY LINE ABOUT THE KEYS THAT BEGIN SO (`heads`), from `since` on, and of one conversation alone (`only`, by what it is called now) → { lines: [{ k: that key as its conversation is called now, line: what of it is asked for, set }] }, at most so many, the newest of them */
+const SINCE_MAX = 5000;
+function sinceOf(book, { heads = [], since = 0, only = null }) {
+  const out = []; for (const k of book.keys()) { if (!heads.some((h) => k.startsWith(h))) continue; for (const l of book.of(k)) { if (l.at < since) continue; const set = l.sets.find((s) => s.k === k), is = T.nowKey(book, k, l.n); if (set && (!only || T.idsIn(is).includes(only))) out.push({ k: is, line: { n: l.n, at: l.at, by: l.by, ...(l.why ? { why: l.why } : {}), ...(l.how ? { how: l.how } : {}) }, set: { from: set.from, to: set.to } }); } }
+  return { lines: out.sort((a, b) => b.line.n - a.line.n).slice(0, SINCE_MAX) };
+}
+
 function runOp(op, p = {}) {
   const asked = (fn) => reading(p.path, (file) => fn(both(file, T.bookOf(linesOf(p.waiting || [])))));
   switch (op) {
     case 'held': return reading(p.path, (file) => held(file, p));
     case 'walk': return asked((book) => ({ steps: T.walk(book, p.key, { ...(p.below ? { below: p.below } : {}), ...(p.max ? { max: p.max } : {}) }) }));
     case 'why': return asked((book) => whyOf(book, p));
+    case 'since': return asked((book) => sinceOf(book, p));
     case 'size': try { return { size: fs.statSync(p.path).size }; } catch (e) { if (e && e.code === 'ENOENT') return { size: 0 }; throw e; }
     default: throw Object.assign(new Error('unknown op of the book: ' + op), { code: 'EBADOP' });
   }

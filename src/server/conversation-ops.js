@@ -389,6 +389,9 @@ function opsOver(getDeps) {
     return r;
   }
 
+  /** …and one that A PERSON PRESSED on a page (src/server/open-by-press.js: no turn nobody typed, and their own act) */
+  const openPressed = (spec, actBy, o) => require('./open-by-press.js').open({ createHeadless, tables: typeof D().specTables === 'function' ? D().specTables() : specTables(), ready: () => typeof D().handleCreate === 'function' }, spec, actBy, o);
+
   /** RENAME. The ws case hands its frame (byte-identical: the body reads webuiId / sessionKey / backendSessionId / name);
    *  an automation's target and name are judged first and a target that is not live is named. */
   function renameConversation(target, name, by) {
@@ -1395,7 +1398,7 @@ function opsOver(getDeps) {
   }
   /** …and is it long enough on its way to be said on the row */
   const startLate = (s) => { const ask = s && BEGUN_ASKS.get(s); return !!ask && ask.tries >= BEGUN_SAID_TRIES; };
-  return { runsElsewhere, savedNoteOf, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, keepsRan, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
+  return { runsElsewhere, savedNoteOf, savedGoesOn, savedPays: paysNow, savedNoted, knobsNoted, savedWentOn, planBegan, planEnds, modeStands, modeRefused, planAtStart, modePressed, takesSaved, savePicksLeft, owedLeft, pressedLeft, owesNone, onDisk, onWayTo, beginsHere, ticksOf, firstPrompt, settleBegun, openedSince, askedThere, startAsked, startLate, startEnds, startGains, conversationStatus, openConversation, openPressed, renameConversation, bindConversation, bindLanded, settleBirthGroups, settlePicks, notesFollow, restartNote, resumeNote, savedAsked, savesHeard, handPick, savedWith, savedWhole, keepsRan, givenName, teamHolds, notedWith, accountWith, keepAccount, notedGone, endConversation, personEndDuring, inviteToGroup, tasksUnread, pinConversation, memberOverage };
 }
 const sharedOps = opsOver(() => shared);
 /** ws-handler's own instance: its parts first, the provided ones (the task store, the spend guard…) behind them. */
@@ -1567,7 +1570,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
     return { ok: true, s, id, by: (v && v.by) || null };   // lane end-obeys-verdict: how the key reached it (`opener` = it opened it)
   }
   return {
-    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false, asksEach = false, judgedOn = null }) => {   // `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
+    'conversations.open': async (args, { caller, keyId, team = null, says = null, pick = null, opened = null, modeNamed = true, keeps = null, over = null, mayFolder = false, asksEach = false, judgedOn = null, press = null }) => {   // `press`: the person's own, on the page of that team (`human:…`). `says`, `pick` (row B-5418): what a team's record says of its new member; the sandbox and the approval its mode is picked with
       const spec = { cwd: args.cwd };
       for (const [from, to] of [['backend', 'backend'], ['mode', 'mode'], ['name', 'name'], ['model', 'model'], ['effort', 'effort'], ['permission', 'permissionMode'], ['task', 'taskId'], ['pool', 'accountId']]) if (args[from] != null) spec[to] = args[from];
       // --task: the Task Group is one the CALLER belongs to — conversations.bind's own rule (lane open-task-binds: the open now
@@ -1575,7 +1578,7 @@ function automationVerbs({ activeSessions, groupsOf = () => [], lineageOf = null
       if (spec.taskId) { const held = O().tasksUnread ? O().tasksUnread('opening a conversation in a Task Group') : null; if (held) return { ok: false, code: 'TASK_GROUPS_UNREAD', why: held }; }   // THE STORE HELD UNREAD (lane bl-windows): by its name, never «not in that Task Group»
       if (spec.taskId && !livingOf(caller.groups).includes(spec.taskId)) return { ok: false, code: 'not_granted', reach: 'member', callerMistake: true, why: 'the calling conversation is not in that Task Group' };   // B-3190 follow-up r2: its own cause on the For-you card (no grant cures it)
       const birthBy = spec.taskId ? { name: caller.name || caller.sessionKey || caller.conversationId, key: keyId, session: caller.sessionKey || null, ...(team ? { says: says || {} } : {}) } : null;
-      const r = await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder, asksEach, judgedOn: team ? judgedOn : null });
+      const r = press ? await O().openPressed(spec, press, { birthBy, modeNamed, pick, judgedOn }) : await O().openConversation(spec, byOf(caller, keyId, team), { birthBy, modeNamed, pick: team ? pick : null, mayFolder, asksEach, judgedOn: team ? judgedOn : null });
       if (r && !r.ok && r.later) {   // row B-5418: no answer in time, and its create goes on: its place is its own until that has ended, and what it opened after all has its opener's row
         if (typeof keeps === 'function') keeps();
         r.later.then((late) => { const wid = late && late.type === 'created' && late.sessionId; if (wid && typeof opened === 'function') opened(wid); }).finally(() => { if (typeof over === 'function') over(); }).catch((e) => console.warn(`[automation] an opening that answered late could not be written down: ${(e && e.code) || 'an error'}`));

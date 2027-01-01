@@ -125,9 +125,9 @@ function create({ tasks, liveOf = () => null, facts = () => null, programs = () 
     const tk = tasks(); if (!key || !tk || tk.isHeldUnread()) return false; const T = (tk.teamsWith(key) || [])[0], team = T && tk.ledOf(T); if (!team || (team.lead && sameConversation(team.lead, key))) return false;   // (also where no layer says anything yet: one that does later does not go over it)
     const own = ownOf(T, key, 'effort'), ownModel = ownOf(T, key, 'model'), stood = { effort: own, model: ownModel }, picks = Object.fromEntries(['effort', 'model'].filter((k) => patch[k] !== undefined).map((k) => [k, VAL.form(k, patch[k]) === undefined ? null : patch[k]]).filter(([k, v]) => (v === null ? !!stood[k] : !(stood[k] && stood[k].by === TREE.YOU && stood[k].v === v)))); return Object.keys(picks).length ? pick(T, TREE.YOU, key, picks).ok : false;
   }
-  /** ONE THAT WAS THERE BEFORE COMES INTO THE TEAM: what the person had picked for it is written down as their own word for that one, as if it had been picked here, and stands whatever its label says. One that a member opened (`by`) has what that one picked. Of one that does not run it is what is saved for its next start */
-  function cameIn(T, keys, { by = null } = {}) {
-    if (by) return 0; let n = 0;
+  /** ONE THAT WAS THERE BEFORE COMES INTO THE TEAM: what the person had picked for it is written down as their own word for that one, as if it had been picked here, and stands whatever its label says. One that was opened in the team (`opened`) has what that one picked, or its label: no word of the person's. Of one that does not run it is what is saved for its next start */
+  function cameIn(T, keys, { opened = false } = {}) {
+    if (opened) return 0; let n = 0;
     for (const key of keys) {
       const hit = liveOf(key), s = hit && hit.s, who = (s && picker.get(s)) || {}, of = s ? { model: modelOf(s), effort: s._effort || null } : saved(key) || {}, theirs = (k, origin) => !s || (who[k] ? who[k] === 'person' : origin === 'chosen' && !(s._openedMode && s._openedMode.ofTeam === true)); if (s && s.mode !== 'chat') continue;
       const patch = { ...(of.model && theirs('model', s && s._modelOrigin) ? { model: of.model } : {}), ...(of.effort && theirs('effort', s && s._effortOrigin) ? { effort: of.effort } : {}) }; if (Object.keys(patch).length && handPicked(key, patch)) { n++; log(`${T}: what the person picked for ${key} before it came in stands: ${Object.keys(patch).join(', ')}`); }

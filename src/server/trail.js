@@ -104,7 +104,7 @@ function open(dataDir, { writer = null, log = (l) => console.warn(l), now = () =
     return { ok: true, begun: r.begun, old: r.old, found: r.found };
   }
 
-  /** ONE QUESTION, read off the loop, the lines on their way beside the file: `op` = 'walk' { key, below?, max? } | 'why' (src/server/trail-worker.js whyOf) → { ok, … } | { ok: false, code: 'not_ready' } */
+  /** ONE QUESTION, read off the loop, the lines on their way beside the file: `op` = 'walk' { key, below?, max? } | 'why' | 'since' (src/server/trail-worker.js whyOf, sinceOf) → { ok, … } | { ok: false, code: 'not_ready' } */
   async function ask(op, payload) {
     try { return { ok: true, ...(await readers().call(op, { ...payload, path: file, waiting: [...jr.pending(), ...rides.flatMap((f) => f()).map((l) => JSON.stringify(l))] })) }; } catch (e) { if (e && e.safeFsTimeout && !e.neverStarted) readsAgain(); return { ok: false, code: 'not_ready', why: String((e && (e.code || e.name)) || 'an error') }; }
   }

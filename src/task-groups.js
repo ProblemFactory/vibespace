@@ -3434,7 +3434,7 @@ class TaskGroupManager {
   /** B-f276 unit B (主开发 r3212): a listener told at EVERY lift of a held store (the family's one notice) → its off. One that carries `first` changes the record itself:
    *  it runs before the lift is told, takes itself off, and tells nobody (the lift's own telling covers it) */
   onLift(fn) { if (typeof fn !== 'function') return () => { }; (this._liftHooks ||= new Set()).add(fn); return () => this._liftHooks.delete(fn); }
-  /** told of whoever comes into a team, once the record has them: fn(team, [keys], { by: the member that opened it | null }) → its off (src/server/team-values.js cameIn) */
+  /** told of whoever comes into a team, once the record has them: fn(team, [keys], { opened: it was opened in the team, by a member or on its page }) → its off (src/server/team-values.js cameIn) */
   onCameIn(fn) { (this._cameHooks ||= new Set()).add(fn); return () => this._cameHooks.delete(fn); }
   _saidCame(t, keys, more = {}) { if (!keys.length || !this._cameHooks || !TR.isTeam(t)) return; for (const fn of this._cameHooks) try { fn(t.id, keys, more); } catch (e) { console.warn(`[tasks] ${t.id}: who came into it was not heard (${(e && (e.code || e.name)) || 'an error'})`); } }
   /** something that belongs to this group and lies elsewhere changed (the tasks of a team, src/server/team-tasks.js): its pages hear of it, and nothing is written here. They are sent what moved in the group alone, so it has a number of this hub's life that moves (`beside`) */
@@ -4174,7 +4174,7 @@ class TaskGroupManager {
       if (back) { const rest = t.sessions.filter((k) => !sameConversation(k, key)), at = TR.isTeam(t) ? this._placeOf(t, rest, key) : rest.length; t.sessions = [...rest.slice(0, at), key, ...rest.slice(at)]; this._setLeft(t, back); }   // an older spelling of the same conversation gives way to its name
       if (led !== t.led) t.led = led;
       t.updatedAt = Date.now();
-      this._save(); if (back) this._saidCame(t, [key], { by: (says && says.by) || null });
+      this._save(); if (back) this._saidCame(t, [key], { opened: !!says });
       this._notify(this._withAbove(t));
     }
     return { ...t, left: leftOutOf(t.left) };

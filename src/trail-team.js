@@ -89,6 +89,8 @@ function leftUnder(T, tree, place, cid, near) {
   const went = near.filter((x) => !(x.line.by.kind === 'hub' && x.line.by.id === 'clear') /* (a cleared chat took nobody away: its next conversation stands there) */ && (head(x) === 'in' ? x.set.to === null && partsOf(x.k).rest !== cid && stood(partsOf(x.k).rest) : head(x) === 'under' ? x.k !== K.under(T, cid) && inIt(x.set.from) && !inIt(x.set.to) : head(x) === 'label' && !!x.set.from && inIt(x.set.from.up) && !(x.set.to && inIt(x.set.to.up)))); return went.length ? went.sort((a, b) => b.line.n - a.line.n)[0].k : null;
 }
 
+/** how each key of one head begins, in one team */
+const headOf = (head, T) => `${head}|${T}|`;
 /** …the place of whoever leads a label, as the book has it */
 const labelLeadKey = (T, id, me) => K.labelLead(T, id, mid(me));
-module.exports = { labelLeadKey, firstUnder, leftUnder, cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey, valueKey };
+module.exports = { headOf, labelLeadKey, firstUnder, leftUnder, cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey, valueKey };
