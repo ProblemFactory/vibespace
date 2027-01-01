@@ -126,17 +126,17 @@ function loadOf(stamp, list = null) {
 
 /** A LIST's NAME (主开发 r19488): the file it was read from and the byte it begins at there (its load's: a floor moves no place, `began`), `a` where cards of the output ring stand in front of them, `.s` where it is the newest part
  *  alone (src/server/short-load.js), `k` where it is a copy kept from before, shown while its file cannot be read: that one is cut nowhere, so no list read later is it. A position is a place in ONE list, and of one conversation the hub may hold another one than a window was drawn from, or make another for its ask: its program ended, a second page loaded it, its
- *  file is read again. So a window says with each ask by position the name of its list (`in`), and an ask of another list is refused, never answered (src/transcript-service.js otherList).
+ *  file is read again. `c` where the cards of the conversation before a clear stand in front of it, in a chat that was open then: that list is the hub's memory alone, and the file it goes on with is read without them. So a window says with each ask by position the name of its list (`in`), and an ask of another list is refused, never answered (src/transcript-service.js otherList).
  *  null: a reader that says no place (another agent's), a list begun here with its conversation. It has no name, and nothing is refused of it */
 function listName(stamp) {
   const byte = stamp ? (Number.isFinite(stamp.began) ? stamp.began : stamp.byte) : null;
-  return stamp && stamp.ino != null && Number.isFinite(byte) ? `${stamp.ino}.${byte}${stamp.ahead ? 'a' : ''}${stamp.kept === true ? 'k' : ''}${stamp.short === true ? '.s' : ''}` : null;
+  return stamp && stamp.ino != null && Number.isFinite(byte) ? `${stamp.ino}.${byte}${stamp.ahead ? 'a' : ''}${stamp.kept === true ? 'k' : ''}${stamp.cleared === true ? 'c' : ''}${stamp.short === true ? '.s' : ''}` : null;
 }
 /** …as an ask brings it → { at, short }, or null: its form is the whole of what is believed of it */
-function nameIn(name) { const m = /^(\d{1,24}\.\d{1,15}a?k?)(\.s)?$/.exec(typeof name === 'string' ? name : ''); return m ? { at: m[1], short: !!m[2] } : null; }
+function nameIn(name) { const m = /^(\d{1,24}\.\d{1,15}a?k?c?)(\.s)?$/.exec(typeof name === 'string' ? name : ''); return m ? { at: m[1], short: !!m[2] } : null; }
 
 /** …and where that list begins, for an ask of what stands above it → a stamp | null */
-function stampIn(name) { const a = nameIn(name); if (!a) return null; const [ino, byte] = a.at.split('.'); return { ino: Number(ino), byte: parseInt(byte, 10), ...(/a/.test(byte) ? { ahead: true } : {}), ...(/k/.test(byte) ? { kept: true } : {}), ...(a.short ? { short: true } : {}) }; }
+function stampIn(name) { const a = nameIn(name); if (!a) return null; const [ino, byte] = a.at.split('.'); return { ino: Number(ino), byte: parseInt(byte, 10), ...(/a/.test(byte) ? { ahead: true } : {}), ...(/k/.test(byte) ? { kept: true } : {}), ...(/c/.test(byte) ? { cleared: true } : {}), ...(a.short ? { short: true } : {}) }; }
 /** are they one list? */
 const sameList = (name, stamp) => { const a = nameIn(name), b = nameIn(listName(stamp)); return !!a && !!b && a.at === b.at; };
 

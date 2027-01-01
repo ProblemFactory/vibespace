@@ -1201,9 +1201,10 @@ async function landing(session, { ids = null, prefix = null, background = false,
  *  hub's list was read; one this hub started was read from none, so its cards never learned a line and a page read by line met its typed
  *  messages as strangers. It saw every record from the first on (`recordsFromStart`), so its list begins at byte 0 of its file — said here, once
  *  that file was read for its first placing: the worker names the file it read (`fid`), so the hub's own process never looks at the disk for it,
- *  and a storage that does not answer is the worker's bound. NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
+ *  and a storage that does not answer is the worker's bound. `cleared`: the chat was cleared while it was open, and what was said before stands above the line still: no list read from that file has those cards, so this one's name says so
+ *  (src/history-seam.js listName). NEVER for a resume, a fork, an adopted session (`_bornHere` false), a paired machine's, a list whose head was cut */
 const bornHere = (s) => !!s && !s._residentStart && s._bornHere === true && !s.host && s._historyLoaded === true && !!s._normalizer && s._normalizer.recordsFromStart === true && !(s._normalizer._headCut > 0) && !!(s.backendSessionId || s.claudeSessionId) && cardUuidOf(s.backend);
-const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false }; };
+const bornStamp = (session, fid) => { if (fid && fid.ino != null && bornHere(session)) session._residentStart = { ino: fid.ino, dev: fid.dev, byte: 0, skipped: 0, runCut: null, held: false, ...(session._normalizer.messages.some((m) => m.beforeClear === true) ? { cleared: true } : {}) }; };
 
 /** ONE PLACING of a live conversation's cards → { placed, rekeyed, said, lines, rekeys, more }. NAMED cards (`ids`): one landing. A TURN's END
  *  (主开发 r15264 (2)): the cards of a long turn are asked in PORTIONS, KEYS_MAX a landing, PORTIONS_MAX at most, each its own walk, its own

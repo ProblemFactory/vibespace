@@ -515,6 +515,15 @@ try {
     ok(r.cards === 'range', `…and its pages are still the range's cards («${r.cards}»)`, { cards: r.cards, stamp: w.session._residentStart || null });
   }
   {
+    // a chat that was cleared while it was open: what was said before stands above the line, and no list that is read from the new file has it. So the two are not of one name (src/history-seam.js listName), and an ask by position in the one is never answered from the other
+    const SEAM = require('../src/history-seam.js'), before = [typed('the old cargo'), said('msg_o1', 'Stowed.')], recs = [typed('hoist the jib'), said('msg_j1', 'It is up.')];
+    const names = async (M, clears) => { const w = world(recs.map((r) => ({ ...r })), { session: { _bornHere: true } }); w.mm.recordsFromStart = true; if (clears) { for (const r of before) feed(w, r); feed(w, { type: 'system', subtype: 'vs_cleared', uuid: `vscleared-${sess()}`, of: sess(), before: { id: sess(), name: 'the cargo' } }); } for (const r of recs) feed(w, r); w.mm.processLive(turnEnd); await M.place(w.session, { background: true }); const stamp = w.session._residentStart || {}, name = SEAM.listName(stamp), read = SEAM.listName({ ino: stamp.ino, byte: 0 }); return { n: w.mm.messages.length, left: w.mm.messages.filter((m) => m.beforeClear === true).length, name, same: SEAM.sameList(read, stamp), again: SEAM.sameList(name, stamp), back: SEAM.listName(SEAM.stampIn(name)) === name }; };
+    const c = await names(CL, true), plain = await names(CL, false), red = await names(linesOnly('of-one-name', [[", ...(session._normalizer.messages.some((m) => m.beforeClear === true) ? { cleared: true } : {})", '']]), true);
+    ok(c.left === 2 && /^\d+\.0c$/.test(c.name) && !c.same && c.again && c.back, 'a list that goes back to before a clear has a name of its own, which the page brings back as it is', c);
+    ok(/^\d+\.0$/.test(plain.name) && plain.same, 'one that began here and was never cleared has the name of its file read from its first line', plain);
+    ok(red.left === 2 && red.same, 'RED (the stamp does not say it): both wear one name, though a place in the one is another card in the other', red);
+  }
+  {
     const recs = [typed('hoist the flag'), said('msg_f1', 'Up it goes.')];
     const not = {};
     for (const [k, session] of Object.entries({ 'a resume, a fork or an adopted session': { _bornHere: false }, 'a paired machine\'s': { _bornHere: true, host: 'm1' } })) {
