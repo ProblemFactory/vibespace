@@ -320,6 +320,7 @@ class AcpMessageManager extends MessageWindow {
     this._waitsFor = null;                // B-f3d9 W4 (主开发 r14074): the WRAPPER's own wait facts from its queue record {since, subs, working}, this turn's
     this._turnSince = null;               // U2b (r10243 (2)): the running turn's prompt_start `ts` (ms) — the wait's age is counted from it
     this._turnSubStarts = new Set();      // U2b: the toolCallIds of the invoke_subagent starts the stream showed in THIS turn
+    this._turnTools = new Set();          // …and of every call that it opened: a turn that is stopped ends those that have no end yet (_toolsOver)
     this._stepErrorRun = null;            // B-f3d9 U3 (主开发 r10543 line 2 (a)): the error-step line still open to the next error step {id, promptId, n, turn} — `_processStepError`
     this._stepErrorsSeen = new Set();     // U3: `${sessionId}:${step}` of every error step drawn — one line per step
     this.cardsLate = false;               // row B-512b: said by whoever draws this list: how a helper's card that is still being read comes to it later — true: this list is given it (a live conversation's); 'ask': the window that shows it asks (`cards-ask`: a list that is kept nowhere)
@@ -723,7 +724,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnNo++;   // U3's follow (r10779 R4): a turn ended — an error-step line of it is joined no more
     this._agyErrorDecide(false, emit);   // U2a: a notice still waiting for its turn's next record keeps its words — that turn never said
     this._turnSince = null; this._turnSubStarts.clear(); this._waitsFor = null;   // U2b: no turn runs now (W4: nor its wrapper's facts)
-    this._finalizeStreaming(emit);
+    this._finalizeStreaming(emit); this._toolsOver(true, emit);
     this._turnBubbles.clear();
     this._noteTurnEnded();
     this._landEndedTurn(null);
@@ -744,7 +745,7 @@ class AcpMessageManager extends MessageWindow {
     this._agyErrorOpen = [];
     const t = Date.parse(rec && rec.ts ? String(rec.ts) : '');
     this._turnSince = Number.isFinite(t) ? t : null;
-    this._turnSubStarts.clear();
+    this._turnSubStarts.clear(); this._turnTools.clear();
     this._waitsFor = null;   // B-f3d9 W4: the earlier turn's facts; this turn's come with the wrapper's next queue record
     this._sayWait(emit);
   }
@@ -831,7 +832,7 @@ class AcpMessageManager extends MessageWindow {
     this._turnSince = null; this._turnSubStarts.clear(); this._waitsFor = null;   // U2b: the wait has no running turn now (W4: nor its wrapper's facts)
     this._sayWait(emit);
     this._noteTurnEnded();   // B-f3d9 U1 (the claude twin's result): what is afloat and no longer listed (removed) lands at the next turn's first card
-    this._finalizeStreaming(emit);
+    this._finalizeStreaming(emit); this._toolsOver(reason === 'cancelled' || reason === 'error', emit);
     this._turnBubbles.clear();   // r10099 (1): the turn ended — its scan passed its own bubbles; a later scan stops at them
     // B-f3d9 U2a (主开发 r10243): A STOP OR A STEER THAT CANCELS A PROMPT STILL IN ITS WAIT drew «Interrupted» for a turn that never
     // started — on the «written» road a prompt whose promptId was never written started no turn (its «not_written» says what became
@@ -856,6 +857,16 @@ class AcpMessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'create', message: msg });
     }
     if (emit) this._emit({ op: 'meta', subtype: 'turn_complete', data: { cost: 0, modelUsage: null } });
+  }
+
+  /** THE TOOLS OF A TURN THAT IS OVER. One that was stopped, or whose program failed or died, ends what it had begun, and nobody writes an end for it: the card went on turning for good (the protocol says it too: a client marks the calls of a turn that it cancels). It says «interrupted», as Claude's does.
+   *  Not one that waits for the person's word, nor one the program had skipped, nor a helper, whose own record says how it stands; nor any of a turn that ended by itself (`cut` false): what it left running behind itself may still end. An end that comes late after all is taken (_toolCallUpdate) */
+  _toolsOver(cut, emit) {
+    for (const id of cut ? this._turnTools : []) {
+      const m = this.messageIndex.get(this.toolCards.get(id)); if (!m || m.status !== 'pending' || m.taskInfo || (m.permission && (m.permission.skipped || !m.permission.resolved))) continue;
+      m.status = m.toolStatus = 'error'; if (emit) this._emit({ op: 'edit', id: m.id, fields: { status: m.status, toolStatus: m.toolStatus } });
+    }
+    this._turnTools.clear();
   }
 
   /** agy-wrapper's per-turn `usage` record (lane agy-status-bar-facts; its fields: src/agy-turn-usage.js turnUsage) →
@@ -1174,7 +1185,7 @@ class AcpMessageManager extends MessageWindow {
       backendMeta: { acpKind: u.kind || 'other', title: u.title || '', acpStatus: u.status || 'pending' },
     });
     if (isHelper(u)) msg.helper = true;   // row B-5418: what a list of conversations says of it while it runs
-    this.toolCards.set(toolCallId, msg.id);
+    this.toolCards.set(toolCallId, msg.id); if (this._turnLive) this._turnTools.add(toolCallId);
     if (emit && !held) this._emit({ op: 'create', message: msg });
     // B-f3d9 U2b (主开发 r10243 (2)): a subagent START the stream showed in THIS turn (agy's invoke_subagent row) — the wait counts it
     if (this._turnLive && u.title === 'invoke_subagent' && !this._turnSubStarts.has(toolCallId)) { this._turnSubStarts.add(toolCallId); this._sayWait(emit); }
@@ -1186,7 +1197,7 @@ class AcpMessageManager extends MessageWindow {
     const existing = msgId ? this.messageIndex.get(msgId) : null;
     if (!existing) return this._toolCall({ ...u, status: u.status || 'in_progress' }, emit);
     if (existing.taskInfo && existing.taskInfo.subId) return; // a subagent card: its `subagent` record owns the row
-    const block = existing.content?.[0] || {};
+    const block = existing.content?.[0] || {}, cut = existing.status === 'error' && block.type === 'tool_call';   // (its turn was stopped: a word of it that comes late does not set it going again, its end does)
     const fields = {}; if (!existing.helper && isHelper(u)) fields.helper = existing.helper = true;
     if (u.kind) { existing.collapseKind = collapseKindOf(u.kind); existing.toolName = toolNameOf(u.kind); fields.collapseKind = existing.collapseKind; fields.toolName = existing.toolName; }
     let input = { ...(block.input || {}) };
@@ -1201,8 +1212,8 @@ class AcpMessageManager extends MessageWindow {
     const status = u.status || existing.backendMeta?.acpStatus || 'in_progress';
     existing.backendMeta = { ...(existing.backendMeta || {}), acpStatus: status, ...(u.title ? { title: u.title } : {}) };
     const done = status === 'completed' || status === 'failed';
-    existing.status = done ? (status === 'failed' ? 'error' : 'complete') : 'pending';
-    existing.toolStatus = done ? (status === 'failed' ? 'error' : 'ok') : null;
+    existing.status = done ? (status === 'failed' ? 'error' : 'complete') : cut ? 'error' : 'pending';
+    existing.toolStatus = done ? (status === 'failed' ? 'error' : 'ok') : cut ? 'error' : null;
     existing.content = [done
       ? { type: 'tool_result', toolCallId, toolName: existing.toolName, input, output, status: status === 'failed' ? 'error' : 'ok' }
       : { type: 'tool_call', toolCallId, toolName: existing.toolName, input, ...(output ? { output } : {}) }];

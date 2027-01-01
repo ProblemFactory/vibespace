@@ -4,6 +4,7 @@
 //   ② two windows, one behind the other: agy says nothing again, so they stand one behind the other; the second one's end writes the record anew, and a secret is in no row
 //   ③ no window is drawn from it, for its own transcript has what none of our lines have; a deletion takes it
 //   ④ THE STANDING CHECK: the list that the hub shows, beside the record, behind every turn: nothing stands otherwise, but for what the hub alone has (a helper's file, the note of a continue that VibeSpace sent)
+//   ⑤ A TOOL THAT A STOP CUT OFF is over with its turn, in the list that is shown and in the record, for every agent over this protocol: what runs behind a turn that ended by itself goes on, and a late end is taken
 import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
-import { agyTalk, CONV } from './lib/agy-talk.mjs';
+import { agyTalk, CONV, subOf } from './lib/agy-talk.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), at = (rel) => path.join(REPO, rel), { ok, report } = checker(), J = JSON.stringify, DIR = scratchDir('agy-record'); process.env.HOME = path.join(DIR, 'home'); fs.mkdirSync(process.env.HOME, { recursive: true });
 const M = require(at('src/record-maker.js')), F = require(at('src/record-form.js')), REC = require(at('src/server/conversation-record.js')), V = require(at('src/server/record-view.js')), ST = require(at('src/server/own-lines-store.js')), N = require(at('src/normalizers.js')), AF = require(at('src/artifacts.js')), SP = require(at('src/sent-provenance.js')), H = require(at('src/harnesses')).get('antigravity'), READS = require(at('src/harnesses/artifacts-of.js')).antigravity, { AcpRecordReader } = require(at('src/acp-message-manager.js')), { DatabaseSync } = require('node:sqlite');
@@ -27,7 +28,7 @@ let nth = 0; const open = () => { const db = new DatabaseSync(path.join(DIR, `${
 console.log('① ITS ROWS');
 {
   const T = agyTalk(3, 90), want = await whole(T), a = open(), g = M.lay(a, T, HOW), kinds = new Set(T.map((r) => (r.kind === 'update' ? r.update.sessionUpdate : r.kind)));
-  const cut = want.filter((r) => r.kind === 'tool' && JSON.parse(r.body).status === 'pending').length;
+  const cut = want.filter((r) => { const b = JSON.parse(r.body); return b.status === 'error' && b.content[0].type === 'tool_call'; }).length;
   ok(['seen', 'written', 'permission_request', 'permission_resolved', 'subagent', 'sub', 'step_error', 'message_end', 'usage', 'queue_changed', 'config', 'helpers'].every((k) => kinds.has(k)) && cut > 1, `the talk has each kind of line that its wrapper writes, and ${cut} tools that a Stop cut off`, [...kinds]);
   ok(!apart(rowsIn(a), want) && g.cards > 250 && rowsIn(a).filter((r) => r.kind === 'artifact').length > 2, `${g.cards} cards at once, those of the files it wrote among them: a whole reading of its lines`, { g, off: apart(rowsIn(a), want) }); a.close();
   const ends = T.map((r, i) => (r.kind === 'prompt_end' ? i + 1 : 0)).filter(Boolean), go = async (cuts) => { const db = open(); let off = null, changed = 0; for (const to of cuts) { const its = T.slice(0, to), from = M.stopsOf(db)[0] || null, r = M.lay(db, from ? its.slice(its.findIndex((x) => x.n === from.places.n) + 1) : its, { ...HOW, from }); changed += r.changed; off = apart(rowsIn(db), await whole(its)); if (off) { off.to = to; break; } } db.close(); return { off, changed }; };
@@ -87,5 +88,24 @@ console.log('④ THE LIST THAT IS SHOWN, BESIDE THE RECORD');
   const UNSAID = await world('3', copy(OWNER, 'window, sent: sentOf(w.conv) }', 'window }', 'nobody says who sent it'), { turns: 14, each }); ok(Object.keys(UNSAID.odd).some((k) => /^antigravity, message/.test(k)), 'RED (nobody says who sent it): the record has it as typed by the person', UNSAID.odd);
   const text = (rel) => fs.readFileSync(at(rel), 'utf8'), LOUDLY = MC.write('src/record-check.js', anchored(text('src/record-check.js'), " || byHelper(card))) || OWN", ')) || OWN', 'every file is its own'), 'every file is its own'), C2 = MC.load(OWNER, anchored(text(OWNER), "require('../record-check.js')", `require(${J(LOUDLY)})`, 'with that check'), 'with that check');
   const LOUD = await world('4', C2, { turns: 8, each }); ok(Object.keys(LOUD.odd).some((k) => /artifact/.test(k)), 'RED (every file is its own): a card that no line of this conversation can make is called a difference', LOUD.odd); SP.setSource(null);
+}
+
+console.log('⑤ A TOOL THAT A STOP CUT OFF');
+{
+  const { AcpMessageManager } = require(at('src/acp-message-manager.js')), ACP = 'src/acp-message-manager.js', STATE = require(at('src/record-state.js')); let n = 0, clock = Date.UTC(2027, 0, 1);
+  const say = (kind, r = {}) => ({ ts: new Date(clock += 1000).toISOString(), type: 'acp', kind, ...r, n: `agyrun09.${++n}` }), up = (u) => say('update', { update: u }), call = (id, more = {}) => up({ sessionUpdate: 'tool_call', toolCallId: id, title: 'run_command', kind: 'execute', status: 'in_progress', rawInput: { command: id }, ...more }), word = (id, more) => up({ sessionUpdate: 'tool_call_update', toolCallId: id, ...more }), text = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  const begins = () => say('session', { sessionId: CONV, how: 'new' }), turn = (k, its, end) => [say('user', { msgId: `m-${k}`, content: [{ type: 'text', text: k }] }), say('prompt_start', { promptId: k }), ...its(), ...(end ? [say('prompt_end', { promptId: k, stopReason: end, ...(end === 'error' ? { error: { message: 'it failed' } } : {}) })] : [])];
+  const skip = (id) => say('permission_request', { requestId: id, toolCall: { toolCallId: id, title: 'skipped', kind: 'execute', status: 'pending', rawInput: {} }, options: [{ optionId: 'retry', name: 'Allow once', kind: 'allow_once' }], skipped: { tool: 'run_command' } }), helper = (id) => say('subagent', { toolCallId: id, subId: subOf(1), role: 'Reader', status: 'running', task: 'read', files: [] });
+  const read = (recs, C = AcpMessageManager) => { const ops = [], mm = new C('t'); mm.onOp((op) => ops.push(op)); for (const r of recs) mm.processLive(structuredClone(r)); return { mm, ops, stands: (id) => { const c = mm.messages.find((m) => m.toolCallId === id); return c ? `${c.status}/${c.toolStatus}/${c.content[0].type}` : null; } }; };
+  const TALK = () => [begins(), ...turn('one', () => [call('behind')], 'end_turn'), ...turn('two', () => [call('done'), word('done', { status: 'completed', content: text('ok') }), call('cut'), word('cut', { status: 'in_progress', content: text('half') }), skip('left-out'), call('helper', { title: 'invoke_subagent', kind: 'other' }), helper('helper')], 'cancelled')];
+  const TWO = TALK(), a = read(TWO), CUT = 'error/error/tool_call', OPEN = 'pending/null/tool_call', DONE = 'complete/ok/tool_result';
+  ok(a.stands('cut') === CUT && a.stands('done') === DONE && a.stands('behind') === OPEN && /^pending/.test(a.stands('left-out')) && /^pending/.test(a.stands('helper')) && a.ops.some((o) => o.op === 'edit' && o.fields && o.fields.status === 'error' && o.id === a.mm.messages.find((m) => m.toolCallId === 'cut').id), 'the person stops a turn: the tool that ran is interrupted; what an earlier turn left running behind itself runs on, a skipped tool waits for its answer, and a helper says itself how it stands', ['cut', 'done', 'behind', 'left-out', 'helper'].map((k) => [k, a.stands(k)]));
+  const late = [...TWO, word('cut', { status: 'in_progress', content: text('more') })], b = read(late), c = read([...late, word('cut', { status: 'completed', content: text('it ended after all') }), word('behind', { status: 'completed', content: text('at last') })]);
+  ok(b.stands('cut') === CUT && c.stands('cut') === DONE && c.stands('behind') === DONE && c.mm.messages.find((m) => m.toolCallId === 'cut').content[0].output === 'it ended after all', 'a word of it that comes late does not set it going again, and its end is taken when it comes after all', [b.stands('cut'), c.stands('cut'), c.stands('behind')]);
+  const failed = read([begins(), ...turn('one', () => [call('cut')], 'error')]), died = read([begins(), ...turn('one', () => [call('cut')], null), begins()]); ok(failed.stands('cut') === CUT && died.stands('cut') === CUT, 'so is one whose turn failed, and one whose program is gone', [failed.stands('cut'), died.stands('cut')]);
+  const SPINS = copy(ACP, 'for (const id of cut ? this._turnTools : []) {', 'for (const id of []) {', 'nobody ends it').AcpMessageManager, EACH = copy(ACP, 'for (const id of cut ? this._turnTools : []) {', 'for (const id of cut ? this.toolCards.keys() : []) {', 'every open one').AcpMessageManager, AGAIN = copy(ACP, "(status === 'failed' ? 'error' : 'complete') : cut ? 'error' : 'pending';", "(status === 'failed' ? 'error' : 'complete') : 'pending';", 'set going again').AcpMessageManager;
+  ok(read(TWO, SPINS).stands('cut') === OPEN && read(TWO, EACH).stands('behind') === CUT && /^pending/.test(read(late, AGAIN).stands('cut')), 'RED, each alone: nobody ends it, and the card turns for good; every open one ends, and a build that runs on behind its turn is called interrupted; a late word sets it going again', [read(TWO, SPINS).stands('cut'), read(TWO, EACH).stands('behind'), read(late, AGAIN).stands('cut')]);
+  // …and nothing of a stopped turn goes along with every place from which a record goes on
+  const many = [begins()]; for (let k = 0; k < 400; k++) many.push(...turn(`t${k}`, () => [call(`c${k}`)], 'cancelled')); const size = (C) => { const mm = new C('r'); mm.convertHistory(structuredClone(many)); return STATE.stateOf(mm, { ordOf: (x) => mm.messages.indexOf(x) + 1 }).cards.length; }, held = size(AcpMessageManager), grows = size(SPINS); ok(held < 250 && grows > held + 150, `four hundred turns that were stopped: ${held} cards go along with a place. RED (nobody ends them): ${grows}, and more with every Stop`, { held, grows });
 }
 report();
