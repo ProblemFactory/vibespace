@@ -148,7 +148,7 @@ async function keepNow(buffersDir, id, { of = null, mask = null, log = WARN, now
 async function folderSynced(dir, say) { const h = await fs.promises.open(dir, 'r'); try { await h.sync(); } catch (e) { if (!FC.syncUnsupportedLands(e, 'the folder of the lines kept of a conversation', say)) throw e; } finally { await h.close().catch((e) => say(`[own-lines] the folder of the lines kept of a conversation did not close (${(e && e.code) || 'an error'})`)); } }
 let nth = 0;   // (a name of its own each time: one that could not be taken away stands in nobody's way)
 /** a run written whole: `source` = its lines · `end`: they are numbered, of that run */
-async function write({ dir, final, source, end, who, run, dataDir, id, mask = null, log = WARN, now = Date.now, of = null, full = false, part = false, most = RUN_MOST }) {
+async function write({ dir, final, source, end, who, run, dataDir, id, mask = null, log = WARN, now = Date.now, of = null, full = false, part = false, most = RUN_MOST, still = () => true }) {
   const HD = require('./journal-head.js'), closed = !mask && closedVault(dataDir), judge = mask || maskerOf(dataDir), turn = pacer(), J = OWN.joiner();
   const facts = { run, conv: who.conv, program: who.program, cwd: who.cwd || '', name: judge(String((of && of.name) || who.name || '')), ...(who.host ? { host: who.host } : {}), began: 0, at: 0, from: 0, to: 0, lines: 0, holes: 0, said: 0, ...(full ? { full } : {}), ...(part ? { part } : {}), ...(closed ? { shapes: true } : {}) };
   let rows = [], chars = 0, bytes = 0;
@@ -187,7 +187,7 @@ async function write({ dir, final, source, end, who, run, dataDir, id, mask = nu
   };
   await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
   for (const n of await fs.promises.readdir(dir)) if (n.endsWith('.tmp') && !n.endsWith(OURS)) await fs.promises.rm(path.join(dir, n), { force: true });   // what a hub that was killed in here left (not this one's: a late keep may stand beside this one)
-  const wrote = await FC.renameSyncedStreamed(`${final}.${++nth}${OURS}`, final, { fill, last: () => facts.said > 0 || (part && facts.lines > 0), mode: 0o600, where: 'the lines kept of a conversation', say: log });
+  const wrote = await FC.renameSyncedStreamed(`${final}.${++nth}${OURS}`, final, { fill, last: () => still() && (facts.said > 0 || (part && facts.lines > 0)), onRenamed: () => { tableOf(dataDir).shapes.delete(final); }, mode: 0o600, where: 'the lines kept of a conversation', say: log });
   if (!wrote) { await fs.promises.rmdir(dir).catch(() => { }); return { kept: false, why: 'nothing-said' }; }   // (rmdir: only an empty folder)
   if (facts.holes || facts.from > 1) log(`[own-lines] ${id}: ${facts.holes + Math.max(0, facts.from - 1)} line(s) of its agent stood in none of its files when they were kept`);
   noteRun(dataDir, dir, { ...facts, file: final }); await folderSynced(dir, log);
@@ -286,14 +286,14 @@ function rowsBeside(dataDir, program, rows, activeSessions) {
   for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === program) for (const id of [s.backendSessionId, s.claudeSessionId]) if (id) has.add(id);
   return [...tableOf(dataDir).rows.values()].filter((r) => r.program === program && !has.has(r.conv)).map((r) => ({ backend: program, backendSessionId: r.conv, sessionId: r.conv, cwd: r.cwd || '', startedAt: r.at, status: 'stopped', name: r.name || '', ownLines: true, ...(r.copy ? { ownCopy: true } : {}), ...(r.host ? { host: r.host } : {}), webuiId: null, webuiName: null, webuiMode: null }));
 }
-/** a run that was judged while the vault was closed is judged again now that it is open: from its own file, over it. One behind the other, each behind every keep that waits; one that fails ends it for AGAIN_MS */
+/** a run that was judged while the vault was closed is judged again now that it is open: from its own file, over it. One behind the other, each behind every keep that waits; one that fails ends it for AGAIN_MS. One that took so long that a newer keep of that very run went past it is let go as it would take its name (`still`) */
 function tidy(dataDir, log = WARN) {
   const T = tableOf(dataDir);
   if (T.anew || !T.shapes.size || Date.now() < T.again || closedVault(dataDir)) return;
   T.anew = (async () => {
     for (const [file, f] of [...T.shapes]) {
       if (closedVault(dataDir)) return;
-      const key = `tidy ${file}`, p = inLine(() => (T.shapes.get(file) === f ? write({ dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true, part: f.part === true, ...(OWN.isCopy(f.run) ? { most: Infinity } : {}) }) : null), ANEW, key);
+      const key = `tidy ${file}`, still = () => T.shapes.get(file) === f, p = inLine(() => (still() ? write({ still, dir: f.dir, final: file, source: () => pagesOf(file), end: f.to ? { run: f.run, n: f.to } : null, who: f, run: f.run, dataDir, id: 'a kept run', log, full: f.full === true, part: f.part === true, ...(OWN.isCopy(f.run) ? { most: Infinity } : {}) }) : null), ANEW, key);
       going.set(key, { p: p.catch(() => null), id: f.run, dir: f.dir, of: { backend: f.program, backendSessionId: f.conv } }); try { await p; } finally { going.delete(key); }   // (a deletion waits for it, as for a keep)
     }
   })().catch((e) => { T.again = Date.now() + AGAIN_MS; log(`[own-lines] a kept run could not be judged again (${(e && e.code) || 'an error'})`); }).finally(() => { T.anew = null; });
