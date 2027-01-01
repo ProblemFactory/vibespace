@@ -62,7 +62,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   const W = () => writer || require('../store-writer.js').storeWriter();
   const queues = new Map(), bornAt = now(), life = bornAt.toString(36);
   const lefts = new Map(), firstHere = new Map(); let found = null, reading = null;   // conversation → its turns that were left open · …→ when its first turn in this life began · what the hubs before left
-  const takenUp = new Map(), went = new WeakMap(), due = new Map();   // conversation → the chat that a start took up again · …one that is gone since: by itself? · conversations whose program was found gone, not judged yet
+  const takenUp = new Map(), went = new WeakMap(), due = new Map();   // conversation → the chats that a start took up again (two cards may stand for one: the second is taken off) · …one that is gone since: by itself? · conversations whose program was found gone, not judged yet
   const mem = new WeakMap(), openNow = new Set();   // session → what this hub life knows of it · the conversations with an open turn (their lines may not be written yet)
   let n = 0, faults = 0;
   const newId = () => `${life}-${(++n).toString(36)}`;
@@ -265,8 +265,9 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   /** the conversation is over: what ran was cut. `itself`: nobody asked for that, its program went in the middle of a turn */
   function gone(session, { itself = false } = {}) {
     try {
-      if (!session) return; went.set(session, itself); if (takenUp.get(sidOf(session)) === session) takenUp.delete(sidOf(session));
-      const m = mem.get(session); if (!m) return; const b = m.before; m.before = null;
+      if (!session) return; went.set(session, itself); const sid = String(sidOf(session)), others = takenUp.get(sid); if (others && others.delete(session) && !others.size) takenUp.delete(sid);
+      const m = mem.get(session); if (!m) return; let b = m.before; m.before = null; const other = b && others ? [...others].at(-1) : null;
+      if (other && !memOf(other).open && !memOf(other).before) { memOf(other).before = b; b = null; }   // (a second card of a conversation that goes on in the other one: its turn is that one's)
       if (m.open) return close(session, m, 'cut', null, itself && !m.open.term);
       if (b && !b.ran && !runsThere(session)) { m.before = b; return overUnseen(m); }   // (nobody ever said whether it still ran: that it was cut is not known)
       if (b) { put(L.endLine({ t: b.t, at: now(), end: 'cut', left: itself })); if (itself) note(b.sid, { at: b.at, till: now() }); }
@@ -302,13 +303,13 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   const settle = (sid, session) => { if (sid) reading = looked().then((r) => {
     const x = r.open.get(String(sid)); if (!x || (!session && takenUp.has(String(sid)))) return; r.open.delete(String(sid)); const say = (more) => put(L.endLine({ t: x.t, at: now(), seen: Math.max(x.at, r.seen), ...more }));
     if (firstHere.has(x.sid)) return say({ end: 'done', unseen: true });
-    if (session && went.has(session)) { if (!went.get(session)) return say({ end: 'cut' }); session = null; }   // (it went before this was asked)
+    if (session && went.has(session)) { const other = [...(takenUp.get(String(sid)) || [])].at(-1); if (!other && !went.get(session)) return say({ end: 'cut' }); session = other || null; }   // (it went before this was asked)
     if (session && (runsThere(session) || !spoke(session))) { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen), ran: runsThere(session) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one. `ran`: that it runs is known; where nobody has said so yet it may, and its own end, or its next turn, tells)
     if (session) return say({ end: 'done', unseen: true });
     if (r.settles) { say({ end: 'cut', left: true }); note(x.sid, { at: x.at, till: now() }); }
   }).catch(fault); };
   /** a conversation is taken up again by a start of the hub, and its state is read */
-  const back = (session) => { const sid = session && turnKnown(session) ? sidOf(session) : null; if (sid) { takenUp.set(String(sid), session); settle(sid, session); } };
+  const back = (session) => { const sid = session && turnKnown(session) ? sidOf(session) : null; if (sid) { const k = String(sid); if (!takenUp.has(k)) takenUp.set(k, new Set()); takenUp.get(k).add(session); settle(sid, session); } };
   /** …or its program was found gone */
   const goneBefore = (sid) => { if (!sid || due.has(String(sid))) return; const t = later(() => { due.delete(String(sid)); settle(sid, null); }, GONE_MS); t?.unref?.(); due.set(String(sid), t); };
   /** THE TURNS OF A CONVERSATION THAT WERE LEFT OPEN, from memory: [{ at: when it began, till: when that was known, next?: when its next turn began }], the oldest first. The first question of a life reads the log, and has its answer a moment later */
