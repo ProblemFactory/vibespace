@@ -72,7 +72,8 @@ let childA;
   const r = await h.ready;
   childA = r.pid; born(childA);
   check('pipe child spawned (fresh)', !r.existing && childA > 0, JSON.stringify(r));
-  await until(() => { try { return !fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').includes('sh'); } catch { return false; } }, 3000);
+  // (right at an exec the kernel shows an EMPTY command line, for as long as it lays the new one: «no sh in it» is true of that one too — the one red of 2.369.469's own public run)
+  await until(() => { try { return fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').startsWith('sleep'); } catch { return false; } }, 3000, 25);
   let cmdline = ''; try { cmdline = fs.readFileSync(`/proc/${childA}/cmdline`, 'utf8').replace(/\0/g, ' ').trim(); } catch { }
   check('child exec\'d away from argv0 (cmdline lacks "sh")', verdictOf(cmdline.startsWith('sleep')), cmdline);
   await until(() => { try { return !!JSON.parse(fs.readFileSync(sessFile('adopt-a', '.json'), 'utf8')).childPid; } catch { return false; } }, 10000);   // its number is written behind the answer (row B-a89e)
