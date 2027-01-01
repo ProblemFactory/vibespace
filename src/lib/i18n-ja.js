@@ -22144,6 +22144,8 @@ export default {
   "1 machine": "1 台",
   "spent": "使った額",
   "{n} to update": "{n} 台に新しい版",
+  "{n} machines to update": "{n} 台に新しい版",
+  "1 machine to update": "1 台に新しい版",
   "update": "新しい版",
   "{n} machines": "{n} 台",
   "Reset early, {n} left": "早めにリセット（残り {n}）",

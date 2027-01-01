@@ -4643,7 +4643,7 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 :is(.prog-chip, .prog-many) em.is-run { color: var(--accent); }
 :is(.prog-chip, .prog-many) em.is-run svg { animation: usage-refresh-spin 1.2s linear infinite; }
 :is(.prog-chip, .prog-many) em.is-new svg { font-size: 11px; }
-.prog-many b { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; } .prog-many em.is-new { gap: 2px; } .prog-many em.is-new > span { font-size: 11px; line-height: 16px; }
+.prog-many b { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; } .prog-many em.is-new { gap: 2px; } .prog-many em.is-new > span { font-size: 11px; line-height: 16px; } .prog-many em.is-new > .is-whole { display: none; }
 :is(.prog-chip, .prog-many):hover { border-color: var(--accent); color: var(--text); }
 .prog-card .prog-lack { margin-left: -4px; color: var(--text-dim); font-size: 13px; }
 .prog-many, .prog-chips[data-n]:not([data-n="1"], [data-n="2"], [data-n="3"], [data-n="4"]) > :is(.prog-chip, .prog-lack) { display: none; }
@@ -4932,9 +4932,12 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .prog-head { grid-template-columns: 14px max-content max-content minmax(0, max-content) minmax(0, 1fr) auto; column-gap: 4px; grid-template-rows: 26px 24px; }
   .prog-id > .prog-mark { width: 14px; height: 14px; }
   .prog-id > b { font-size: 12px; font-weight: 600; }
-  /* (the second line of the head: how many can serve, that a newer version is known, and «refresh usage»; on how many machines it is, a press further) */
-  .prog-many > :is(b, small), .prog-many:not(:has(> em)), .prog-many em.is-new > svg, .agents-refresh-all:has(> .acct-icon-say) > svg { display: none; } .prog-head .agents-refresh-all.agents-refresh-all { padding: 0; }
-  .prog-id > b { grid-area: 1 / 2 / auto / 4; } .prog-acts { grid-area: 1 / 2 / auto / -1; justify-self: end; } .prog-can { overflow: visible; } .prog-id > .agents-refresh-all { min-width: 0; max-width: 100%; overflow: hidden; } .agents-refresh-all > .acct-icon-say { overflow: hidden; text-overflow: ellipsis; }
+  /* (the second line of the head: how many can serve, and «refresh usage»; on how many machines it is, a press further. That a newer version is known has the third, with what it counts: between the two it stood as «2 to update», and nobody who saw the page for the first time could say of what) */
+  .prog-many > :is(b, small), .prog-many:not(:has(> em)), .prog-many em.is-new > svg, .prog-many em.is-new > span { display: none; } .prog-many em.is-new > .is-whole { display: inline; } .prog-head .agents-refresh-all.agents-refresh-all { padding: 0; }
+  .prog-head:has(.prog-fold):has(.prog-many > em.is-new) { grid-template-rows: 26px 24px 22px; } .prog-head:has(.prog-fold) .prog-chips:has(> .prog-many > em.is-new) { grid-area: 3 / 2 / auto / -1; }
+  /* («Refresh usage» stands in its words where the line has room for them, whole, and by its icon where it has not. --before, --asks: what stands before it and what its words take, program-cards.js) */
+  .prog-head .agents-refresh-all:has(> .acct-icon-say) { gap: 0; } .agents-refresh-all:has(> .acct-icon-say) > svg { max-width: clamp(0px, (var(--before, 0px) + var(--asks, 0px) - 100cqi - .98px) * 999, 14px); }
+  .prog-id > b { grid-area: 1 / 2 / auto / 4; } .prog-acts { grid-area: 1 / 2 / auto / -1; justify-self: end; } .prog-can { overflow: visible; } .prog-id > .agents-refresh-all { min-width: 0; max-width: 100%; overflow: hidden; } .agents-refresh-all > .acct-icon-say { max-width: clamp(0px, (100cqi - var(--before, 0px) - var(--asks, 0px) + 1px) * 999, 999px); overflow: hidden; }
   .prog-acts .acct-icon:not(.acct-add) { width: 22px; } .prog-acts .acct-add { padding: 0 3px; }
   /* (no room for its words beside the program's name: they go whole, the plus stays. --taken: how far the name reaches, program-cards.js; the line under it has its own columns, and by theirs the presses had less room than there is. «Install» is the word itself: there the icon goes, for the row runs backwards and the word is its first thing) */
   .prog-acts { min-width: 0; max-width: calc(100cqi - var(--taken, 96px) - 3px); } .prog-acts > :not(.acct-add, .prog-install) { flex: none; } .prog-acts .acct-add { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; min-width: 18px; overflow: hidden; } .prog-acts .acct-add > svg { flex: none; min-height: 100%; } .prog-acts .acct-add > .acct-icon-say { flex: none; display: flex; align-items: center; height: 100%; }
@@ -5034,11 +5037,11 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
   .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) { --signs: var(--signs-low, 0px) !important; --icon: 14px; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > svg { display: block; } .acct-key-row:not(.is-open) > .acct-flags:has(.acct-flag:not([data-f="reset"]) ~ .acct-flag:not([data-f="reset"])) .has-small > b { display: none; } }
 @container prog (max-width: 199.98px) { .acct-key-row:not(.is-open) .acct-more > :not(.acct-note-door), .acct-key-row:not(.is-open) .acct-flag ~ .acct-flag ~ .acct-flag { display: none; }
   .acct-key-row.is-plain:not(.is-open):has(> :is(.acct-asks, .acct-answered)) > .acct-flags { margin-right: 0; } }
-/* (at the narrowest the count has no room in the second line of a head that asks for figures, and no hole is left where it stood) */
-@container prog (max-width: 177.98px) { .prog-head { column-gap: 3px; } .prog-head:has(.agents-refresh-all) .prog-can { display: none; }
+/* (at the narrowest the count has no room beside an icon that says what a program wants, in a head that asks for figures, and no hole is left where it stood) */
+@container prog (max-width: 177.98px) { .prog-head { column-gap: 3px; } .prog-head:has(.agents-refresh-all):has(.prog-many > em):not(:has(.prog-many > em.is-new)) .prog-can { display: none; }
   /* (nor have the words of a sign-in that ends: its door stands for them, as it does beside «Sign in») */
   .acct-key-row:not(.is-open) .acct-flag.has-small > svg { display: block; } .acct-key-row:not(.is-open) .acct-flag.has-small > b { display: none; } .acct-key-row:not(.is-open) > .acct-flags { --signs: var(--signs-low, 0px) !important; --icon: 14px; } .acct-key-row:not(.is-open) .acct-flag[data-f="coin"] > b { font-size: 10px; letter-spacing: -.3px; } .acct-key-row:not(.is-open) > .acct-flags.acct-flags:has([data-f="coin"]) { min-width: 53px; }
-  .prog-acts .prog-install:not(.is-word) > span, .agents-refresh-all > .acct-icon-say { display: none; } .agents-refresh-all.agents-refresh-all > svg { display: block; } }
+  .prog-acts .prog-install:not(.is-word) > span { display: none; } }
 /* THE PANEL AT ITS NARROWEST (under some 217 px): the same things. «Ask for the figures» stands in the second line of its head, in the place of today's sum; of an open line each ring stands over its figure, still three abreast */
 @container prog (max-width: 157.98px) {
   .prog-many { gap: 2px; } .prog-many:has(> em ~ em) > svg { display: none; } .prog-head .acct-icon.prog-ver { gap: 1px; padding: 0 1px; margin-left: -1px; }
@@ -5078,6 +5081,7 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
     .prog-card > * { --dot: 14px; --act: 32px; } .acct-key-row:not(.is-open) { min-height: 44px; } .acct-key-row.is-noted:not(.is-open) { --line: 32px; --note-b: 5px; min-height: 48px; } .acct-key-row.is-noted:not(.is-open) > .acct-open.acct-open { height: var(--line); } .acct-key-row.is-open { padding-top: 10px; } .acct-key-row.is-open > .acct-open.acct-open { height: 36px; } .acct-key-row:not(.is-open) .acct-back > .acct-donut-eta { font-size: 12px; }
     .acct-key-row:not(.is-open, .is-noted):has(> :is(.acct-asks, .acct-answered)) { padding-top: 10px; } .acct-open { left: -9px; width: 10px; height: 44px; background: none; color: var(--text-dim); font-size: 9px; opacity: 1; }   /* (no pointer to ask: the arrow stands before the icon, in the card's own margin, and goes by under the head as the line does) */
     .prog-head { box-shadow: -8px 0 0 var(--hole); } .prog-acts .acct-add { min-width: 36px; }
+    .prog-head:has(.prog-fold):has(.prog-many > em.is-new) { grid-template-rows: 36px 26px 30px; }
   }
   @container prog (max-width: 499.98px) {
     .prog-head:has(.prog-fold, .prog-here:not(:empty), .prog-chips) { grid-template-rows: 36px 26px; } .prog-head :is(.prog-fold, .prog-many, .acct-icon.prog-ver)::before { top: -2px; height: 34px; transform: translateX(-50%); } .prog-head .prog-fold::before { transform: none; }   /* (what lies under the name reaches down, not up into it) */
@@ -5107,7 +5111,7 @@ button.pool-now { cursor: pointer; } button.pool-now:hover { color: var(--text);
 /* THE STRIP OVER THE CARDS (src/lib/account-money-view.js): how many subscriptions can be used now, a press that goes to those that cannot; at the right the door to the Usage window */
 .acct-strip { flex: none; }
 .figs { display: flex; align-items: center; gap: 12px; min-height: 30px; padding: 0 2px; font-variant-numeric: tabular-nums; }
-.fig { min-width: 0; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; }
+.fig { min-width: 0; color: var(--text-secondary); font-size: 13px; line-height: 18px; text-align: left; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }   /* (of two lines: no word of Chinese is parted, and no one sign stands alone in the second) */
 .fig > b { font-size: 15px; font-weight: 600; color: var(--text); }
 button.fig, .figs-door { position: relative; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; cursor: pointer; }
 button.fig::before, .figs-door::before { content: ''; position: absolute; inset: -8px -6px; }   /* (more to hit than is drawn) */

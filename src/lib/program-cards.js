@@ -274,6 +274,12 @@ function takenByName(head) {
   const w = `${Math.ceil(at.width && name.width ? (Math.max(name.right, beside) - at.left) / uiScale() : 18 + wordsWide(b.textContent, 12))}px`; if (head.style.getPropertyValue('--taken') !== w) head.style.setProperty('--taken', w);
 }
 
+/** WHAT «Refresh usage» HAS in the second line of a folded head: how much stands before it there (the arrow, how many can serve, the icons that say what the program wants) and how much its words take. They stand there whole, or its icon does (--before, --asks) */
+function askRoom(head) {
+  const say = head && head.style && head.querySelector('.agents-refresh-all > .acct-icon-say'); if (!say) return; const px = (e) => (e ? Math.ceil(wordsWide(e.textContent, parseFloat(getComputedStyle(e).fontSize) || 11)) : 0), wants = [...head.querySelectorAll('.prog-many > em')];
+  for (const [v, n] of [['--before', 26 + px(head.querySelector('.prog-can')) + (wants.some((e) => e.classList.contains('is-new')) ? 0 : 18 * wants.length)], ['--asks', px(say)]]) if (head.style.getPropertyValue(v) !== `${n}px`) head.style.setProperty(v, `${n}px`);
+}
+
 /** what the cards say beside their rings, from what the page has read: at each poll, patched in place */
 export function drawProgramFacts(app, { unread, held, now = Date.now(), root = document } = {}) {
   const list = app._accounts || {}, blind = list.held || (list.answered !== true && !(list.accounts || []).length), lines = blind ? [] : linesOf(app, now, unread, held), by = new Map(lines.map((l) => [l.id, l])), live = ((app.sidebar || {})._webuiSessions) || [];
@@ -288,7 +294,7 @@ export function drawProgramFacts(app, { unread, held, now = Date.now(), root = d
       for (const el of row.querySelectorAll('.acct-convs')) { set(el, its.length ? `${UI_ICONS.robot}<b>${its.length}</b>` : ''); tip(el, w); el.setAttribute('aria-label', w); el.setAttribute('aria-haspopup', 'menu'); el.hidden = !its.length; el.__open = (at = el) => convsMenu(app, at, its); }   // (the sign of an agent, as in the rail. A speech bubble over a line of the person's own words was read as the number of the notes: three readers of three)
     }
     const its = [...card.querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => by.get(r.dataset.machine ? `${r.dataset.machine}:${card.dataset.program}` : r.dataset.id)).filter((l) => l && l.backend === card.dataset.program), can = card.querySelector('.prog-can'), n = its.length, ok = its.filter(canServe).length;
-    say(can, n ? usable(ok, n) : ''); tip(can, n ? t('{ok} of {n} subscriptions can serve now', { ok, n }) : '');
+    say(can, n ? usable(ok, n) : ''); tip(can, n ? t('{ok} of {n} subscriptions can serve now', { ok, n }) : ''); askRoom(card.querySelector('.prog-head'));
     for (const row of card.querySelectorAll('.acct-pool-row')) {
       const p = (list.accounts || []).find((a) => a.id === row.dataset.id); if (!p) continue;
       const here = [...row.closest('.acct-list').querySelectorAll('.acct-key-row:not([data-pooled])')].map((r) => r.dataset.id), its = memberIdsOf(p, list.accounts).map((id) => by.get(id)).filter(Boolean), ok = its.filter(canServe).length;
@@ -354,7 +360,7 @@ export function machineChips(its, { open, lack = [], label = '', busy = '' }) {
   if (lack.length) box.append(iconButton({ icon: UI_ICONS.download, say: lack.length === 1 ? t('not on {names}', { names: lack[0] }) : t('{n} without it', { n: lack.length }), tip: t('Install {program} on another machine: {names}', { program: label, names: lack.join(' / ') }), cls: 'prog-lack', act: open }));
   const vers = [...new Set(its.map((x) => x.ver || '?'))], one = document.createElement('button'), old = its.filter((x) => x.newer), all = [...its.map(words), ...(busy ? [busy] : []), ...(lack.length ? [t('not on {names}', { names: lack.join(' / ') })] : [])];
   one.type = 'button'; one.className = 'prog-many'; one.title = all.join('\n'); one.setAttribute('aria-label', all.join(', ')); one.setAttribute('aria-haspopup', 'dialog');
-  one.innerHTML = (vers.length === 1 && !lack.length ? `<small>${escHtml(vers[0])}</small>` : `<b>${escHtml(its.length === 1 ? t('1 machine') : t('{n} machines', { n: its.length }))}</b>`) + (old.length ? up(old[0]).replace('</em>', `<span>${escHtml(its.length === 1 ? t('update') : t('{n} to update', { n: old.length }))}</span></em>`) : '') + (its.some((x) => x.signIn) ? `<em>${UI_ICONS.signIn}</em>` : '') + (its.some((x) => x.hook) ? `<em>${UI_ICONS.layers}</em>` : '') + turns; one.onclick = () => open(one);
+  one.innerHTML = (vers.length === 1 && !lack.length ? `<small>${escHtml(vers[0])}</small>` : `<b>${escHtml(its.length === 1 ? t('1 machine') : t('{n} machines', { n: its.length }))}</b>`) + (old.length ? up(old[0]).replace('</em>', `<span>${escHtml(its.length === 1 ? t('update') : t('{n} to update', { n: old.length }))}</span><span class="is-whole">${escHtml(its.length === 1 ? t('Update available') : old.length === 1 ? t('1 machine to update') : t('{n} machines to update', { n: old.length }))}</span></em>`) : '') + (its.some((x) => x.signIn) ? `<em>${UI_ICONS.signIn}</em>` : '') + (its.some((x) => x.hook) ? `<em>${UI_ICONS.layers}</em>` : '') + turns; one.onclick = () => open(one);
   box.append(one); return box;
 }
 /** …and the small popover a press on one opens: a row a machine, its version, and what there is to do. `its` = [{ m, ver, absent, away, where, acts: [element | null] }] */

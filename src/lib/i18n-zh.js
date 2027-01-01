@@ -22145,6 +22145,8 @@ export default {
   "1 machine": "1 台机器",
   "spent": "花了",
   "{n} to update": "{n} 台有新版",
+  "{n} machines to update": "{n} 台有新版",
+  "1 machine to update": "1 台有新版",
   "update": "有新版",
   "{n} machines": "{n} 台机器",
   "Reset early, {n} left": "提前清零，剩 {n} 次",
