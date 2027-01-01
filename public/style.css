@@ -2121,6 +2121,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .dialog-check-row input[type="checkbox"] { margin: 0; width: auto; justify-self: start; }
 .ns-third-tag { margin-left: 4px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 11px; }
 .dialog-check-hint { grid-column: 2; font-size: 11px; color: var(--text-dim); line-height: 1.4; }
+.dialog-check-hint.hidden { display: none; }
 /* …and the HIDE rule must out-rank BOTH of them. `.dialog label.hidden`
    (0,2,1) above is what actually hides every other dialog row, and the grid
    rule here ties it on specificity while coming LATER in the file — so the

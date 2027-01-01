@@ -8,11 +8,11 @@ import { whyNotWords, sayOf, doneWords } from './conversation-delete-words.js';
 
 /** the box, with its sentence under it, for the dialog's body → { el, on() }. A choice that nobody can make is not drawn: the sentence alone says why the file stays */
 function boxOf(box, program) {
-  const el = document.createElement('div'), row = document.createElement('label'), tick = document.createElement('input'), words = document.createElement('span'), off = document.createElement('p');
+  const el = document.createElement('div'), row = document.createElement('label'), tick = document.createElement('input'), words = document.createElement('span'), off = document.createElement(box.can ? 'span' : 'p');
   el.className = 'dialog-delete-own'; row.className = 'dialog-check-row'; tick.type = 'checkbox'; tick.checked = box.on;
-  words.textContent = t('Also delete this conversation in {program}', { program }); off.className = 'dialog-hint';
+  words.textContent = t('Also delete this conversation in {program}', { program }); off.className = box.can ? 'dialog-check-hint' : 'dialog-hint';   // (under the box's words, in line with them)
   const shown = () => { off.textContent = (tick.checked && box.can ? box.left : box.off) || ''; off.classList.toggle('hidden', !off.textContent); }; tick.addEventListener('change', shown); shown();
-  if (box.can) el.append(row); row.append(tick, words); el.append(off);
+  row.append(tick, words); if (box.can) { row.append(off); el.append(row); } else el.append(off);
   return { el, on: () => box.can && tick.checked };
 }
 const ask = async (url, opts) => { try { const res = await fetch(url, askInit(opts)); return await res.json(); } catch { return null; } };

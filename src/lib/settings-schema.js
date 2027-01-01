@@ -538,8 +538,8 @@ const SETTINGS_SCHEMA = {
   'history.keepCopies': {   // row B-333c: read by src/server/conversation-record.js alone, live, at each making
     type: 'boolean', default: true,
     label: t('Keep a copy of Claude and Codex conversations'),
-    description: t("Claude and Codex may remove the files of old conversations. With this on, VibeSpace keeps a copy after every answer, and you can still read the conversation here. Off makes no more copies; the ones that are there stay."),
-    details: [t('Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.'), t("Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation.")],
+    description: t("Claude and Codex may remove old conversations. With this on, VibeSpace keeps one copy of each, renewed after every answer, and you can still read it here. Off makes and renews no more; the copies that are there stay."),
+    details: [t('Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.'), t("Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation."), t('Conversations with other agents are always kept, whatever you set here.')],
     category: t('Chat'), liveApply: true,
   },
   'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live: at each pass, and for whoever asks its mayCut (an older page, the walk behind an answer: src/server/short-load.js)
