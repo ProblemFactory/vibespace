@@ -71,6 +71,9 @@ const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(se
 const waits = []; let going = false, reading = 0, heardAt = -Infinity, closed = false;
 const next = () => { if (!waits.length) { going = false; return; } const [one] = waits.splice(Math.max(0, waits.findIndex((w) => shownNow(w.session))), 1); let more = false; reading++; try { more = one.piece() === true; } catch (e) { console.warn(`[heard] a piece was not heard to its end (${(e && (e.code || e.name)) || 'an error'})`); try { one.fell?.(); } catch { /* said above */ } } finally { reading--; heardAt = performance.now(); } if (more) waits.push(one); if (waits.length) setImmediate(next); else going = false; };
 const inTurn = (piece, session = null, fell = null) => { if (closed) return; waits.push({ piece, session, fell }); if (!going) { going = true; setImmediate(next); } };
+/** …and what is heard with no wait, as a chat is taken up: one piece of text a turn of the loop too, for all that are taken up in it (a start attaches several at once). `room(n)` → may `n` characters more be heard now; what there is no room for goes in the line */
+let taken = 0;
+const room = (n) => { if (taken && taken + n > H.SLICE) return false; if (!taken) setImmediate(() => { taken = 0; }); taken += Math.max(1, n); return true; };
 /** …what follows from it writes, and behind a start many chats have that at one moment: `turnOf(session)` → null: it is its turn, now (nobody waits, and none had it in this turn of the loop) · a promise, kept when it is. Whoever waited looks anew at what it is about to do */
 let lent = false;
 const turnOf = (session) => { if (!going && !lent && !closed) { lent = true; setImmediate(() => { lent = false; }); return null; } return new Promise((go) => inTurn(() => { go(); }, session)); };
@@ -82,4 +85,4 @@ function requestHeard(session, msg, { sub = false, now = Date.now() } = {}) { if
 /** whose stretch is heard in pieces, and not to its end yet: `onceHeard(session, run)` runs at its end, at once where nothing waits. What became of it meanwhile is known then */
 const pieces = new WeakMap(), inPieces = (session) => { if (!pieces.has(session)) pieces.set(session, []); }, allHeard = (session) => { const l = pieces.get(session) || []; pieces.delete(session); for (const f of l) f(); };
 const onceHeard = (session, run) => new Promise((res, rej) => { const f = () => { try { res(run()); } catch (e) { rej(e); } }, l = pieces.get(session); if (l) l.push(f); else f(); });
-module.exports = { create, configure: (o) => { closed = false; return (shared = create(o)); }, current: () => shared, lost, goesOn, standing, meanwhile, fromFile, inTurn, turnOf, toldLater, requestHeard, inPieces, allHeard, onceHeard, SOON_MS, TELL_MS };
+module.exports = { create, configure: (o) => { closed = false; return (shared = create(o)); }, current: () => shared, lost, goesOn, standing, meanwhile, fromFile, inTurn, room, turnOf, toldLater, requestHeard, inPieces, allHeard, onceHeard, SOON_MS, TELL_MS };

@@ -487,9 +487,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) { waitTurn(left - 1); lookForAnswer(); } else openGate(`${notHad()} in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
       if (gate.timer.unref) gate.timer.unref();
     };
-    gate.wait = () => waitTurn(FENCE_WAIT_TURNS); if (!caught || catchUp.text.length <= HM.SLICE) gate.wait();   // (a long catch-up: counted from its end)
+    gate.wait = () => waitTurn(FENCE_WAIT_TURNS); if (!caught || session.mode !== 'chat') gate.wait();   // (a chat's catch-up: counted from its end)
     try { ptyProcess.onExit(() => openGate(null, { exit: true })); } catch { }   // r5852 (2): an exit before the fence reads the file once more
   }
+  const halfLeaves = () => { if (gate && !gate.open && fence.answers && fence.rb.partial && session.buffer.endsWith(fence.rb.partial)) session.buffer = session.buffer.slice(0, session.buffer.length - fence.rb.partial.length); };   // (below; and once more where the catch-up waited for its turn)
   if (caught) {
     if (session.mode === 'chat') {
       if (catchUp.drop && session.buffer.endsWith(catchUp.drop)) session.buffer = session.buffer.slice(0, session.buffer.length - catchUp.drop.length);
@@ -497,10 +498,10 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const feed = (text) => { for (const cb of caught) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's catch-up: a consumer threw (${e && e.message})`); } } };
       // ITS LAST TURN, IF IT ENDED WHILE NOBODY LISTENED, is how it stands now, however long ago that was (src/heard-marks.js standing)
       const parts = HM.standing(catchUp.text).flatMap((text, i) => HM.slices(text, gate ? undefined : Infinity).map((t) => [t, i === 1])), hear = ([text, stands]) => { if (stands) HEARD.standing.add(session); try { HEARD.fromFile(session, () => feed(text)); } finally { HEARD.standing.delete(session); session._lastPtyDataAt = lastAt; } };   // (the stamp: the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone)
-      // A LONG ONE IN PIECES, one a turn of the loop whoever it is for (./heard-marks.js inTurn), and what comes live waits behind them all: a start hears many chats, and none of them may hold it, nor all of them together. Who cannot wait (an end, the fence's answer) has the rest at once
-      let size = 0; while (parts.length && (!gate || gate.open || size + parts[0][0].length <= HM.SLICE || !size)) { size += parts[0][0].length; hear(parts.shift()); }
+      // A LONG ONE IN PIECES, one a turn of the loop whoever it is for (./heard-marks.js inTurn), and what comes live waits behind them all: a start hears many chats, and none of them may hold it, nor all of them together. Who cannot wait (an end, the fence's answer) has the rest at once. What there is room for in this turn of the loop is heard now (`room`), so a short one is over as its chat is taken up
+      while (parts.length && (!gate || gate.open || HEARD.room(parts[0][0].length))) hear(parts.shift());
       if (parts.length) {
-        HEARD.inPieces(session); const ready = () => { gate.rest = null; HEARD.allHeard(session); if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
+        HEARD.inPieces(session); const ready = () => { gate.rest = null; HEARD.allHeard(session); if (gate.open) return; halfLeaves(); gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
         gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); HEARD.allHeard(session); };
         HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return false; } hear(parts.shift()); if (parts.length) return true; ready(); return false; }, session, () => { gate.rest?.(); ready(); });
       } else if (gate && !gate.open && !gate.timer) gate.wait();
@@ -508,7 +509,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   }
   // B-54e3: an older wrapper's gate holds for about a second, and a person's send in it goes into the ring at once: the read's half line leaves
   // NOW, or the send stood glued to it and was no record. The file gives that line back whole, or its rest never comes
-  if (gate && !gate.open && fence.answers && fence.rb.partial && session.buffer.endsWith(fence.rb.partial)) session.buffer = session.buffer.slice(0, session.buffer.length - fence.rb.partial.length);
+  halfLeaves();
   // B-54e3 (主开发 r15132): this attach joined a wrapper that spoke before it and says no fence — what it said between its last write and the
   // connect is in no ring of this hub life. The place is marked, after the catch-up's text and before the pty's first byte: nothing past it
   // enters the kept head while the wrapper's own file still holds that hole (journal-head noteHole; a ring with no kept head has no mark).
