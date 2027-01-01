@@ -91,6 +91,8 @@ function saidOf(output) {
   const head = HEAD.exec(texts[0] || ''); if (head) { texts[0] = texts[0].slice(head[0].length); return { how: head[2] ? 'running' : head[1], cell: head[2] || null, texts, pictures }; }
   return /^(?:Wall time:? [^\n]*\n)?aborted by user\b/.test(texts[0] || '') ? { how: 'cut', cell: null, texts: [], pictures } : { how: null, cell: null, texts, pictures };
 }
+/** an end that tells nothing: the person stopped it, or it printed nothing */
+const saysNothing = (output) => { const r = saidOf(output); return !!r && !r.pictures && (r.how === 'cut' || (r.how === 'completed' && r.texts.every((t) => !t.trim()))); };
 const blockOf = (card) => (card.content && card.content[0]) || {};
 const LINES = new WeakMap();   // the block of a card → the lines of its output (an edit makes another block)
 const linesOf = (card) => { const b = blockOf(card); let s = LINES.get(b); if (!s) LINES.set(b, s = new Set(str(b.output).split('\n').map((l) => l.trim()))); return s; };
@@ -154,4 +156,4 @@ class Scripts {
   }
 }
 
-module.exports = { isInner, joined, commandOf, changeOf, namesOf, saidOf, stands, Scripts };
+module.exports = { isInner, joined, commandOf, changeOf, namesOf, saidOf, saysNothing, stands, Scripts };

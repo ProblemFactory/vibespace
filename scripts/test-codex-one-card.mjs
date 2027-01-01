@@ -49,7 +49,7 @@ function talk(fn) {
     change: (id, changes, list, a, b, { status = 'completed', lined = true } = {}) => { const it = { type: 'fileChange', id: `exec-${id}`, changes: list }; at(a); W.began({ ...it, status: 'inProgress' }); at(b); W.ended({ ...it, status }); if (lined) line({ type: 'FileChange', id: `exec-${id}`, changes, status, stdout: 'Success. Updated the following files:\nA /home/u/proj/new.md\n', stderr: '' }, a, b); },
     line, put, both,
     says: (text, ms) => both('response_item', { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] }, ms),
-    ends: (ms, type = 'task_complete') => both('event_msg', { type, turn_id: 't1' }, ms),
+    ends: (ms, type = 'task_complete') => both('event_msg', { type, turn_id: 't1' }, ms), next: (ms) => both('event_msg', { type: 'task_started', turn_id: 't2' }, ms),
   };
   fn(api); const byTime = (l) => l.map((r, i) => [r, i]).sort(([a, i], [b, j]) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || i - j).map(([r]) => structuredClone(r)); return { file: byTime(file), ring: byTime(ring) };
 }
@@ -133,6 +133,14 @@ console.log('④ one that outlives its script');
 {
   const w = talk((a) => { a.begins(); a.script('call_1', LS, 1000); a.script('call_2', 'text((await tools.exec_command({cmd:"ls \\"b c\\""})).output);', 1001); a.command('p2', 'ls "b c"', "/usr/bin/zsh -lc 'ls \"b c\"'", 'boat\n', 1050, 1090); a.command('p1', 'ls quay', LS_SAID, 'north\n', 1052, 1095); a.printed('call_2', ['boat\n'], 1100); a.printed('call_1', ['north\n'], 1101); a.ends(2000); }), f = names(shown(history(w.file)));
   ok(f.join() === 'exec-p1,exec-p2' && names(four(w).both).length === 2, 'two scripts at once: each command is its own script\'s, by its words', { f, both: names(four(w).both) });
+}
+
+{
+  // a turn that the person stopped: the program may write what came of the script when the next one runs already
+  const stop = (output) => talk((a) => { a.begins(); a.script('call_A', LS, 1000); a.command('a1', 'ls quay', LS_SAID, 'north\n', 1050, 1100, { status: 'failed' }); a.ends(1500, 'turn_aborted'); a.next(3000); if (output) a.put('response_item', { type: 'custom_tool_call_output', call_id: 'call_A', output }, 3001); a.says('Again.', 3500); a.put('event_msg', { type: 'task_complete', turn_id: 't2' }, 3600); });
+  const cut = stop('aborted by user after 0.5s'), never = stop(null), word = stop([{ type: 'input_text', text: 'Script completed\nWall time 0.1 seconds\nOutput:\n' }, { type: 'input_text', text: 'seven boats' }]), f = (w) => shown(history(w.file)).map((x) => (typeof x === 'string' ? x : x.id === 'call_A' ? x.out : x.id));
+  ok(agree(four(cut)) && same(f(cut), ['exec-a1', 'Again.']) && same(f(never), ['exec-a1', 'Again.']) && same(f(word).map((x) => x.split('\n').pop()), ['exec-a1', 'seven boats', 'Again.']), 'the end of a script that comes only in the next turn draws nothing where it says nothing; what it printed of its own is there', [f(cut), f(never), f(word)]);
+  const Unasked = byDrawer('this._lateEnds.delete(toolCallId) && ', 'false && ', 'late-ends-unasked'); ok(names(shown(history(cut.file, Unasked))).join() === 'exec-a1,call_A,Again.', 'RED (nobody remembers it): a card that says «aborted by user», and no more', names(shown(history(cut.file, Unasked))));
 }
 
 console.log('⑤ a file without those lines');

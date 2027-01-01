@@ -506,6 +506,7 @@ class CodexMessageManager extends MessageWindow {
     this.pendingToolCalls = new Map();
     this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
     this._scripts = new CODE.Scripts();   // the scripts of the turn that is read, and what each did (src/codex-code-mode.js); empty between two turns
+    this._lateEnds = new Set();           // the scripts whose card went with their turn and whose end had not come: a stopped turn's may come in the next one
     this._errorLine = null;               // the program's own `error` line, read a moment ago: { error, n: the cards drawn by then } (_failureOnEnd)
     this.toolCallMessageIds = new Map();
     this.pendingApprovals = new Map();
@@ -674,7 +675,10 @@ class CodexMessageManager extends MessageWindow {
   }
 
   /** the turn is over: what is known of a script whose end never came, and then nothing of any */
-  _scriptsRest(emit) { if (!emit) this._scriptsGo(this._scripts.rest()); this._scripts.over(); }
+  _scriptsRest(emit) {
+    if (!emit) { const gone = this._scripts.rest(); this._scriptsGo(gone); for (const s of gone) this._lateEnds.add(s.id); while (this._lateEnds.size > 64) this._lateEnds.delete(this._lateEnds.values().next().value); }
+    this._scripts.over();
+  }
 
   /** A rebuild closes reasoning streams too, and — if auto-continue
    *  messages were found — leaves the goal active. */
@@ -1797,6 +1801,7 @@ class CodexMessageManager extends MessageWindow {
     if (!toolCallId) return;
     this._cmdOpen.delete(toolCallId);   // r14303: its command ended
     const script = emit ? null : this._scripts.says(toolCallId, item.output, this._currentTs); if (script) { this._scriptsGo(script.gone); if (script.its.id === toolCallId && script.its.gone) return; }
+    else if (!emit && this._lateEnds.delete(toolCallId) && CODE.saysNothing(item.output)) return;
     // A collab call's output is either empty (send_message / followup_task) or
     // the spawned agent's PATH ({"task_name":"/root/water_research"}) — never
     // a message body. It enriches the row; it never becomes a card, and the
