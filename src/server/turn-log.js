@@ -20,14 +20,20 @@
  *
  * WHO WRITES INTO A RUNNING TURN is noted under it (`joined`), and pays nothing for it: the turn is its opener's. The doors know that words go into it, the program's word tells it of words that waited.
  *
+ * A TURN THAT RAN AS ITS HUB OR ITS PROGRAM WENT. In the log of a hub that went it has no end, whatever became of it: the program may have ended it while nobody listened. So the next hub asks whoever is there again (`back`: its
+ * conversation is taken up; `goneBefore`: its program was found gone) and says it: it runs on, and has its end when it ends; it is over, unseen; or it was LEFT OPEN, its program went in the middle of it. That last one, and a program
+ * that goes by itself while this hub looks on (`gone`, `itself`), is what `leftOpen` tells. Nothing is said where nobody can know: a machine that does not answer, a terminal (a stop there says nothing), what a hub before this rule left.
+ *
  * A line is held until its conversation's id, its opener and its first record are known, at the latest until the turn's end. It goes through THE ONE APPENDER (src/device-audit.js journal, the store writer's thread): nothing here waits for a disk.
  */
 const fs = require('fs');
 const path = require('path');
 const L = require('../turn-lines.js');
+const { turnOf, turnKnown } = require('./turn-facts.js');
 
 const CAUSES_MAX = 30, HELPERS_MAX = 300, PLACES_MAX = 60, CAUSE_KEEP_MS = 24 * 3600e3, HEAD = 160, LONG = 40, JOIN_MS = 10e3;   // JOIN_MS: a post that did not go is known by then
 const GOAL_DOOR = 'set-goal', REVIEW_DOOR = 'review-start';   // the ids of the two doors that ask for a turn and send no message (src/ws-handler.js)
+const LEFT_BACK_MS = 7 * L.DAY_MS, TAIL = 256 * 1024, LEFT_MAX = 50, GONE_MS = 5000;   // how far back a start reads what was left open, in pieces of so many bytes, and how many such turns of one conversation are kept · a program that was found gone is judged so much later: another one may have the conversation
 const LOOK_BACK_MS = 35 * L.DAY_MS;   // how far before an ask's beginning a turn may have started, or a helper's file have begun
 const SLICE = 4000;                   // lines, or requests, a turn of the loop
 
@@ -49,9 +55,11 @@ const sidOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
  * @param {(a: string, b: string) => boolean} [o.sameTeam]   are two conversations of one team?
  * @param {(text: string) => string} [o.mask]   a name as it may be kept (the secrets the hub knows, masked)
  */
-function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () => false, mask = (t) => t, usageHistory = null, writer = null, now = () => Date.now(), log = (m) => console.warn(m) }) {
+function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () => false, mask = (t) => t, usageHistory = null, writer = null, now = () => Date.now(), later = setTimeout, log = (m) => console.warn(m) }) {
   const W = () => writer || require('../store-writer.js').storeWriter();
-  const queues = new Map(), life = now().toString(36);
+  const queues = new Map(), bornAt = now(), life = bornAt.toString(36);
+  const lefts = new Map(), firstHere = new Map(); let found = null, reading = null;   // conversation → its turns that were left open · …→ when its first turn in this life began · what the hubs before left
+  const takenUp = new Map(), went = new WeakMap(), due = new Map();   // conversation → the chat that a start took up again · …one that is gone since: by itself? · conversations whose program was found gone, not judged yet
   const mem = new WeakMap(), openNow = new Set();   // session → what this hub life knows of it · the conversations with an open turn (their lines may not be written yet)
   let n = 0, faults = 0;
   const newId = () => `${life}-${(++n).toString(36)}`;
@@ -67,9 +75,9 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     queues.set(month, q);
     return q;
   }
-  const put = (line, before = '') => { queueOf(L.monthOf(line.at)).append(before + JSON.stringify(line) + '\n', { keep: true }); };
+  const put = (line, before = '', month = line.at) => { queueOf(L.monthOf(month)).append(before + JSON.stringify(line) + '\n', { keep: true }); };
 
-  const memOf = (s) => { let m = mem.get(s); if (!m) mem.set(s, m = { open: null, last: null, stopped: null, goal: null, due: null, tells: false, off: null, causes: [], helpers: new Map(), places: new Map(), names: new Map() }); return m; };
+  const memOf = (s) => { let m = mem.get(s); if (!m) mem.set(s, m = { open: null, before: null, last: null, stopped: null, goal: null, due: null, tells: false, off: null, causes: [], helpers: new Map(), places: new Map(), names: new Map() }); return m; };
   /** NOW, BY THE CLOCK OF THE PROGRAM'S MACHINE: the hub's, less how far behind it the freshest record came. Only for what no record of its own dates */
   const here = (m) => now() - ((m && m.off) || 0);
   /** MASKED WHOLE, then cut (src/turn-lines.js starter): a key that was cut first is no longer known for one */
@@ -118,7 +126,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     }
     const text = JSON.stringify(L.startLine({ t: o.t, sid: o.sid, at: o.at, by, of: o.of, h: o.h, w: o.w, place: o.place }));
     if (o.said === text) return;
-    o.said = text; put(JSON.parse(text));
+    o.said = text; put(JSON.parse(text)); if (!o.term) goesOn(o);
   }
 
   /** A TURN STARTED: `at` its own record's stamp (none: its first stamped record says it), `sid` where the program names the conversation itself, `turn`
@@ -128,7 +136,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     try {
       const m = memOf(session), own = Number.isFinite(at);
       if (late && own && ((m.open && at <= m.open.at) || (m.last && at < m.last.at))) return;   // (a backlog that brings again what was told; the next one may begin in the very ms the last one ended)
-      if (m.open) close(session, m, m.open.term ? 'done' : 'cut');
+      if (m.open) close(session, m, m.open.term ? 'done' : 'cut'); overUnseen(m);
       const o = begin(session, m, { at: own ? at : here(m), own, sid, turn }), due = m.due; o.held = !own; m.due = null;
       if (due && (!due.turn || due.turn === o.turn)) set(session, m, { ...due.c.by, w: due.c.w });
     } catch (e) { fault(e); }
@@ -220,7 +228,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
   /** its program's own answer began, and whoever wrote stands in front of that: a goal's round is told now, not at its end hours later */
   function answers(session) { try { const m = session && mem.get(session); if (m && m.open && !m.open.by) round(session, m); } catch (e) { fault(e); } }
-  function close(session, m, end, at = null) {   // `at`: the stamp of its own end record; none: its last record's
+  function close(session, m, end, at = null, left = false) {   // `at`: the stamp of its own end record; none: its last record's · `left`: its program went in the middle of it
     const o = m.open;
     if (!o.by && !round(session, m)) set(session, m, L.openerIs(null));   // its program never said what opened it
     const runs = goalRuns(session), goals = o.by.kind === 'goal' || o.w === L.GOAL || (!!o.of && o.of === m.goal) || !o.goal;   // (…or the agent set itself one in this turn)
@@ -228,7 +236,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     if (!runs) taken(m, ofId(m, GOAL_DOOR));
     write(session, m, true); joined(o);
     const till = Math.max(o.at, at !== null ? at : o.till !== null ? o.till : here(m));
-    if (o.said) put(L.endLine({ t: o.t, at: till, end }));
+    if (o.said) put(L.endLine({ t: o.t, at: till, end, left })); if (left && o.said) note(o.sid, { at: o.at, till: now() });
     m.stopped = end === 'refused' ? m.stopped || o.t : null;   // the first of a row that was refused: what is said behind it was refused too, and a continue takes up the piece
     m.last = { t: o.t, at: till, own: o.own, term: o.term, said: !!o.said }; m.open = null; openNow.delete(session);
   }
@@ -237,6 +245,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     try {
       const m = session && mem.get(session), own = Number.isFinite(at) ? at : null; if (!m) return;
       if (m.open) { if (!turn || !m.open.turn || String(turn) === m.open.turn) close(session, m, end, own); return; }
+      if (m.before) { put(L.endLine({ t: m.before.t, at: now(), end })); m.before = null; return; }   // (it ran on over a start of the hub. By the hub's clock: behind the gap, where no request is counted for it)
       const t = own === null ? here(m) : own;
       if (m.last && m.last.term && m.last.said && t > m.last.at) { m.last.at = t; put(L.endLine({ t: m.last.t, at: t, end })); }   // a terminal's stop hook held it back once: it ended now
     } catch (e) { fault(e); }
@@ -250,8 +259,59 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
       const o = begin(session, m, { at: m.last.at + 1, own: m.last.own }); o.by = { kind: 'unknown', id: null, name: null }; o.w = 'attach'; write(session, m);
     } catch (e) { fault(e); }
   }
-  /** the conversation is over: what ran was cut */
-  function gone(session) { try { const m = session && mem.get(session); if (m && m.open) close(session, m, 'cut'); } catch (e) { fault(e); } }
+  /** the conversation is over: what ran was cut. `itself`: nobody asked for that, its program went in the middle of a turn */
+  function gone(session, { itself = false } = {}) {
+    try {
+      if (!session) return; went.set(session, itself); if (takenUp.get(sidOf(session)) === session) takenUp.delete(sidOf(session));
+      const m = mem.get(session); if (!m) return; const b = m.before; m.before = null;
+      if (m.open) return close(session, m, 'cut', null, itself && !m.open.term);
+      if (b) { put(L.endLine({ t: b.t, at: now(), end: 'cut', left: itself })); if (itself) note(b.sid, { at: b.at, till: now() }); }
+    } catch (e) { fault(e); }
+  }
+
+  // ── what was left open ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+  const note = (sid, x) => { const l = lefts.get(sid) || []; l.push(x); lefts.set(sid, l.slice(-LEFT_MAX)); };
+  /** a turn of this life stands in the log: its conversation goes on, behind whatever was left open of it */
+  function goesOn(o) { if (!firstHere.has(o.sid) || firstHere.get(o.sid).t === o.t) firstHere.set(o.sid, { t: o.t, at: o.at }); const x = (lefts.get(o.sid) || []).at(-1); if (x && (x.next === undefined || x.by === o.t)) { x.next = o.at; x.by = o.t; } }
+  const overUnseen = (m) => { if (m.before) put(L.endLine({ t: m.before.t, at: now(), end: 'done', unseen: true, seen: m.before.seen })); m.before = null; };
+  /** the log from its end, a week at most, off the loop: once a life, at the first question */
+  const looked = () => (found = found || (async () => {
+    const B = L.lookBack({ life, bornAt, since: bornAt - LEFT_BACK_MS }); let bytes = 0, on = true;
+    try {
+      for (const month of [...new Set([L.monthOf(bornAt), L.monthOf(bornAt - LEFT_BACK_MS)])]) {
+        let fh; try { fh = await fs.promises.open(path.join(dir, L.fileOf(month)), 'r'); } catch (e) { if (e && e.code === 'ENOENT') continue; throw e; }
+        try {
+          let rest = Buffer.alloc(0);
+          for (let at = (await fh.stat()).size; at > 0 && on;) {
+            const n = Math.min(TAIL, at), b = Buffer.allocUnsafe(n); at -= n; if ((await fh.read(b, 0, n, at)).bytesRead !== n) throw Object.assign(new Error('the turn log was not read whole'), { code: 'ESHORT' }); bytes += n;
+            const all = rest.length ? Buffer.concat([b, rest]) : b, nl = at > 0 ? all.indexOf(10) : -1; if (at > 0 && nl < 0) { rest = all; continue; } rest = at > 0 ? Buffer.from(all.subarray(0, nl)) : Buffer.alloc(0);
+            const lines = all.toString('utf8', nl + 1).split('\n'); for (let i = lines.length - 1; i >= 0 && on; i--) if (lines[i]) on = B.take(lines[i]);
+          }
+        } finally { await fh.close().catch(() => { }); }
+        if (!on) break;
+      }
+    } catch (e) { fault(e); return { open: new Map(), settles: false, seen: 0, bytes }; }   // (what cannot be read is not known, and nothing is said)
+    const r = B.answer(); for (const [sid, l] of r.left) { const here2 = firstHere.get(sid), own = lefts.get(sid) || [], x = l.at(-1); if (here2 && x.next === undefined) Object.assign(x, { next: here2.at, by: here2.t }); lefts.set(sid, [...l, ...own].slice(-LEFT_MAX)); }
+    return { ...r, bytes };
+  })());
+  /** what became of the turn of `sid` that the hub before this one saw run, by whoever is there again: `session`, or null: its program is gone */
+  const settle = (sid, session) => { if (sid) reading = looked().then((r) => {
+    const x = r.open.get(String(sid)); if (!x || (!session && takenUp.has(String(sid)))) return; r.open.delete(String(sid)); const say = (more) => put(L.endLine({ t: x.t, at: now(), seen: Math.max(x.at, r.seen), ...more }));
+    if (firstHere.has(x.sid)) return say({ end: 'done', unseen: true });
+    if (session && went.has(session)) { if (!went.get(session)) return say({ end: 'cut' }); session = null; }   // (it went before this was asked)
+    if (session && turnOf(session) !== 'idle') { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one)
+    if (session) return say({ end: 'done', unseen: true });
+    if (r.settles) { say({ end: 'cut', left: true }); note(x.sid, { at: x.at, till: now() }); }
+  }).catch(fault); };
+  /** a conversation is taken up again by a start of the hub, and its state is read */
+  const back = (session) => { const sid = session && turnKnown(session) ? sidOf(session) : null; if (sid) { takenUp.set(String(sid), session); settle(sid, session); } };
+  /** …or its program was found gone */
+  const goneBefore = (sid) => { if (!sid || due.has(String(sid))) return; const t = later(() => { due.delete(String(sid)); settle(sid, null); }, GONE_MS); t?.unref?.(); due.set(String(sid), t); };
+  /** THE TURNS OF A CONVERSATION THAT WERE LEFT OPEN, from memory: [{ at: when it began, till: when that was known, next?: when its next turn began }], the oldest first. The first question of a life reads the log, and has its answer a moment later */
+  const leftOpen = (sid) => { void looked(); return (lefts.get(String(sid)) || []).map(({ at, till, next }) => ({ at, till, ...(next === undefined ? {} : { next }) })); };
+  /** all that was asked so far is settled → { bytes: how much of the log was read } */
+  const settled = async () => { for (const [sid, t] of due) { clearTimeout(t); settle(sid, null); } due.clear(); const r = await looked(); await reading; return { bytes: r.bytes }; };
+
   /** its id changed and it goes on (a clear, a copy at a resume): what it did until now goes on with it in the sums of a member */
   function moved(session, was, to) { try { if (was && to && was !== to) put(L.movedLine({ was: String(was), now: String(to), at: here(session && mem.get(session)) })); } catch (e) { fault(e); } }
   /** a terminal's prompt went, or its turn ended: typed or woken there, not told apart */
@@ -308,9 +368,9 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     return first;
   }
 
-  put(L.hubLine('up', now()), '\n');   // (behind a line end of its own: where the one before it ended in the middle of a line, this one would be lost with that half, and the gap between the two with it)
+  put(L.hubLine('up', bornAt, { settles: true }), '\n');   // (behind a line end of its own: where the one before it ended in the middle of a line, this one would be lost with that half, and the gap between the two with it)
   return {
-    sent, opened, said, told, carried, begun, dropped, answers, names, launched, ended, lost, gone, moved, terminal, book, spent,
+    sent, opened, said, told, carried, begun, dropped, answers, names, launched, ended, lost, gone, back, goneBefore, leftOpen, settled, moved, terminal, book, spent,
     /** the hub ends: the last moment it saw. The open turns stay open in the log: the next hub's `up` ends what it cannot know */
     stop() { try { for (const s of openNow) { const m = mem.get(s); write(s, m, true); if (m.open) joined(m.open); } put(L.hubLine('down', now())); } catch (e) { fault(e); } },
     faults: () => faults,
@@ -367,5 +427,5 @@ module.exports = {
   reviewAsked: (session) => module.exports.sent(session, { by: { kind: 'person' }, typed: true, w: 'review', msgId: REVIEW_DOOR, text: '/review' }),
   /** a send door: nothing where no log runs; → a function for a send that did not go */
   sent: (session, what) => (one ? one.sent(session, what) : () => { }),
-  opened: call('opened'), said: call('said'), carried: call('carried'), begun: call('begun'), dropped: call('dropped'), answers: call('answers'), names: call('names'), launched: call('launched'), ended: call('ended'), lost: call('lost'), gone: call('gone'), moved: call('moved'), terminal: call('terminal'), stop: call('stop'),
+  opened: call('opened'), said: call('said'), carried: call('carried'), begun: call('begun'), dropped: call('dropped'), answers: call('answers'), names: call('names'), launched: call('launched'), ended: call('ended'), lost: call('lost'), gone: call('gone'), back: call('back'), goneBefore: call('goneBefore'), leftOpen: (sid) => (one ? one.leftOpen(sid) : []), moved: call('moved'), terminal: call('terminal'), stop: call('stop'),
 };

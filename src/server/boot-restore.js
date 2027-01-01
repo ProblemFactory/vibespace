@@ -1174,6 +1174,7 @@ function retireDeadSocket(sockFile, socketPath, facts = undefined, runKept = und
       if (dropped === sockFile) { deadTally.superseded.push(sockFile); return; }
       if (dropped && deadTally.kept.includes(dropped)) { deadTally.kept.splice(deadTally.kept.indexOf(dropped), 1); deadTally.superseded.push(dropped); }
       deadTally.kept.push(sockFile);
+      require('./turn-log.js').goneBefore(cid);   // row B-5418: a turn of it that ran as the hub went was left open
       console.log(`    ↳ local session meta kept as stopped (${dm.backend || 'claude'} ${cid.slice(0, 8)}…: its transcript is looked for off the loop)`);
       settleStopped(sockFile, stopped, kept, cid);   // the record KEPT, not the live meta: a fork word it dropped (r13787) would name another row
       return;
@@ -2073,11 +2074,11 @@ const loadLeaves = (s, id) => {
   if (s._resumeLoad) { s._resumeLoad = null; try { broadcastToSession(s, id, { type: 'resume-loading', sessionId: id, state: 'none' }); } catch { } }
   try { deliverRef?.noteLoadGone?.(s); } catch { }
 };
-const unadopt = (id, s) => {
+const unadopt = (id, s, { dead = false } = {}) => {   // dead: its program was found gone (else: a second card of a conversation that lives on)
   if (activeSessions.get(id) !== s) return;
   try { require('./window-standing.js').current().ended(id, s, { mayReturn: true }); } catch { }   // row B-0848: a conversation it was not proven to have left is let go first (row B-8656: its record stands, and says whose its browser is, till it is listed again or found dead)
   try { require('./journal-head.js').endLife(s); } catch { }   // B-54e3 round 395 R7: its kept head's life ends with it (the stop walks live conversations alone)
-  require('./turn-log.js').gone(s);
+  require('./turn-log.js').gone(s, { itself: dead });
   try { exitProxyRef.onSessionEnd?.(s, id); } catch { } // its exit pairs + waiting asks end with it (the exit path's rule)
   activeSessions.delete(id); restoredSidecars.delete(id); broadcastActiveSessions();
   loadLeaves(s, id);
@@ -2108,7 +2109,7 @@ async function reprobePass(onlyKeys = null) {
     if (p.q.has('alive')) asks.push(async () => {
       const v = await ownedP(p.socketPath, true, () => { }, own, starterP, { missingFirst: true });   // r10987: a first rung not there lets the second rung answer
       if (v === true) p.q.delete('alive');
-      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; p.held = driveHangs(); return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; p.held = driveHangs(); if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; p.held = retireDeadSocket(sockFile, p.socketPath, f, rk) === 'waits'; if (p.held) return; unadopt(p.id, p.session); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
+      else if (v === false && activeSessions.get(p.id) === p.session) { if (factsCut && !factsInFlight.has(p.wid)) { p.cut = true; p.held = driveHangs(); return; } const f = await deadFactsWithin(p.wid); if (f === null) { factsCut = true; p.cut = true; p.held = driveHangs(); if (!factsCutSaid.has(sockFile)) { factsCutSaid.add(sockFile); say(`${sockFile}: its run's own wrapper file did not answer within ${DEAD_FACTS_BOUND_MS / 1000} s — it stays waiting (asked again at the next try; never retired on a read that did not answer)`); } return; } p.cut = false; const rk = await runKeptWithin(sockFile); if (activeSessions.get(p.id) !== p.session) return; p.held = retireDeadSocket(sockFile, p.socketPath, f, rk) === 'waits'; if (p.held) return; unadopt(p.id, p.session, { dead: true }); pendingProbes.delete(sockFile); tally.dead.push(sockFile); }
     });
   }
   const drain = async () => { for (let a; (a = asks.shift());) { try { await a(); } catch { } } };
@@ -2719,7 +2720,7 @@ function restoreSessionsBody() {
     applyWrapperRead(session, id, meta, R, inHand);   // B-5a4d: the kept pictures, the normalizer, the read's end — the same on the pipe re-open
     if (!session._apiKeySource && savedBuffer) { const src = lastApiKeySource(savedBuffer); if (src) billingRead.set(session, src); }   // r1487: read here, written by the backfill
     activeSessions.set(id, session);
-    require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+    require('./sent-record.js').restoredFor(session); require('./turn-log.js').back(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change) · row B-5418: what became of the turn that ran as the hub went
     forgetOpened(session, dialBridge.openedProgram?.(id), inHand);
     if (letGoThread(id, session, dialBridge.openedProgram?.(id)) && inHand) Object.assign(inHand.patch, letGoPatchOf(session));   // r15077: its new program was opened before this registration (the late road writes over its record in hand)
     session._webuiId = id; // per-session pool link key (plan C) — the id the session is registered under
@@ -3057,7 +3058,7 @@ function reopenPipeSession(sockFile, meta) {
       // twin that dropped the liveness stamp — B-ae4b)
       const shim = pipePtyShim(h);
       activeSessions.set(id, session); oweRestoredPin(session);
-      require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+      require('./sent-record.js').restoredFor(session); require('./turn-log.js').back(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change) · row B-5418: what became of the turn that ran as the hub went
       session._webuiId = id;
       setupSessionPty(session, id, shim, fenced ? { catchUp: caught && caught.text ? caught : null, fence } : undefined);
       if (fenced) session._restoreBuf = null;   // B-cd4b: attached
@@ -3229,7 +3230,7 @@ async function readoptOrphanKeeperSessions() {
     session._normalizer.onOp((op) => broadcastToSession(session, id, { type: 'msg', sessionId: id, ...op }));
     session._normalizer.onOp((op) => require('./conversation-ops.js').heard(id, session, op));   // row B-853f
     activeSessions.set(id, session); oweRestoredPin(session);
-    require('./sent-record.js').restoredFor(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change)
+    require('./sent-record.js').restoredFor(session); require('./turn-log.js').back(session);   // B-9a2e part 2: its id was reported before the restart (unless it may still change) · row B-5418: what became of the turn that ran as the hub went
     try { onReadopted?.(orphanIdOf(f, meta), id); } catch (e) { console.warn(`[tasks] what was done to ${id} in its Task Groups before the restart did not follow it (${String((e && (e.code || e.name)) || 'error').slice(0, 40)})`); }   // row B-34bd: a list may hold it by its session's old name
     require('./queue-putback.js').create({ getSyncStore, activeSessions }).goesOn(id, orphanIdOf(f, meta));   // row B-cf46: so does what stood in its box when this hub went down
     closeRoad(orphanIdOf(f, meta));   // r10918: re-adopted — live again, under its NEW id (a remover keyed by the old one never meets it again)

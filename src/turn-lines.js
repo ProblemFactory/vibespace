@@ -3,11 +3,13 @@
 // src/server/turn-log.js; `data/usage-history/turns-<month>.ndjson`, append-only, kept like the ledger beside it. A line:
 //   { t, sid, at, by, of?, h?, w?, label, task, under, pay }   a turn STARTED (a second one of the same `t` says it anew: the last stands)
 //   { t, at, end }                                              …and ended: done · refused (a limit, a model's refusal) · cut
+//   { t, at, end, seen, left: true }                            …its program went in the middle of it (`cut`); { …, unseen: true }: it ended while no hub stood, nobody saw how (`done`). `at`: when that was known, `seen`: the last
+//                                                               moment a hub saw of it. TWO WORDS EVERY READER KNOWS, and a mark beside them: a hub of before reads the same sums. A turn that ran on over a start of the hub is said anew
 //   { t, at, joined, w? }                                       words of `joined` (as `by`) went into the turn `t` while it ran. They cost it nothing of its own: the turn is its opener's.
 //                                                               A turn that ended before its program read them is followed by one that they opened, and they stand in both
 //   { h, t, at }                                                the turn `t` launched the helper `h` (its later requests are that turn's)
 //   { was, now, at }                                            the conversation goes on under another id (/clear, a copy at a resume)
-//   { hub: 'up' | 'down', at }                                  the hub's own life
+//   { hub: 'up' | 'down', at }                                  the hub's own life. `settles` beside an `up`: this hub says what became of a turn that ran as the one before it went
 // `by` = { kind, id, name }: what started it, by the name of that time (masked by the writer). A turn that CARRIES ON another one (a helper of
 // it ended, a continue behind a limit, a goal's next round) names that turn in `of`, and every sum goes to the first cause.
 // WHAT NOBODY SAW IS «unknown», NEVER A GUESS: between a turn's end and the next start; from the last moment a hub saw to the next opening the
@@ -41,11 +43,11 @@ const placeOf = (p) => { const x = p || {}; return { label: x.label || null, tas
 function startLine({ t, sid, at, by, of = null, h = null, w = null, place = null }) {
   return { t, sid, at, by: starter(by), ...(of ? { of } : {}), ...(h ? { h: String(h).slice(0, ID_MAX) } : {}), ...(w ? { w: String(w).slice(0, WHY_MAX) } : {}), ...placeOf(place) };
 }
-const endLine = ({ t, at, end }) => ({ t, at, end: ENDS.includes(end) ? end : 'cut' });
+const endLine = ({ t, at, end, seen = null, left = false, unseen = false }) => ({ t, at, end: ENDS.includes(end) ? end : 'cut', ...(seen !== null ? { seen } : {}), ...(left ? { left: true } : unseen ? { unseen: true } : {}) });
 const joinedLine = ({ t, at, by, w = null }) => ({ t, at, joined: starter(by), ...(w ? { w: String(w).slice(0, WHY_MAX) } : {}) });
 const helperLine = ({ h, t, at }) => ({ h: String(h).slice(0, ID_MAX), t, at });
 const movedLine = ({ was, now, at }) => ({ was, now, at });
-const hubLine = (hub, at) => ({ hub, at });
+const hubLine = (hub, at, { settles = false } = {}) => ({ hub, at, ...(settles ? { settles: 1 } : {}) });
 /** the month file of an instant (UTC, as the ledger's) and the months from one instant to another */
 const monthOf = (ts) => { const d = new Date(ts); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
 const fileOf = (month) => `turns-${month}.ndjson`;
@@ -116,7 +118,7 @@ class Book {
     else if (l.was && l.now) { const k = String(l.was); if (l.was !== l.now) { if (!this.nowIs.has(k)) this.nowIs.set(k, []); this.nowIs.get(k).push({ n: ++this.moves, at, now: String(l.now) }); } }
     else if (l.h && l.t && !l.sid) this.helpers.set(String(l.h), String(l.t));
     else if (l.t && l.joined) { const x = this.turns.get(l.t); if (x) (x.joined = x.joined || []).push({ at, by: starter(l.joined), w: l.w || null }); }
-    else if (l.t && l.end) { const x = this.turns.get(l.t); if (x) { x.till = Math.max(x.at, at); x.end = ENDS.includes(l.end) ? l.end : 'cut'; this._sorted = false; } }
+    else if (l.t && l.end) { const x = this.turns.get(l.t); if (x) { x.till = Math.max(x.at, at); x.end = ENDS.includes(l.end) ? l.end : 'cut'; if (Number.isFinite(l.seen)) x.seen = Math.max(x.at, l.seen); this._sorted = false; } }
     else if (l.t && l.sid) {
       const had = this.turns.get(l.t), x = { t: String(l.t), sid: String(l.sid), at, by: starter(l.by), of: l.of || null, h: l.h || null, w: l.w || null, ...placeOf(l), till: had ? had.till : null, end: had ? had.end : null };
       if (had) Object.assign(had, x); else { this.turns.set(x.t, x); if (!this.bySid.has(x.sid)) this.bySid.set(x.sid, []); this.bySid.get(x.sid).push(x); }
@@ -178,6 +180,25 @@ class Book {
   /** has the log ever seen this conversation? */
   knows(sid) { return this.bySid.has(String(sid)); }
 }
+/** WHAT THE HUBS BEFORE THIS ONE LEFT, read from the log's end upwards: `take(line)` each line as it stands in the file, the newest first → false: far enough back. `life`: what this hub's own turns begin with, `bornAt`: when it began, `since`: no further back.
+ *  `answer()` → { open: a conversation's id → the line of its newest turn, where that has no end and THE LAST HUB saw it run; settles: did that hub say itself what it found (one of before did not: a turn it left open may have ended in its sight);
+ *  seen: the last moment it saw; left: a conversation's id → its turns that were left open, [{ at, till, next: when its next one began }], the oldest first }. A line whose turn is known is not parsed: a hundred thousand turns are read in a sixth of a second */
+function lookBack({ life, bornAt, since }) {
+  const ended = new Map(), open = new Map(), newest = new Map(), left = new Map(); let hub = null, seen = 0, old = 0; const AT = /,"at":(\d+)/;
+  const take = (s) => {
+    const at = Number((AT.exec(s) || [])[1]); if (!Number.isFinite(at)) return true;
+    if (at < since) return ++old < 200; old = 0;   // (a program's own stamps may be some hours old: one such line is not the end)
+    if (s.startsWith('{"hub"')) { if (!hub && at !== bornAt && s.includes('"up"')) hub = { at, settles: s.includes('"settles"') }; else if (!hub && at !== bornAt) seen = Math.max(seen, at); return true; }
+    const t = s.startsWith('{"t":"') ? s.slice(6, s.indexOf('"', 6)) : null; if (!t || t.startsWith(`${life}-`)) return true;
+    if (!hub) seen = Math.max(seen, at);
+    if (!s.startsWith(',"sid":"', 7 + t.length)) { if (!ended.has(t) && s.includes(',"end":"')) ended.set(t, s.includes('"left":true') ? at : null); return true; }
+    const sid = s.slice(15 + t.length, s.indexOf('"', 15 + t.length)), till = ended.get(t), next = newest.get(sid); if (next && next.t === t) return true;   // (said anew, or with its opener)
+    let l = null; if (till || (!next && !hub && !ended.has(t))) try { l = JSON.parse(s); } catch { return true; }   // (a torn line is no line)
+    if (l && l.by && l.by.kind !== 'terminal') { if (till) left.set(sid, [{ at, till, ...(next ? { next: next.at } : {}) }, ...(left.get(sid) || [])]); else open.set(sid, l); }
+    newest.set(sid, { t, at }); return true;
+  };
+  return { take, answer: () => ({ open, left, seen, settles: !!hub && hub.settles }) };
+}
 const agentKey = (row) => `${row.sid}\n${row.agent}`;
 
 /** WHERE ONE REQUEST GOES → { turn, by, limit, why, label, task, under, pay }: `by` its first cause; `why` for one that is not known */
@@ -215,7 +236,7 @@ const CUTS = Object.freeze({
   kind: (row, p) => ({ key: p.by.kind, name: null }),
   pay: (row, p) => ({ key: idOf(p.pay), name: null }),
   day: (row) => ({ key: new Date(Number(row.ts) || 0).toISOString().slice(0, 10), name: null }),
-  turn: (row, p) => ({ key: p.turn ? p.turn.t : null, name: null, ...(p.turn ? { sid: p.turn.sid, at: p.turn.at, till: p.turn.till, end: p.turn.end, by: p.turn.by, first: p.by, of: p.turn.of, w: p.turn.w, task: p.task, label: p.label, ...(p.turn.joined ? { joined: p.turn.joined } : {}) } : {}) }),
+  turn: (row, p) => ({ key: p.turn ? p.turn.t : null, name: null, ...(p.turn ? { sid: p.turn.sid, at: p.turn.at, till: p.turn.seen || p.turn.till, end: p.turn.end, by: p.turn.by, first: p.by, of: p.turn.of, w: p.turn.w, task: p.task, label: p.label, ...(p.turn.joined ? { joined: p.turn.joined } : {}) } : {}) }),
 });
 /** THE SUMS. `take(row)` a request (in the order of time), `answer()` → { total, afterLimit, notKnown: { before, gap, unsaid, elsewhere }, by: { <cut>: [row…] } }.
  *  `price(row)` → its list price, or null where nobody knows one. `only(row, place)` → does it count at all? */
@@ -247,4 +268,4 @@ function sums(book, { by = ['starter'], price = () => null, only = null, first =
   };
 }
 
-module.exports = { KINDS, CARRIES, ENDS, NOT_KNOWN, NAME_MAX, ID_MAX, END_GRACE_MS, DAY_MS, TOKENS, GOAL, sender, commandIn, sameCommand, CUTS: Object.freeze(Object.keys(CUTS)), FILE_RE, starter, placeOf, startLine, endLine, joinedLine, helperLine, movedLine, hubLine, monthOf, fileOf, openerIs, starterOfSend, Book, agentKey, placeRow, sums };
+module.exports = { KINDS, CARRIES, ENDS, NOT_KNOWN, NAME_MAX, ID_MAX, END_GRACE_MS, DAY_MS, TOKENS, GOAL, sender, commandIn, sameCommand, CUTS: Object.freeze(Object.keys(CUTS)), FILE_RE, lookBack, starter, placeOf, startLine, endLine, joinedLine, helperLine, movedLine, hubLine, monthOf, fileOf, openerIs, starterOfSend, Book, agentKey, placeRow, sums };
