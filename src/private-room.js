@@ -49,9 +49,12 @@ const rodeIn = (m) => ownLine(m) || (m.turnStart !== true && ((!!m.peerGroup && 
 const endOf = (m) => { if (m.summary === true) return 'no'; if (userNoteOf(m) || hookSaid(m)) return 'words'; if (m.heldCut) return 'held'; if (m.synthetic && m.startsTurn === false) return 'no';   // (the program's line beside a picture, a skill's text)
   if (rodeIn(m)) return personRow({ ...m, synthetic: false }).why === 'interrupt' ? 'stopped' : 'rode'; const who = personRow(m); return who.person ? 'yes' : endsBy(who.why, m.originKind === 'program-note'); };
 
+/** THE PERSON'S STOP AS A ROW OF THE LIST: all that there is of it where a program writes no line of its own (Codex, and whoever speaks ACP). Claude has that row behind its line, which ended the turn already, and a hold's cut is no stop (`heldCut`: that row has no name) */
+const stopRow = (c) => !!c && c.role === 'system' && !c.rewound && Array.isArray(c.content) && !!c.content[0] && (c.content[0].row || {}).code === 'interrupted';
+
 /** A CHAT'S LIST, as all four programs fill it → its turns that the person began, the oldest first: [{ at, card, text, quote?, pictures?, said: { text, at, card } | null, until: when something else began (Infinity: nothing yet), stopped? }]. `late`: the head */
 function turnsOf(cards, { late = false } = {}) {
-  const out = []; let open = null, shut = false, rode = false, goesOn = false, fresh = false;   // `fresh`: nothing was done yet since the person's words, and no row says how it ended: what comes in that moment came into their turn, also where the list, which has not heard yet that it runs, takes it for the beginning of one
+  const out = []; let open = null, shut = false, rode = false, goesOn = false, fresh = false, told = false;   // `fresh`: nothing was done yet since the person's words, and no row says how it ended: what comes in that moment came into their turn, also where the list, which has not heard yet that it runs, takes it for the beginning of one
   const end = (at, how) => { if (open) { open.until = at; if (how) open.stopped = true; } open = null; shut = rode = goesOn = fresh = false; };
   for (const c of Array.isArray(cards) ? cards : []) {
     const at = Number(c && c.ts); if (!c || !Number.isFinite(at)) continue;
@@ -59,8 +62,9 @@ function turnsOf(cards, { late = false } = {}) {
     if (c.role === 'user') {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); fresh = true; continue; }
-      const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped' || how === 'held') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
-    } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && (c.content[0].row || c.content[0].heldCut))) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
+      const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped' || how === 'held') { end(at, how === 'stopped'); told = how === 'stopped'; } else if (how === 'words' && open && open.said) shut = true;
+    } else if (stopRow(c)) { if (told) told = false; else end(at, true);   // (`told`: the row of a stop that the program's own line told already, also where the next words stand between the two)
+    } else { if (c.role !== 'system') told = false; if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && (c.content[0].row || c.content[0].heldCut))) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
   }
   return out;
 }
@@ -125,4 +129,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, textOf, typedOn, saysOn, endOf, endsBy, rowHow, isTalk, turnsOf, lastTurn, lastSaid, lastMarked, wordsOn, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, textOf, typedOn, saysOn, endOf, endsBy, stopRow, rowHow, isTalk, turnsOf, lastTurn, lastSaid, lastMarked, wordsOn, wordsIn, stretches, above, looksFor, page };

@@ -78,9 +78,9 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const found = SAID.turnsIn(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
     const one = async (t) => {
       const typed = []; for (const l of t.typed) { const cards = await g.slab(l, l + 1); if (!cards.length) unread = ref.host ? 'machine' : 'unreadable'; const line = (await g.stands(l, cards)).map((c) => [c, ROOM.typedOn(c)]).find(([, x]) => x); if (line) typed.push({ at: Number(line[0].ts) || t.at, card: null, line: l, ...line[1], ...SAID.quoteOf(line[1]) }); }
-      if (t.mine && !typed.length) return null; const tail = {}, said = await lastIn(g, t.mine ? t.typed[t.typed.length - 1] : t.line, t.ends, tail), failed = t.stopped ? null : SAID.whyIn(tail.cards, said);
+      if (t.mine && !typed.length) return null; const tail = {}, said = await lastIn(g, t.mine ? t.typed[t.typed.length - 1] : t.line, t.ends, tail), stopped = t.stopped || SAID.stoppedIn(tail.cards), failed = stopped ? null : SAID.whyIn(tail.cards, said);
       if (!t.mine && !said && !failed) return null; const done = Math.max(0, ...(tail.cards || []).map((c) => Number(c.ts) || 0).filter((x) => x <= t.until), said ? Number(said.at) || 0 : 0, failed ? Number(failed.at) || 0 : 0);   // (when it was through: in the file a turn ends where the next one begins, be it a day later)
-      return { id: `l${t.line}`, at: t.at, line: t.line, mine: t.mine, ...(done > t.at ? { ended: done } : {}), typed, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until === Infinity ? Math.max(said ? said.at : t.at, failed ? failed.at : 0) : t.until, steps: null, ...(t.stopped ? { stopped: true } : {}), ...(failed ? { failed } : said && !t.stopped && t.until !== Infinity && !tail.before && SAID.halfIn(tail.cards) ? { half: true } : {}), ...(t.until === Infinity ? { noEnd: true } : {}) };   // (`noEnd`: its end is not in the file; whether it runs still the file does not know, whoever asked does)
+      return { id: `l${t.line}`, at: t.at, line: t.line, mine: t.mine, ...(done > t.at ? { ended: done } : {}), typed, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until === Infinity ? Math.max(said ? said.at : t.at, failed ? failed.at : 0) : t.until, steps: null, ...(stopped ? { stopped: true } : {}), ...(failed ? { failed } : said && !stopped && t.until !== Infinity && !tail.before && SAID.halfIn(tail.cards) ? { half: true } : {}), ...(t.until === Infinity ? { noEnd: true } : {}) };   // (`noEnd`: its end is not in the file; whether it runs still the file does not know, whoever asked does)
     };
     const got = await walk(found, q, one); return { ...got, first: oldest(g.rows), ...(unread ? { unread } : {}) };
   }
@@ -114,7 +114,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const found = ROOM.stretches(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
     const one = async (t) => {
       const line = await g.stands(t.line, await g.slab(t.line, t.line + 1)), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
-      const said = await lastIn(g, t.line, t.ends); return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(t.stopped ? { stopped: true } : {}) };
+      const tail = {}, said = await lastIn(g, t.line, t.ends, tail), stopped = t.stopped || SAID.stoppedIn(tail.cards); return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(stopped ? { stopped: true } : {}) };
     };
     const got = await walk(found, q, one); return { ...got, first: oldest(g.rows), ...(unread ? { unread } : {}) };
   }

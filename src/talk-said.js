@@ -8,7 +8,7 @@
 // WHY A TURN ENDED, where it failed or ran into a limit (`failed`), stands under its last words in the program's own: what it had said on the way is no answer by itself.
 // WORDS THAT THE AGENT MARKED FOR THE PERSON (./to-user.js; `said.to`), and what it told them by `vibespace-team report user`, are messages to them, whoever began the turn: each stands as an answer does, by its hour.
 // Everything else that a turn says last, where nobody asked for it, is told, not answered (`mine` false): the page folds it, and the fold names their number alone. A command, a tool, a thought, a message between agents, a notice is no part of it in any form: of what was done only the number of steps stays, and the card at which the whole of it begins.
-const { typedOn, endOf, rowHow, saysOn, textOf, wordsOn } = require('./private-room.js');
+const { typedOn, endOf, stopRow, rowHow, saysOn, textOf, wordsOn } = require('./private-room.js');
 const { mayBe } = require('./to-user.js');
 const { QUEUE_CHIPS } = require('./queue-chips.js');
 const { byLead } = require('./lead-answer.js');   // PURE: whose an answer to a question is
@@ -49,6 +49,8 @@ function parts(s, t, from, at) {
 }
 function begins(s, t) { s.turns.push(t); if (s.turns.length > s.keep) { s.turns.shift(); s.from = s.turns[0].idx; } s.open = true; s.shut = false; return t; }
 
+/** the person's stop, told by a row alone (src/private-room.js stopRow) → did it change anything? `told`: the program's own line told it already, and the row is that one's, also where the next words stand between the two. The hub may have heard first that the turn is over: what came last is what was stopped */
+function stops(s, at) { if (s.told) { s.told = false; return false; } const t = last(s); if (!t || t.stopped) return false; if (s.open) ends(s, at, true); else t.stopped = true; return true; }
 /** ONE MORE CARD of the chat, in its order → did anything of the talk change? */
 function take(s, c) {
   s.n++; const at = Number(c && c.ts); if (!c || !Number.isFinite(at) || c.rewound) return false;
@@ -64,11 +66,12 @@ function take(s, c) {
       t.typed.push({ at, card: c.id || null, idx: s.n - 1, ...(rides && c.midTurn === true && st === undefined ? { rode: true } : {}), ...typed, ...quoteOf(typed) }); t.seen = at; s.shut = false; s.fresh = true; return true;
     }
     const how = endOf(c); if (how === 'rode') return false; if (how === 'no') return goesOn(s); if (how === 'words') { if (s.open && last(s).said) s.shut = true; return false; }
-    if (how === 'stopped' || how === 'held') { const was = s.open; ends(s, at, how === 'stopped'); return was; }
+    if (how === 'stopped' || how === 'held') { const was = s.open; ends(s, at, how === 'stopped'); s.told = how === 'stopped'; return was; }
     if (s.open && (rides || s.fresh)) return false; cutBy(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
   }
+  if (stopRow(c)) return stops(s, at);
   if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (b && b.heldCut) s.fresh = false; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
-  if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false;
+  if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false; s.told = false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else cutBy(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
   const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
   if (c.role === 'assistant' && c.status === 'streaming' && isThought(c)) t.thinks = c.id || true; else delete t.thinks;
@@ -83,6 +86,8 @@ const saysIt = (f, said) => !!said && !!said.text && f.text.endsWith(said.text);
 function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.said)) return false; t.failed = f; s.fresh = false; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
 /** …AND OF A TURN THAT IS READ OUT OF A FILE: the last `cards` before its end, and the words it `said` last → the same | null. Such a row behind which nothing was done any more */
 function whyIn(cards, said) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], f = c && c.role === 'system' && !c.rewound ? failedOn(c) : null; if (f) return saysIt(f, said) ? null : { ...f, card: null }; if (c && (c.role === 'assistant' || c.role === 'tool' || c.status === 'interrupted')) return null; } return null; }
+/** …or that the person stopped it, where its program writes no line of that: the same last cards */
+function stoppedIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i]; if (stopRow(c)) return true; if (c && c.role !== 'system') return false; } return false; }
 /** …AND OF ONE THAT WAS LEFT OPEN: its program went in the middle of it, or the hub did and the program with it, and no card says so. `lefts`: [{ at: when it began, till: when that was known, next?: when its conversation's next turn began }], by the
  *  hub's log of turns (src/server/turn-log.js leftOpen), the oldest first → `turns`, each of those with such a row. None that went on behind it (it said or did more, or a continue took it up), that the person stopped, or that says why it ended */
 const LEFT_TEXT = 'This turn did not end normally', STAMP_MS = 2e3;   // (the log has the program's stamp of the turn's first record, a talk that of the person's line: a moment apart)
@@ -248,4 +253,4 @@ function nowOf(s, { works, asks = [], waits = 0 } = {}) {
   if (t.tool && !t.tool.done) return { does: { helper: 'helpers', command: 'runs' }[t.tool.kind] || 'works', since, at: t.tool.at }; return { does: quiet, since, at: t.seen };
 }
 
-module.exports = { isDone, kindOf, TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, halfIn, leftIn, withSends, onItsWay, reportOf, isFor, owedIn, lastOwed, linesOf, firstLine, requestOf, nowOf };
+module.exports = { isDone, kindOf, TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, whyIn, stoppedIn, halfIn, leftIn, withSends, onItsWay, reportOf, isFor, owedIn, lastOwed, linesOf, firstLine, requestOf, nowOf };
