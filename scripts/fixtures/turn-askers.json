@@ -58,7 +58,7 @@
   ],
   "src/turn-state.js": [
    ["writes", 2, "as a start of the hub reads it"],
-   ["either", 4, "the hour of a request, which follows a word"]
+   ["either", 5, "the hour of a request, which follows a word"]
   ],
   "src/ws-handler.js": [
    ["shows", 3, "the page's picture, behind the wrapper's file"],
