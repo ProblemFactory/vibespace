@@ -73,7 +73,7 @@ function usedFor(team, here, T, me, act, { on = null, passes = false } = {}) {
   if (!me || !team) return [];
   const S = RIGHTS.standing(team, here), who = S.at(me); if (!who) return []; if (who === S.lead) return [K.lead(T, mid(S.lead))];
   const to = on ? S.at(on) : null, own = S.places.find((p) => p.lead === who && LAB.ACTS.includes(act) && (!to || p.reach.includes(to))); if (own) return [K.labelLead(T, own.id, mid(who))]; const reach = (r) => !to || r.now.includes(to);
-  return S.rowsOf(who).filter((r) => r.act === act && reach(r) && (!passes || r.pass)).flatMap((r) => keysOf(T, { ...r, to: who, over: !to || r.over === 'team' ? r.over : r.over.filter((x) => (x === TR.OWN ? S.openedBy(who).includes(to) : sameConversation(x, to))) }));
+  return S.rowsOf(who).filter((r) => r.act === act && reach(r) && r.stands !== false && (!passes || r.pass)).flatMap((r) => keysOf(T, { ...r, to: who, over: !to || r.over === 'team' ? r.over : r.over.filter((x) => (x === TR.OWN ? S.openedBy(who).includes(to) : sameConversation(x, to))) }));
 }
 
 /** SINCE WHEN WHOEVER LEADS A LABEL HAS SOMEBODY THERE. `near`: the last word on who is in the team, who stands under which label, and on the labels, `n`: the line that made this one its lead → the key of the line that brought the first of those who are there now, where that came later | null */
@@ -89,4 +89,6 @@ function leftUnder(T, tree, place, cid, near) {
   const went = near.filter((x) => !(x.line.by.kind === 'hub' && x.line.by.id === 'clear') /* (a cleared chat took nobody away: its next conversation stands there) */ && (head(x) === 'in' ? x.set.to === null && partsOf(x.k).rest !== cid && stood(partsOf(x.k).rest) : head(x) === 'under' ? x.k !== K.under(T, cid) && inIt(x.set.from) && !inIt(x.set.to) : head(x) === 'label' && !!x.set.from && inIt(x.set.from.up) && !(x.set.to && inIt(x.set.to.up)))); return went.length ? went.sort((a, b) => b.line.n - a.line.n)[0].k : null;
 }
 
-module.exports = { firstUnder, leftUnder, cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey, valueKey };
+/** …the place of whoever leads a label, as the book has it */
+const labelLeadKey = (T, id, me) => K.labelLead(T, id, mid(me));
+module.exports = { labelLeadKey, firstUnder, leftUnder, cameOutOf, FIELDS, MEMBER, HEADS: TEAM_HEADS, convOf, mid, trailPart, rowsOf, meantBy, usedFor, keysOf, notKey, valueKey };

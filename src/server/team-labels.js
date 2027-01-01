@@ -41,10 +41,10 @@ function create({ tasks, called = (k) => k, mask = (t) => t, now = () => Date.no
   const said = (w, id) => { const l = TREE.byId(w.tree, id); return l ? { id: l.id, name: l.name, ...(l.for ? { for: l.for } : {}), ...(l.up ? { up: (TREE.byId(w.tree, l.up) || {}).name } : {}), ...(l.lead ? { lead: l.lead, leadName: called(l.lead) } : {}), ...(l.away ? { away: true } : {}) } : null; };
 
   /** `label`: the one it is about, by its name or id · `up`, `into`: another one, null = none · `lead`: a key, null = nobody → { ok, label } | a refusal */
-  async function act(T, by, verb, { label = null, name = '', for: about = '', up, lead, into = null, why = '' } = {}) {
+  async function act(T, by, verb, { label = null, name = '', for: about = null, up, lead, into = null, why = '' } = {}) {
     const w = at(T); if (!w.ok) return w; const find = (word, o) => LAB.named(w.tree, word, o), id = verb === 'new' ? mint() : null; let one = null; if (verb !== 'new') { one = find(label, { away: verb === 'back' }); if (!one.ok) return one; }
     let upId; if (up !== undefined) { const u = up === null ? { id: null } : find(up); if (u.ok === false) return u; upId = u.id; } let intoId = null; if (into !== null) { const i = find(into); if (!i.ok) return i; intoId = i.id; }
-    const p = LAB.plan(w.tree, verb, { by, id: id || one.id, name: mask(String(name || '')), for: mask(String(about || '')), up: upId, lead, into: intoId, at: now() }); if (!p.ok) return p; const let1 = lets(w.tree, by, p, verb); if (!let1.ok) return let1;
+    const p = LAB.plan(w.tree, verb, { by, id: id || one.id, name: mask(String(name || '')), for: about === null ? null : mask(String(about)), up: upId, lead, into: intoId, at: now() }); if (!p.ok) return p; const let1 = lets(w.tree, by, p, verb); if (!let1.ok) return let1;
     const r = await write(w, by, p, 'the labels of a team', mask(String(why || '')).slice(0, WHY_MAX)), is = at(T); return { ok: true, label: is.ok ? said(is, id || one.id) : null, ...(p.under.length ? { moved: p.under.map(([k]) => ({ key: k, name: called(k) })) } : {}), ...(intoId && is.ok ? { into: said(is, intoId) } : {}), ...r };
   }
   /** conversations put under a label (`to`: its name or id, null: none). `make`: that label is made where it is not there, as the person's page does */

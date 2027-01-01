@@ -12,6 +12,7 @@
  */
 const TR = require('../team-record.js');
 const RIGHTS = require('../team-rights.js');
+const LAB = require('../team-labels.js');
 const STAMP = require('../list-stamp.js');
 const { sameConversation } = require('../task-membership.js');
 const TRAIL = require('./trail.js'), TT = require('../trail-team.js');   // the book of decisions: by which right that was given, or taken back
@@ -23,6 +24,8 @@ const isManage = (what) => typeof what === 'string' && WORD.test(what.trim());
 const SAME = Object.freeze({ stop: 'end', resume: 'end', archive: 'end' });
 const ACT = 'who may do what in a team';
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
+/** the label whose place a right was given from, as it is called → its name | null: it was given by a conversation, or from the lead's place */
+const labelOf = (S, by) => (LAB.isPlace(by) ? (S.places.find((p) => p.place === by) || {}).name || 'a label that is gone' : null);
 const free = (act) => TR.TO_NOBODY.includes(act);
 
 /**
@@ -91,7 +94,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
     const o = over === null ? { ok: true, over: 'team' } : overOf(w, over); if (!o.ok) return o; const from = o.over === 'team' ? null : o.over;
     const mine = (k) => v.mine(k) && (by === undefined || (by === null ? k === null : k !== null && sameConversation(k, by))), was = hangs(w, w.team), all = was.rowsOf(m.key).filter((r) => a.all || a.acts.includes(r.act)), its = all.filter((r) => mine(r.by) && (!pass || r.pass));
     /** why there is nothing to take of `list`, the rows of what was asked for */
-    const none = (list, word) => { const theirs = list.filter((r) => !v.mine(r.by)), who = [...new Set(theirs.map((r) => (r.by === null ? 'its lead' : called(r.by))))]; return no('nothing_to_take', theirs.length ? `${called(m.key)} has ${word} from ${who.join(' and ')}: one takes back what it gave itself, and whoever leads anything` : pass && list.length ? `${called(m.key)} passes ${word} on to nobody already` : `${called(m.key)} has no such right${word === 'that' ? '' : ` (${word})`}: there is nothing to take`, { ask: w.team.lead }); };
+    const none = (list, word) => { const theirs = list.filter((r) => !v.mine(r.by)), who = [...new Set(theirs.map((r) => (r.by === null ? 'its lead' : LAB.isPlace(r.by) ? `whoever leads "${labelOf(was, r.by)}"` : called(r.by))))]; return no('nothing_to_take', theirs.length ? `${called(m.key)} has ${word} from ${who.join(' and ')}: one takes back what it gave itself, and whoever leads anything` : pass && list.length ? `${called(m.key)} passes ${word} on to nobody already` : `${called(m.key)} has no such right${word === 'that' ? '' : ` (${word})`}: there is nothing to take`, { ask: w.team.lead }); };
     if (!its.length) return none(all, 'that');
     // ALL THAT ONE COMMAND NAMES, OR NOTHING OF IT: a right it has not from there, and a name that right is not over, are said, and all stays
     const of = (act) => its.filter((r) => r.act === act), lacks = a.acts.find((act) => !of(act).length); if (lacks !== undefined) return none(all.filter((r) => r.act === lacks), `manage:${lacks}`);
@@ -103,8 +106,9 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
       if (a.all) touched = touched.filter((act) => over(act).length); const odd = a.all ? from.filter((k) => !touched.some((act) => over(act).includes(k))) : from.filter((k) => a.acts.some((act) => !over(act).includes(k)));
       if (odd.length) return no('nothing_to_take', `${called(m.key)} was not given ${a.all || a.acts.length === 1 ? 'that' : 'all of that'} over ${word(odd)}: there is nothing to take`, { ask: w.team.lead });
     }
-    const acts = touched, own = its.filter((r) => acts.includes(r.act) && r.by !== null && w.me && sameConversation(r.by, w.me));   // (one takes back what it gave by having given it; anybody else's by the right to give over that member)
-    write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led), [...new Set([...mayBy(w, 'give', { on: m.key }), ...own.flatMap((r) => TT.keysOf(w.T, { ...r, to: m.key }))])]); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
+    // (one takes back what it gave by having given it, what was given from the place of a label as the one that leads there or above it, anybody else's by the right to give over that member)
+    const acts = touched, mineBy = (r) => acts.includes(r.act) && r.by !== null && !!w.me, own = its.filter((r) => mineBy(r) && sameConversation(r.by, w.me)), S0 = RIGHTS.standing(w.team, w.here), led = S0.places.find((p) => p.lead && p.lead === S0.at(w.me)), placed1 = led && its.some((r) => mineBy(r) && LAB.isPlace(r.by)) ? [TT.labelLeadKey(w.T, led.id, w.me)] : [];
+    write(w, (led) => acts.reduce((l, act) => TR.withoutManage(l, { to: m.key, act, mine, from, pass }, now()), led), [...new Set([...mayBy(w, 'give', { on: m.key }), ...placed1, ...own.flatMap((r) => TT.keysOf(w.T, { ...r, to: m.key }))])]); log(`${w.T}: ${w.me || 'the person'} took back from ${m.key} ${acts.join(', ')}${pass ? ' (to pass on)' : from ? ' (over some)' : ''}`);
     const S = standingNow(w), still = hasNow(S, w, m.key, acts).filter((x) => !pass || x.pass), touched2 = fellOf(was, hangs(w), w, m.key);
     return { ok: true, manage: true, member: m.key, name: nameNow(m.key), took: acts, ...(pass ? { pass: true } : {}), ...(from ? { over: from.map((k) => (k === TR.OWN ? TR.OWN : nameNow(k))) } : {}), still, ...touched2 };
   };
@@ -112,7 +116,7 @@ function create({ where, memberOf, called, person = false, now = () => Date.now(
   // ── THE PERSON'S FORM ──
   const placed = (S, key) => S.rowsOf(key).filter((r) => r.by === null).map(({ act, over, pass }) => ({ act, over, pass })), stampOf = (rows) => STAMP.stampOf(TR.rightsFacts(rows));
   /** WHAT ONE MEMBER MAY DO, AS THE PAGE DRAWS IT: from the lead's place (`rows`, with their `stamp`), and what members gave it, each with whom that reaches now. As it is STORED, also while nobody leads and it gives nothing: a page that did not show it would save over it unseen */
-  const rowsFor = (S, key) => { const rows = placed(S, key); return { rows, stamp: stampOf(rows), by: S.rowsOf(key).filter((r) => r.by !== null).map((r) => ({ act: r.act, by: S.at(r.by), over: r.now.length ? r.now : r.over, pass: r.pass })) }; };
+  const rowsFor = (S, key) => { const rows = placed(S, key); return { rows, stamp: stampOf(rows), by: S.rowsOf(key).filter((r) => r.by !== null).map((r) => ({ act: r.act, by: S.at(r.by), ...(LAB.isPlace(r.by) ? { label: labelOf(S, r.by) } : {}), over: r.now.length ? r.now : r.over, pass: r.pass })) }; };
   /** what one has from the lead's place, saved whole over what the page read. A No that has to do with who is in the team now says whom a right can be over (`others`), and what stands with its stamp, so the form that hears it is put right and the next press saves */
   function save({ member, rights, base } = {}, caller) {
     const w = where(caller); if (!w.ok) return w; const m = memberOf(w, member); if (!m.ok) return m; const S = RIGHTS.standing(w.team, w.here), me = S.at(m.key), others = w.here.filter((k) => k !== S.lead && k !== me);

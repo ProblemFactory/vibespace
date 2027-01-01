@@ -34,21 +34,24 @@ const actorOf = (by, call) => (by.kind === 'person' ? 'the user' : by.kind === '
 /** a Task Group in a sentence: «the Task Group "Harbour works"», or what whoever asks may be told of it */
 const theGroup = (group, id) => { const n = group(id); return n.startsWith('"') ? `the Task Group ${n}` : n; };
 /** WHAT WAS DECIDED INSIDE A TEAM (src/trail-team.js has the keys). `T`: that team as a reader knows it */
-function inTeam(line, set, { call, A, T, label = (id) => `a label (${id})` }) {
-  const l = String(set.k).split('|'), head = l[0], to = set.to, had = set.from, X = () => call(l[2]), rest = (n) => l.slice(n).join('|');
+function inTeam(line, set, { call, A, T, label: nameOf = (id) => `a label (${id})`, titled = () => true }) {
+  const l = String(set.k).split('|'), head = l[0], to = set.to, had = set.from, X = () => call(l[2]), rest = (n) => l.slice(n).join('|'), label = (id) => { const n = nameOf(id, l[1]); return n.startsWith('"') || n.startsWith('a label (') ? `the label ${n}` : n; };
   if (head === 'team-value') {   // (src/team-values.js: where it is set, what of it, and whose word it is)
-    const at = l[2], where = at === 'team' ? T : at.startsWith('label:') ? `the label ${label(at.slice(6))}` : call(at), what = VALUE_SAID[l[3]] || l[3], one = at !== 'team' && !at.startsWith('label:');
+    const at = l[2], where = at === 'team' ? T : at.startsWith('label:') ? label(at.slice(6)) : call(at), what = VALUE_SAID[l[3]] || l[3], one = at !== 'team' && !at.startsWith('label:');
     return set.fell && to === null ? `${A} changed something else, and ${what} that was ${one ? 'picked for' : 'set at'} ${where} went with it` : set.fell ? `${A} changed something else, and ${what} that was ${one ? 'picked for' : 'set at'} ${where} is another one by it` : to === null ? `${A} took back ${what} that was ${one ? 'picked for' : 'set at'} ${where}` : `${A} ${one ? 'picked' : 'set'} ${what} ${one ? 'for' : 'at'} ${where}`;
   }
-  if (set.fell && to === null && ['label', 'label-lead', 'under'].includes(head)) return head === 'label-lead' ? `${A} changed something else, and ${call(l[3])} ${call(l[3]) === 'you' ? 'lead' : 'leads'} the label ${label(l[2])} no more by it` : head === 'under' ? `${A} changed something else, and ${X()} ${X() === 'you' ? 'stand' : 'stands'} under the label ${label(had)} no more by it` : `${A} changed something else, and the label ${label(l[2])} went with it`;
+  if (set.fell && to === null && ['label', 'label-lead', 'under'].includes(head)) return head === 'label-lead' ? `${A} changed something else, and ${call(l[3])} ${call(l[3]) === 'you' ? 'lead' : 'leads'} ${label(l[2])} no more by it` : head === 'under' ? `${A} changed something else, and ${X()} ${X() === 'you' ? 'stand' : 'stands'} under ${label(had)} no more by it` : `${A} changed something else, and ${label(l[2])} went with it`;
   if (set.fell && to === null) {
     const led = idsIn(set.k).find((id) => line.sets.some((s) => s.k === K.lead(l[1], id) && s.to !== null)), out = idsIn(set.k).find((id) => line.sets.some((s) => s.k === K.in(l[1], id) && s.to === null)), what = head === 'lead' ? `${X()} ${X() === 'you' ? 'lead' : 'leads'} ${T} no more` : head === 'hold' ? `${X()} ${X() === 'you' ? 'are' : 'is'} on hold no more` : 'that right ended with it';
     return led ? `${A} made ${call(led)} the lead of ${T}, and ${what}` : out ? `${A} ${line.how === 'archived' ? `put ${call(out)} in the archive` : `took ${call(out)} out of ${T}`}, and ${what}` : head === 'right' ? `${A} took back what it hung on, and that right ended with it` : `${A} changed something else, and ${what}`;
   }
   // …the labels (src/team-labels.js): `label` says what one is called now, and a line of the label itself what it was called then
-  if (head === 'label') { const name = (v) => (v && v.name ? `"${v.name}"` : label(l[2])); return had === null ? `${A} made the label ${name(to)}${to.up ? ` below ${label(to.up)}` : ''} in ${T}` : to === null ? `${A} took the label ${name(had)} out of ${T}` : had.name !== to.name ? `${A} called the label ${name(had)} ${name(to)}` : !!had.away !== !!to.away ? `${A} ${to.away ? 'put away' : 'brought back'} the label ${name(to)}` : `${A} put the label ${name(to)} ${to.up ? `below ${label(to.up)}` : 'at the top of the team'}`; }
-  if (head === 'label-lead') return to ? `${A} let ${call(l[3])} lead the label ${label(l[2])}` : `${A} let ${call(l[3])} lead the label ${label(l[2])} no more`;
-  if (head === 'under') return to === null ? `${A} took ${X()} out from under the label ${label(had)}` : `${A} put ${X()} under the label ${label(to)}`;
+  if (head === 'label') {
+    const name = (v) => (v && v.name && titled(l[1]) ? `the label "${v.name}"` : label(l[2])), bare = (n) => n.replace(/^the label /, '');
+    return had === null ? `${A} made ${name(to)}${to.up ? ` below ${bare(label(to.up))}` : ''} in ${T}` : to === null ? `${A} took ${name(had)} out of ${T}` : had.name !== to.name ? (titled(l[1]) ? `${A} called ${name(had)} ${bare(name(to))}` : `${A} gave ${name(had)} another name`) : !!had.away !== !!to.away ? `${A} ${to.away ? 'put away' : 'brought back'} ${name(to)}` : `${A} put ${name(to)} ${to.up ? `below ${bare(label(to.up))}` : 'at the top of the team'}`;
+  }
+  if (head === 'label-lead') return to ? `${A} let ${call(l[3])} lead ${label(l[2])}` : `${A} let ${call(l[3])} lead ${label(l[2])} no more`;
+  if (head === 'under') return to === null ? `${A} took ${X()} out from under ${label(had)}` : `${A} put ${X()} under ${label(to)}`;
   if (set.fell) return `${A} changed something else, and ${set.was ? `that right, which was over ${set.was.endsWith('|own') ? 'whom it opens itself' : 'the whole team'}, is over ${call(rest(5))} by name from then on` : 'it stayed as it was'}`;
   if (head === 'lead') return to ? `${A} made ${X()} the lead of ${T}` : `${A} took the lead of ${T} from ${X()}`;
   if (head === 'right') {
@@ -70,7 +73,7 @@ function teamChange(set, { when = null } = {}) {
   return head !== 'limit' || (a && b && typeof a === 'object' && typeof b === 'object') ? null : a === null ? limit(b) : `${limit(a)} -> ${limit(b)}`;
 }
 /** what it did to whom. `subject`: whom the whole answer is about, as it is called · `door`: of which thing it is (the keys of another door name what they are of) · `named`: the line above has said which Task Group */
-function didOf(line, set, { call, group, subject = '', door, named = false, again = false, label }) {
+function didOf(line, set, { call, group, subject = '', door, named = false, again = false, label, titled }) {
   const p = partsOf(set.k), to = set.to !== null, A = actorOf(line.by, call), name = line.how, the = (id) => (named ? 'that group' : theGroup(group, id));
   const whom = () => { const w = whomOf(p.who); return w.kind === 'conversation' || w.kind === 'member' ? call(w.id) : w.kind === 'group' ? (the(w.id) === 'that Task Group' ? `a Task Group that ${subject === 'you' ? 'you were' : 'it was'} in` : the(w.id)) : w.kind === 'post' ? 'whoever leads the team' : 'everyone'; };
   if (p.head === 'grant') {
@@ -81,7 +84,7 @@ function didOf(line, set, { call, group, subject = '', door, named = false, agai
     return set.from !== null ? `${A} changed ${it} for ${whom()}` : shared ? `${A} shared ${it} with ${whom()}` : `${A} gave ${it} to ${whom()}`;
   }
   if (p.head === 'except') return to ? `${A} left ${whom()} out of it` : `${A} let ${whom()} in again`;
-  if (TEAM_HEADS.includes(p.head)) return inTeam(line, set, { call, A, T: the(p.a), ...(label ? { label } : {}) });
+  if (TEAM_HEADS.includes(p.head)) return inTeam(line, set, { call, A, T: the(p.a), ...(label ? { label } : {}), ...(titled ? { titled } : {}) });
   const X = () => call(p.rest), T = () => group(p.a); if (name === 'archived' && (p.head === 'in' || p.head === 'out')) return (p.head === 'in') === to ? `${A} took ${X()} out of the archive` : `${A} put ${X()} in the archive, and so out of ${T()}`;
   if (p.head === 'in') return to ? (A === X() ? `${A} joined ${T()}` : `${A} put ${X()} in ${T()}`) : `${A} took ${X()} out of ${T()}`;
   if (p.head === 'out') return to ? `${A} took ${X()} out of ${T()}` : `${A} let ${X()} into ${T()} again`;

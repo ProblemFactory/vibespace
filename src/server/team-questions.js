@@ -55,9 +55,9 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   /** the team a conversation is of now → { T, team, here } | null */
   function placeOf(key) { const tk = store(), T = tk && key ? tk.teamsWith(key)[0] : null; return T ? { T, team: teamFor(tk, T, key), here: tk.get(T).sessions || [] } : null; }
   /** THE TEAM AS IT IS FOR ONE OF IT: whoever leads that one is the nearest above it, the lead of its label before the team's (src/team-labels.js). A team without labels is as it was */
-  function teamFor(tk, T, key) { const team = tk.ledOf(T); if (!team || !team.labels) return team; const here = tk.get(T).sessions || [], me = here.find((k) => sameConversation(k, key)), by = me && LAB.leadOver(LAB.treeOf(team, here, sameConversation), me); return by ? { ...team, lead: by } : team; }
+  const teamFor = (tk, T, key) => LAB.forOne(tk.ledOf(T), tk.get(T).sessions || [], key, sameConversation);
   /** …and whoever leads it from any place above */
-  const leadsIt = (T, by, key) => { const tk = store(), team = tk && tk.ledOf(T); if (!team) return false; if (team.lead && sameConversation(team.lead, by)) return true; if (!team.labels) return false; const here = tk.get(T).sessions || [], me = here.find((k) => sameConversation(k, key)); return !!me && LAB.leadsOver(LAB.treeOf(team, here, sameConversation), me).some((k) => sameConversation(k, by)); };
+  const leadsIt = (T, by, key) => { const tk = store(), team = tk && tk.ledOf(T); return !!team && LAB.leadsOne(team, tk.get(T).sessions || [], by, key, sameConversation); };
   /** what is known of whoever leads. A limit that stopped its last turn stands until its next one runs (src/stopped-by.js) */
   function leadFacts(key) {
     const hit = key ? liveOf(key) : null; if (!hit) return { runs: false };

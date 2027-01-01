@@ -15,6 +15,7 @@
  */
 const crypto = require('crypto');
 const TA = require('../team-approval.js');
+const LAB = require('../team-labels.js');
 const KEPT = require('../team-asks-kept.js');
 const W = require('../team-approval-words.js');
 const CEILING = require('../team-ceiling.js');
@@ -75,7 +76,11 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };
   const liveOf = (key) => { for (const [id, s] of sessions()) { const k = keyOf(s, id); if (k && sameConversation(k, key)) return { id, s }; } return null; };
   const nameNow = (key) => { const hit = liveOf(key); return (hit && hit.s.name) || nameOf(key) || key; };
-  const placeOf = (key) => { const tk = store(), T = tk && key ? tk.teamsWith(key)[0] : null; return T ? { T, team: tk.ledOf(T), here: tk.get(T).sessions || [], led: tk.get(T).led } : null; };
+  /** the team a conversation is of now, as it is for that one: whoever leads it is the nearest above it, the lead of its label before the team's (src/team-labels.js forOne), as its questions have it */
+  const placeOf = (key) => { const tk = store(), T = tk && key ? tk.teamsWith(key)[0] : null, here = T ? tk.get(T).sessions || [] : []; return T ? { T, team: LAB.forOne(tk.ledOf(T), here, key, sameConversation), here, led: tk.get(T).led } : null; };
+  /** does `by` lead that one, from any place above it · does it lead anybody */
+  const leadsIt = (T, by, key) => { const tk = store(), team = tk && tk.ledOf(T); return !!team && LAB.leadsOne(team, tk.get(T).sessions || [], by, key, sameConversation); };
+  const leadsSome = (T, key) => { const tk = store(), team = tk && tk.ledOf(T); return !!team && ((!!team.lead && sameConversation(team.lead, key)) || (team.labels || []).some((l) => !l.away && !!l.lead && sameConversation(l.lead, key))); };
   const rawOf = (T) => { const tk = store(); return tk ? (tk.get(T) || {}).led : null; }, rowsOf = (T) => KEPT.read(rawOf(T)).rows;
   const put = (T, fn) => { try { const tk = store(); return !!tk && tk.writeLed(T, 'what a member waits for', fn); } catch (e) { const cause = errWord(e); log(`${T}: what a member waits for could not be written (${cause})`); return false; } };
   const is = (w, r) => w.rid === r.rid && w.call === r.call;
@@ -190,7 +195,7 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
     if (row && row.with !== 'answered') return row.with === 'lead' ? { ok: true, row } : no('with_the_user', `${row.id} is before the user, for ${W.WHY_SAID[row.why] || W.WHY_SAID.not_known}: only the user answers it now. Nothing was done`);
     const open = a.rows.filter((r) => r.with === 'lead').map((r) => r.id); return said || row ? no('question_over', `${(said || row).id} was answered already${said ? ', from here' : ', by the user'}: nothing was done`) : no('no_question', `there is no request "${PT.toAgentText(q, { kind: 'line', max: 80 })}" that waits in this team: it was answered by the user, taken back, or never was${open.length ? `. Open are ${open.join(', ')}` : ''}. Nothing was done`);
   }
-  const REFUSED = Object.freeze({ asks_other: 'that member asks for something else by now', not_lead: 'you do not lead that team now', with_the_user: 'it is before the user by now', no_question: 'it does not wait any more' });
+  const REFUSED = Object.freeze({ asks_other: 'that member asks for something else by now', not_lead: 'another one leads that member, and only that one answers this', with_the_user: 'it is before the user by now', no_question: 'it does not wait any more' });
   /** `yes`: may it take this step · `text`: why not, or the answer to a question in words (`answers`) */
   /** by which right it answers: its place as the one that leads, as the book of decisions has it (src/trail-team.js) */
   const byLead = (T, me) => { const tk = tasks(), g = tk && typeof tk.ledOf === 'function' ? tk.ledOf(T) : null; return g ? usedFor(g, tk.get(T).sessions || [], T, me, 'words') : []; };
@@ -214,7 +219,7 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
     } finally { busy.delete(id); const hit = liveOf(f.row.key); if (hit) { look(hit.s); changed(hit.s); } }
   }
   function pass(T, me, { question, text = null } = {}) {
-    const f = find(T, question); if (!f.ok) return f; if (busy.has(f.row.id)) return no('not_ready', 'an answer to it is on its way: nothing was done'); const note = String(text || '').trim();
+    const f = find(T, question); if (!f.ok) return f; if (!leadsIt(T, me, f.row.key)) return no('not_lead', `${f.row.id} is of a member that another one leads: nothing was done`); if (busy.has(f.row.id)) return no('not_ready', 'an answer to it is on its way: nothing was done'); const note = String(text || '').trim();
     return toUser(T, f.row, 'passed', { note: note || null }) ? { ok: true, question: f.row.id, member: f.row.key, name: PT.toAgentText(nameNow(f.row.key), { kind: 'line', max: 80 }) } : no('not_written', 'it could not be written down: nothing was done');
   }
   /** what is open in the team, for `show`: whoever leads sees all of it, another one its own → [{ id, from, what, whole?, with, why?, at }] */
@@ -244,7 +249,7 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
   }
   /** the turn of a row as a page reads it: one that stands still for its lead, or has its answer, goes on without the person */
   const turnFor = (s, turn) => { if (turn !== 'waiting') return turn; const x = stands(s); return !x.asks.length && chipAsksOf(s).length ? 'running' : turn; };
-  function turnEnded(s, facts) { const key = keyOf(s, s._webuiId), p = placeOf(key); if (!p || !p.team.lead || !sameConversation(p.team.lead, key)) return; turns.set(key, { opened: Number(facts && facts.opened) || 0, at: now() }); if (ready && anyLies()) sweep(); }
+  function turnEnded(s, facts) { const key = keyOf(s, s._webuiId), p = placeOf(key); if (!p || !leadsSome(p.T, key)) return; turns.set(key, { opened: Number(facts && facts.opened) || 0, at: now() }); if (ready && anyLies()) sweep(); }
 
   Promise.resolve(begun()).then(() => { ready = true; from = now(); sweep(); for (const [, s] of sessions()) look(s); }, () => { ready = true; });
   return { look, sweep, answer, pass, open, pressed, gave, lies, forTray, stands, turnFor, turnEnded, stop: () => { clock.clear(timer); timer = null; for (const t of [...soon.values(), ...[...judging.values()].map((j) => j.clock)]) clock.clear(t); soon.clear(); } };

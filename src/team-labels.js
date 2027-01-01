@@ -39,8 +39,12 @@ const inside = (T, id) => T.ones.filter((m) => m.lid && TREE.isIn(T, m.lid, id))
 const leadsOver = (T, key) => [...new Set(TREE.pathOf(T, lidOf(T, key)).map((id) => TREE.leadOf(T, id)).filter((k) => k && k !== key))];
 /** …the nearest of them, null: the person */
 const leadOver = (T, key) => leadsOver(T, key)[0] || null;
-/** THE PLACES OF THE LABELS THAT STAND → [{ id, place, lead, reach: whom whoever leads there may act on }] */
-const placesOf = (T) => T.labels.filter((l) => !l.away).map((l) => { const over = new Set(TREE.pathOf(T, l.id).slice(1).map((id) => TREE.leadOf(T, id)).filter(Boolean)); return { id: l.id, place: placeOf(l.id), lead: l.lead, reach: inside(T, l.id).filter((k) => !over.has(k)) }; });
+/** THE TEAM AS IT IS FOR ONE OF IT: whoever leads that one is the nearest above it, the lead of its label before the team's. A team without labels is as it was */
+function forOne(team, here, key, is = (a, b) => a === b) { if (!team || !team.labels) return team; const me = here.find((k) => is(k, key)), by = me && leadOver(treeOf(team, here, is), me); return by ? { ...team, lead: by } : team; }
+/** …does `by` lead that one, from any place above it */
+function leadsOne(team, here, by, key, is = (a, b) => a === b) { if (!team) return false; if (team.lead && is(team.lead, by)) return true; const me = team.labels ? here.find((k) => is(k, key)) : null; return !!me && leadsOver(treeOf(team, here, is), me).some((k) => is(k, by)); }
+/** THE PLACES OF THE LABELS THAT STAND → [{ id, place, name, lead, above: who leads above it, reach: whom whoever leads there may act on }] */
+const placesOf = (T) => T.labels.filter((l) => !l.away).map((l) => { const over = new Set(TREE.pathOf(T, l.id).slice(1).map((id) => TREE.leadOf(T, id)).filter(Boolean)); return { id: l.id, place: placeOf(l.id), name: l.name, lead: l.lead, above: [...over], reach: inside(T, l.id).filter((k) => !over.has(k)) }; });
 
 // ── the record, changed ──
 const over = (raw) => (isObj(raw) ? raw : {}), list = (raw) => (Array.isArray(over(raw).labels) ? raw.labels : []);
@@ -67,14 +71,14 @@ function named(T, word, { away = false } = {}) {
 const may = (T, by, what, act = 'label') => by === TREE.YOU || !!TREE.may(T, by, act, what);
 const refuse = (what) => no('no_right', `${what}: whoever leads above it does that`);
 /** ONE ACT ON A LABEL, JUDGED → { ok, patches: [[id, patch]], under: [[key, lid]] } | a refusal. `by`: a key or YOU; `id`: a new one's, minted by the caller. `T`: treeOf */
-function plan(T, act, { by, id = null, name = '', for: about = '', up = undefined, lead = undefined, into = null, at = 0 }) {
+function plan(T, act, { by, id = null, name = '', for: about = null, up = undefined, lead = undefined, into = null, at = 0 }) {
   const l = TREE.byId(T, id), n = words(name, NAME_MAX), taken = (x) => T.labels.find((y) => !y.away && y.id !== id && same(y.name, x)), twice = (x) => no('name_taken', `there is a label "${taken(x).name}" already. Two that look after the same are joined: vibespace-team label join "<this one>" --into "${taken(x).name}"`);
   if (act === 'new') {
     if (!n) return no('name_missing', 'a label is named after what it looks after'); if (String(name).trim().length > NAME_MAX) return no('name_too_long', `the name of a label has at most ${NAME_MAX} characters`); if (taken(n)) return twice(n); if (T.labels.length >= MOST) return no('too_many', `this team has had ${MOST} labels: bring one back, or rename one`);
-    if (!may(T, by, { inside: up || TREE.TOP }, 'open')) return refuse(up ? 'a label below that one is not yours to make' : 'a label at the top of the team is not yours to make'); return { ok: true, patches: [[id, { name: n, for: words(about, FOR_MAX), up: up || null, by: by === TREE.YOU ? null : by, at, lead: null }]], under: [] };
+    if (!may(T, by, { inside: up || TREE.TOP }, 'open')) return refuse(up ? 'a label below that one is not yours to make' : 'a label at the top of the team is not yours to make'); return { ok: true, patches: [[id, { name: n, for: words(about || '', FOR_MAX), up: up || null, by: by === TREE.YOU ? null : by, at, lead: null }]], under: [] };
   }
   if (!l) return no('no_label', 'there is no such label in this team'); const own = by === TREE.YOU || (l.lead && l.lead === by), shape = may(T, by, { whole: l.id });
-  if (act === 'rename') { if (!shape && !own) return refuse(`"${l.name}" is not yours to rename`); if (!n && !about) return no('name_missing', 'say its new name'); if (n && taken(n)) return twice(n); return { ok: true, patches: [[l.id, { ...(n ? { name: n } : {}), ...(about ? { for: words(about, FOR_MAX) } : {}) }]], under: [] }; }
+  if (act === 'rename') { if (!shape && !own) return refuse(`"${l.name}" is not yours to rename`); if (!n && about === null) return no('name_missing', 'say its new name'); if (n && taken(n)) return twice(n); return { ok: true, patches: [[l.id, { ...(n ? { name: n } : {}), ...(about === null ? {} : { for: words(about, FOR_MAX) }) }]], under: [] }; }   // (`for`: null, nothing was said of it; empty, it is taken away)
   if (!shape) return refuse(`"${l.name}" is not yours to ${{ move: 'move', lead: 'give a lead', away: 'put away', back: 'bring back', join: 'join' }[act] || 'change'}`);
   switch (act) {
     case 'move': if (up && (up === l.id || TREE.isIn(T, up, l.id))) return no('circle', `"${l.name}" cannot stand below itself`); if (up && !may(T, by, { inside: up }, 'open')) return refuse('that place is not yours'); if (!up && !may(T, by, { inside: TREE.TOP }, 'open')) return refuse('the top of the team is not yours'); return { ok: true, patches: [[l.id, { up: up || null }]], under: [] };
@@ -83,7 +87,7 @@ function plan(T, act, { by, id = null, name = '', for: about = '', up = undefine
       if (has) return no('leads_one', `it leads "${has.name}" already, and one leads one label: put both below one label and let it lead that`); if (m.lid !== l.id && !may(T, by, { one: lead }, 'move')) return refuse('that conversation is not yours to move in here'); return { ok: true, patches: [[l.id, { lead }]], under: m.lid === l.id ? [] : [[lead, l.id]] };
     }
     case 'away': { const kids = TREE.kidsOf(T, l.id), ones = T.ones.filter((m) => m.lid === l.id); if (kids.length || ones.length) return no('not_empty', `"${l.name}" still holds ${[ones.length && `${ones.length} conversation${ones.length === 1 ? '' : 's'}`, kids.length && `${kids.length} label${kids.length === 1 ? '' : 's'} below it`].filter(Boolean).join(' and ')}: move them first (vibespace-team move … --to none), or join it to another`); return { ok: true, patches: [[l.id, { away: true, lead: null }]], under: [] }; }
-    case 'back': if (!l.away) return no('not_away', `"${l.name}" is not put away`); if (taken(l.name)) return twice(l.name); return { ok: true, patches: [[l.id, { away: false, up: l.up && (TREE.byId(T, l.up) || {}).away ? null : l.up }]], under: [] };
+    case 'back': if (!l.away) return no('not_away', `"${l.name}" is not put away`); if (taken(l.name)) return twice(l.name); return { ok: true, patches: [[l.id, { away: false, up: TREE.pathOf(T, l.id).slice(1).find((x) => x !== TREE.TOP && !(TREE.byId(T, x) || {}).away) || null }]], under: [] };   // (below the nearest of those it stood below that stands: one at the top of the team is its lead's to make)
     case 'join': { const to = TREE.byId(T, into); if (!to || to.away) return no('no_label', 'say into which label: --into "<label>"'); if (to.id === l.id || TREE.isIn(T, to.id, l.id)) return no('circle', `"${l.name}" cannot be joined to one that stands in it`); if (!may(T, by, { inside: to.id }, 'open')) return refuse(`"${to.name}" is not yours`);
       return { ok: true, patches: [...TREE.kidsOf(T, l.id).map((k) => [k.id, { up: to.id }]), [l.id, { away: true, lead: null }]], under: T.ones.filter((m) => m.lid === l.id).map((m) => [m.key, to.id]) }; }
     default: return no('bad_args', `there is no act "${words(act, 40)}" on a label`);
@@ -98,4 +102,4 @@ function movePlan(T, { by, keys, to }) {
 /** …a plan, laid into the record. `put(raw, key, lid)`: src/team-record.js withUnder */
 const laid = (raw, p, put) => p.under.reduce((r, [key, lid]) => put(r, key, lid), p.patches.reduce((r, [id, patch]) => withLabel(r, id, patch), raw));
 
-module.exports = { ACTS, NAME_MAX, FOR_MAX, PLACE, isPlace, placeOf, labelOf, rows, treeOf, lidOf, inside, leadsOver, leadOver, placesOf, withLabel, kept, named, plan, movePlan, laid };
+module.exports = { ACTS, NAME_MAX, FOR_MAX, PLACE, isPlace, placeOf, labelOf, rows, treeOf, lidOf, inside, leadsOver, leadOver, forOne, leadsOne, placesOf, withLabel, kept, named, plan, movePlan, laid };
