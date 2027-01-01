@@ -594,7 +594,7 @@ const SESSION_NO_CARD = [
   ["_turnWallRefuted", "a member key, a reason and a time"],
   ["_turnWallSigs", "wall signals, times, buckets and slot keys"],
   ["_turnWorkAfterSig", "a count"],
-  ["_typedModel", "a model word and a count of turns"],
+  ["_typedModel", "a model word, a count of turns, and by whose page it was typed"],
   ["_undeliveredActs", "a yes or no"],
   ["_unseenAt", "a time in ms"],
   ["_usageHeard", "usage percents, reset times, account row ids and times"],

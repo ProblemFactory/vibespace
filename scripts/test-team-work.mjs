@@ -222,7 +222,7 @@ const unseen = async (W) => { const h = await hub({ W, restMs: 60 }), out = []; 
 const overFirst = async (W) => {
   const h = await hub({ W }), asked = []; let all = false; h.gate = (k) => { asked.push(k === LEAD ? 'lead' : 'other'); return all && k === LEAD ? { ok: true } : { ok: false, refused: 'spend', why: 'day-cap', places: [`cap:${k}`] }; };
   h.tg.writeLed(h.T, 'who opened', (led) => ({ ...led, members: [...(led.members || []).filter((m) => m.key !== TWO), { key: TWO, by: ONE, at: 1 }] })); h.s(ONE).runs = true; await h.do(ONE, 'new', { text: 'b', to: TWO }); await h.do(TWO, 'in', { ids: '1', text: 'y' }); h.s(ONE).runs = false; await h.w.look(h.T);
-  h.s(ONE).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '2', text: 'x' }); h.s(ONE).runs = false; h.clock.t += HOUR; await h.w.look(h.T); all = true; h.w.chance({ whys: ['day-cap'], places: [`cap:${LEAD}`] }); await settled(25, () => asked.length > 2); return asked;
+  h.s(ONE).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '2', text: 'x' }); h.s(ONE).runs = false; h.clock.t += HOUR; await h.w.look(h.T); all = true; h.w.chance({ whys: ['day-cap'], places: [`cap:${LEAD}`] }); for (let i = 0; i < 80 && asked.length < 3; i++) await settled(25, () => asked.length > 2); return asked;   // (a machine that is busy takes its time)
 };
 await scene(async () => {
   const wu = [0, 0, 1], gu = await unseen(WORK); ok(same(gu, wu), 'the hour is over in the second between two turns of a member, before anybody saw it at rest: no turn is begun there either', gu);

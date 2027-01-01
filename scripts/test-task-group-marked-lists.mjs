@@ -59,7 +59,7 @@ const USES = {
   'src/agent-routes.js': {
     'groups.find': [1, 'living', 'the living groups as the store names them: which one a command means'],
     'groups.length': [13, 'living', 'the same list: none, one, and how many; and one or more, for the commands that a start, a prompt and their lines name, and for the first sentence of both: how many it is in, not how many tell it something'],
-    'groups.some': [1, 'living', 'has it been told of one of them (its marks): then its text has taught it the tools'],
+    'groups.some': [2, 'living', 'has it been told of one of them (its marks): then its text has taught it the tools; is one of them not told yet: then whoever leads hears its place alone beside it'],
     'groups.filter': [2, 'living', 'the same list: the groups whose context is told'],
   },
   'src/automation-keys.js': {

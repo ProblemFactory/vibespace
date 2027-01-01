@@ -66,6 +66,7 @@ export const STORES = [
   ['src/server/queue-putback.js', 'backAtEnd', 'chat', "a chat's messages that went back into its box as it ended: none of them goes back twice"],
   ['src/server/left-behind-door.js', 'SAID PRESSING', 'window', "what a Stop left running under the window's program"],
   ['src/server/local-index.js', 'attachedAt', 'window', 'when a page last showed it', 'by hand'],
+  ['src/server/team-values.js', 'picker', 'begun-again', 'row B-5418: by whose press one that runs has its model, or its effort: asked as it comes into a team, and only of a press that was seen here'],
   ['src/server/team-approvals.js', 'tried', 'begun-again', 'row B-5418: the requests of it that were judged once, by its key, the request and the step: of another conversation in the same window none of them waits, and the next look leaves them out'],
   ['src/server/main-asks.js', 'perSession persistedKey forgotten restored looks', 'chat', "a chat's questions"],
   ['src/server/heard-marks.js', 'meanwhile pieces', 'window', 'whose lines are read out from the file in this turn of the loop, and who waits for the last of them'],
