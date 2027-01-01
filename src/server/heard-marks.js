@@ -56,7 +56,7 @@ function create({ dataDir, runs = () => false, writer, now = () => Date.now(), s
       const all = { v: 1, marks }; try { if (n) hold.owe(all, { name: 'heard-marks.write', bytes: (v) => JSON.stringify(v) }); } catch { return hold.held() ? null : false; }
       return await new Promise((done) => hold.after(done)) ? n : false;
     },
-    write, stop() { write(true); try { hold.stop(); } catch { } },
+    write, stop() { write(true); if (shared === this) { closed = true; waits.length = 0; } try { hold.stop(); } catch { } },
   };
 }
 let shared = null;
@@ -67,10 +67,13 @@ const goesOn = new WeakSet();
 const standing = new WeakSet();
 /** whose lines are read out to its reader from the file this moment: each was said while nobody listened, at its own time */
 const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(session); reading++; try { return run(); } finally { reading--; heardAt = performance.now(); meanwhile.delete(session); } };
-/** A START HEARS MANY CHATS, AND THE HUB ONE PIECE A TURN OF THE LOOP, whoever it is for: `inTurn(piece, session)`, `piece()` → true where it has more. They go round, so who has little to hear waits for no long one; a chat that somebody looks at goes first. What many were told by a start at one moment goes in the same line */
-const waits = []; let going = false, reading = 0, heardAt = -Infinity;
-const next = () => { const [one] = waits.splice(Math.max(0, waits.findIndex((w) => shownNow(w.session))), 1); let more = false; reading++; try { more = one.piece() === true; } catch (e) { console.warn(`[heard] a piece was not heard to its end (${(e && (e.code || e.name)) || 'an error'})`); } finally { reading--; heardAt = performance.now(); } if (more) waits.push(one); if (waits.length) setImmediate(next); else going = false; };
-const inTurn = (piece, session = null) => { waits.push({ piece, session }); if (!going) { going = true; setImmediate(next); } };
+/** A START HEARS MANY CHATS, AND THE HUB ONE PIECE A TURN OF THE LOOP, whoever it is for: `inTurn(piece, session)`, `piece()` → true where it has more. They go round, so who has little to hear waits for no long one; a chat that somebody looks at goes first. What many were told by a start at one moment goes in the same line. `fell`: what is done for one whose piece broke, for that one is not asked again. A hub that stops hears no further: its next start goes on from there */
+const waits = []; let going = false, reading = 0, heardAt = -Infinity, closed = false;
+const next = () => { if (!waits.length) { going = false; return; } const [one] = waits.splice(Math.max(0, waits.findIndex((w) => shownNow(w.session))), 1); let more = false; reading++; try { more = one.piece() === true; } catch (e) { console.warn(`[heard] a piece was not heard to its end (${(e && (e.code || e.name)) || 'an error'})`); try { one.fell?.(); } catch { /* said above */ } } finally { reading--; heardAt = performance.now(); } if (more) waits.push(one); if (waits.length) setImmediate(next); else going = false; };
+const inTurn = (piece, session = null, fell = null) => { if (closed) return; waits.push({ piece, session, fell }); if (!going) { going = true; setImmediate(next); } };
+/** …what follows from it writes, and behind a start many chats have that at one moment: `turnOf(session)` → null: it is its turn, now (nobody waits, and none had it in this turn of the loop) · a promise, kept when it is. Whoever waited looks anew at what it is about to do */
+let lent = false;
+const turnOf = (session) => { if (!going && !lent && !closed) { lent = true; setImmediate(() => { lent = false; }); return null; } return new Promise((go) => inTurn(() => { go(); }, session)); };
 /** …AND THE LIST OF THE CONVERSATIONS IS TOLD ONCE FOR ALL THAT MOVED MEANWHILE, and not at each line: it is counted anew whole each time, for every chat there is. What follows from it comes a moment behind it (./window-standing.js, a second) and is told the same way. Asked at its one notify point (server.js broadcastActiveSessions) → true: `tell` runs in TELL_MS, for whatever moves till then */
 const TELL_MS = 250, BEHIND_MS = 2000; let owed = false, telling = false;
 const toldLater = (tell) => { if (telling || !(reading || going || performance.now() - heardAt < BEHIND_MS)) return false; if (!owed) { owed = true; setTimeout(() => { owed = false; telling = true; try { tell(); } finally { telling = false; } }, TELL_MS).unref?.(); } return true; };
@@ -79,4 +82,4 @@ function requestHeard(session, msg, { sub = false, now = Date.now() } = {}) { if
 /** whose stretch is heard in pieces, and not to its end yet: `onceHeard(session, run)` runs at its end, at once where nothing waits. What became of it meanwhile is known then */
 const pieces = new WeakMap(), inPieces = (session) => { if (!pieces.has(session)) pieces.set(session, []); }, allHeard = (session) => { const l = pieces.get(session) || []; pieces.delete(session); for (const f of l) f(); };
 const onceHeard = (session, run) => new Promise((res, rej) => { const f = () => { try { res(run()); } catch (e) { rej(e); } }, l = pieces.get(session); if (l) l.push(f); else f(); });
-module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, inTurn, toldLater, requestHeard, inPieces, allHeard, onceHeard, SOON_MS, TELL_MS };
+module.exports = { create, configure: (o) => { closed = false; return (shared = create(o)); }, current: () => shared, lost, goesOn, standing, meanwhile, fromFile, inTurn, turnOf, toldLater, requestHeard, inPieces, allHeard, onceHeard, SOON_MS, TELL_MS };

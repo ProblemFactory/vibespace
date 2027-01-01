@@ -41,6 +41,7 @@ const { sameToken } = require('../pairing-token.js');
 const { endedIsZ } = require('../proc-identity.js');
 const { headIn: readHead, HEAD_BYTES } = require('../claude-lock-rule.js'), CANNOT = require('./claude-there.js').ENDS;   // (row B-8656: what a paired machine's agent reads for its terminals, and the ends of asking it)
 const { wentOnIn } = require('../window-conversation.js');   // row B-8c35: a chat runs another conversation than it holds after its own /clear
+const HEARD = require('./heard-marks.js');   // what was said while nobody listened, heard in turn
 const TURNS = require('./turn-log.js');   // what a conversation spent until its clear goes on with the next one, in the sums of a member
 const { helperWaits } = require('../conversation-facts.js'), { waitingOf } = require('../notice-ring.js');   // row B-939e: a helper told as ended that only waits
 
@@ -639,15 +640,16 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     const answer = msg.type === 'assistant' && !!msg.message && msg.message.model !== '<synthetic>';
     if (x === held || (n && n.named === x)) { c.late = []; if (answer) spokenHere(id, s); return; }
     const from = reset && msg.session_id !== x ? msg.session_id : null;   // (the one it leaves, where the line speaks for that one still)
-    if (reset && !late && (!from || !held || from === held)) { goesTo(id, s, x, { spoken: !TYPED.includes(msg.trigger) }); return; }   // (a plan accepted with a fresh start goes on by itself: that is its first word)
+    if (reset && !late && !c.late.length && (!from || !held || from === held)) { goesTo(id, s, x, { spoken: !TYPED.includes(msg.trigger) }); return; }   // (a plan accepted with a fresh start goes on by itself: that is its first word)
     const by = answer || (reset && !TYPED.includes(msg.trigger)) || (c.late.find((y) => y.id === x) || {}).spoken === true; c.late = [...c.late.filter((y) => y.id !== x), { id: x, spoken: by }].slice(-W.RAN_MAX);
     if (c.timer) drop(c.timer); c.timer = later(() => { c.timer = null; lastSaid(id, s).catch((e) => log.warn(`[standing] ${id}: which conversation its chat runs was not judged (${(e && e.code) || 'an error'})`)); }, LATE_MS); if (c.timer && c.timer.unref) c.timer.unref();
   }
-  /** what the late lines named, one after the other. The start of the hub may have taken the step to one of them meanwhile (chatBack): what lies before that one is over */
+  /** what the late lines named, one after the other. The start of the hub may have taken the step to one of them meanwhile (chatBack): what lies before that one is over. Each step writes, and behind a start many windows have some at one moment: each window in its turn (./heard-marks.js turnOf), and everything is looked at
+   *  when that has come, not before: it may have ended meanwhile, been cleared once more (that one stands behind them in the same list), or been taken to one of them; another window may hold one of them by then; and a hub that stops takes none, for its next start does */
   async function lastSaid(id, s) {
     const c = chatOf(s), { late } = c; if (!late.length) return;
     if (late.some((y) => heldBefore(id, y.id) === null)) await Promise.resolve(keptReady()).catch(() => { });
-    if (c.late !== late || !stands(id, s) || LC().liveForkPending(s)) return; c.late = [];
+    const turn = HEARD.turnOf(s); if (turn) await turn; if (c.late !== late || !stands(id, s) || LC().liveForkPending(s)) return; c.late = [];
     const has = late.findIndex((y) => y.id === W.heldIdOf(s) || y.id === (W.nobodyOf(s) || {}).named); if (has >= 0 && late[has].spoken) spokenHere(id, s);
     for (const { id: x, spoken } of late.slice(has + 1)) if (heldBefore(id, x) === false) goesTo(id, s, x, { spoken, late: true });
   }

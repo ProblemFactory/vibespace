@@ -415,7 +415,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.open = false; gate.met = true;
       const over = () => { gate.rest = null; gate.open = true; const since = gate.held.join(''); gate.held = []; gate.size = 0; goOn(); if (since) feedAll(since); };
       gate.rest = () => { while (parts.length) hear(); over(); };
-      HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return false; } hear(); if (parts.length) return true; over(); return false; }, session);
+      HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return false; } hear(); if (parts.length) return true; over(); return false; }, session, () => gate.rest?.());
     };
     // B-54e3 (主开发 r15182, r15257): AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs (`fence.answers`: its sidecar serves the
     // queue's re-statement) answers no `_fence` and writes its file by a timer of a second, whole and IN PLACE. Its answer is the fence: the first
@@ -502,7 +502,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       if (parts.length) {
         HEARD.inPieces(session); const ready = () => { gate.rest = null; HEARD.allHeard(session); if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
         gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); HEARD.allHeard(session); };
-        HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return false; } hear(parts.shift()); if (parts.length) return true; ready(); return false; }, session);
+        HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return false; } hear(parts.shift()); if (parts.length) return true; ready(); return false; }, session, () => { gate.rest?.(); ready(); });
       } else if (gate && !gate.open && !gate.timer) gate.wait();
     }
   }
