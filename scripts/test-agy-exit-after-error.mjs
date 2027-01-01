@@ -532,7 +532,7 @@ console.log('⑩ r7934: the re-probe\'s read has a bound and reads no meta on th
     const A = BRm.create({ rootDir: d, PORT: 0, BUFFERS_DIR: path.join(d, 'buffers'), META_DIR: path.join(d, 'meta'), SOCKETS_DIR: path.join(d, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '',
       activeSessions: new Map(), sessionCounterRef: { value: 0 }, attachToDtach: () => { }, setupSessionPty: () => { }, readSessionMeta: metaOf,
       writeSessionMeta: (s0, m) => fs.writeFileSync(path.join(d, 'meta', s0 + '.json'), JSON.stringify(m)), deleteSessionMeta: (s0) => { try { fs.unlinkSync(path.join(d, 'meta', s0 + '.json')); } catch { } },
-      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, deadFactsBoundMs: BOUND });
+      broadcastToSession: () => { }, broadcastActiveSessions: () => { }, refreshWebuiPids: () => { }, sbNoteServerOp: () => { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => null, note: () => { }, deadFactsBoundMs: BOUND, turnAsksMs: [] });   // (turnAsksMs: whether its turn runs is asked of that file again and again, row B-5418; here it would stand in the FIFO once more, and this process could not end)
     const p0 = process.env.PATH; process.env.PATH = BIN_U + ':' + p0;
     try { await quietly(async () => { await A.probeSockets(); await A.restoreSessions(); }); } finally { process.env.PATH = p0; }
     const waiting = (A.probePending().get(sock) || []).includes('alive');
