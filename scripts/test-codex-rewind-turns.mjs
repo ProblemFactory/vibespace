@@ -26,7 +26,7 @@ process.env.HOME = HOME;   // BEFORE the codex modules load: their sessions root
 delete process.env.CODEX_HOME;
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const MUT = mutantCopies('codex-rewind-turns', REPO);
-const TURNS = 'src/codex-turns.js', MANAGER = 'src/codex-message-manager.js', STORE = 'src/codex-session-store.js';
+const TURNS = 'src/codex-turns.js', MANAGER = 'src/codex-message-manager.js', STORE = 'src/codex-session-store.js', MERGE = 'src/codex-merge.js';
 const { isPersonPrompt } = require(path.join(REPO, 'src/rewind-cut.js')), { takenBack, turnOfItem } = require(path.join(REPO, TURNS));
 const { CodexMessageManager } = require(path.join(REPO, MANAGER));
 const S = require(path.join(REPO, STORE)), C = require(path.join(REPO, 'src/adapters/codex.js')), F = require(path.join(REPO, 'src/discovery-facts.js'));
@@ -111,7 +111,7 @@ console.log('— ② which message began which turn, from the files');
   const PLAIN = '|11:11 12:12 13:13', head = (mm) => { const u = mm.messages.find((m) => m.role === 'user'); return `${isPersonPrompt(u) ? 'a place' : ''}|${stamps(mm)}`; };
   const agents = withAgents('agents_md'), withOurs = (store) => stamps(managed(store.mergeCodexRecords(agents, ringOf(A1, { userTurn: false }))));   // …with our own copies of the messages, whose turns the merge tells
   const Alone = MUT.write(TURNS, anchored(read(TURNS), "new Set(['harness', 'agents_md', 'skills', 'tool', 'developer_instructions'])", "new Set(['harness'])", 'harness-alone'), 'harness-alone');
-  const alone = (file) => red(file, "require('./codex-turns.js')", `require(${JSON.stringify(Alone)})`, 'harness-alone'), wrong = [head(managed(agents, alone(MANAGER).CodexMessageManager)), withOurs(alone(STORE))];
+  const alone = (file) => red(file, "require('./codex-turns.js')", `require(${JSON.stringify(Alone)})`, 'harness-alone'), wrong = [head(managed(agents, alone(MANAGER).CodexMessageManager)), withOurs(alone(MERGE))];
   ok(head(managed(agents)) === PLAIN && `|${withOurs(S)}` === PLAIN, 'with an AGENTS.md before them in that record: the first message still began its turn, from the files alone and beside our own copy of it, and the record is no place to go back to', [head(managed(agents)), withOurs(S)]);
   ok(wrong.join(' / ') === 'a place|11:joined 12:12 13:13 / 11:joined 12:12 13:13', 'RED (the program\'s own context alone known as its words, by the normalizer and by the merge): the instructions are a place to go back to, and the first message is none', wrong);
   const OTHERS = ['skills', 'tool', 'developer_instructions'];
@@ -166,21 +166,21 @@ console.log('— ④ the merge: whose turn our copy bears, and which copy it is 
   const older = ringOf(A3, { userTurn: false }), merged = S.mergeCodexRecords(hist, older), mm = managed(merged);
   ok(page(mm.messages) === '11 (11) 15 (15) 16 (16)' && stamps(mm) === '11:11 15:15 16:16', 'our copy of a question stays and bears the turn the program\'s copy names', [page(mm.messages), stamps(mm)]);
   ok(byNum(mm, 15).webuiMsgId === 'm-15' && older.every((r) => !(r.payload.internal_chat_message_metadata_passthrough)), '…it is ours (its own id), and the ring\'s records are not written on');
-  const Dropped = red(STORE, 'if (!twin || !twin.turnId) return;', 'return;', 'turn-lost');
+  const Dropped = red(MERGE, 'if (!twin || !twin.turnId) return;', 'return;', 'turn-lost');
   ok(stamps(managed(Dropped.mergeCodexRecords(hist, older))) === '11:11 15:none 16:none', 'RED (the twin\'s turn let go): no question sent from the page can be gone back to after a restart', stamps(managed(Dropped.mergeCodexRecords(hist, older))));
   // sent from here while a turn ran that began in Codex's own terminal, then steered into it: our copy stands before that turn's begin
   const i16 = recsOf(A3).findIndex((r) => said(r) && numOf(said(r)) === '16'), s900 = JSON.parse(JSON.stringify(recsOf(A3)[i16])); s900.payload.content[0].text = 'VS-U900 and this too'; s900.payload.id = s900.payload.id.replace(/\d{3}$/, '900'); s900.timestamp = later(s900.timestamp, 4);
   const mixed = [...recsOf(A3).slice(0, i16 + 1), s900, ...recsOf(A3).slice(i16 + 1)], ours900 = [bubble(later(recsOf(A3).find((r) => r.type === 'event_msg' && r.payload.turn_id === TURN[16]).timestamp, -5), 'VS-U900 and this too', 'm-900')];
   const joined = (Store) => stamps(managed(Store.mergeCodexRecords(mixed, ours900)));
   ok(joined(S) === '15:15 900:joined 16:16', 'the program\'s own order says which message a turn began with, wherever our copy stands', joined(S));
-  const Order = red(STORE, 'began: first === undefined ? null : !first }', 'began: first === undefined ? null : true }', 'no-order');
+  const Order = red(MERGE, 'began: first === undefined ? null : !first }', 'began: first === undefined ? null : true }', 'no-order');
   ok(joined(Order) === '15:15 900:16 16:joined', 'RED (that order not read): the steered message is taken for the one the turn began with', joined(Order));
   // the words taken back are typed again, in Codex's own terminal: the file holds them once, and no copy of ours was made of them
   const same = recsOf(A4).map((r) => { if (!said(r) || numOf(said(r)) !== '17') return r; const x = JSON.parse(JSON.stringify(r)); x.payload.content[0].text = said(R3.find((q) => said(q) && numOf(said(q)) === '16')).content[0].text; return x; });
   const files = [...hist.slice(0, hist.findIndex((r) => r.type === 'event_msg' && r.payload.turn_id === TURN[16])), ...same.slice(1)], ring = [...R3, ask, answered];
   const now = (Store) => page(managed(Store.mergeCodexRecords(files, ring)).messages);
   ok(now(S) === '11 (11) 15 (15) ~16~ ~(16)~ [back 2/1] 16 (17) 101 (101)', 'the same words sent again after a take-back are a message of their own', now(S));
-  const Claims = red(STORE, 'l.findIndex((c) => !turnId || !turnOfClaim(c))', 'l.findIndex(() => true)', 'claims-any');
+  const Claims = red(MERGE, 'l.findIndex((c) => !turnId || !turnOfClaim(c))', 'l.findIndex(() => true)', 'claims-any');
   ok(now(Claims) === '11 (11) 15 (15) ~16~ ~(16)~ [back 2/1] (17) 101 (101)', 'RED (a claim whose turn is known held for any): the new question is taken for the copy of the one taken back, and is not drawn', now(Claims));
   // …and another conversation's message, sent to this one while it was idle: its turn is said by its own id, as a queued one's
   const words16 = said(same.find((r) => said(r) && said(r).role === 'user' && said(r).internal_chat_message_metadata_passthrough.turn_id === TURN[17])).content[0].text, at16 = R3.findIndex((r) => r.payload.type === 'user_turn' && r.payload.turn_id === TURN[16]);
@@ -188,7 +188,7 @@ console.log('— ④ the merge: whose turn our copy bears, and which copy it is 
   const ringP = [...R3.filter((r) => !/^m-16$/.test(r.payload.webui_msg_id || r.payload.msg_id || '')), ask, answered]; ringP.splice(ringP.findIndex((r) => r.payload.type === 'task_started' && r.payload.turn_id === TURN[16]) + 1, 0, its, idle);
   const nowP = (Store) => page(managed(Store.mergeCodexRecords(files, ringP)).messages);
   ok(nowP(S) === '11 (11) 15 (15) ~16~ ~(16)~ [back 2/0] 16 (17) 101 (101)', 'another conversation\'s message taken back: the same words typed again are drawn too', nowP(S));
-  const Nameless = red(STORE, 'const turnOfClaim = (c) => (said.get(c.id) || {}).turnId;', "const turnOfClaim = () => '';", 'nameless-claim');
+  const Nameless = red(MERGE, 'const turnOfClaim = (c) => (said.get(c.id) || {}).turnId;', "const turnOfClaim = () => '';", 'nameless-claim');
   ok(nowP(Nameless) === '11 (11) 15 (15) ~16~ ~(16)~ [back 2/0] (17) 101 (101)', 'RED (the turn said for it not read): they are taken for its copy, and are not drawn', nowP(Nameless));
 }
 

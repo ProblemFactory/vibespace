@@ -27,15 +27,16 @@ process.env.HOME = HOME;   // BEFORE the codex modules load: their sessions root
 delete process.env.CODEX_HOME;
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
 const MUT = mutantCopies('codex-said-once', REPO);
-const TURNS = 'src/codex-turns.js', MANAGER = 'src/codex-message-manager.js', STORE = 'src/codex-session-store.js', SHAPES = 'src/record-shape.js';
+const TURNS = 'src/codex-turns.js', MANAGER = 'src/codex-message-manager.js', STORE = 'src/codex-session-store.js', MERGE = 'src/codex-merge.js', SHAPES = 'src/record-shape.js';
 const NOW = { S: require(path.join(REPO, STORE)), MM: require(path.join(REPO, MANAGER)).CodexMessageManager };
 const C = require(path.join(REPO, 'src/adapters/codex.js'));
 /** the merge with one thing left out of it */
-const store = (from, to, tag) => ({ ...NOW, S: MUT.load(STORE, anchored(read(STORE), from, to, tag), tag) });
+const readsBy = (merge, tag) => MUT.load(STORE, anchored(read(STORE), "require('./codex-merge.js')", `require(${JSON.stringify(MUT.write(MERGE, merge, tag))})`, tag), tag);
+const store = (from, to, tag) => ({ ...NOW, S: readsBy(anchored(read(MERGE), from, to, tag), tag) });
 /** …and out of what both the merge and the card's id ask */
 const both = (from, to, tag) => {
-  const at = MUT.write(TURNS, anchored(read(TURNS), from, to, tag), tag), over = (f) => MUT.load(f, anchored(read(f), "require('./codex-turns.js')", `require(${JSON.stringify(at)})`, tag), tag);
-  return { S: over(STORE), MM: over(MANAGER).CodexMessageManager };
+  const at = MUT.write(TURNS, anchored(read(TURNS), from, to, tag), tag), over = (f) => anchored(read(f), "require('./codex-turns.js')", `require(${JSON.stringify(at)})`, tag);
+  return { S: readsBy(over(MERGE), tag), MM: MUT.load(MANAGER, over(MANAGER), tag).CodexMessageManager };
 };
 
 // ── the two writers ──

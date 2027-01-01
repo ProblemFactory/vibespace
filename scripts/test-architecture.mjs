@@ -640,7 +640,7 @@ const SHARED = new Set(['src/program-facts.js' /* row B-6631: which agent progra
   'src/run-reads.js',
   // B-4893 (lane bl-storage): THE ONE PLACE every dial passes — net/fs only; the device agent wraps its own dials with it at its start
   'src/loopback-share.js',
-  'src/session-store.js', 'src/codex-session-store.js', 'src/normalizers.js', 'src/message-manager.js',
+  'src/session-store.js', 'src/codex-session-store.js', 'src/codex-merge.js', 'src/normalizers.js', 'src/message-manager.js',
   'src/codex-message-manager.js', 'src/message-window.js', 'src/adapters/base.js', 'src/adapters/claude-code.js', 'src/adapters/codex.js',
   'src/adapters/shell.js', 'src/adapters/index.js', 'src/usage-estimator.js', 'src/usage-anchors.js', 'src/safe-fs.js',
   'src/transcript-worker.js', 'src/ssh-key.js', 'src/migration-runner.js', 'src/peer-messaging.js',

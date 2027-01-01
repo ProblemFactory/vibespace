@@ -88,4 +88,4 @@ function lookAt(fd) {
 }
 /** does it still have all that was read of it then (`was`: as `lookAt` said it)? false: another file stands there now, or an older state of it, or one that went on from an older state */
 const stillHas = (fd, was, size) => size >= was.size && size >= was.headOf && signHead(fd, was.headOf) === was.head && signBefore(fd, was.size) === was.tail;
-module.exports = { TAIL, nameOf, linesFrom, read, lookAt, signBefore, signHead, stillHas, open: (f) => fs.openSync(f, 'r'), close: (fd) => fs.closeSync(fd) };
+module.exports = { TAIL, at, nameOf, linesFrom, read, lookAt, signBefore, signHead, stillHas, open: (f) => fs.openSync(f, 'r'), close: (fd) => fs.closeSync(fd) };
