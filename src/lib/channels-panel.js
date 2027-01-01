@@ -1685,6 +1685,9 @@ export function renderChannelsPanel(app, c) {
       if (c.isConnected && digest !== null && groups !== null) draw();
       // r9156 (2): a re-read of these words dropped while this read ran is asked once more now
       if (name === 'search' && !more && searchAgain && searchQ === q && c.isConnected) { searchAgain = false; readList('search', { q }).catch(() => {}); }
+      // A WHOLE PUSH THAT MET THIS READ asked for the list anew, and that was dropped (one read a list): its page leaves the list stale, and it is read
+      // again now. Once a push: the page of that read is no older than the push, and lifts the mark; a read that failed asks for nothing here
+      else if (landed && (store.lists.get(name) || {}).stale) reread([name]);
       // a screen the new rows do not fill reads on (FILL_PAGES bounds it)
       if (landed) raf(() => { const el = ends.get(name); if (el && el.isConnected && nearEnd(el)) pull(name); });
     }

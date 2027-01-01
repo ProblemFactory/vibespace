@@ -15857,7 +15857,7 @@ THE FIRST SCREEN'S PREDICATE AND THE PAGE RULES (design 008, B-3cf8). CJS, impor
 
 ### src/lib/channel-rows.js (CLIENT, PURE)
 
-THE PANEL'S ROWS, KEYED (design 008). DOM-free, fetch-free; imports only src/channel-focus.js. `createRowStore`, `applyFirst` (the first read / a reconnect / a non-partial broadcast → the names of the lists left stale), `applyPage` (a page or a re-read; a row a broadcast wrote after the ask keeps the broadcast's copy), `applyBroadcast` (the never-loaded rule), `listRows`, `loadedRows`, `focusRowsOf`, `pageQueryOf`. Lists: `all`, `search` (its `q`), `account:<id>` (every account, its head + pages); the attention list is the held rows that wear a tag.
+THE PANEL'S ROWS, KEYED (design 008). DOM-free, fetch-free; imports only src/channel-focus.js. `createRowStore`, `applyFirst` (the first read / a reconnect / a non-partial broadcast → the names of the lists left stale), `applyPage` (a page or a re-read; a row a broadcast wrote after the ask keeps the broadcast's copy; a page asked BEFORE the last whole push says neither where the list ends nor that it is read: All and the search stay stale behind it, and the panel's `readList` reads such a list once more as that read ends: test-channel-rows ③ (l), test-channels-list-pushes-chrome), `applyBroadcast` (the never-loaded rule), `listRows`, `loadedRows`, `focusRowsOf`, `pageQueryOf`. Lists: `all`, `search` (its `q`), `account:<id>` (every account, its head + pages); the attention list is the held rows that wear a tag.
 
 ### src/channel-attachments.js (PURE)
 
