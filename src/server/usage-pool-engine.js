@@ -5046,6 +5046,7 @@ const restartLineKeys = () => ({   // lazy: create()'s i18nKey marker is declare
   waitsHoldUnread: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: who is on hold in a team cannot be read right now.'),
   waitsBusy: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: as many of its team are at work as may be at the same time, and it waits for its turn.'),
   waitsTeamDay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: its team has used what it may use a day, and nothing begins there until the next day.'),
+  waitsTeamPay: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what it may spend on an account billed by use is used up, and nothing begins there until you give more.'),
   waitsRead: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: what {target} bills cannot be read yet.'),
   waitsOther: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: the spending ceiling refused it.'),
   waitsLine: i18nKey('Pool "{pool}": conversation "{title}" stays on {from} for now — its move to {target} was not made: another restart is in line.'),
@@ -5106,8 +5107,8 @@ function pinLands(poolId, t, s, now = Date.now()) {
 }
 const poolStands = (poolId) => (accounts.get(poolId) || {}).type === 'pooled';   // a pool a person removed asks and makes no restart: its conversations keep working as they are
 // each refusal code of the ceiling → its own wait words (never an English reason inside another language's sentence)
-const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead', 'on-hold': 'waitsHeld', 'hold-unread': 'waitsHoldUnread', 'team-busy': 'waitsBusy', 'team-day': 'waitsTeamDay' });
-const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !['on-hold', 'team-busy', 'team-day'].includes(av.why) && av.why !== 'hold-unread' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's, nor of the conversation's own hold in its team
+const RESTART_WAIT_OF = Object.freeze({ 'hour-cap': 'waitsHour', 'day-cap': 'waitsDay', 'instance-cap': 'waitsDay', 'overage-in-use': 'waitsOverage', 'identity-cannot-serve': 'waitsCannotServe', 'spend-control-reached': 'waitsCannotServe', 'pool-waits': 'waitsPool', 'reading-unread': 'waitsRead', 'on-hold': 'waitsHeld', 'hold-unread': 'waitsHoldUnread', 'team-busy': 'waitsBusy', 'team-day': 'waitsTeamDay', 'team-pay': 'waitsTeamPay' });
+const refusesAccount = (av) => !!av && av.why !== 'instance-cap' && !['on-hold', 'team-busy', 'team-day', 'team-pay'].includes(av.why) && av.why !== 'hold-unread' && !!RESTART_WAIT_OF[av.why];   // B-3fc9: a refusal of THIS account, which another could pass: never one of the whole instance's, nor of its ledger's, nor of the conversation's own hold in its team
 // THE DOOR's OWN LINE (主开发 r5810 / r5913): a wait put into the live conversation (its card, held for a page that opens it later) and the
 // hub's notice in the page's language — ONCE per episode (a new episode is a new key); a restart OWED to the resumed conversation (said
 // only by the process the restart started, with its notice then: feedOwedCrossLine); nothing goes to For you.
@@ -12993,7 +12994,7 @@ async function boundMoveByPool(b, session, conv, to, w, now = Date.now(), basis 
     }
   }
   if (av && !av.ok && (av.why === 'on-hold' || av.why === 'hold-unread')) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'on-hold' ? 'it is on hold in its team' : 'who is on hold cannot be read'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }   // (its lead put it off: a question about where it goes on is none now)
-  if (av && !av.ok && ['team-busy', 'team-day'].includes(av.why)) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'team-day' ? 'its team has used its share of the day' : 'as many of its team are at work as were set'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }
+  if (av && !av.ok && ['team-busy', 'team-day', 'team-pay'].includes(av.why)) { console.log(`[pool] bound-move ${b.pid}/${sid}: ${av.why === 'team-pay' ? 'its money for an account billed by use is used up' : av.why === 'team-day' ? 'its team has used its share of the day' : 'as many of its team are at work as were set'} — it stays where it is, and nobody is asked; its next turn decides`); return null; }
   if (!av || !av.ok) {
     console.log(`[pool] bound-move ${b.pid}/${sid}: the pool's own move to ${journalWordOf(to)} waits — ${(av && av.why) || 'refused'}; the owner is asked instead`);
     fileBoundMoveAsk(b, session, conv, to, w, now, basis);

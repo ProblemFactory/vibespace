@@ -16,7 +16,7 @@ const W = require('../why-words.js');
 const GM = require('../grant-model.js');
 const RIGHTS = require('../team-rights.js');
 const { YOU: TREE_YOU } = require('../team-tree.js');
-const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), VAL = require('../team-values.js'), { TO_NOBODY } = TR;
+const TR = require('../team-record.js'), TT = require('../trail-team.js'), LAB = require('../team-labels.js'), VAL = require('../team-values.js'), PAY = require('../team-pay.js'), { TO_NOBODY } = TR;
 const { SAME } = require('./team-manage.js');
 const { modeNotRead } = require('../resume-continuity.js');
 const { conversationOf, sameConversation } = require('../task-membership.js');
@@ -255,7 +255,11 @@ function create({ book, factsOf, lets, mayAsk, tasks, sessions, keyOf, lastMode 
       return answer1(`${said} for ${me} in ${own}: ${belt(VAL.valueSaid(what, x.v), 300)}`, [keyAt(x.word), ...(at0 !== 'own' && at0 !== 'team' && m.lid ? [K.under(id, cid)] : [])],   // (…and who put it under that label)
         { beside: (x.over || []).map((w) => [{ depth: 0, head: `it stands over ${belt(VAL.valueSaid(at0 === 'own' || what !== 'model' ? what : 'models', w.v), 300)}, which holds again once the user takes theirs back:` }, { depth: 1, k: keyAt(w) }]) });
     }
-    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:label, ${Object.keys(VAL.SAID).map((k) => `team:${k}`).join(', ')}, team:limits, team:hold, team:material`);
+    if (what === 'pay') {   // (src/team-pay.js; before there was such a right it was a word of the limits)
+      const r = PAY.coverOf(team, F.key, { agent: F.key.slice(0, F.key.indexOf(':')), is: sameConversation }), on = 'on accounts billed by use', who = r && r.to === PAY.TEAM ? `whoever is in ${own}` : me; if (!r) return over(`${me} may spend nothing ${on} in ${own} by itself`, [`team-pay|${id}|`], 'by this record nobody let it');
+      return r.old ? answer1(`${who} may spend ${on}, with no limit and no end: that was allowed in the advanced options, before there was an amount to it`, PAY.oldOf(team.limits).map((a) => K.limit(id, `agent:${a}`))) : answer1(`${who} may spend ${on}: ${PAY.said(r, when)}`, [K.teamPay(id, r.to === PAY.TEAM ? r.to : cid)]);
+    }
+    return no('no_such_thing', `there is no "${belt(word, 60)}": team:lead, team:label, ${Object.keys(VAL.SAID).map((k) => `team:${k}`).join(', ')}, team:pay, team:limits, team:hold, team:material`);
   }
 
   async function aboutMode(F, V) {

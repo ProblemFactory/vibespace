@@ -846,7 +846,7 @@ class UsageHistory {
    *  ledger (the /api/usage-stats route, the pool odometer, the popup's rid
    *  lookups) calls scan() then AWAITS scanSettled(). The promise never
    *  rejects: a failed walk logs and answers `{added: 0, filesTouched: 0, error}`. */
-  scan(force = false) {
+  scan(force = false, soonest = 15000) {
     if (this._scanning) return { skipped: true };
     try { this._maybeRebakeAttribution(); } catch (e) { console.error('[usage-history] rebake failed:', e.message); }
     // The Usage window fires a request per filter/range change — each used to
@@ -855,7 +855,7 @@ class UsageHistory {
     // in-memory event cache (below) make requests read-only in the common case.
     // …and over at once where the clock on the wall was set back (B-54e3, 主开发 r16491): the difference is below nought then, for as long as the step was
     const pause = Date.now() - this._lastScanAt;
-    if (!force && this._lastScanAt && pause >= 0 && pause < 15000) return { skipped: true };
+    if (!force && this._lastScanAt && pause >= 0 && pause < soonest) return { skipped: true };
     if (!force && this._pausedNow()) { this._walkPausedAt = this._walkPausedAt || Date.now(); return { skipped: true, paused: true }; }
     this._walkPausedAt = 0;
     this._scanForced = !!force;

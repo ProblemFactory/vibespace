@@ -32,6 +32,7 @@ const WHY_WORDS = Object.freeze({
   'hold-unread': i18nKey('Who is on hold in a team cannot be read right now, so nothing starts by itself. It goes in as soon as that can be read, or as you write to it.'),
   'team-busy': i18nKey('As many of its team are at work as may be at the same time: it begins in its turn, as one of them is done, or as you write to it.'),
   'team-day': i18nKey('Its team has used what it may use a day: it begins with the next day, or as you write to it.'),
+  'team-pay': i18nKey('It runs on an account billed by use, and what it may spend there is used up: it begins as you give more, or as you write to it.'),
   slow: i18nKey('Its program has not taken it yet; VibeSpace goes on trying.'),
   'behind-turn': i18nKey('Its program could only put it behind the turn that runs there: it is read when that turn ends.'),
   'machine-away': i18nKey('The machine it runs on cannot be reached right now: it goes in when that machine is back.'),
@@ -71,7 +72,7 @@ function announceSaid(r, { urgent = false, off = null } = {}, now = Date.now()) 
   // (the one sentence about who sees it holds only where it is shown at once: atOnce; any other wait has its minute)
   if (urgent && !off) return `${first}NOT heard yet: ${r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why) ? G.capReason(r.why, null, now) : r.reason || 'it could not go in'}. ${r.seen === true ? 'The user sees it now, on every open page and in For you' : r.seen === false && atOnce(r.unheard || (r.notRunning ? 'not-running' : r.why)) ? 'It could not be shown to the user yet; that is tried again' : `${r.fell ? 'It waits for that conversation\'s next turn' : 'It is tried again by itself'}; if it is not heard within a minute, the user sees it`}`;
   if (r.why && ['hour-cap', 'day-cap', 'instance-cap'].includes(r.why)) return `${first}not heard yet: ${G.capReason(r.why, r.packet || null, now)}`;
-  if (['on-hold', 'hold-unread', 'team-busy', 'team-day'].includes(r.why)) return `${first}not heard yet: ${G.liftReason(r.why, r.retryAfter ? { at: r.retryAfter } : null, now)}`;
+  if (['on-hold', 'hold-unread', 'team-busy', 'team-day', 'team-pay'].includes(r.why)) return `${first}not heard yet: ${G.liftReason(r.why, r.retryAfter ? { at: r.retryAfter } : null, now)}`;
   return plain;
 }
 module.exports = { english, MANY_AN_HOUR, UNHEARD_MS, WHY_WORDS, whyKey, atOnce, unheardWords, manyWords, announceSaid };

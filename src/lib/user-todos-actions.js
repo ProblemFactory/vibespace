@@ -674,6 +674,11 @@ export function inboxModel(app) {
         if (r && r.ok) { showToast(r.already ? t('{name} was not put off any more', btn.params) : t('{name} goes on now', btn.params)); return true; }
         showToast((r && r.error) || t('server unreachable'), { type: 'error' }); return false;
       }
+      if (btn && btn.door === 'team-pay') {   // the money of a team for an account billed by use: more and where it went stand on the page of the team, and the item stays until it is given; taken back by the user's word (cookie route; an agent's bearer is refused)
+        const a = rec.action, team = String(a.team || ''), to = String(a.to || ''); if (answer !== 'enough') { app.openTeam?.(team, answer === 'more' ? { pay: to } : { spent: to }); return false; }
+        const r = await fetchJson(`/api/teams/${encodeURIComponent(team)}/pay`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, off: true }) });
+        if (r && r.ok) return true; showToast((r && r.error) || t('server unreachable'), { type: 'error' }); return false;
+      }
       if (btn && btn.door === 'hub-mark') {   // row B-456e U1: the person's word on this data folder (cookie route; an agent's bearer is refused)
         const r = await fetchJson('/api/browser/hub-doubt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answer, hub: rec.action && typeof rec.action.hub === 'string' ? rec.action.hub : null }) });   // 主开发 r11479: the press names the doubt its row showed
         if (r && r.ok) { showToast(answer === 'move' ? t('This VibeSpace takes its browsers back') : t('This VibeSpace keeps its own mark')); return true; }

@@ -295,6 +295,14 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'team-hold', identity: 'team', producer: 'src\/server\/hold-card\.js',/, 'THE registry row: one producer, one item a team'), pin('src/routes/teams.js', /app\.post\('\/api\/teams\/:id\/hold', person\(/, 'the press is the person\'s: an agent\'s bearer is refused')],
     d: [decl('nothing is approved by it: the lead\'s reason stands there as its words')],
     gate: [['scripts/test-member-hold-acts.mjs', 'that one goes on and the other waits']] },
+  // the money that the person gave a team, or one of it, for an account billed by use is over: ONE item a right, and nothing goes on until they press one of three
+  { id: 'team-pay-over', surface: 'the money for an account billed by use is used up, or its time is over — "The team <team> has used up the $<n> for accounts billed by use" + who was stopped (Give more… / That is all / Where it went in For you; one item a right, gone once more is given or it is taken back)',
+    doors: [['A', 'src/server/pay-card.js', /^team-pay-over$/]],
+    a: [pin('src/server/pay-card.js', /const over = led \? P\.shown\(T\)\.filter\(\(r\) => !r\.ended && !r\.old && \['used', 'over'\]\.includes\(r\.is\)\)/, 'the sum and who was stopped are the hub\'s own count (src/server/team-pay.js)')],
+    b: [decl('«Give more…» opens the box in which it was given, with nothing chosen beforehand; «That is all» takes it back; nothing is taken for an answer by a time that went by')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'team-pay-over', identity: 'pay', producer: 'src\/server\/pay-card\.js',/, 'THE registry row: one producer, one item a right'), pin('src/routes/teams.js', /app\.post\('\/api\/teams\/:id\/pay', person\(/, 'the press is the person\'s: an agent\'s bearer is refused')],
+    d: [decl('no words of an agent stand on it: names of conversations, and the hub\'s own sums')],
+    gate: [['scripts/test-team-pay.mjs', 'and three presses: more, that is all, where it went']] },
   // row B-8c64: one conversation and its jobs said «urgent» more than thirty times in an hour — ONE item, its one press takes the word away there
   { id: 'urgent-many', surface: 'a count of urgent notices — "«<conversation>» and its jobs said «urgent» <n> times in an hour" (No longer urgent from here in For you; one item a conversation)',
     doors: [['A', 'src/server/urgent-watch.js', /^urgent-many$/]],
@@ -378,7 +386,7 @@ const ROWS = [
     b: [pin('src/server/team-asks.js', /createHash\('sha256'\)\.update\(JSON\.stringify\(\[T, what, folder, agent, is\]\)\)/, 'the ask\'s id IS what the card says, the mark of the settings too: other settings there are another card, and an answer to this one allows none of them'), pin('src/server/team-asks.js', /if \(!stands\(it\)\) \{ close\(it, 'ask-over'\); return no\('ask_unknown'/, 'a question that is over is asked again at the press, and allows nothing')],
     c: [pin('src/routes/teams.js', /const v = personVerdict\(req\); if \(!v\.ok\) return res\.status\(403\)/, 'a person only — THE person verdict, before any door of a team does anything')],
     d: [decl('the folder is the REAL one (a link is followed before it is asked for); of the settings the card names keys and files, never the text of a rule: it may hold a secret, and is another\'s to write')],
-    gate: [['scripts/test-team-asks.mjs', 'the folder is in the team'], ['scripts/test-team-press.mjs', 'are refused at each of the thirty-eight']] },
+    gate: [['scripts/test-team-asks.mjs', 'the folder is in the team'], ['scripts/test-team-press.mjs', 'are refused at each of the thirty-nine']] },
   // lane vault-run-door (design q-043 §8.3): an agent's RUN with a stored secret, HELD while its card is up (one per conversation × command shape)
   { id: 'vault-run-ask', surface: 'a held vault run — "<conversation> wants to run a command with a stored secret" over the whole run: the command (references, never a value), the secrets, how each is given, the hosts, the folder, the templates (Allow once / Always for this shape / Deny in For you; one card per conversation × shape)',
     doors: [['C', 'src/lib/user-todos-actions.js', /^\/api\/vault\/run\/asks\//], ['S', 'src/routes/vault.js', /^\/api\/vault\/run\/asks\/:askId$/], ['A', 'src/server/vault-run-door.js', /^vault-run-ask$/]],

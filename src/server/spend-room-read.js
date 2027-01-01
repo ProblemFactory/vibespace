@@ -142,7 +142,9 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
   async function weekOf(id) { const E = seams(); if (!E || byUse(id)) return null; const seen = await E.ahead(() => (E.estimator.resolveIdentity(id) || {}).identityKey || null); if (!seen || !seen.ran || !seen.value) return null; const n = ROOM.sizeOf((E.estimator.ratesFor(seen.value) || {}).sevenDay); return n > 0 ? n : null; }
   /** …does this conversation run on one that is paid by use */
   function paysByUse(s) { const E = seams(); if (!E || !s) return false; const scope = E.poolOf(s) || E.usageCacheKeyFor(s); return !!scope && byUse(scope); }
-  Object.assign(roomFor, { weekFor, weekOf, paysByUse, byUse });
+  /** …and is its next request billed by use: on a pool that is the account it stands on now */
+  function paidNow(s) { const E = seams(), at = E && s ? E.usageCacheKeyFor(s) : null; return !!at && byUse(at); }
+  Object.assign(roomFor, { weekFor, weekOf, paysByUse, paidNow, byUse });
   /** an account in words for another reader (src/server/team-spent.js); while the engine is not up its id alone */
   roomFor.accountWord = (id) => { const E = seams(); return E ? wordOf(E, id) : { id }; };
   return roomFor;

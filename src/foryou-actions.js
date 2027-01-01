@@ -167,6 +167,14 @@ const ROWS = Object.freeze([
   { type: 'team-hold', identity: 'team', producer: 'src/server/hold-card.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the team that is led in this conversation', owner: 'src/lib/team-window.js — the page of the team that they are in: the item is about its members, not about its lead', kind: 'check', scope: 'conversation',
     each: Object.freeze({ of: 'm', answer: 'go', label: i18nKey('{name} goes on all the same'), title: i18nKey('Its hold ends now, and what waited for it goes in'), door: 'team-go' }),
     endWords: Object.freeze({ over: i18nKey('nobody is put off there any more') }) },
+  // the money for an account billed by use is used up, or its time is over: one item a right, and who was stopped by it. IT WAITS FOR THE PERSON: until one of the three is pressed nothing there goes on by itself. «More» opens the box in which it was given, with nothing chosen beforehand
+  { type: 'team-pay-over', identity: 'pay', producer: 'src/server/pay-card.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: false, on: 'the team that is led in this conversation', owner: 'src/lib/team-window.js — the page of the team: the item is about its money, not about its lead', kind: 'check', scope: 'conversation',
+    buttons: Object.freeze([
+      Object.freeze({ answer: 'more', label: i18nKey('Give more…'), title: i18nKey('Say how much, and until when'), door: 'team-pay' }),
+      Object.freeze({ answer: 'enough', label: i18nKey('That is all'), title: i18nKey('It is taken back, and nothing goes on there by itself'), door: 'team-pay' }),
+      Object.freeze({ answer: 'spent', label: i18nKey('Where it went'), title: i18nKey('Who of the team used it, and for what'), door: 'team-pay' }),
+    ]),
+    endWords: Object.freeze({ given: i18nKey('more was given'), over: i18nKey('it was taken back') }) },
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
   { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'restarted'], stamp: 'allow', answers: '/api/sign-in-notices/asks/',

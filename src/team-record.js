@@ -26,6 +26,7 @@
 const { sameConversation, conversationOf } = require('./task-membership.js');
 const ASKS = require('./team-asks-kept.js');
 const VALUES = require('./team-values.js');   // PURE: what each layer sets, and what was picked for one (`values`)
+const PAY = require('./team-pay.js');   // PURE: who may spend by use, how much and till when (`pays`)
 const LAB = require('./team-labels.js');   // PURE: the labels of a team, and who stands under which (`labels`, and `lid` on a member's row)
 
 /** ARE TEAMS OPEN TO PEOPLE (主开发 r18771): yes, since their last part is there. This is the one place that says so, and one word here closes them again: then nobody makes a team, the hub refuses it by name (src/server/team-press.js make)
@@ -143,7 +144,7 @@ const onList = (sessions, key) => Array.isArray(sessions) && sessions.some((s) =
 /** THE RECORD AS IT HOLDS. `sessions`: the group's own list. The rows of members are all of them, of those who left too (`isIn` says who is here) */
 function read(raw, sessions = []) {
   const r = isObj(raw) ? raw : {};
-  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, ...(introRow(r.intro) ? { intro: introRow(r.intro) } : {}), limits: limitsOf(isObj(raw) ? r.limits : null), ...(Array.isArray(r.labels) && r.labels.length ? { labels: LAB.rows(r.labels) } : {}), ...(Array.isArray(r.values) && r.values.length ? { values: VALUES.rows(r.values) } : {}), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), follows: rows(r.follows, followRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
+  return { lead: keyOk(r.lead) && onList(sessions, r.lead) ? r.lead : null, ...(introRow(r.intro) ? { intro: introRow(r.intro) } : {}), limits: limitsOf(isObj(raw) ? r.limits : null), ...(Array.isArray(r.labels) && r.labels.length ? { labels: LAB.rows(r.labels) } : {}), ...(Array.isArray(r.values) && r.values.length ? { values: VALUES.rows(r.values) } : {}), ...(Array.isArray(r.pays) && r.pays.length ? { pays: PAY.rows(r.pays) } : {}), members: rows(r.members, memberRow), manage: rows(r.manage, manageRow), notFor: rows(r.notFor, notRow), follows: rows(r.follows, followRow), folders: Array.isArray(r.folders) ? r.folders.filter(folderOk) : [], seen: rows(r.seen, seenRow), ...(r.making === true ? { making: true } : {}) };
 }
 
 /** WHAT THIS TEAM KEEPS FROM ONE OF IT, by any of the names it goes by (`keys`) → [{ door, resource } | null: everything]. Asked at every judgment of a live member, so it reads these rows alone. Whoever leads is kept from nothing; a list that is no list keeps everything */
@@ -308,7 +309,7 @@ function withRights(raw, to, rows, at = 0) {
 const rightsFacts = (rows) => rows.flatMap((r) => [[r.act, r.pass ? 'pass' : 'has'], ...(r.over === 'team' ? [[r.act, 'over', 'team']] : r.over.map((k) => [r.act, 'over', k]))]);
 
 /** WHERE A ROW NAMES A CONVERSATION. Whoever adds a list of rows adds it here: an id that changes would else leave its old name standing in it */
-const NAMED = Object.freeze({ members: ['key', 'by', 'hadBy', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'], follows: ['from', 'to'], labels: ['lead', 'by'], values: ['at', 'by'] });
+const NAMED = Object.freeze({ members: ['key', 'by', 'hadBy', 'goneOn'], manage: ['to', 'by', 'over'], notFor: ['key', 'by'], follows: ['from', 'to'], labels: ['lead', 'by'], values: ['at', 'by'], pays: ['to', 'held', 'cut'] });
 /** A CONVERSATION'S ID CHANGED: every place of the record that names it. Two rows of one member become one: the later one, with what the other alone says */
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
@@ -377,7 +378,7 @@ function kept(raw, sessions) {
   const list = Array.isArray(next.members) ? next.members : [], many = list.length - ROWS_MAX;
   if (many > 0) { const gone = new Set(list.filter((r) => !isObj(r) || !keyOk(r.key) || !onList(sessions, r.key)).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(0, many)); if (gone.size) next = { ...next, members: list.filter((r) => !gone.has(r)) }; }
   if (notsFull(next)) { const here = next.notFor.filter((r) => isObj(r) && keyOk(r.key) && onList(sessions, r.key)); if (here.length < next.notFor.length) next = { ...next, notFor: here }; }   // (what was said of those who left, once the list is full)
-  const here = Array.isArray(sessions) ? sessions : []; return ASKS.kept(VALUES.kept(LAB.kept(next, here, sameConversation), here, sameConversation), (k) => onList(sessions, k));
+  const here = Array.isArray(sessions) ? sessions : []; return ASKS.kept(PAY.kept(VALUES.kept(LAB.kept(next, here, sameConversation), here, sameConversation), here, sameConversation), (k) => onList(sessions, k));
 }
 /** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
 const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, follows: ____, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return { ...r, members: r.members.map(({ held: _____, ...m }) => m) }; };   // (nor is anybody on hold here for what another instance had left)

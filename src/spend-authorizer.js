@@ -159,6 +159,7 @@ const SPEND_REASONS = Object.freeze({
   'connection-approved': { turn: true, attended: true, what: 'the waiting conversations the user\'s sign-in press counted, woken once the sign-in was approved' },
   'team-room': { turn: true, what: 'the lead of a team told that somebody has to be put on hold for want of room' },
   // …and of the tasks that were handed in and lie with whoever judges them, once nobody of the team works any more, once an hour a team (src/server/team-tasks.js)
+  'team-goes-on': { turn: true, what: 'a member whose turn was stopped as its money for an account billed by use was over told that the user gave more: it goes on where it stopped' },
   'team-handed': { turn: true, what: 'whoever judges the tasks of a team told that some were handed in, once nobody there works any more' },
   'connection-approved-auto': { turn: true, what: 'a waiting conversation woken after a connection\'s sign-in nobody pressed for it' },
 });
@@ -818,7 +819,7 @@ function spendControlState(cache, { now = Date.now(), staleMs = OVERAGE_STALE_MS
 const PAYER_WAITS = Object.freeze({
   'auto-resume': 'lift', 'peer-compact': 'lift', 'stash-retry': 'live', 'stash-reachable': 'live', 'pool-restart': 'lift',
   'urgent': 'lift',   // row B-8c64: on the disk before it is asked, and asked again at every lift
-  'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn', 'team-room': 'turn', 'team-handed': 'turn',
+  'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn', 'team-room': 'turn', 'team-handed': 'turn', 'team-goes-on': 'turn',
   'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn', 'held-deliver': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
   'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'bulk-resume': 'press',
   'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped',
@@ -868,6 +869,8 @@ const isPictureWhy = (why) => PICTURE_WHYS.includes(String(why || ''));
 
 /** PURE. The one sentence of a hold (its hour stands beside it, `retryAfter`: a reader says it in its own zone) */
 const onHoldDetail = (held) => held && held.how === 'unread' ? 'who is on hold cannot be read right now: no turn that the user did not type or press starts anywhere until it can be, VibeSpace looks again by itself, and what comes meanwhile is kept and goes in then' : `this conversation is on hold in its team ${Number(held && held.until) > 0 ? 'for some time yet' : 'until somebody lifts it'}: nothing starts there that the user did not type, and what comes meanwhile is kept and goes in then`;
+/** PURE. …of one that runs on an account billed by use, and whose right to it is used up, over, or cannot be counted (src/team-pay.js) */
+const teamPayDetail = (p) => { const whose = p && p.all ? 'its team' : 'this conversation', on = 'an account billed by use'; return `${!p || p.is === 'unknown' ? `what ${whose} has spent on ${on} is not counted yet` : p.is === 'unpriced' ? `nobody here knows a price for the model that this conversation runs on, so an amount for ${on} cannot be kept there` : p.is === 'over' ? `${whose} may not use ${on} any more` : `${whose} has used up what it may spend on ${on}${typeof p.most === 'number' ? `, $${p.most}` : ''}`}: nothing begins there that the user did not type until ${!p || p.is === 'unknown' ? 'it is' : 'the user gives more, or puts it on another account'}, and what comes for it meanwhile is kept and goes in then`; };
 /** PURE. …of a team that has used its share of the day (src/team-day.js) */
 const teamDayDetail = (d) => `${d && d.where || 'its team'} has used what it may use a day, ${Math.round((d && d.n || 0) * 10) / 10}% of a week of its accounts: nothing begins there that the user did not type until the next day, and what comes for it meanwhile is kept and goes in then`;
 /** PURE. …and of a team in which as many are at work as were set for it (src/team-at-once.js) */
@@ -902,6 +905,8 @@ function authorizeUnattendedSpend({
   onHold = null,
   // …and as many of its team are at work as were set for it (src/team-at-once.js heldNow, asked by the guard) → { n, works, where, ahead } | null
   teamBusy = null,
+  // …or it is billed by use, and its right to that is used up or over (src/server/team-pay.js heldNow, asked by the guard) → { is, most, all } | null
+  teamPay = null,
   // …or its team has used what it may use a day (src/team-day.js heldNow, asked by the guard) → { until, n, used, where } | null
   teamDay = null,
   // B-87fd (3) (A), 主开发 r6417 / r6434: the engine's fact that the conversation has NO member (an unplaced conversation: its
@@ -949,6 +954,7 @@ function authorizeUnattendedSpend({
   // ON HOLD: nothing starts there that the person did not type, an urgent notice neither; a person's press goes. The first of all that refuses: it is no question of who pays or of the record, and whatever else would hold it is asked at its lift
   if (onHold && !isAttended(reason)) return no(onHold.how === 'unread' ? 'hold-unread' : 'on-hold', onHoldDetail(onHold), Number(onHold.until) > 0 ? Number(onHold.until) : 0);
   // ITS TEAM IS AT WORK TO THE NUMBER THAT WAS SET: it waits in that line, and its other limits are asked when its turn has come
+  if (teamPay && !isAttended(reason)) return no('team-pay', teamPayDetail(teamPay));
   if (teamDay && !isAttended(reason)) return no('team-day', teamDayDetail(teamDay), Number(teamDay.until) || 0);
   if (teamBusy && !isAttended(reason)) return no('team-busy', teamBusyDetail(teamBusy));
   // B-54e3 c3a: what is not known is never an answer — «no member», «signed out» and «does not bill» of such a look are no facts, so it is refused
@@ -1516,13 +1522,14 @@ function noticeText(warn, { journalWord = null } = {}) {   // B-ae8c unit 2b (�
 // 'on-hold' — its team holds the conversation (piece 3 of spending); its lift is that hold's own (`place`: hold:<its id>), said by whoever ends it and by nobody else: no landing and no clock of the guard's
 // 'hold-unread' — who is on hold cannot be read, neither in the Task Groups nor in the copy of it (src/server/member-holds.js): of nobody is it said that it is on hold; its lift is the keeper's too, as one of the two reads
 // 'team-busy' — as many of its team are at work as were set for it; its lift is its place in that line (`place`: busy:<the conversation>), said by src/server/team-at-once.js
+// 'team-pay' — it is billed by use, and its right to that is used up, over or not counted yet; its lift is the person's (`place`: pay:<the conversation>), said by src/server/team-pay.js
 // 'team-day' — its team has used what it may use a day; its lift is the next day, or what a person or a lead changes (`place`: day:<the conversation>), said by src/server/team-day.js
-const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'on-hold', 'hold-unread', 'team-busy', 'team-day', ...PICTURE_WHYS]);
+const HELD_WHYS = Object.freeze(['ledger-lock-unwritable', 'ledger-lock-unreadable', 'ledger-held-elsewhere', 'ledger-unreadable', 'settings-unread', 'ledger-unwritten', 'payer-unknown', 'on-hold', 'hold-unread', 'team-busy', 'team-day', 'team-pay', ...PICTURE_WHYS]);
 const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 /** row B-8c64: a limit that is full. What waits for it goes in a packet (src/spend-packets.js), and the lift of its place says when: `cap:<conversation>`; one of 0 waits until a person changes it */
 const CAP_WHYS = Object.freeze(['hour-cap', 'day-cap', 'instance-cap']);
 const isCapWhy = (why) => CAP_WHYS.includes(String(why || ''));
-const TEAM_WHYS = Object.freeze(['on-hold', 'hold-unread', 'team-busy', 'team-day']), isHoldWhy = (why) => TEAM_WHYS.includes(String(why || ''));   // its team holds the conversation: it was put on hold (piece 3 of spending), or nobody can say whether it was, as many are at work there as were set, or its share of the day is used
+const TEAM_WHYS = Object.freeze(['on-hold', 'hold-unread', 'team-busy', 'team-day', 'team-pay']), isHoldWhy = (why) => TEAM_WHYS.includes(String(why || ''));   // its team holds the conversation: it was put on hold (piece 3 of spending), or nobody can say whether it was, as many are at work there as were set, its share of the day is used, or its money for an account billed by use is
 /** an entry of the list of waiting words that is filed for the end of such a hold (`owes`, conversation-deliver.js stashFor): kept beside the thirty, and all of it goes in then */
 const filedForHold = (entry) => !!(entry && entry.owes && isHoldWhy(entry.owes.why));
 /** what waited for this goes IN ONE PACKET at its lift: a full limit's (row B-8c64), and a hold's, which may have stood for days: one turn, whatever came meanwhile */

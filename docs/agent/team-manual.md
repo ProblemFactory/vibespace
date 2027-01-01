@@ -390,6 +390,12 @@ left, when nothing in it can serve any more or it goes on billed by use, and whe
 is begun for it only where somebody has to be put on hold now, you can go on yourself, and at most once in six hours. Where nothing serves
 any more a hold frees nothing, so that line waits for your next turn.
 
+**An account billed by use costs the user real money, and only the user allows it**: for the whole team, and then you say who runs on
+it (`open … --account <id>`), or for one conversation, and then that one alone. They say how much at most and until when; each may be
+without a limit. `room` says what is left of it, and nobody passes it on. Used up, or over, the turn that runs there is stopped at once:
+what was done stands, whoever was stopped goes on by itself once the user gives more, and the user has it before them already. Do not ask
+them a second time, and do not move the work to another account on your own: give out what runs on a subscription meanwhile.
+
 ```
 TIGHT since 2030-01-07 14:20 PT · you decide
   "Main" (sub-1a2b): 50 points left, new week 2030-01-14 09:00 PT · read 12 min ago
@@ -561,7 +567,7 @@ account. A refusal says what is open instead:
 | `model_left_out`, `model_not_placed`, `no_model_allowed` | name a model that is allowed |
 | `model_not_said` | name the model: the person limits them, and which one the settings give is not known |
 | `effort_too_high` | name less |
-| `account_not_allowed` | leave `--account` out, or name one that is allowed. Where you named none, the account that the settings give bills by use, or nobody can say whether it does, and the person has not allowed that: tell the person. An account counts by what pays in the end: a sign-in that is billed by use, one made with a key, and a key or a cloud in the person's own settings of that program all bill by use, whatever the account is called |
+| `account_not_allowed` | leave `--account` out, or name one that is allowed. Where you named none, the account that the settings give bills by use, or nobody can say whether it does, and the person has not allowed that, or what they allowed is used up: tell the person. An account counts by what pays in the end: a sign-in that is billed by use, one made with a key, and a key or a cloud in the person's own settings of that program all bill by use, whatever the account is called |
 | `account_unread` | how that program is signed in could not be read just now: ask again in a moment; tell the person only where it stays so |
 | `bad_cwd` | name the folder by its full path, one that begins with `/` |
 

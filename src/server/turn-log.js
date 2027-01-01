@@ -376,8 +376,10 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   }
 
   put(L.hubLine('up', bornAt, { settles: true }), '\n');   // (behind a line end of its own: where the one before it ended in the middle of a line, this one would be lost with that half, and the gap between the two with it)
+  /** DID THE PERSON TYPE THE TURN THAT RUNS THERE, or something into it → true | false | null: no turn is open, or nobody has said yet who began it */
+  function typed(session) { const m = session && mem.get(session), o = m && m.open; if (!o) return null; const is = (by) => !!by && by.kind === 'person'; return is(o.by) || o.joins.some((j) => is(j.c.by)) ? true : o.by ? false : null; }
   return {
-    sent, opened, said, told, carried, begun, dropped, answers, names, launched, ended, lost, gone, back, goneBefore, leftOpen, settled, moved, terminal, book, spent,
+    ledger: () => usageHistory, typed, sent, opened, said, told, carried, begun, dropped, answers, names, launched, ended, lost, gone, back, goneBefore, leftOpen, settled, moved, terminal, book, spent,
     /** the hub ends: the last moment it saw. The open turns stay open in the log: the next hub's `up` ends what it cannot know */
     stop() { try { for (const s of openNow) { const m = mem.get(s); write(s, m, true); if (m.open) joined(m.open); } put(L.hubLine('down', now())); } catch (e) { fault(e); } },
     faults: () => faults,

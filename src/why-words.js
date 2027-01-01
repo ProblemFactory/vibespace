@@ -2,6 +2,7 @@
 // WHERE A RIGHT COMES FROM, IN PLAIN ENGLISH (src/server/why.js asks, the book of decisions answers: src/trail.js) — PURE. For an agent's reader; a page has its own words. One step of the way back is one sentence, with its time and what it changed from what
 // to what beside it. WHO IS CALLED WHAT is the caller's (`call(id, name)` a conversation, `group(id)` a Task Group): whoever asks may not know everybody. The person is «the user», and never the device. What no line says is said as that, in one of the sentences of NONE.
 const { valueSaid, SAID: VALUE_SAID } = require('./team-values.js');
+const PAY = require('./team-pay.js');
 const { partsOf, idsIn, K, RULES, TEAM_HEADS } = require('./trail.js');
 const { DOES } = require('./team-rights.js');
 
@@ -58,6 +59,7 @@ function inTeam(line, set, { call, A, T, label: nameOf = (id) => `a label (${id}
     const who = call(l[4]), over = rest(5), whom = over === 'team' ? ' everybody in the team' : over === 'own' ? ` whom ${who === 'you' ? 'you open yourself' : 'it opens itself'}` : over ? ` ${call(over)}` : '', does = `${DOES[l[2]] || l[2]}${whom}`;
     return to === null ? `${A} took it back from ${who} that ${who === 'you' ? 'you' : 'it'} may ${does}` : had === null ? `${A} let ${who} ${does}${to.pass ? ', and pass that on' : ''}` : `${A} said that ${who} may ${to.pass ? '' : 'not '}pass it on to ${does}`;
   }
+  if (head === 'team-pay') { const who = l[2] === 'team' ? `whoever is in ${T}` : X(), on = 'accounts billed by use'; return to === null ? `${A} took it back that ${who} may spend on ${on}` : had === null ? `${A} let ${who} spend on ${on}` : `${A} changed how much ${who} may spend on ${on}, or till when`; }   // (src/team-pay.js)
   if (head === 'limit') { const what = rest(2); return what === 'most' ? `${A} set how many members ${T} may have` : what === 'alone' ? `${A} set how far a member of ${T} may go by itself` : `${A} set what ${T} may use ${what.replace(/^agent:/, '')} for`; }
   if (head === 'not') { const what = rest(3); return what === 'shares' ? (to ? `${A} said that ${X()} lets nobody else use what ${X() === 'you' ? 'you have' : 'it has'}` : `${A} let ${X()} share again what ${X() === 'you' ? 'you have' : 'it has'}`) : to ? `${A} kept it from ${X()} ("not for this one")` : `${A} let ${X()} have it again`; }
   if (head === 'told') return to ? `${A} chose what ${X()} ${X() === 'you' ? 'are' : 'is'} told of the team's material` : `${A} let ${X()} be told all of the team's material`;
@@ -70,6 +72,7 @@ function teamChange(set, { when = null } = {}) {
   const head = partsOf(set.k).head, a = set.from, b = set.to, limit = (v) => (v && typeof v === 'object' ? 'a list' : v === null ? 'nothing' : String(v));
   if (head === 'hold') return b && b.until && when ? `until ${when(b.until)}` : b ? 'until somebody lifts it' : ''; if (head === 'told') return b ? (b.off ? 'nothing' : `${b.only} rows`) : '';
   if (head === 'team-value') { const k = String(set.k).split('|')[3], v = (x) => (x === null || x === undefined ? 'nothing' : typeof x === 'object' && !Array.isArray(x) ? `${x.only} rows` : valueSaid(k, x)); return a === null ? v(b) : `${v(a)} -> ${v(b)}`; }
+  if (head === 'team-pay') { const v = (x) => (x ? PAY.said(x, when || undefined) : 'nothing'); return a === null ? v(b) : `${v(a)} -> ${v(b)}`; }
   return head !== 'limit' || (a && b && typeof a === 'object' && typeof b === 'object') ? null : a === null ? limit(b) : `${limit(a)} -> ${limit(b)}`;
 }
 /** what it did to whom. `subject`: whom the whole answer is about, as it is called · `door`: of which thing it is (the keys of another door name what they are of) · `named`: the line above has said which Task Group */

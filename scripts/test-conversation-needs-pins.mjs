@@ -108,6 +108,7 @@ const PRODUCERS = {
   'src/server/terminal-says.js': { origin: 'agent', scope: 'conversation', types: ['terminal-waits', 'interactive-ask'] },   // row B-1c52: a Claude terminal, or a conversation of the third mode, that waits for the person, under its conversation's own key
   'src/server/urgent-watch.js': { origin: 'server', scope: 'conversation', types: ['urgent-unheard', 'urgent-many'] },   // row B-8c64: what its sender calls urgent — not heard yet, or said more than thirty times in an hour — under the conversation's own key
   'src/server/hold-card.js': { origin: 'server', scope: 'conversation', types: ['team-hold'] },   // piece 3 of spending: who was put off in a team, under its lead's own key
+  'src/server/pay-card.js': { origin: 'server', scope: 'conversation', types: ['team-pay-over'] },   // the money of a team, or of one of it, for an account billed by use is over, under its lead's own key, or that one's
   'src/server/wait-watch.js': { origin: 'agent', scope: 'conversation', types: ['messages-waiting'] },   // lane queued-is-not-woke laws 2 + 3 (shape C): the «messages waiting» item, under the conversation's own key
 };
 // the add() site scanner (test-user-todos-layout ⑪'s shape: every two-argument `.add(` / `?.add(` on any receiver, its
