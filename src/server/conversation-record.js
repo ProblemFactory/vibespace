@@ -17,7 +17,7 @@ const path = require('path');
 const FORM = require('../record-form.js');
 const CHECK = require('../record-check.js');
 
-const AGAIN_MS = 60000, LONG_MS = 2000, SETTLE_MS = 1500, NEXT_MS = 10000, ASK_MS = 120000, ANSWER_MS = 15000, REST_MS = 5 * 60000, REST_MOST = 60 * 60000, END_MS = 5000, OVER_MS = 10000, WORKER = path.join(__dirname, '..', 'record-worker.js');
+const AGAIN_MS = 60000, LONG_MS = 2000, GIVES = 2, SETTLE_MS = 1500, NEXT_MS = 10000, ASK_MS = 120000, ANSWER_MS = 15000, REST_MS = 5 * 60000, REST_MOST = 60 * 60000, END_MS = 5000, OVER_MS = 10000, WORKER = path.join(__dirname, '..', 'record-worker.js');
 /** → { dir: the folder of all records of this machine, of: whose are ours in it } (the maker's thread puts the two together: a data folder may stand on a drive that does not answer), or { why } */
 function placeOf({ dataDir, home, uid, mountinfo = '', varTmp, own = null, lstat, readlink, facts }) {
   const LI = require('../local-index.js'), p = LI.indexPlaceOf({ home, uid, mountinfo, xdgRuntimeDir: '', varTmp, own, lstat, readlink, facts }); return p.dir ? { dir: path.join(p.dir, 'db'), of: path.resolve(dataDir) } : { why: p.why };
@@ -27,7 +27,7 @@ const here = () => { const lstat = (p) => { try { return { symlink: fs.lstatSync
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 /** `place`: → { dir } | { why } · `settle(w)`: what of it is still owed is kept, or it throws · `windowOf(w, over)`: the one that runs it, where the asking does not say (`over(id)`: that one has ended) · `isGone(id, program)`: was it deleted · `start(file)`: the thread (a suite's own) */
 function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./deleted-list.js').isGone(id, p), digestGone = (d) => require('./deleted-list.js').digestGone(d), windowOf = () => null, log = (l) => console.warn(l), start = null, settle = null, clock = { set: setTimeout, clear: clearTimeout, now: Date.now }, most = null, settleMs = SETTLE_MS, nextMs = NEXT_MS } = {}) {
-  let opened = null, no = null, noAt = 0, stopped = false, busy = false, since = 0, giveWay = false, turn = 0; const waits = new Map(), said = new Set(), last = new Map(), bells = new Map(), force = new Map(), rests = new Map(), settled = new Map(), ended = new Map();   // force: a record's stem → which one is in force, as its last making said · rests: one whose making failed → { until, n } · settled: → the window with which it was last asked what is owed · ended: the windows whose lines were kept → when
+  let opened = null, no = null, noAt = 0, stopped = false, busy = false, doing = null, since = 0, giveWay = false, turn = 0; const waits = new Map(), said = new Set(), last = new Map(), bells = new Map(), force = new Map(), rests = new Map(), settled = new Map(), ended = new Map();   // force: a record's stem → which one is in force, as its last making said · rests: one whose making failed → { until, n } · settled: → the window with which it was last asked what is owed · ended: the windows whose lines were kept → when
   const say = (k, l) => { if (!said.has(k)) { said.add(k); log(`[record] ${l}`); } }, keyOf = (w) => `${w.program}\0${w.host || ''}\0${w.conv}${w.folder ? `\0${w.folder}` : ''}`, its = (w, k) => k === keyOf(w) || k.startsWith(`${keyOf(w)}\0`);   // (`folder`: that of a program's own file. its: is that asking's key one of this conversation)
   const windowNow = (w) => { const id = (typeof w.window === 'function' ? w.window() : w.window !== undefined ? w.window : windowOf(w, (x) => ended.has(x))) || null; return id && ended.has(id) ? null : id; };
   /** one of the two threads, begun with its first act. One act that says nothing for longer than `askMs`, not even that it moves, is given up, and the thread with it: it stands on a drive that does not answer */
@@ -65,7 +65,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
   /** the line: who waits for an answer first, then the one that has waited longest */
   async function next() {
     if (busy || stopped) return; const ready = [...waits].filter(([, w]) => !w.owed).sort((a, b) => b[1].front - a[1].front || a[1].at - b[1].at)[0]; if (!ready) return;
-    const [k, w] = ready; busy = k; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null;
+    const [k, w] = ready; busy = k; doing = w; since = clock.now(); giveWay = false; waits.delete(k); let out = null, window = null;
     try {
       if (w.act === 'drop') { const there = await has(); for (const x of w.whose) noteForce(x, null); if (!there) out = { no: no || 'stopped' }; else { const { n } = await ask({ op: 'drop', whose: w.whose }), more = await ask({ op: 'drop-who', digests: w.whose.map((x) => digestOf(x.conv)) }); wentAway(more.went); out = { n: n + (more.n || 0) }; } }
       else if (isGone(w.conv, w.program)) out = { no: 'deleted' };
@@ -79,7 +79,8 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
         if (out.no === 'too-large') rest(k, 2); else rests.delete(k); last.set(k, clock.now()); if (last.size > 2000) last.delete(last.keys().next().value);
         if (isGone(w.conv, w.program)) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); out = { no: 'deleted' }; }
       }
-    } catch (e) { const code = String((e && e.code) || 'an error'); if (code === 'dropped' && giveWay) { busy = false; for (const f of w.done) queue(k, { ...w, done: undefined, owed: false }, false).then(f); next(); return; } say(`act:${code}`, `a record could not be ${w.act === 'drop' ? 'taken away' : 'made'} (${code}); its conversation opens as before`); out = { no: code, failed: true }; if (w.act === 'make' && code !== 'dropped') rest(k); }
+    // (one that gave way comes again, unless it was asked anew meanwhile: that asking knows more)
+    } catch (e) { const code = String((e && e.code) || 'an error'); if (code === 'dropped' && giveWay) { busy = false; const was = waits.get(k), gave = (w.gave || 0) + 1; if (was && was.act === 'make') { was.gave = gave; was.done.push(...w.done); } else queue(k, { ...w, gave, done: undefined, owed: false }, false).then((r) => { for (const f of w.done) f(r); }); next(); return; } say(`act:${code}`, `a record could not be ${w.act === 'drop' ? 'taken away' : 'made'} (${code}); its conversation opens as before`); out = { no: code, failed: true }; if (w.act === 'make' && code !== 'dropped') rest(k); }
     // a run was kept, and no clean record came of it: what stands may hold what was taken out of its lines
     if (w.kept && !windowNow(w) && !(out.made && !out.no && !(out.raw && window)) && !['none', 'deleted', 'dropped'].includes(out.no) && !stopped) try { if (await has()) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); } } catch (e) { say('kept', `a record of what was said in a window that has ended could not be taken away (${String((e && e.code) || 'an error')})`); }
     for (const f of w.done) f(out); busy = false; next();
@@ -111,8 +112,8 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       const wait = Math.max(settleMs, nextMs - (clock.now() - (last.get(k) || -Infinity)));
       const t = clock.set(() => { bells.delete(k); api.make(w, { front: false }).then((r) => check(w, r)).catch(() => { }); }, wait); t?.unref?.(); bells.set(k, t);
     },
-    /** it was deleted: its records, whatever their number → { n } | { no }: not now. A making of that very one ends; a long one of another's gives way, and comes again behind it */
-    drop(whose) { for (const w of whose) for (const [k, t] of [...bells]) if (its(w, k)) { clock.clear(t); bells.delete(k); } if (busy && maker.runs() && !busy.startsWith('drop\0')) { const own = whose.some((w) => its(w, busy)); if (own || clock.now() - since > LONG_MS) { giveWay = !own; maker.stop('dropped'); } } return queue(`drop\0${whose.map(keyOf).join('\0')}`, { act: 'drop', whose }, true); },
+    /** it was deleted: its records, whatever their number → { n } | { no }: not now. A making of that very one ends; one of another's that takes longer than LONG_MS gives way and comes again behind it, GIVES times: then it is let through, and the deletion waits or is told «not now» */
+    drop(whose) { for (const w of whose) for (const [k, t] of [...bells]) if (its(w, k)) { clock.clear(t); bells.delete(k); } if (busy && maker.runs() && doing.act === 'make') { const its1 = doing, own = whose.some((w) => its(w, busy)), end = () => { if (busy && doing === its1 && maker.runs() && (own || (its1.gave || 0) < GIVES)) { giveWay = !own; maker.stop('dropped'); } }, left = own ? 0 : LONG_MS - (clock.now() - since); if (left <= 0) end(); else clock.set(end, left)?.unref?.(); } return queue(`drop\0${whose.map(keyOf).join('\0')}`, { act: 'drop', whose }, true); },
     /** a run of it was kept, or judged anew: its record, where it has one, is made of that */
     kept({ window = null, ...w }) { if (stopped) return null; if (window) { ended.delete(window); ended.set(window, clock.now()); if (ended.size > 2000) ended.delete(ended.keys().next().value); } rests.delete(keyOf(w)); return queue(keyOf(w), { act: 'make', ...w, only: true, kept: true }, false); },
     /** the record in force → { file, made } | null */
@@ -138,7 +139,7 @@ function makesOf(program) { const f = require('../harnesses').get(program).artif
 /** …of a program with a file of its own: where that may stand, none while its storage does not answer; its folder; and what the hub knows of its rows that the file does not say (src/history-pass.js withInputs) */
 function ofFile(session, conv) {
   const { store } = require('../harnesses').get(session.backend), files = () => { const all = store.placesOf(conv, session.cwd), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
-  return { files, folder: own ? path.basename(path.dirname(own)) : '', inputs: () => ({ ...require('../transcript-service.js').walkInputs(conv), sent: Object.values(require('../sent-provenance.js').sentFor(conv)).flat().sort((a, b) => a.at - b.at), handOvers: [...require('../group-card.js').ringHandOvers(session._groupCards)] }) };   // (sent: of every conversation this one goes on from too, for a branch's file has their records)
+  return { files, folder: own ? path.basename(path.dirname(own)) : '', inputs: () => ({ ...require('../transcript-service.js').walkInputs(conv), sent: Object.values(require('../sent-provenance.js').sentFor(conv)).flat().sort((a, b) => a.at - b.at) }) };   // (sent: of every conversation this one goes on from too, for a branch's file has their records. What a press handed to a running turn stands in the record as the file has it, `handedBy`: who draws leaves it out where the hub's own cards of that press stand, as the older pages do)
 }
 /** whose record a session's is → { program, conv, window } | null: a terminal, one on another machine, one that has no id yet, a branch that waits, a program that has none */
 function whoseOf(session, activeSessions) {

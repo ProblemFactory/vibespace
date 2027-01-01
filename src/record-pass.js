@@ -71,7 +71,6 @@ function lay(db, batches, { from = null, conv = null, inputs = null, src = 1, si
   const flush = () => { db.exec('BEGIN IMMEDIATE'); try { write(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } };
   const leaves = (c) => { rows.push(FORM.rowOf(c, { sessionId: SID, ids: true, src, at: c.__ord })); if (Number.isFinite(c.__pos)) moved.set(c.__ord, c.__pos); if (!from && rows.length >= FLUSH) flush(); };
   const pass = HP.createPass({ backend: 'claude', prefix: SID, threadId: conv, every: Infinity, inputs, rows: { reads() { }, leaves, bytes: () => 0 }, from: left }), { mm, ledger } = pass;
-  if (inputs && inputs.handOvers) mm._handOvers = new Set(inputs.handOvers);   // (the presses whose group messages stand in the hub's list as they came: their frame in the file is no card: src/normalizers.js rebuildHistory)
   if (!mm._listFacts) mm._listFacts = { behind: new Map(), end: null, shut: null }; const facts = mm._listFacts;   // (what a list says of itself that passes places over: src/read-once.js listFacts)
   /** THE LAST COMPACTION: { id, at: the number of the first card behind it, start: its byte, ids: whom it named (null: that is not known, and nobody is left behind), ats: …or the cards of the stretch it named, again: whose record stands behind it once more } */
   let border = left && left.beside.border ? { ...left.beside.border, again: new Set(left.beside.border.again) } : null; const met = (id) => { if (border && typeof id === 'string') border.again.add(id); };
@@ -118,10 +117,10 @@ function behind(db, border, was, again) {
   const first = db.prepare('SELECT MIN(start) AS at FROM seen WHERE name = ?');
   const above = (id) => { const { at } = first.get(FILE.nameOf(id)); return at !== null && Number(at) < border.start; }, kept = new Set(border.ids), held = (r) => kept.has(r.uuid) || border.again.has(r.uuid) || !above(r.uuid);
   if (border.ats.size) for (const r of db.prepare('SELECT uuid, at FROM card WHERE uuid IS NOT NULL AND at < ?').all(border.at)) if (border.ats.has(Number(r.at))) kept.add(r.uuid);   // (by its record's id, which two cards may wear)
-  const judge = (r) => { const b = JSON.parse(r.body), gone = !held(r) && b.beforeClear !== true && !isSummary(b); if (gone !== (b.compacted === true)) again(FORM.marked(r, { compacted: gone ? true : undefined })); };
+  const before = was && was.id === border.id && was.at === border.at ? was.again : null, judge = (r) => { const b = JSON.parse(r.body), gone = !held(r) && b.beforeClear !== true && !isSummary(b); if (gone !== (b.compacted === true)) again(FORM.marked(r, { compacted: gone ? true : undefined })); };
   if (anew) for (const r of db.prepare(`SELECT * FROM card WHERE uuid IS NOT NULL AND marks & ${C} AND at >= ?`).all(border.at)) again(FORM.marked(r, { compacted: undefined }));   // (left behind by a later one that is not in the file any more)
   for (const r of db.prepare(anew ? 'SELECT * FROM card WHERE uuid IS NOT NULL AND at < ?' : `SELECT * FROM card WHERE uuid IS NOT NULL AND NOT marks & ${C} AND at < ?`).all(border.at)) judge(r);
-  if (!anew) for (const id of border.again) if (!was || !was.again || !was.again.has(id)) for (const r of db.prepare('SELECT * FROM card WHERE uuid = ? AND at < ?').all(id, border.at)) judge(r);
+  if (!anew) for (const id of border.again) if (!before || !before.has(id)) for (const r of db.prepare('SELECT * FROM card WHERE uuid = ? AND at < ?').all(id, border.at)) judge(r);
 }
 /** the places behind `base` made dense, each card at its own (`moved`: a card's number → its place between two numbers) → how many cards there are */
 function close(db, base, moved = new Map()) {

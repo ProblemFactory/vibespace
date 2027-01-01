@@ -81,7 +81,7 @@ function marksOf(card) {
   const p = card.permission, t = card.taskInfo;
   return (card.rewound ? MARKS.rewound : 0) | (takenBack(card) ? MARKS.gone : 0) | (p && !p.resolved && !p.stale ? MARKS.open : 0) | (t && t.status === 'running' ? MARKS.runs : 0) | (card.status === 'streaming' ? MARKS.streams : 0) | (card.compacted ? MARKS.compacted : 0);
 }
-const whoOf = (card) => (card.role === 'user' ? (card.peerGroup || card.peer ? 'peer' : card.origin || card.ownNotice ? 'hub' : 'person') : card.role === 'system' ? 'hub' : 'program');
+const BY_HUB = new Set(['task-notification', 'auto-resume', 'wakeup']), whoOf = (card) => (card.role === 'user' ? (card.peerGroup || card.peer || card.originKind === 'peer-message' ? 'peer' : card.origin || card.ownNotice || BY_HUB.has(card.originKind) ? 'hub' : 'person') : card.role === 'system' ? 'hub' : 'program');
 
 /** A CARD AS A ROW. `ids`: does its manager stamp a record's id (src/card-homes.js rowOf); `src`, `at`: the source it came from and the place there (a byte, or the number of a wrapper's line) */
 function rowOf(card, { sessionId, ids = false, src = null, at = null, all = false } = {}) {

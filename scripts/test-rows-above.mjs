@@ -51,6 +51,9 @@ await section('§1 THE WALK\'s ROWS', async () => {
   ], said1 = [];
   for (const [name, make, recs, from] of cases) said1.push([name, await judge(inPass, recs, from), await judge(make, recs, from)]);
   ok(said1.every(([, good, red]) => good === 0 && red > 0), 'the same off the hub; RED, each alone: the records of the list itself, the order, a later mark, the cut of the file\'s last record, a second place, the cards that never left the walk\'s window', said1);
+  // whom a compaction left behind is asked of those written again behind it: its own line once more, in a stretch written twice, is no new one (src/read-once.js listFacts says so of the list)
+  const B = (k) => ({ type: 'system', subtype: 'compact_boundary', uuid: `b-${k}`, compactMetadata: {} }), U = (k) => ({ type: 'user', uuid: `u-${k}` }), since = (W) => [[B(1), U(1), B(1), U(2)], [B(1), U(1), B(2), U(2), B(1), U(3)]].map((rs) => { const w = new W.WalkRows({ prefix: 'w', byte: 0 }); rs.forEach((r, i) => w.reads(i, i, r)); return [w.border.of.uuid, [...w.border.since].join()]; }), ANEW = MUT.load(ROWS, changed(ROWS, [["typeof record.uuid === 'string' && this.met.has(record.uuid)", 'false']], 'each-place'), 'each-place');
+  ok(J(since(WALK)) === J([['b-1', 'u-1,u-2'], ['b-2', 'u-2,u-3']]) && J(since(ANEW)) === J([['b-1', 'u-2'], ['b-1', 'u-3']]), 'a compaction whose own line stands a second time: who was written again behind its first place still is. RED (each place a new one): they say that it left them behind', [since(WALK), since(ANEW)]);
 });
 
 await section('§2 THEY CROSS IN PORTIONS', async () => {

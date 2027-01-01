@@ -19,12 +19,12 @@ class WalkRows {
   constructor({ prefix, byte, made = null }) {
     this.made = made; this.byte = byte; this.to = Infinity;   // `to` = the number of the first card made at or behind that byte: it and all behind it are the list's
     this.left = new HistoryRows({ lead: `${prefix}:` }); this.of = [];   // the rows in the order their cards left the walk's window, and the place of each in its ledger
-    this.table = null; this.border = null;   // `border` = the last compaction the walk came to, and the ids of the records behind it (row B-16b9)
+    this.table = null; this.border = null; this.met = new Set();   // `border` = the last compaction the walk came to, and the ids of the records behind it (row B-16b9); `met`: the compactions it came to: at its second place one is no new one (src/read-once.js listFacts)
   }
   /** the walk comes to the record that begins at `start`; the next card gets the number `ord` */
   reads(start, ord, record) {
     if (start >= this.byte && ord < this.to) this.to = ord;
-    if (isBoundary(record)) this.border = { of: record, since: new Set() }; else if (this.border && record && record.type !== 'assistant' && typeof record.uuid === 'string') this.border.since.add(record.uuid);
+    if (isBoundary(record)) { if (!(typeof record.uuid === 'string' && this.met.has(record.uuid))) this.border = { of: record, since: new Set() }; this.met.add(record.uuid); } else if (this.border && record && record.type !== 'assistant' && typeof record.uuid === 'string') this.border.since.add(record.uuid);
     if (this.made) this.made.reads(record, start);
   }
   /** a card leaves the walk's window, and is row `i` of its ledger. Behind the close (the file grew before the hub had taken all of the table) it has its row there */
