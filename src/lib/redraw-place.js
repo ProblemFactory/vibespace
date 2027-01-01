@@ -22,14 +22,14 @@ export function wayBack(was, rows, edge, all) {
   return null;
 }
 
-/** the control that was pressed, among those of its row now → its number, or -1. By its name alone (its words, or a wordless one's kind): never another act in its place */
+/** the control that was pressed, among those of its row now → its number, or -1. By its name alone (its words; the kind of a wordless one, and of one whose word says how it stands, «Set as default» and then «Default»: `aria-pressed`): never another act in its place */
 export const sameControl = (was, names) => (names[was.n] === was.name ? was.n : names.indexOf(was.name));
 
 /** `word()`: what the empty page says meanwhile, where the person looks · `scale()`: the page's own zoom (a rect is on the screen, a scroll in the page) → { redraw, stop } */
 export function placeKeeper(body, { word = () => '', scale = () => 1 } = {}) {
   let now = null;
   const box = (el) => el.getBoundingClientRect(), controls = (el) => [...el.querySelectorAll('button, summary, input, select, a[href]')];
-  const nameOf = (b) => { const w = (b.textContent || '').trim(); return `${b.tagName} ${w || '.' + [...b.classList].slice(0, 2).join('.')}`; };
+  const nameOf = (b) => { const w = b.hasAttribute('aria-pressed') ? '' : (b.textContent || '').trim(); return `${b.tagName} ${w || '.' + [...b.classList].slice(0, 2).join('.')}`; };
   const rowsOf = () => {
     const els = [...body.querySelectorAll(ROWS)], met = new Map();
     return els.map((el) => {
