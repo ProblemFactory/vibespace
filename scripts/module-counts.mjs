@@ -9,6 +9,8 @@
 //            nor is the host of an address (url.host)
 //   line     «which kind of line is it?»: a transport, road, link or via compared with 'dial' or 'ssh', a kind with 'dial', a transport's kind with any word
 //            but 'local'
+//            Where it truly has to be asked, the line says why, at its end or in the comment right over it: // local because <a sentence>. Such a one
+//            is not counted but told (asked), and each release says how many there are
 //            These three for every module: the person's word of 2027-01-01, the hub has no «if it is this machine». A new one is a step back
 //   there    «is that part there?»: typeof x === 'function', or !==, either way round
 //   hushed   an error that nobody hears of and no comment says why: catch { } with nothing in it, .catch(() => { }) that does nothing or hands back a constant
@@ -20,12 +22,25 @@ const OPTS = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFun
 export const EVERYWHERE = Object.freeze(['starts', 'local', 'line']), BEHIND_A_DOOR = Object.freeze(['there', 'hushed']);
 const RUNS = /^(?:spawn|spawnSync|exec|execSync|execFile|execFileSync|fork)$/, ASKS = /^(?:isLocal\w*|isRemote|on(?:An)?[oO]therMachine)$/, ADDRESS = /^(?:headers|url|u|location|loc|parsed|opts|o|options|cfg|config|req|target|addr|uri|window)$/i, LINE = /^(?:transport|road|link|via)$/i;
 
-/** text → { starts: [offset …], local: […], line: […], there: […], hushed: […] }; `guards`: the last two as well (a whole parse of the file) */
+const BECAUSE = /\blocal because (\S[\s\S]{19,})/;
+/** The questions whose line says why, apart from the others: by the comments of a text [[start, end] …] and the offsets of its questions. */
+function saidWhy(text, comments, local) {
+  const line = (at) => text.lastIndexOf('\n', at - 1) + 1, next = (at) => { const e = text.indexOf('\n', at); return e < 0 ? text.length + 1 : e + 1; }, why = new Map();   // the start of a line → why
+  comments.forEach(([a, e], i) => {
+    const m = BECAUSE.exec(text.slice(a, e)); if (!m) return;
+    const words = m[1].replace(/\s*\*\/$/, '').replace(/\s+/g, ' '); why.set(line(e), words); if (text.slice(line(a), a).trim() || text.slice(e, next(e)).trim()) return;   // beside code: of that line alone
+    let to = next(e); for (let k = i + 1; comments[k] && !text.slice(to, comments[k][0]).trim() && comments[k][0] >= to && !text.slice(comments[k][1], next(comments[k][1])).trim(); k++) to = next(comments[k][1]);   // the rest of the same comment
+    why.set(to, words);
+  });
+  return { local: local.filter((at) => !why.has(line(at))), asked: local.filter((at) => why.has(line(at))).map((at) => [at, why.get(line(at))]) };
+}
+
+/** text → { starts: [offset …], local: […], line: […], there: […], hushed: […], asked: [[offset, why] …] }; `guards`: the last two as well (a whole parse of the file) */
 export function countsOf(text, { guards = false } = {}) {
-  const out = { starts: [], local: [], line: [], there: [], hushed: [] };
+  const out = { starts: [], local: [], line: [], there: [], hushed: [], asked: [] }, comments = [];
   if (/['"](?:local|dial|ssh)['"]|`local`|isLocal|isRemote|therMachine|\bhostId\b|\.host\b|ransport\??\.kind/.test(text)) {
     const same = (t) => !!t && /^[!=]==?$/.test(String(t.value)) && t.type.label !== 'string', name = (t) => (t && t.type.label === 'name' ? t.value : null), quoted = (t) => (t && t.type.label === 'string' ? t.value : null);
-    const T = [...acorn.tokenizer(text, { ...OPTS, sourceType: 'module' })], dot = (t) => !!t && (t.type.label === '.' || t.type.label === '?.'), is = (t, l) => !!t && t.type.label === l;
+    const T = [...acorn.tokenizer(text, { ...OPTS, sourceType: 'module', onComment: (block, t, a, e) => comments.push([a, e]) })], dot = (t) => !!t && (t.type.label === '.' || t.type.label === '?.'), is = (t, l) => !!t && t.type.label === l;
     const word = (t) => (!t || t.type.label === 'string' ? null : String(t.value ?? t.type.label)), not = (t) => is(t, '!/~') && t.value === '!', both = (t) => !!t && /^(?:&&|\|\|)$/.test(word(t)), none = (t) => !!t && (/^(?:null|undefined)$/.test(word(t) || '') || quoted(t) === '');
     const open = [];   // the brackets we stand in: is it the question of an if or a while?
     for (let i = 0; i < T.length; i++) {
@@ -45,6 +60,7 @@ export function countsOf(text, { guards = false } = {}) {
       }
     }
   }
+  if (out.local.length && BECAUSE.test(text)) Object.assign(out, saidWhy(text, comments, out.local));
   const runs = /\bchild_process\b|\bnode-pty\b/.test(text); if (!runs && !guards) return out;
   let ast = null; for (const sourceType of ['module', 'script']) { try { ast = acorn.parse(text, { ...OPTS, sourceType }); break; } catch (e) { if (sourceType === 'script') throw e; } }
   const all = []; { const todo = [ast]; while (todo.length) { const n = todo.pop(); all.push(n); for (const k in n) { const v = n[k]; if (k === 'type' || !v || typeof v !== 'object') continue; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') todo.push(x); } else if (typeof v.type === 'string') todo.push(v); } } }
