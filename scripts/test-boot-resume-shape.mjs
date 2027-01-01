@@ -25,7 +25,8 @@
 //     window attaches, as the page's does); $CD4B_PAGES pages press at once (default 1).
 //   ② SURVIVE — a hub restart where dtach lives: the N conversations live, each buffer full (the chat wrapper's 500 KB
 //     ring, stream-json turns with their result lines); the measured boot re-attaches every one (src/server/boot-restore.js
-//     restoreSessions).
+//     restoreSessions), hears what each one said while no hub ran (row B-5418) and is measured until the last of it was heard. Beside it
+//     «cleared-twice»: the same, each of them cleared twice meanwhile.
 //     STAGE B (主开发 r7043): the page returns with the 8 smallest windows displayed, 4 hidden by an OLDER page (no caps word: loaded
 //     as today — the meter's in-run control) and every other one hidden by this page (the caps word + shown:false). Judged: each
 //     hidden one answered «not_shown» from its ring; the hub's srv-jsonl-parse-bytes over the return ≤ the displayed and older-page
@@ -48,7 +49,7 @@ import { freePorts, vncEnv } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { writeBootShape } from './boot-shape.mjs';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(import.meta.url), HEARD = require('../src/heard-marks.js');
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const N = Number(process.env.CD4B_N) || 80;
 const MIX = String(process.env.CD4B_MIX || '56x2,16x10,6x40,2x100');
@@ -494,6 +495,9 @@ const auxUp = (tag) => until(() => fs.existsSync(path.join(OUT, `control-${tag}.
 const asksAnswered = (tag, by) => until(() => { const rows = readJson(path.join(OUT, `login-${tag}.json`)), saves = readJson(path.join(OUT, `login-${tag}.json.saves`)) || []; return !!rows && saves.length > 0 && saves[saves.length - 1] >= by && rows.filter((r) => r.at <= by).every((r) => r.ms != null || r.err != null); }, 8000, 100);
 /** the survivors whose billing source the restore's backfill has written back (its one write: the meta's apiKeySource) */
 const billedN = () => { let n = 0; try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); if (m && m.apiKeySource === 'none') n++; } } catch { } return n; };
+/** each live conversation's own id, by its record · and how many survivors were heard to the end of their files: the digest of the last turn's end that the hub keeps (data/heard-marks.json) is the file's */
+const convOf = () => { const m = new Map(); try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const r = readJson(path.join(META, f)); if (r && r.webuiSessionId) m.set(r.webuiSessionId, r.claudeSessionId || r.backendSessionId || null); } } catch { } return m; };
+const heardN = (ends) => { const { marks = {} } = readJson(path.join(wt, 'data', 'heard-marks.json')) || {}; return [...ends].filter(([id, end]) => liveIds.has(id) && end && marks[id] && marks[id].end === end).length; };
 /** every meta's billing source taken out (the hub stopped): a restart's backfill then reads each survivor's again */
 const unbill = () => { let n = 0; try { for (const f of fs.readdirSync(META)) { if (!f.endsWith('.json')) continue; const m = readJson(path.join(META, f)); if (m && 'apiKeySource' in m) { delete m.apiKeySource; fs.writeFileSync(path.join(META, f), S(m)); n++; } } } catch { } return n; };
 /** the restore's own words (src/server/boot-restore.js drainSurvivorAttaches): how many, the registration pass, the batches */
@@ -658,8 +662,19 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
     S({ type: 'result', subtype: 'success', is_error: false, duration_ms: 8000 + Math.floor(Math.random() * 9000), num_turns: 2, result: words(400), session_id: sid, total_cost_usd: 0.05 + Math.random() / 10, usage: { input_tokens: 18, cache_read_input_tokens: 90000, output_tokens: 380 }, modelUsage: { 'claude-sonnet-4-5': { inputTokens: 18, outputTokens: 380, costUSD: 0.07 } } }),
     S({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: sid }),
   ].join('\n') + '\n';
-  let filled = 0;
-  for (const f of bufs) { let s = ''; while (s.length < 490000) s += turn(crypto.randomUUID()); fs.writeFileSync(path.join(BUF, f), s); filled += s.length; }
+  // WHAT IS WRITTEN IS HEARD by the hub that comes (row B-5418), no longer only drawn: so each file is ITS OWN conversation's. Till
+  // 2027-01-01 each turn named a conversation of its own, some sixty clears of one window in a few minutes: nobody heard the lines then,
+  // and nobody works like that. The law's lines are the same. A scene beside it (`cleared-twice`) has the clears a person makes: two in
+  // each file, a third and two thirds of the way, each with the program's own line of it
+  let filled = 0; const ends = new Map(), holds = new Map(), convs2 = convOf();
+  for (const f of bufs) {
+    const id = f.slice(0, -4), own = convs2.get(id) || crypto.randomUUID(), then = scene === 'cleared-twice' ? [crypto.randomUUID(), crypto.randomUUID()] : []; let s = '', sid = own;
+    while (s.length < 490000) {
+      if (then.length && s.length > 490000 * (3 - then.length) / 3) { const next = then.shift(); s += S({ type: 'conversation_reset', session_id: sid, new_conversation_id: next, trigger: 'clear', uuid: crypto.randomUUID(), timestamp: new Date(Date.now() - 600e3).toISOString() }) + '\n'; sid = next; }
+      s += turn(sid);
+    }
+    fs.writeFileSync(path.join(BUF, f), s); filled += s.length; holds.set(id, sid); const ear = HEARD.createEar(); ear.take(scene === 'rewritten-ring' ? s + SCENE_ADD : s); ends.set(id, ear.mark().end);
+  }
   console.log(`  ${bufs.length} buffers filled: ${(filled / 1e6).toFixed(1)} MB`);
   console.log(`  ${unbill()} meta(s) without their billing source (the restart's backfill reads each survivor's again)`);
   // r7464 (3): THE SECOND LOOK, right before the new hub starts (after the stop and the fill, NEVER after the boot) — what the restore
@@ -701,6 +716,14 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
     tW1 = Date.now();
     check(`${label}: the backfill wrote back every survivor's billing source (${billedN()} of ${liveIds.size}, ${((tW1 - tReady) / 1000).toFixed(1)} s after ready) — W1 ends`, !!all);
     if (!all) await saySilentBackfill(tag);   // r1487: W1's end marker never came — what the scene's hub said and holds, printed
+    if (!red) {   // …and until each one's file was heard to its end (row B-5418): what follows from that is the restore's too
+      const whole = await until(() => heardN(ends) >= liveIds.size, 60000, 100); tW1 = Date.now();
+      check(`${label}: what each survivor said while no hub ran was heard to its end (${heardN(ends)} of ${liveIds.size}, ${((tW1 - tReady) / 1000).toFixed(1)} s after ready) — W1 goes on till then`, !!whole);
+    }
+    if (scene === 'cleared-twice') {
+      const on = () => { const now = convOf(); return [...liveIds].filter((id) => now.get(id) === holds.get(id)).length; }, all2 = await until(() => on() >= liveIds.size, 30000, 100); tW1 = Date.now();
+      check(`${label}: every window holds the conversation its program went on with last (${on()} of ${liveIds.size}, ${((tW1 - tReady) / 1000).toFixed(1)} s after ready) — W1 goes on till then`, !!all2);
+    }
   }
   const rl = restoreLine(logOf(tag));
   console.log(`  the restore's own line: ${rl ? rl.line : 'NONE'}`);
@@ -709,8 +732,9 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
     await asksAnswered(tag, Date.now());
     await stopAux();
     const caughtN = (() => { const m = rl && / (\d+) caught up what they wrote since the read/.exec(rl.line + (logOf(tag).match(/\[boot-restore\] \d+ survivor\(s\): [^\n]*/) || [''])[0]); return m ? Number(m[1]) : 0; })();
-    check(`${label}: the restore caught up EVERY survivor's rewritten ring (${caughtN} of ${liveIds.size}) and each batch stayed under ${HOLD_LAW_MS} ms (the longest ${rl ? rl.longest : '?'} ms, the placed write's own cost in it)`, !!rl && caughtN === liveIds.size && rl.longest < HOLD_LAW_MS, rl);
-    await report(tag, tBoot, tW1 || Date.now(), `W1 — the spawn → ready → the restore, each ring rewritten in the window and caught up (${liveIds.size} survivors)`, { label });
+    if (scene === 'cleared-twice') check(`${label}: each batch stayed under ${HOLD_LAW_MS} ms (the longest ${rl ? rl.longest : '?'} ms)`, !!rl && rl.n === liveIds.size && rl.longest < HOLD_LAW_MS, rl);
+    else check(`${label}: the restore caught up EVERY survivor's rewritten ring (${caughtN} of ${liveIds.size}) and each batch stayed under ${HOLD_LAW_MS} ms (the longest ${rl ? rl.longest : '?'} ms, the placed write's own cost in it)`, !!rl && caughtN === liveIds.size && rl.longest < HOLD_LAW_MS, rl);
+    await report(tag, tBoot, tW1 || Date.now(), `W1 — the spawn → ready → the restore, ${scene === 'cleared-twice' ? 'each file heard, and both of its clears' : 'each ring rewritten in the window and caught up'} (${liveIds.size} survivors)`, { label });
     return rl;
   }
   if (red) {
@@ -776,7 +800,7 @@ async function surviveShape(tag, { red = null, scene = null } = {}) {
 if (SHAPES.includes('dead') && (left() <= 420000 || hubDied)) check(`DEAD skipped (${Math.round(left() / 1000)} s left${hubDied ? ', the hub died' : ''})`, false);
 else if (SHAPES.includes('dead')) await deadShape('dead');
 if (SHAPES.includes('survive') && (left() <= 240000 || hubDied)) check(`SURVIVE skipped (${Math.round(left() / 1000)} s left${hubDied ? ', the hub died' : ''})`, false);
-else if (SHAPES.includes('survive')) await surviveShape('survive');
+else if (SHAPES.includes('survive')) { await surviveShape('survive'); if (PAGE === 'held' && !hubDied && left() > 240000) await surviveShape('cleared', { scene: 'cleared-twice' }); }
 console.log(`  memory: ${memGiB().toFixed(1)} GiB available now (${memAvailGiB.toFixed(1)} at the start; this measure asks ${NEED_GIB.toFixed(1)})`);
 
 // ── ④ THE RED CONTROLS (the pin's; CD4B_PAGE=held): the release's one synchronous pass planted back, each run judged on its window

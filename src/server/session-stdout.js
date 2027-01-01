@@ -404,14 +404,13 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const lead = gap.skipped && ptyProcess._pipe ? SJ.dropTornHead(before, session.buffer) : own;
       const goOn = () => { if (gap.skipped) holeHere(); if (lead) feedAll(lead); if (after) feedAll(after); };
       if (gap.skipped || !gap.lost) { goOn(); return; }
-      // ROW B-5418: A LINE THAT WAS DOWN FOR LONG has much to hear at once: in pieces here too, one a turn of the loop. The gate shuts again meanwhile: what comes live waits behind the whole. An end has the rest at once
+      // ROW B-5418: A LINE THAT WAS DOWN FOR LONG has much to hear at once: in pieces here too, one a turn of the loop (./heard-marks.js inTurn). The gate shuts again meanwhile: what comes live waits behind the whole. An end has the rest at once
       const parts = HM.slices(gap.lost, fence.readOff ? undefined : Infinity), hear = () => { const lastAt = session._lastPtyDataAt; HEARD.fromFile(session, () => feedAll(parts.shift())); session._lastPtyDataAt = lastAt; };   // (the stamp: the file's, not a byte of this bridge)
       hear(); if (!parts.length) { goOn(); return; }
       gate.open = false; gate.met = true;
       const over = () => { gate.rest = null; gate.open = true; const since = gate.held.join(''); gate.held = []; gate.size = 0; goOn(); if (since) feedAll(since); };
       gate.rest = () => { while (parts.length) hear(); over(); };
-      const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return; } hear(); if (parts.length) setImmediate(hearOn); else over(); };
-      setImmediate(hearOn);
+      HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; return false; } hear(); if (parts.length) return true; over(); return false; }, session);
     };
     // B-54e3 (主开发 r15182, r15257): AN ACP OR ANTIGRAVITY WRAPPER FROM BEFORE THE JOURNAL that still runs (`fence.answers`: its sidecar serves the
     // queue's re-statement) answers no `_fence` and writes its file by a timer of a second, whole and IN PLACE. Its answer is the fence: the first
@@ -493,13 +492,12 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       const feed = (text) => { for (const cb of caught) { try { cb(text); } catch (e) { console.warn(`[${id}] the restore's catch-up: a consumer threw (${e && e.message})`); } } };
       // ITS LAST TURN, IF IT ENDED WHILE NOBODY LISTENED, is how it stands now, however long ago that was (src/heard-marks.js standing)
       const parts = HM.standing(catchUp.text).flatMap((text, i) => HM.slices(text, gate ? undefined : Infinity).map((t) => [t, i === 1])), hear = ([text, stands]) => { if (stands) HEARD.standing.add(session); try { HEARD.fromFile(session, () => feed(text)); } finally { HEARD.standing.delete(session); session._lastPtyDataAt = lastAt; } };   // (the stamp: the catch-up is the FILE's, not a byte of this bridge: the liveness probe judges the bridge alone)
-      // A LONG ONE IN PIECES, one a turn of the loop, and what comes live waits behind them all: a start hears many chats, and none of them may hold it. Who cannot wait (an end, the fence's answer) has the rest at once
+      // A LONG ONE IN PIECES, one a turn of the loop whoever it is for (./heard-marks.js inTurn), and what comes live waits behind them all: a start hears many chats, and none of them may hold it, nor all of them together. Who cannot wait (an end, the fence's answer) has the rest at once
       let size = 0; while (parts.length && (!gate || gate.open || size + parts[0][0].length <= HM.SLICE || !size)) { size += parts[0][0].length; hear(parts.shift()); }
       if (parts.length) {
         HEARD.inPieces(session); const ready = () => { gate.rest = null; HEARD.allHeard(session); if (gate.open) return; gate.wait(); if (gate.spoke && !gate.id) askOnce(); };
         gate.rest = () => { gate.rest = null; while (parts.length) hear(parts.shift()); HEARD.allHeard(session); };
-        const hearOn = () => { if (!gate.rest) return; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return; } hear(parts.shift()); if (parts.length) setImmediate(hearOn); else ready(); };
-        setImmediate(hearOn);
+        HEARD.inTurn(() => { if (!gate.rest) return false; if (activeSessions.get(id) !== session) { parts.length = 0; gate.rest = null; HEARD.allHeard(session); return false; } hear(parts.shift()); if (parts.length) return true; ready(); return false; }, session);
       } else if (gate && !gate.open && !gate.timer) gate.wait();
     }
   }
