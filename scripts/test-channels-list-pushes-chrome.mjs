@@ -91,8 +91,9 @@ const SCENES = {
   first: async (P) => { stands(200, 60); P.hold(); await P.all(); await P.asks(1, 'All is read at its first look'); await P.push(); P.go(); const s = await P.quiet(); return { ...s.all, reads: reads() }; },
   older: async (P, n = 2) => { stands(4, 2); await P.push(); await P.all(); const was = (await P.quiet()).all; stands(200, 60); P.hold(); await P.push(); await P.asks(1, 'a push reads All anew'); for (let i = 1; i < n; i++) await P.push(); P.go(); const s = await P.quiet(); return { was: `${was.rows} ${was.end}`, ...s.all, reads: reads() }; },
   card: async (P) => {
-    stands(40, 2); await P.push(); if (!(await P.seen()).card.rows) await P.ev(`(document.querySelector('.chan-sec[data-adapter="mail:a"] .chan-sec-head').click(), true)`);
-    await until(async () => { const c = (await P.seen()).card; if (c.end) await P.ev(`(document.querySelector('.chan-sec[data-adapter="mail:a"] .chan-list-end').focus(), true)`); return c.rows === 40; }); const was = (await P.quiet()).card;   // past its head: a page of its own read it whole
+    const CARD = '.chan-sec[data-adapter="mail:a"]'; stands(40, 2); await P.push();   // (the card says itself whether it is folded: «no rows yet» may be a card that is open and not drawn, and a press would fold it)
+    if (!(await until(async () => { const c = (await P.seen()).card; if (c.rows === 40) return true; await P.ev(`(() => { const s = document.querySelector('${CARD}'); if (s.dataset.fold === 'folded') s.querySelector('.chan-sec-head').click(); else s.querySelector('.chan-list-end')?.focus(); return true; })()`); return false; }))) throw new Error(`NOT FORMED: the card was not read past its head: ${JSON.stringify((await P.seen()).card)}`);
+    const was = (await P.quiet()).card;   // past its head: a page of its own read it whole
     stands(260, 2); P.hold(); await P.push(); await P.asks(1, 'a push reads the card anew'); await P.push(); P.go(); const s = await P.quiet(); return { was: `${was.rows} ${was.end}`, ...s.card, reads: reads() };
   },
   fails: async (P) => { stands(200, 60); await P.all(); await P.quiet(); P.hold(); gate.fails = 1; await P.push(); await P.asks(1, 'a push reads All anew'); await P.push(); P.go(); await P.quiet(); const alone = reads(); await P.push(); const s = await P.quiet(); return { alone, ...s.all, reads: reads() }; },
