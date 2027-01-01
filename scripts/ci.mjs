@@ -320,7 +320,7 @@ export const FAST_MAX_MS = 10000;
 // 2026-10-20 (lane fast-debt-clear, B-e9ce): the ten debts PAID by making each suite faster — overlapped independent legs,
 // waits that name their effect, worker-thread walks, memoised passes, fakes that answer sooner; every assert and RED control
 // kept. The over-list is empty; the stated sum 885.1 → 811.8 s. The cap was not touched (a deliberate edit, its own lane).
-export const FAST_SUM_CAP_MS = 5578898; // 2.369.468 on its release before it: 5540798 +38100 ms (6 rows new, 0 restated, 0 gone, 0 to the slow tier) over 1736 quick rows; how it grew before: git log of this line
+export const FAST_SUM_CAP_MS = 5635231; // 2.369.469 on its release before it: 5578898 +56333 ms (16 rows new, 0 restated, 0 gone, 0 to the slow tier) over 1752 quick rows; how it grew before: git log of this line
 export const FAST_KINDS = /^(PURE|in-process|LAW (?:money|credential|kill|architecture)|EXCEPTION)\b/;
 const REAL_PROGRAMS = 'claude|codex|opencode|agy|agent-browser|google-chrome(?:-stable)?|chromium(?:-browser)?|Xvfb|Xvnc|Xtigervnc|x11vnc|xpra|dtach|strace|lsof|ssh';
 export const FAST_DISQUALIFIERS = Object.freeze([
