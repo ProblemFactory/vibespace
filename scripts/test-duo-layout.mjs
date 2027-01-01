@@ -22,7 +22,7 @@
 //     321–895 (the window on show fills it) | the trailing bar 895–951 standing (this conversation's actions on top, a
 //     visible gap, For you · Task Groups · Files · Channels · Agent browser · Background Work · ⚙ at the bottom — 44 × 44), no
 //     toolbar / taskbar / rail / attention page, the head = the name + its state word; a row with an open question comes
-//     first and MARKS it («needs you · 1 · …» — lane foryou-honest, the owner's B), its tap opens the For-you window where a
+//     first and MARKS it («asks you · …» — lane foryou-honest, the owner's B), its tap opens the For-you window where a
 //     chip answers it; 669×867 = list 0–320 |
 //     conversation 321–669 with the bar lying over it; the Duo's own ladder 951 → 382 → 951 → 669 → 382 → 951 with two
 //     windows and a draft: (a) (c) (d) as ②, and a window's focus never closes the list column
@@ -429,7 +429,7 @@ try {
     // §2.3 AS BUILT (lane foryou-honest — the stress evaluation and the owner's B, 2026-10-25): the row MARKS its open question
     // on one line, the For-you window answers it (slice 2c's inline question + chips are withdrawn)
     const mk = await evalJs(`(() => { const cards = [...document.querySelectorAll('#all-sessions-list .col-card')]; const i = cards.findIndex((c) => { const m = c.querySelector(':scope > .ut-sess-mark'); return !!m && !m.hidden; }); const m = i >= 0 ? cards[i].querySelector(':scope > .ut-sess-mark') : null; const r = m ? m.getBoundingClientRect() : null; return { first: i, text: m ? m.innerText.replace(/\\s+/g, ' ').trim() : '', says: m ? m.getAttribute('aria-label') || '' : '', now: i >= 0 ? (cards[i].querySelector('.now-chip') || {}).innerText || '' : '', h: r ? Math.round(r.height) : 0, right: r ? Math.round(r.right) : 0, chips: document.querySelectorAll('#sidebar .ut-opt, #sidebar .ut-item, #sidebar .col-asks').length }; })()`);
-    check('④ §2.3 as built: the conversation with an open question is the FIRST row; its state says «Waits for you», and the question alone stands on one line below (44 px, inside the column) — no question, no chips in the list (the owner\'s B)', mk.first === 0 && gateOf(/^Which deck goes to the Q3 review\?/.test(mk.text)) && mk.says.startsWith('needs you · 1 · ') && mk.now.startsWith('Waits for you') && mk.h >= 44 && mk.right <= 320 && mk.chips === 0, mk);
+    check('④ §2.3 as built: the conversation with an open question is the FIRST row; its state says «Waits for you», and below it on one line stands that it asks, and what (44 px, inside the column) — no question, no chips in the list (the owner\'s B)', mk.first === 0 && gateOf(/^asks you · Which deck goes to the Q3 review\?/.test(mk.text)) && mk.says.startsWith('asks you · ') && mk.now.startsWith('Waits for you') && mk.h >= 44 && mk.right <= 320 && mk.chips === 0, mk);
     await tap('#all-sessions-list .col-card > .ut-sess-mark:not([hidden])');
     const inPane = await waitFor(`(app.wm.windows.get(app.wm.activeWindowId) || {}).type === 'inbox' && document.querySelectorAll('.iw-item .iw-opt').length === 2`, 8000);
     check('④ …its tap opens the For-you window in the conversation column on that question, its options as chips', verdictOf(inPane), await evalJs(`({ type: (app.wm.windows.get(app.wm.activeWindowId) || {}).type, opts: [...document.querySelectorAll('.iw-item .iw-opt')].map((b) => b.getAttribute('aria-label') || b.textContent) })`));

@@ -32,7 +32,7 @@ import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manag
  *  Where something waits for the person the state is a press that leads there. The card's own colour goes with that alone, and with an agent that says it is stuck */
 export function paintStateChip(card, s, state) {
   const main = card.querySelector('.session-card-main'), chip = main.querySelector('.sess-state-chip'), st = state.getSessionStatus?.(s) || null, n = state._nowOf(s), r = remarkOf(st && { ...st, reason: st.reason ? shownText(st, st.reason) : '' }, n);
-  paintNow(chip, n, { press: waits(n) ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
+  paintNow(chip, n, { short: true, press: waits(n) ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
   const own = s.says && s.says.is === 'waiting' ? activityOf({ derived: true, state: 'waits', kind: s.says.kind }) : n.does === 'terminal' && s.status === 'live' && !s.says ? activityOf({ derived: true, state: 'running' }) : ''; if (own) chip.dataset.tip += ` · ${own}`;   // (of a terminal: for what it waits, a menu that stands open there, or that nobody can tell)
   let sign = main.querySelector('.now-remark'), words = main.querySelector('.now-words'); if (!sign) { sign = document.createElement('span'); chip.after(sign); words = document.createElement('span'); words.className = 'now-words'; chip.before(words); }
   paintRemark(sign, r); const said = r && r.words ? r.words : ''; if (words.textContent !== said) words.textContent = said; words.hidden = !said; words.dataset.tip = said ? [said, r.at ? clockOf(r.at) : ''].filter(Boolean).join(' · ') : '';

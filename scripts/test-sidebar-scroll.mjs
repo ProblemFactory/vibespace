@@ -351,7 +351,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   open: W.open.cards === 0 && W.open.draws === 0 && W.open.same && W.open.first && W.open.then && W.open.mark,
   clear: W.open.gone && W.open.drew >= 1 && /what is left/.test(W.open.left) && !/first word|second word/.test(W.open.left),
   along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
-  board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '⚠ 1']) && W.board.two === '⚠ 2' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
+  board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '1 stuck']) && W.board.two === '2 stuck' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
   blinks: quiet(W.blinks) && W.blinks.same && W.blinks.says !== W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
 });

@@ -77,9 +77,9 @@ export function installSidebarTeam(Sidebar) {
   proto._nowHeard = function () { if (this._nowCtl || typeof this.app.ws?.onGlobal !== 'function') return; this._nowCtl = new AbortController(); convNow(this.app).on(() => this._nowMoved(), this._nowCtl.signal); };
   proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s)); return { n: all.length, busy: all.filter((n) => busy(n.does)).length, waits: all.filter(waits).length }; };
   /** HOW MANY OF A GROUP OR A FOLDER WORK, beside how many there are (`words`: said in words, on a phone's card, whose green edge goes with it). Green is who works and nothing else: a dot for whatever is open read as «14 at work» over a line that says five */
-  proto._busyMark = function (rows, { words = false } = {}) {
+  proto._busyMark = function (rows, { words = false, of = 0 } = {}) {
     const el = document.createElement('span'), run = rows.filter((s) => s.status === 'live' || s.status === 'tmux'); el.className = 'list-busy';
-    el._now = () => { const n = run.filter((s) => busy(this._nowOf(s).does)).length, says = n ? tc('team', '{n} at work', { n }) : '', is = words ? says : n ? `${n} /` : ''; if (el.textContent !== is) { el.textContent = is; if (!words) el.dataset.tip = says; } el.hidden = !n; el.closest('.mobile-folder-card')?.classList.toggle('has-live', !!n); };
+    el._now = () => { const n = run.filter((s) => busy(this._nowOf(s).does)).length, says = !n ? '' : of ? tc('team', '{n}/{all} at work', { n, all: of }) : tc('team', '{n} at work', { n }), is = words || of ? says : n ? `${n} /` : ''; if (el.textContent !== is) { el.textContent = is; if (!words && !of) el.dataset.tip = says; } el.hidden = !n; el.closest('.mobile-folder-card')?.classList.toggle('has-live', !!n); };
     el._now(); return el;
   };
   proto._busyNow = function () { for (const el of this.listEl?.querySelectorAll('.list-busy') || []) el._now?.(); };

@@ -21,6 +21,8 @@ const SIGN = { stuck: [() => tc('remark', 'It says it is stuck'), svg('<path d="
 
 /** the word of a state. Of one that is held back by a limit, and not by its team, it says so: «on hold» alone left open what it waits for (`n.limit`, doesOf's) */
 export const wordOf = (does, n = null) => (does === 'queue' && n && n.limit ? tc('does', 'Waits for its limit to reset') : NOW[does] ? NOW[does][0]() : ''), signOf = (does) => (NOW[does] ? NOW[does][1] : '');
+/** …on a card of the list, whose width is for the name: two of them in fewer letters, whole at the pointer */
+const SHORT = { helpers: () => tc('does', 'Waiting for helpers'), queue: () => tc('does', 'Held') };
 /** how long, from a minute on: «3 min», «2 h 5 min», «4 d» */
 export function sinceWords(ms) { const m = Math.floor(ms / MIN); return !(m >= 1) ? '' : m < 60 ? t('{n} min', { n: m }) : m < 48 * 60 ? (m % 60 && m < 600 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{n} h', { n: Math.floor(m / 60) })) : t('{n} d', { n: Math.floor(m / 1440) }); }
 /** WHAT A ROW FOLDS AS ITS NAME LACKS ROOM: 0 nothing (the name is whole), 1 the words of its agent, 2 how long as well, 3 the word of the state too (its sign stays). The word goes before a long name: what one does is told wherever
@@ -30,13 +32,13 @@ export function foldRung({ whole, shown, words = 0, long = 0 }) { return whole <
 const hourOf = (at, clock = Date.now()) => (new Date(at).toDateString() === new Date(clock).toDateString() ? clockOf(at) : stampAt(at, { now: clock }));
 /** HOW LONG IT IS SO, in words that cannot be read as «so long ago», and of one that is stopped the other way round (three readers who never saw the screen guessed at a bare «3 min») */
 const forHow = (n, clock) => { const long = sinceWords(clock - n.at); return !long ? '' : n.does === 'stopped' ? tc('does', '{time} ago', { time: long }) : tc('does', 'for {time}', { time: long }); };
-/** …the whole of it, in words: «Running a command · for 3 min» */
-export function nowWords(n, clock = Date.now()) { return [wordOf(n.does, n), n.until && n.until > clock ? tc('does', n.latest ? 'goes on at {time} at the latest' : 'goes on at {time}', { time: hourOf(n.until, clock) }) : n.at && n.does !== 'away' && n.does !== 'terminal' ? forHow(n, clock) : ''].filter(Boolean).join(' · '); }
+/** …the whole of it, in words: «Running a command · for 3 min». `word`: another one for the state */
+export function nowWords(n, clock = Date.now(), word = wordOf(n.does, n)) { return [word, n.until && n.until > clock ? tc('does', n.latest ? 'goes on at {time} at the latest' : 'goes on at {time}', { time: hourOf(n.until, clock) }) : n.at && n.does !== 'away' && n.does !== 'terminal' ? forHow(n, clock) : ''].filter(Boolean).join(' · '); }
 
 /** THE STATE IN `chip`, by its sign and its words; `press`: where one goes that waits for the person */
-export function paintNow(chip, n, { press = null } = {}) {
-  const [word, ...more] = nowWords(n).split(' · '), html = `<span class="chip-icon now-sign">${signOf(n.does)}</span><span class="chip-text">${escHtml(word)}</span>${more.length ? `<span class="now-long">${escHtml(more.join(' · '))}</span>` : ''}`;
-  chip.classList.add('sess-state-chip', 'now-chip'); chip.dataset.does = n.does; chip.classList.toggle('is-busy', busy(n.does)); if (chip._now !== html) { chip._now = html; chip.innerHTML = html; } chip.dataset.tip = nowWords(n); chip.style.display = '';
+export function paintNow(chip, n, { press = null, short = false } = {}) {
+  const [whole, ...more] = nowWords(n).split(' · '), word = short && SHORT[n.does] ? SHORT[n.does]() : whole, html = `<span class="chip-icon now-sign">${signOf(n.does)}</span><span class="chip-text">${escHtml(word)}</span>${more.length ? `<span class="now-long">${escHtml(more.join(' · '))}</span>` : ''}`;
+  chip.classList.add('sess-state-chip', 'now-chip'); chip.dataset.does = n.does; chip.classList.toggle('is-busy', busy(n.does)); if (chip._now !== html) { chip._now = html; chip.innerHTML = html; } chip.dataset.tip = n.does === 'queue' && !n.limit ? nowWords(n, Date.now(), tc('does', 'Its team has it on hold')) : nowWords(n); chip.style.display = '';
   chip.onclick = press ? (e) => { e.stopPropagation(); press(); } : null; chip.classList.toggle('is-press', !!press); if (press) { chip.setAttribute('role', 'button'); chip.tabIndex = 0; chip.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); press(); } }; } else { chip.removeAttribute('role'); chip.removeAttribute('tabindex'); chip.onkeydown = null; } return chip;
 }
 /** …and what its agent says of itself, or what the person marked it as, beside it: a sign of its own, its words at the pointer */

@@ -823,7 +823,7 @@ html, body {
 .list-busy { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10px; color: color-mix(in srgb, var(--green) 58%, var(--text)); } .list-busy::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .list-busy[hidden] { display: none; } .mobile-folder-meta .list-busy { font-size: inherit; margin-left: 8px; }
 .folder-count { white-space: nowrap; font-size: 10px; color: var(--text-dim); font-weight: 400; }
-.folder-header:has(> .folder-say) { flex-wrap: wrap; row-gap: 1px; } .folder-say { flex: 0 0 100%; order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; box-sizing: border-box; padding-left: 14px; }   /* (the line under a group's name: it wraps, and the name has its own line whole) */
+.folder-say { flex: none; display: inline-flex; align-items: center; gap: 6px; } .folder-say .list-busy:not([hidden]) ~ .folder-count { display: none; } .folder-header:has(> .folder-say) { position: relative; min-height: 30px; box-sizing: border-box; } .folder-header > .folder-say ~ .folder-add-btn { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); background: var(--bg-hover); }   /* (the press comes over the words as the pointer is there, and takes no room from the name else) */
 .folder-sessions { padding-left: 6px; }
 /* Mobile two-level folder/group navigation */
 .mobile-folder-card {
@@ -848,8 +848,6 @@ html, body {
 .mobile-folder-meta {
   flex-shrink: 0; font-size: 11px; color: var(--text-dim);
 }
-.mobile-folder-two { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .mobile-folder-two > .mobile-folder-path { flex: none; }   /* a Task Group: its name, and below it in words how many work and who waits (src/lib/sidebar-tasks.js) */
-.mobile-folder-card.is-group.has-live { border-left: 0; }   /* (the words say it) */
 .mobile-folder-arrow {
   flex-shrink: 0; font-size: 18px; color: var(--text-dim); font-weight: 300;
 }
@@ -5388,7 +5386,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .task-board-item[data-colored="1"] .folder-path { color: var(--task-color); }
 .sidebar-tab .task-attn-badge { margin-left: 3px; }
 html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (on a phone «For you · N» stands right above the tabs, and each group says in words who waits in it) */
-:is(.folder-say, .mobile-folder-meta) .task-attn-badge { animation: none; color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); } .mobile-folder-meta .task-attn-badge { font-size: inherit; margin-left: 8px; }   /* (words, and they are to be read) */
+:is(.folder-say, .mobile-folder-card) > .task-attn-badge { animation: none; color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); } .mobile-folder-card > .task-attn-badge { font-size: 11px; }   /* (words, and they are to be read) */
 
 .task-detail { display: flex; flex-direction: column; height: 100%; font-size: 12px; }
 /* lane task-group-context: tabs 设置 · Backlog · 活动记录 · 成员 over ONE scrolling body, the 改动即时保存 footer under it */
@@ -5721,7 +5719,7 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-t-l1 .badge-team-news { margin-left: auto; }
 .team-t-room.new .team-t-name { font-weight: 600; }
 .team-t-l2 { display: block; margin-top: 2px; font-size: 11px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.team-t-l2:empty { display: none; }
+.team-t-l2:empty { display: none; } .team-t-l2 > .now-chip { display: flex; width: fit-content; max-width: 100%; height: 16px; box-sizing: border-box; font-size: 11px; line-height: 15px; }   /* (a row is as high as it was with bare words in it) */
 .team-t-fold { margin-top: 6px; color: var(--text-secondary); font-size: 11px; }
 .team-t-fold::before { content: '›'; content: '›' / ""; display: inline-block; width: 10px; transition: transform var(--transition); }
 .team-t-fold[aria-expanded="true"]::before { transform: rotate(90deg); }
