@@ -59,6 +59,13 @@ console.log('③ THE CEILING');
   const w = world(); w.say('big', 120); const S = STORE.create({ open, dir: w.dir, most: 200000 }), big = await S.make(w.whose('big')); ok(big.no === 'too-large' && !records(w.dir).length && S.sizes().n === 0, 'one that would take more than a quarter of it is none, and leaves nothing', big); S.close();
 }
 
+{
+  // a disk that is nearly full: none is begun, and those used longest ago make room for whoever shares it
+  const run = async (C) => { const w = world(), names = ['a', 'b', 'c', 'd']; for (const n of names) w.say(n, 14); let owed = 0; const S = C.create({ open, dir: w.dir, lacks: () => owed - 1e5 * (4 - S.sizes().n) }); for (const n of names.slice(0, 3)) { owed = -1e9; await S.make(w.whose(n)); } owed = 250000; const d = await S.make(w.whose('d')), two = names.filter((n) => S.find({ program: 'opencode', conv: n })); owed = 1e9; const none = await S.make(w.whose('a')), left = S.sizes().n; S.close(); return { d: [d.how, (d.went || []).length], two, none: [none.no, none.went.length], left }; };
+  const g = await run(STORE), FULL = await run(copy('lacks() > 0 ? clear(stem, () => lacks() <= 0) : []', '[]', 'nobody makes room')).catch((e) => String(e && e.message).slice(0, 80)), small = STORE.lacksOf(DIR), none = STORE.lacksOf(path.join(DIR, 'no', 'such'));
+  ok(J(g) === J({ d: ['whole', 2], two: ['c', 'd'], none: ['no-room', 2], left: 0 }) && J(FULL) !== J(g) && Number.isFinite(small) && none === -Infinity, 'on a disk that is nearly full those used longest ago go until there is room again; where that is not enough none is made. RED (nobody makes room): those that nobody has opened for long keep it from whoever speaks now', { g, red: FULL, small });
+}
+
 console.log('④ DROPPED');
 {
   const w = world(), WORD = 'quartzfinch', S = STORE.create({ open, dir: w.dir }); w.say('a', 10, 6, WORD); w.say('b', 10, 7); fs.appendFileSync(path.join(w.root, 'data/session-buffers/w-a.buf'), J({ ts: '2027-01-01T00:00:00.000Z', type: 'acp', kind: 'user', msgId: 'q', content: [{ type: 'text', text: `a ${WORD} sings` }], n: 'abcdefgh.90000' }) + '\n');

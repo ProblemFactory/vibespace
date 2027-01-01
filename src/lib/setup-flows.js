@@ -732,6 +732,7 @@ export function installSetupFlows(App) {
       }).join('');
     })()}
     ${d.ownLines === undefined ? '' : `<h2>${esc(t('Conversations that VibeSpace keeps itself'))}</h2><p>${esc(d.ownLines ? t('{n} conversations of agents that keep no history of their own, or none that VibeSpace reads: {size}. Each goes when you delete it in the list.', { n: d.ownLines.n, size: formatSize(d.ownLines.bytes) }) : t('Their folder did not answer in time. Open this again in a moment.'))}</p>`}
+    ${!d.records ? '' : `<h2>${esc(t('Copies of conversations'))}</h2><p>${esc(d.records.no ? t('None are kept here.') : d.records.n == null ? t('One is being made just now. Open this again in a moment.') : t('{n} copies: {size}.', { n: d.records.n, size: formatSize(d.records.bytes) }))} ${esc(t('{n} turns were compared with what the chat showed.', { n: d.records.checked }))}</p>${Object.keys(d.records.odd || {}).length ? `<table><tr><td class="dim">${esc(t('What stood otherwise'))}</td><td class="n dim">${esc(tc('diagnostics', 'count'))}</td></tr>${Object.entries(d.records.odd).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k)}</td><td class="n">${Number(n)}</td></tr>`).join('')}</table>` : `<p class="dim">${esc(t('Nothing stood otherwise.'))}</p>`}`}
     <h2>${esc(t('Errors'))}</h2>${errs}
     <h2>${esc(t('Performance metrics'))}</h2>${(() => {
       const m = d.metrics || {};

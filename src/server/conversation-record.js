@@ -25,9 +25,9 @@ function placeOf({ dataDir, home, uid, mountinfo = '', varTmp, own = null, lstat
 const here = () => { const lstat = (p) => { try { return { symlink: fs.lstatSync(p).isSymbolicLink() }; } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } }, facts = (p) => { try { const st = fs.lstatSync(p); return { exists: true, symlink: st.isSymbolicLink(), dir: st.isDirectory(), uid: st.uid, mode: st.mode & 0o7777 }; } catch { return { exists: false }; } }; let mountinfo = ''; try { mountinfo = fs.readFileSync('/proc/self/mountinfo', 'utf8'); } catch { /* no mount table here */ } return { uid: process.getuid ? process.getuid() : null, mountinfo, lstat, readlink: (p) => fs.readlinkSync(p), facts }; };
 
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
-/** `place`: → { dir } | { why } · `settle(w)`: what of it is still owed is kept, or it throws · `windowOf(w, over)`: the one that runs it, where the asking does not say (`over(id)`: that one has ended) · `isGone(id, program)`: was it deleted · `start(file)`: the thread (a suite's own) */
-function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./deleted-list.js').isGone(id, p), digestGone = (d) => require('./deleted-list.js').digestGone(d), windowOf = () => null, log = (l) => console.warn(l), start = null, settle = null, clock = { set: setTimeout, clear: clearTimeout, now: Date.now }, most = null, settleMs = SETTLE_MS, nextMs = NEXT_MS } = {}) {
-  let opened = null, no = null, noAt = 0, stopped = false, busy = false, doing = null, since = 0, giveWay = false, turn = 0; const waits = new Map(), said = new Set(), last = new Map(), bells = new Map(), force = new Map(), rests = new Map(), settled = new Map(), ended = new Map();   // force: a record's stem → which one is in force, as its last making said · rests: one whose making failed → { until, n } · settled: → the window with which it was last asked what is owed · ended: the windows whose lines were kept → when
+/** `place`: → { dir } | { why } · `settle(w)`: what of it is still owed is kept, or it throws · `windowOf(w, over)`: the one that runs it, where the asking does not say (`over(id)`: that one has ended) · `isGone(id, program)`: was it deleted · `keeps()`: may one be made of a program's own file (the person's setting) · `start(file)`: the thread (a suite's own) */
+function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./deleted-list.js').isGone(id, p), digestGone = (d) => require('./deleted-list.js').digestGone(d), windowOf = () => null, log = (l) => console.warn(l), start = null, settle = null, clock = { set: setTimeout, clear: clearTimeout, now: Date.now }, most = null, keeps = () => true, settleMs = SETTLE_MS, nextMs = NEXT_MS } = {}) {
+  let opened = null, stood = null, no = null, noAt = 0, stopped = false, busy = false, doing = null, since = 0, giveWay = false, turn = 0; const waits = new Map(), said = new Set(), last = new Map(), bells = new Map(), force = new Map(), rests = new Map(), settled = new Map(), ended = new Map();   // force: a record's stem → which one is in force, as its last making said · rests: one whose making failed → { until, n } · settled: → the window with which it was last asked what is owed · ended: the windows whose lines were kept → when
   const say = (k, l) => { if (!said.has(k)) { said.add(k); log(`[record] ${l}`); } }, keyOf = (w) => `${w.program}\0${w.host || ''}\0${w.conv}${w.folder ? `\0${w.folder}` : ''}`, its = (w, k) => k === keyOf(w) || k.startsWith(`${keyOf(w)}\0`);   // (`folder`: that of a program's own file. its: is that asking's key one of this conversation)
   const windowNow = (w) => { const id = (typeof w.window === 'function' ? w.window() : w.window !== undefined ? w.window : windowOf(w, (x) => ended.has(x))) || null; return id && ended.has(id) ? null : id; };
   /** one of the two threads, begun with its first act. One act that says nothing for longer than `askMs`, not even that it moves, is given up, and the thread with it: it stands on a drive that does not answer */
@@ -54,11 +54,11 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     const before = maker.gone(); if (before) await within(before, END_MS);
     const p = place(); if (!p.dir) { no = 'place'; noAt = clock.now(); say('place', `no records of conversations are kept: ${p.why}`); return false; }
     const r = await ask({ op: 'open', dir: p.dir, ...(p.of ? { of: p.of } : {}), ...(most ? { most } : {}) }); if (r.no) { no = r.no; noAt = clock.now(); say(`${r.no}${before ? ' by the one before' : ''}`, before && maker.gone() === before ? 'the thread that kept the records still waits for a drive that does not answer; until it ends conversations open as they did before' : 'another VibeSpace on this data folder keeps the records of conversations; this one opens them as it did before'); return false; }
-    no = null; opened = r.dir || p.dir;
+    no = null; opened = stood = r.dir || p.dir;
     try { const { digests } = await ask({ op: 'whose' }), dead = digests.filter((d) => digestGone(d)); if (dead.length) await ask({ op: 'drop-who', digests: dead }); } catch (e) { say('dead', `the records of deleted conversations could not be looked for (${String((e && e.code) || 'an error')})`); }
     return !!opened;
   }
-  const fileOf = (stem, made) => path.join(opened, FORM.fileOf(stem, made));
+  const fileOf = (stem, made) => path.join(stood, FORM.fileOf(stem, made));   // (`stood`: as the folder was opened last, for the answerer reads on while the maker's thread is begun anew)
   /** which record of it is in force by now; whoever still reads the one before lets it go */
   function noteForce(w, r) { const stem = FORM.stemOf(w), was = force.get(stem) || 0, now = r && r.made && !r.no ? r.made : 0; if (was && was !== now && opened && answerer.runs()) answerer.ask({ op: 'let-go', file: fileOf(stem, was) }).catch(() => { }); if (now) force.set(stem, now); else force.delete(stem); if (force.size > 5000) force.delete(force.keys().next().value); }
   const wentAway = (went) => { for (const x of went || []) { if (force.get(x.stem) === x.made) force.delete(x.stem); if (opened && answerer.runs()) answerer.ask({ op: 'let-go', file: fileOf(x.stem, x.made) }).catch(() => { }); } }, digestOf = (conv) => require('./deleted-list.js').digestOf(conv);
@@ -77,6 +77,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       else if (w.failed) { out = { no: 'owed', failed: true }; rest(k); last.set(k, clock.now()); }
       else if ((rests.get(k) || { until: 0 }).until > clock.now()) out = { no: 'rests' };
       else if (!(await has())) out = { no: no || 'stopped' };
+      else if (w.files && !keeps()) out = { no: 'off' };
       else if (w.files && !w.files().length) out = { no: 'storage' };
       else {
         window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files ? '' : makesOf(w.program) || '', only: w.only === true, where: w.files ? { files: w.files(), conv: w.conv, inputs: w.inputs ? w.inputs() : null } : { dataDir, buffersDir, program: w.program, conv: w.conv, window } }); noteForce(w, out); wentAway(out.went);
@@ -85,7 +86,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
         if (isGone(w.conv, w.program)) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); out = { no: 'deleted' }; }
       }
     // (one that gave way comes again, unless it was asked anew meanwhile: that asking knows more)
-    } catch (e) { const code = String((e && e.code) || 'an error'); if (code === 'dropped' && giveWay) { busy = false; const was = waits.get(k), gave = (w.gave || 0) + 1; if (was && was.act === 'make') { was.gave = gave; was.done.push(...w.done); } else queue(k, { ...w, gave, done: undefined, owed: false }, false).then((r) => { for (const f of w.done) f(r); }); next(); return; } say(`act:${code}`, `a record could not be ${w.act === 'drop' ? 'taken away' : 'made'} (${code}); its conversation opens as before`); out = { no: code, failed: true }; if (w.act === 'make' && code !== 'dropped') rest(k); }
+    } catch (e) { const code = String((e && e.code) || 'an error'); if (code === 'dropped' && giveWay) { busy = false; const was = waits.get(k), gave = (w.gave || 0) + 1; if (was && was.act === 'make') { was.gave = gave; was.done.push(...w.done); } else queue(k, { ...w, gave, done: undefined, owed: false }, w.front).then((r) => { for (const f of w.done) f(r); }); next(); return; } say(`act:${code}`, `a record could not be ${w.act === 'drop' ? 'taken away' : 'made'} (${code}); its conversation opens as before`); out = { no: code, failed: true }; if (w.act === 'make' && code !== 'dropped') rest(k); }
     // a run was kept, and no clean record came of it: what stands may hold what was taken out of its lines
     if (w.kept && !windowNow(w) && !(out.made && !out.no && !(out.raw && window)) && !['none', 'deleted', 'dropped'].includes(out.no) && !stopped) try { if (await has()) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); } } catch (e) { say('kept', `a record of what was said in a window that has ended could not be taken away (${String((e && e.code) || 'an error')})`); }
     for (const f of w.done) f(out); busy = false; next();
@@ -113,7 +114,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     make: (w, { front = true } = {}) => queue(keyOf(w), { act: 'make', ...w }, front),
     /** a turn of it has ended: a moment later its record goes on, not more often than every NEXT_MS */
     spoke(w) {
-      const k = keyOf(w); if (stopped || bells.has(k)) return; const id = typeof w.window === 'function' ? w.window() : w.window; if (id && clock.now() - ended.get(id) > OVER_MS) ended.delete(id);   // (it runs on: a hub that began anew had taken it for over. A word that comes late behind its end is none)
+      const k = keyOf(w); if (stopped || bells.has(k) || (w.files && !keeps())) return; const id = typeof w.window === 'function' ? w.window() : w.window; if (id && clock.now() - ended.get(id) > OVER_MS) ended.delete(id);   // (it runs on: a hub that began anew had taken it for over. A word that comes late behind its end is none)
       const wait = Math.max(settleMs, nextMs - (clock.now() - (last.get(k) || -Infinity)));
       const t = clock.set(() => { bells.delete(k); api.make(w, { front: false }).then((r) => check(w, r)).catch(() => { }); }, wait); t?.unref?.(); bells.set(k, t);
     },
@@ -125,10 +126,12 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     async find(w) { try { return (await has()) ? (await ask({ op: 'find', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' })).found : null; } catch { return null; } },
     async sizes() { try { return (await has()) ? await ask({ op: 'sizes' }).then(({ n, bytes }) => ({ n, bytes, dir: opened })) : { no: no || 'stopped' }; } catch (e) { return { no: String((e && e.code) || 'an error') }; } },
     /** WHAT A WINDOW ASKS OF IT (src/record-reader.js), of the very record its list was drawn from → the answer, or null: that one is not in force any more, or it cannot be read now */
-    async tell(w, made, what, q = {}) { const stem = FORM.stemOf(w); if (!opened || !made || force.get(stem) !== made || isGone(w.conv, w.program)) return null; try { return await answerer.ask({ op: what, file: fileOf(stem, made), ...q }); } catch (e) { say(`read:${(e && e.code) || ''}`, `a record could not be read (${String((e && e.code) || 'an error')}); its conversation opens as before`); return null; } },
+    async tell(w, made, what, q = {}) { const stem = FORM.stemOf(w); if (!stood || !made || force.get(stem) !== made || isGone(w.conv, w.program)) return null; try { return await answerer.ask({ op: what, file: fileOf(stem, made), ...q }); } catch (e) { say(`read:${(e && e.code) || ''}`, `a record could not be read (${String((e && e.code) || 'an error')}); its conversation opens as before`); return null; } },
     stop() { stopped = true; for (const t of bells.values()) clock.clear(t); bells.clear(); return Promise.all([maker.stop(), answerer.stop()]); },
     /** what the standing check has met since the start → { checked, odd: { kind of card and field: how often } } */
     odd: () => ({ checked, odd: Object.fromEntries(odd) }),
+    /** …and how many records there are, for ⚙ Diagnostics: { n, bytes, checked, odd } | { no, checked, odd }: none are kept here · null for those two: no answer now, for something long is being made */
+    async figures({ ms = 2000 } = {}) { const s = opened ? await within(api.sizes(), ms) : { n: 0, bytes: 0 }; return { ...(s ? (s.no ? { no: s.no } : { n: s.n, bytes: s.bytes }) : { n: null, bytes: null }), ...api.odd() }; },
     _state: () => ({ waits: waits.size, bells: bells.size, busy: !!busy, no, opened }),
   };
   return api;
@@ -154,9 +157,9 @@ function whoseOf(session, activeSessions) {
 let current = null, sessions = new Map();
 const installed = () => current;
 /** the hub's one owner, begun with it: nothing is opened and no thread runs before the first conversation asks */
-function begin({ rootDir, dataDir, buffersDir, activeSessions, throwaway = null, log }) {
+function begin({ rootDir, dataDir, buffersDir, activeSessions, throwaway = null, log, serverSetting = () => undefined }) {
   sessions = activeSessions; const own = throwaway ? { root: rootDir } : null, LINES = require('./own-lines-store.js'), windowOf = (w, over = () => false) => { for (const [id, s] of sessions) { const x = over(id) ? null : whoseOf(s, sessions); if (x && x.program === w.program && x.conv === w.conv) return id; } return null; };
-  current = create({ dataDir, buffersDir, log, windowOf, settle: (w) => LINES.settled(buffersDir, w.program, w.conv, (id) => sessions.has(id)), place: () => placeOf({ dataDir, home: require('os').homedir(), own, ...here() }) });
+  current = create({ dataDir, buffersDir, log, windowOf, keeps: () => { try { return serverSetting('history.keepCopies') !== false; } catch { return true; } }, settle: (w) => LINES.settled(buffersDir, w.program, w.conv, (id) => sessions.has(id)), place: () => placeOf({ dataDir, home: require('os').homedir(), own, ...here() }) });
   LINES.listen((dir, program, conv, window) => { if (current && path.resolve(dir) === path.resolve(dataDir) && keepsOf(program)) current.kept({ program, conv, window }).catch?.(() => { }); });
   return current;
 }

@@ -528,6 +528,12 @@ const SETTINGS_SCHEMA = {
     when: { setting: 'chat.showHookCards', is: true },
     category: t('Chat'), liveApply: true,
   },
+  'history.keepCopies': {   // row B-333c: read by src/server/conversation-record.js alone, live, at each making
+    type: 'boolean', default: true,
+    label: t('Keep a copy of Claude conversations'),
+    description: t("After each turn VibeSpace writes its own copy of a Claude conversation on this machine's disk: messages whole, long tool outputs cut. All copies together take at most 1 GB. Off makes no more of them."),
+    category: t('Chat'), liveApply: true,
+  },
   'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live: at each pass, and for whoever asks its mayCut (an older page, the walk behind an answer: src/server/short-load.js)
     held: 'the hub lets the oldest cards of a long conversation go only once 主开发 switches it on, by the figures a running instance shows: no row is drawn until then (主开发 r17699) ⇒ docs/kb-file-structure.md «A FLOOR»',
     type: 'boolean', default: false,

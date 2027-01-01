@@ -132,6 +132,12 @@ console.log('⑥ WHAT IS OWED, WHAT IS KEPT, WHAT FAILS');
   // a deletion does not wait for a making of that very conversation
   let hangs = true; const h = world((m) => (m.op === 'open' ? {} : m.op === 'drop' ? { n: 1 } : m.op === 'drop-who' ? { n: 0, went: [] } : hangs ? null : { made: 1, how: 'on' })), p = h.own.make(who('a')); await turns(); const drop = await h.own.drop([who('a')]), a = await p; ok(drop.n === 1 && a.no === 'dropped' && h.T.made.length === 2, 'a deletion ends the making of that conversation and takes its record away', { drop, a });
 }
+{
+  // the person's switch: of a program with a file of its own none is made while it is off, asked at each making; one of our own lines is no copy of anything and has its record all the same
+  let on = false; const w = world((m) => (m.op === 'open' ? {} : m.op === 'sizes' ? { n: 2, bytes: 5000 } : { made: 1, how: 'on' }), { keeps: () => on }), its = { program: 'claude', conv: 'c', files: () => ['/h/c.jsonl'], inputs: () => null }; w.own.spoke(its); await w.clock.go(20000); const none = w.acts(), no = await w.own.make(its), ours = await w.own.make(who('a')); on = true; const yes = await w.own.make(its), fig = await w.own.figures(); ok(none === '' && no.no === 'off' && ours.how === 'on' && yes.how === 'on' && J(fig) === J({ n: 2, bytes: 5000, checked: 0, odd: {} }), 'switched off, no copy is made of a transcript, and what is said in the list of figures is what there is', { none, no, ours, yes, fig });
+  // an open history goes on being read while the maker's thread is begun anew
+  const t = world((m) => (m.op === 'open' ? {} : m.op === 'drop' ? { n: 1 } : m.op === 'drop-who' ? { n: 0, went: [] } : m.op === 'tail' ? { rows: [] } : m.conv === 'b' ? null : { made: 1, how: 'on' })); await t.own.make(who('a')); t.own.make(who('b')); await turns(); const dropped = t.own.drop([who('b')]), mid = await t.own.tell(who('a'), 1, 'tail', {}); await dropped; ok(!!mid, 'a page that is asked for while the maker begins anew is answered', mid);
+}
 console.log('⑦ THE HUB\'S OWN WIRING');
 {
   const ST = require(path.join(REPO, 'src/server/own-lines-store.js')), { DatabaseSync } = require('node:sqlite'), HOT = ['sk-', 'ant-'].join('') + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4', root = path.join(DIR, 'hub'), dataDir = path.join(root, 'data'), buffersDir = path.join(dataDir, 'session-buffers'); fs.mkdirSync(buffersDir, { recursive: true });
