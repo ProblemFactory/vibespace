@@ -1571,7 +1571,7 @@ else {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     let v = null;
     for (let i = 0; i < 40 && !v; i++) { v = [...window.app.sessions.values()].find((x) => x && x._chatInput && !x._disposed && x.sessionId === ${S(created.sessionId)}) || null; if (!v) await sleep(250); }
-    if (!v) { const winId = window.app.attachSession(${S(created.sessionId)}, ${S(name)}, ${S(cwd)}, { mode: 'chat', backend: 'claude' }).id; for (let i = 0; i < 150; i++) { v = window.app.sessions.get(winId); if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
+    /* no window comes back where this page opens that chat by itself meanwhile, from the layout it was given: that one is the view then */ if (!v) { const win = window.app.attachSession(${S(created.sessionId)}, ${S(name)}, ${S(cwd)}, { mode: 'chat', backend: 'claude' }); for (let i = 0; i < 150; i++) { v = (win ? window.app.sessions.get(win.id) : [...window.app.sessions.values()].find((x) => x && x._chatInput && !x._disposed && x.sessionId === ${S(created.sessionId)})) || null; if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
     for (let i = 0; i < 150 && v && !(v._messages || []).length; i++) await sleep(200);
     if (v) { window[${S('__' + key)}] = v; v._container.dataset.steerLeg = ${S(key)}; }
     return { ok: !!(v && v._chatInput), ro: v ? !!v._readOnly : null, n: v ? (v._messages || []).length : 0 };
@@ -1596,7 +1596,7 @@ else {
     const o = await e2(`(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       let v = [...window.app.sessions.values()].find((x) => x && x._chatInput && !x._disposed && x.sessionId === ${S(created.sessionId)}) || null;
-      if (!v) { const winId = window.app.attachSession(${S(created.sessionId)}, ${S(name)}, ${S(cwd)}, { mode: 'chat', backend: 'claude' }).id; for (let i = 0; i < 150; i++) { v = window.app.sessions.get(winId); if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
+      /* no window comes back where this page opens that chat by itself meanwhile, from the layout it was given: that one is the view then */ if (!v) { const win = window.app.attachSession(${S(created.sessionId)}, ${S(name)}, ${S(cwd)}, { mode: 'chat', backend: 'claude' }); for (let i = 0; i < 150; i++) { v = (win ? window.app.sessions.get(win.id) : [...window.app.sessions.values()].find((x) => x && x._chatInput && !x._disposed && x.sessionId === ${S(created.sessionId)})) || null; if (v && v._chatInput && !v._readOnly) break; await sleep(200); } }
       window.__vt = v; return { ok: !!(v && v._chatInput && !v._readOnly) };
     })()`);
     const altEnter = async (text) => {
