@@ -399,7 +399,7 @@ const EIO = () => Object.assign(new Error('made up: the storage refuses'), { cod
       const w = world(Cls, tag); w.say(); await w.ask(); w.say(); w.uh._walkGoodT -= 4 * 60e3; const no = w.uh._walkNo, wall = Date.now; Date.now = () => wall() - 36e5;
       try { const b = await w.ask({}, false); return { walk: b.walk || null, begun: w.uh._walkNo - no, n: n(b) }; } finally { Date.now = wall; }
     };
-    const sb = await setBack(UsageHistory, 'set-back'), sbr = await setBack(edited(HISTORY, [['pause >= 0 && pause < 15000', 'pause < 15000']], 'the pause lasts as long as the step').UsageHistory, 'set-back-red');
+    const sb = await setBack(UsageHistory, 'set-back'), sbr = await setBack(edited(HISTORY, [['pause >= 0 && pause < soonest', 'pause < soonest']], 'the pause lasts as long as the step').UsageHistory, 'set-back-red');
     ok(sb.begun === 1 && !sb.walk && sb.n === 2, '⑧ the clock on the wall set back an hour: the window\'s ask begins a walk, and the figures are whole', sb);
     ok(sbr.begun === 0 && !!sbr.walk && sbr.n === 1, '⑧ RED: no walk for that hour, and «still being read» with nothing reading', sbr);
     // …and an answer «as of» an older walk, the next one out, names a moment that has been: the page says no line of one still to come

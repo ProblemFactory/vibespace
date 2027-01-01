@@ -40,6 +40,13 @@ function create({ tasks, logOf = () => null, byUse = () => false, weekOf = async
     const points = (id, usd) => { const s = size.get(id); return s > 0 ? Math.round((1e4 * usd) / s) / 100 : null; }, cents = (v) => Math.round(v * 1e4) / 1e4, labels = team.labels || [], nameFor = (y) => (y.kind === 'label' ? (labels.find((l) => l.id === y.id) || {}).name || '' : y.kind === 'task' ? y.name || '' : y.kind === 'none' ? '' : nameOf(y.id) || '');
     const odd = (n) => (n > 0 ? { unpriced: n } : {}); return { ok: true, days: span, share: x.share, paid: cents(x.paid), ...odd(x.unpriced), accounts: x.accounts.map((y) => ({ id: y.id, name: named(y.id), points: points(y.id, y.usd) })), rows: x.rows.slice(0, ROWS_MAX).map((y) => ({ kind: y.kind, id: y.id, name: belt(nameFor(y), 120), ...(['one', 'lead'].includes(y.kind) ? { key: y.id, ...(here.some((k) => sameConversation(k, y.id)) ? {} : { left: true }) } : {}), share: y.share, paid: cents(y.paid), n: y.n, ...odd(y.unpriced) })), ...(x.rows.length > ROWS_MAX ? { more: x.rows.length - ROWS_MAX } : {}), turns: x.turns.slice(0, ROWS_MAX).map((y) => ({ task: y.task, name: y.name, account: y.acct ? named(y.acct) : '', points: y.acct ? points(y.acct, y.usd) : null, paid: cents(y.paid), ...odd(y.unpriced) })), booked: r.booked };
   }
-  return { used };
+  /** what of it an account list needs (src/server/team-accounts.js): which accounts were used in these seven days, and what was paid on each that is billed by use → { ids, paid: Map(id → dollars) } */
+  async function usedIn(T) { const tk = store(); if (!tk || !tk.ledOf(T)) return { ids: [], paid: new Map() }; const { cells } = await cellsOf(tk, T, 7), paid = new Map(); for (const c of cells) if (c.acct && c.paid > 0) paid.set(c.acct, (paid.get(c.acct) || 0) + c.paid); return { ids: [...new Set(cells.map((c) => c.acct).filter(Boolean))], paid }; }
+  /** …and the list dollars of this team on each of these accounts since its own moment: `since`: Map(id → ms) → Map(id → dollars) */
+  async function partOf(T, since) {
+    const tk = store(), L = logOf(), out = new Map(); if (!tk || !L || !tk.ledOf(T) || !since.size) return out; const whose = TEAMS.compile(teamsNow({ tasks: tk })), mine = TEAMS.rowOf(T), of = (row) => { const x = whose.at(String(row.sid), Number(row.ts) || 0); return !!x && x.row === mine; };
+    const got = await L.spent({ since: Math.min(...since.values()), until: now(), by: ['cell'], only: (row) => since.has(row.acct) && Number(row.ts) >= since.get(row.acct) && of(row), cell: (row) => ({ key: row.acct, name: null }) }); for (const c of got.by.cell) out.set(c.key, c.usd); return out;
+  }
+  return { used, usedIn, partOf };
 }
 module.exports = { create, KEEP_MS };

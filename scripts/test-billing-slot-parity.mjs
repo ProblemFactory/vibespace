@@ -194,6 +194,7 @@ export const ROWS = Object.freeze([
   ['usageCacheKeyFor', 'src/server/usage-pool-engine.js', 'recordRateLimitEventNow', 'readings', 2],
   ['usageCacheKeyFor', 'src/server/usage-pool-engine.js', 'wallSlotFor', 'pile', 1],
   ['usageCacheKeyFor', 'src/server/spend-room-read.js', 'weekFor', 'readings', 1],   // a team's share of the day (src/server/team-day.js): whose week's size a member that runs on no pool counts with
+  ['usageCacheKeyFor', 'src/server/spend-room-read.js', 'eachOf', 'readings', 1],   // which accounts the members of a team draw on, for the head of its page
   ['usageCacheKeyFor', 'src/server/spend-room-read.js', 'paidNow', 'readings', 1],   // is the next request of a member billed by use: what its team's right to that is asked of (src/server/team-pay.js)
   ['usageCacheKeyFor', 'src/server/spend-room-read.js', 'paysByUse', 'readings', 1],   // …and whether it runs on one paid by use, which that share does not hold
   ['usageCacheKeyFor', 'src/server/spend-room-read.js', 'roomFor', 'readings', 1],   // `vibespace-team room`: which account a member that runs on no pool is billed to — the row its week is read from
@@ -839,6 +840,7 @@ export const CONSUMERS = Object.freeze({
   "spendOk": {"file": "src/server/auto-resume.js", "fields": [], "why": "auto-resume's spend check before a continue: asks the guard and returns true / false — the charge is noted inside, nothing handed on"},
   "roomFor": {"file": "src/server/spend-room-read.js", "fields": [], "why": "`vibespace-team room`: usageCacheKeyFor says from which account's kept reading a member's row is made; it answers rows of figures, told by the rights of whoever asks (src/server/team-acts.js room), and nothing is billed or booked by it."},
   "weekFor": {"file": "src/server/spend-room-read.js", "fields": [], "why": "A team's share of the day (src/server/team-day.js): usageCacheKeyFor says which account a member without a pool draws on, for the size of its week alone; it answers a sum of list dollars, never an account, and nothing is billed or booked by it."},
+  "eachOf": {"file": "src/server/spend-room-read.js", "fields": [], "why": "The accounts of a team, each by itself, for the head of its page: usageCacheKeyFor says on which one a member runs now; the answer is the readings of each, and nothing is billed or booked by it."},
   "paidNow": {"file": "src/server/spend-room-read.js", "fields": [], "why": "A team's right to spend by use: usageCacheKeyFor says which account the next request of a member is billed to; it answers yes or no, whether that one is paid by use, and nothing is billed or booked by it."},
   "paysByUse": {"file": "src/server/spend-room-read.js", "fields": [], "why": "A team's share of the day: usageCacheKeyFor says which account a member runs on now; it answers yes or no, whether that one is paid by use, and nothing is billed or booked by it."},
   "startOne": {"file": "src/server/delivery-wake.js", "fields": [], "why": "Piece 7 (deliveries resume): the delivery's start judge — usageCacheKeyFor scopes the account's quota verdict, askGuard probes the guard (hold: false); returns the outcome and the session id, never an account."},

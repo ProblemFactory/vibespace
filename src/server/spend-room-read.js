@@ -144,7 +144,24 @@ function create({ seams, accounts, programName = (a) => a, clock = () => Date.no
   function paysByUse(s) { const E = seams(); if (!E || !s) return false; const scope = E.poolOf(s) || E.usageCacheKeyFor(s); return !!scope && byUse(scope); }
   /** …and is its next request billed by use: on a pool that is the account it stands on now */
   function paidNow(s) { const E = seams(), at = E && s ? E.usageCacheKeyFor(s) : null; return !!at && byUse(at); }
-  Object.assign(roomFor, { weekFor, weekOf, paysByUse, paidNow, byUse });
+  /** EACH ACCOUNT BY ITSELF, as the page of a team shows it (src/server/team-accounts.js): those that the running ones of `team` are billed to, each one of a pool, and the ones in `used` (ids). Per cent are of ITS OWN week, and two are never added. Nobody is asked for anything
+   *  → [{ id, word, agent, billed: true } | { id, word, agent, used: per cent of its week | null: nobody read it, resets, began: since when this week runs, read, five: { used, resets } | null, size, out?: no reset heals it, lasts: till when, by what was used of late | 'anew': past its reset | null: nobody can say }] | null: not up, or the files did not answer */
+  async function eachOf(team, used = []) {
+    const E = seams(); if (!E) return null; const now = clock(), scopes = uniq([...team.filter((m) => m.s).map((m) => E.poolOf(m.s) || E.usageCacheKeyFor(m.s)), ...used].filter(Boolean)), programOf = (id) => { const a = accounts().get(id), own = /^(?:__global(?:_(.+))?__|host-[\w-]+?(?:\.([a-z][a-z0-9-]*))?)$/.exec(id); return a ? a.backend || 'claude' : (own && (own[1] || own[2])) || 'claude'; };
+    const seen = await E.ahead(() => { const readingOf = E.readingOf(), rows = new Map(); for (const scope of scopes) for (const r of byUse(scope) ? [{ id: scope, billed: true }] : E.rosterOf(scope).length ? E.rosterOf(scope) : [{ id: scope }]) { if (rows.has(r.id)) continue; if (r.billed || byUse(r.id)) { rows.set(r.id, { id: r.id, billed: true }); continue; }
+      const raw = readingOf(r.id), x = raw && typeof raw === 'object' && typeof raw.held !== 'string' ? raw : null, plan = x ? weeksIn(x, null)[0] || null : null, five = x ? Q.applicableLimits(x, {}).filter((l) => l.scope === 'plan').flatMap((l) => Q.windowsOf(l)).find((w) => w && w.kind === '5h' && Number.isFinite(Number(w.usedPct))) || null : null, who = E.estimator.resolveIdentity(r.id);
+      rows.set(r.id, { id: r.id, identity: (who && who.identityKey) || null, why: !!r.why, plan, five: five && five.state !== 'over' ? { used: Number(five.usedPct), resets: Number(five.resetsAt) > 0 ? Number(five.resetsAt) * 1000 : null } : null }); } return [...rows.values()]; });
+    if (!seen || !seen.ran) return null; const out = [], had = new Set();
+    for (const r of seen.value) {
+      const head = { id: r.id, word: wordOf(E, r.id), agent: programOf(r.id) }; if (r.billed) { out.push({ ...head, billed: true }); continue; } if (r.identity && had.has(r.identity)) continue; if (r.identity) had.add(r.identity); await breath();
+      let kept = null, size = null; try { kept = r.identity ? thinned(await E.anchors.since(r.identity, now - ROOM.SPAN - ROOM.DAY)) : []; } catch { kept = null; } try { size = ROOM.sizeOf((E.estimator.ratesFor(r.identity) || {}).sevenDay); } catch { size = null; }
+      const w = r.plan ? ROOM.weekOf([{ id: r.id, out: false, stands: r.plan, readings: ROOM.readingsOf(kept || [], ROOM.PLAN), size, ...(kept === null ? { kept: 'past_not_read' } : {}) }], { now }) : null, left = w && typeof w.left === 'number' ? w.left : null, over = r.plan && r.plan.reset && r.plan.reset <= now;
+      // (a week that began anew since the last reading: what was used of it nobody read)
+      out.push({ ...head, used: !r.plan || over || !Number.isFinite(r.plan.used) ? null : r.plan.used, resets: r.plan && !over ? r.plan.reset || null : null, began: r.plan && !over && r.plan.reset ? r.plan.reset - r.plan.length : null, read: r.plan ? r.plan.at || null : null, five: r.five && !(r.five.resets && r.five.resets <= now) ? r.five : null, size, ...(r.why ? { out: true } : {}), lasts: !w || w.known !== true || left === null || over ? null : w.lasts === null || w.used <= w.lasts ? 'anew' : now + (left / w.used) * ROOM.DAY });
+    }
+    return out;
+  }
+  Object.assign(roomFor, { weekFor, weekOf, paysByUse, paidNow, byUse, eachOf });
   /** an account in words for another reader (src/server/team-spent.js); while the engine is not up its id alone */
   roomFor.accountWord = (id) => { const E = seams(); return E ? wordOf(E, id) : { id }; };
   return roomFor;

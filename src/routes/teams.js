@@ -39,7 +39,7 @@ const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its secon
 
 const STATUS = Object.freeze({ bad_args: 400, amount_missing: 400, bad_amount: 400, end_missing: 400, bad_end: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, no_task: 404, no_label: 404, label_missing: 400, name_missing: 400, name_too_long: 400, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current(), labels = () => null, values = () => null, acts = () => null, went = () => null, used = () => null, pay = () => null }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current(), labels = () => null, values = () => null, acts = () => null, went = () => null, used = () => null, pay = () => null, accounts = () => null }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -77,7 +77,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   // ITS TASKS, and what the person does with one. What is said to a member by that is typed in its chat, as any word of the person's
   const work = (does2) => async (...a) => { const T = tasks(); return T ? does2(T, ...a) : { ok: false, code: 'not_ready', why: 'the tasks of the teams are not up yet: ask again in a moment' }; }, text1 = (v) => (typeof v === 'string' ? v : '');
   const typed = (team, req) => async (key, text) => { const s = said(); return s ? s.write({ team, to: [key], text, by: pressOfReq(req) }) : { ok: false, why: 'the message groups are not up yet' }; };
-  app.get('/api/teams/:id/tasks', look(work((T, id, _, req) => T.list(id, { tz: text1(req.query.tz), day: text1(req.query.day), q: text1(req.query.q), who: text1(req.query.who), label: text1(req.query.label) }))));
+  app.get('/api/teams/:id/tasks', look(work(async (T, id, _, req) => { const r = await T.list(id, { tz: text1(req.query.tz), day: text1(req.query.day), q: text1(req.query.q), who: text1(req.query.who), label: text1(req.query.label) }), A = r && r.ok && !['day', 'q', 'who', 'label'].some((k) => req.query[k]) ? accounts() : null, l = A ? A.of(id) : null; return l ? { ...r, accounts: l } : r; })));   // (with the open list: how each account of the team stands, as src/server/team-accounts.js knew it last)
   app.get('/api/teams/:id/tasks/:task', look(work((T, id, _, req) => T.one(id, String(req.params.task || '')))));
   app.post('/api/teams/:id/tasks', person(work((T, id, b, req) => T.act(id, 'you', 'new', { text: text1(b.text), to: text1(b.to) || null, lid: text1(b.label) || null, says: typed(id, req) }))));
   app.post('/api/teams/:id/tasks/:task', person(work((T, id, b, req) => {
