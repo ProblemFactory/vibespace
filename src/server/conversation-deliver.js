@@ -1281,7 +1281,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   const onlyHeld = (e) => !!e && !isOwed(e) && !isEnded(e) && Array.isArray(e.attempts) && e.attempts.length > 0 && e.attempts.every((a) => a && a.phase === 'spend');
   const neverTried = (e) => onlyHeld(e) && !mayHaveRead(e);
   /** …and the same of a wake whose words are its producer's (a group's): a hold of the gate kept it (`liftWaited`, set at that lift), and nothing was posted of it. One that waited for the pace alone falls as it always did */
-  const heldAlone = (e) => isOwed(e) && e.liftWaited === true && !mayHaveRead(e) && e.attempts.every((a) => a && (a.phase === 'pace' || a.phase === 'spend')), firstTry = (e) => neverTried(e) || heldAlone(e);
+  const keptAlone = (e) => isOwed(e) && !mayHaveRead(e) && e.attempts.every((a) => a && (a.phase === 'pace' || a.phase === 'spend')), heldAlone = (e) => keptAlone(e) && e.liftWaited === true, firstTry = (e) => neverTried(e) || heldAlone(e);
   // ROW B-8c64 (主开发 r19430 to r19436): A FULL LIMIT IS A WAIT WITH A LIFT, like a gate that could not judge: what it refuses is marked `waitsLift` here, and src/server/spend-guard.js says when
   // that conversation's packet goes (its place is `cap:<conversation>`). All that waits here for it goes in that ONE frame. `packet`: its lift was said, its turn is asked for
   const SP = require('../spend-packets.js');
@@ -2789,6 +2789,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const byLadder = (e) => isOwed(e) || neverTried(e), ladderRoad = !peer && all.some(byLadder) && !!(findRpcPeer(cid) || inboxHostOf(cid));
     if (ladderRoad) { for (const e of all.filter((x) => !byLadder(x))) fellRetry(e, 'not-running', 'the conversation is no longer running (no live inbox on this machine)'); all = all.filter(byLadder); }
     else if (!peer) {
+      // ROW B-5418: NOBODY ANSWERS THERE AND IT IS ON HOLD (the machine went down under the hold, before what the pace kept had been asked for): the gate is asked only where somebody answers, so the hold is asked here. What was never tried
+      // waits for its end as all the rest does; then «not running» is its first answer. Told as not sent now, nothing would be left to go in when the hold ends
+      const hold = holdOwes(cid), kept = hold ? all.filter((e) => keptAlone(e) || neverTried(e)) : []; if (kept.length) { waitLift(kept, hold.why, now, hold.places); all = all.filter((e) => !kept.includes(e)); if (!all.length) return; }
       // a LIVE session with no inbox at this instant (its CLI restarting) keeps an owed wake on the backoff, to the bound; a conversation that is gone, or whose harness takes no message mid-session, cannot be woken: said now
       const live = all.some(byLadder) ? liveWithoutLane(cid) : null;
       const stays = all.some(isOwed) && !live && !!localSessionFor(cid);
