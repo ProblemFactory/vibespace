@@ -9,7 +9,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the model menus' o
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
-import { paintNow, paintRemark, remarkOf } from './conv-now.js';   // what a conversation does now: one word, one sign, in every place
+import { foldRung, paintNow, paintRemark, remarkOf, waits } from './conv-now.js';   // what a conversation does now: one word, one sign, in every place
 import { UI_ICONS } from './icons.js';
 import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
@@ -31,10 +31,10 @@ import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manag
  *  Where something waits for the person the state is a press that leads there. The card's own colour goes with that alone, and with an agent that says it is stuck */
 export function paintStateChip(card, s, state) {
   const main = card.querySelector('.session-card-main'), chip = main.querySelector('.sess-state-chip'), st = state.getSessionStatus?.(s) || null, n = state._nowOf(s), r = remarkOf(st && { ...st, reason: st.reason ? shownText(st, st.reason) : '' }, n);
-  paintNow(chip, n, { press: n.does === 'you' ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
+  paintNow(chip, n, { press: waits(n) ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
   let sign = main.querySelector('.now-remark'), words = main.querySelector('.now-words'); if (!sign) { sign = document.createElement('span'); chip.after(sign); words = document.createElement('span'); words.className = 'now-words'; chip.before(words); }
   paintRemark(sign, r); const said = r && r.words ? r.words : ''; if (words.textContent !== said) words.textContent = said; words.hidden = !said; words.dataset.tip = said ? [said, r.at ? clockOf(r.at) : ''].filter(Boolean).join(' · ') : '';
-  const urg = n.does === 'you' ? st?.urgency || 'normal' : r && r.sign === 'stuck' ? st.urgency || 'normal' : null; if (urg) card.dataset.urgency = urg; else delete card.dataset.urgency; chip.classList.toggle('sess-state-urgent', urg === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)
+  const urg = waits(n) ? st?.urgency || 'normal' : r && r.sign === 'stuck' ? st.urgency || 'normal' : null; if (urg) card.dataset.urgency = urg; else delete card.dataset.urgency; chip.classList.toggle('sess-state-urgent', urg === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)
   card._says = s.webuiMode === 'terminal' ? (s.says ? `${s.says.is}:${s.says.kind || ''}` : '') : undefined;
   return chip;
 }
@@ -1292,26 +1292,12 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
       });
     }
   }
-  // Adaptive tags (per-card, content-driven — not a fixed width threshold):
-  // collapse the status chip to ICON-only when the tags (at full text width)
-  // are as wide as the title's CURRENTLY DISPLAYED area — the name is flex and
-  // its area shrinks as the tags grow, so we compare against `clientWidth` (the
-  // shown title width), not `scrollWidth` (the full untruncated text). When the
-  // tags reach the title area, they'd be out-widthing what's actually shown, so
-  // switch them to icons to give the title back its room. Re-measured on any
-  // width change (sidebar resize, folder expand).
+  // what a row folds as its name lacks room, one rung at a time (./conv-now.js foldRung). Measured once, at full width, and the rung is reckoned from that: a list of two hundred is laid out once and not four times
   const fitTags = () => {
-    const name = card.querySelector('.session-card-name');
-    const main = card.querySelector('.session-card-main');
-    if (!name || !main || !name.isConnected || name.offsetParent === null) return; // hidden/detached
-    card.classList.remove('tags-icon'); // measure tags at full (text) width — sync reflow, no paint
-    let tagsW = 0;
-    for (const el of main.children) {
-      if (el === name || el.classList.contains('session-conn-dot') || el.classList.contains('session-expand-btn')) continue;
-      if (getComputedStyle(el).display === 'none') continue;
-      tagsW += el.offsetWidth;
-    }
-    if (tagsW >= name.clientWidth) card.classList.add('tags-icon'); // tags reached the displayed title area
+    const name = card.querySelector('.session-card-name'), main = card.querySelector('.session-card-main'); if (!name || !main || !name.isConnected || name.offsetParent === null) return; // hidden/detached
+    card.classList.remove('tags-bare', 'tags-short', 'tags-icon'); const width = (sel) => { const e = main.querySelector(sel); return e ? e.offsetWidth : 0; };
+    let tags = 0; for (const el of main.children) if (el !== name && !el.classList.contains('session-conn-dot') && !el.classList.contains('session-expand-btn') && !el.classList.contains('now-words')) tags += el.offsetWidth; const said = width('.now-said'); tags -= said;
+    const rung = foldRung({ whole: name.scrollWidth, shown: name.clientWidth, tags, words: width('.now-words') + said, long: width('.now-chip .now-long') }); for (const [at, cls] of [[1, 'tags-bare'], [2, 'tags-short'], [3, 'tags-icon']]) card.classList.toggle(cls, rung >= at);
   };
   card._fitTags = fitTags;
   requestAnimationFrame(fitTags);

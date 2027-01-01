@@ -10,7 +10,7 @@ import { track } from './telemetry-client.js';
 import { sameConversation, liveIdOf } from '../task-membership.js';
 import { heldOf } from '../team-record.js';
 import { blocksOf, calledOf, isMaking, isTeam, turnOf } from './team-model.js';
-import { busy, convNow, doesOf } from './conv-now.js';
+import { busy, convNow, doesOf, waits } from './conv-now.js';
 import { newsOf, oneTalk, roomsOf } from './team-rooms.js';
 
 const foldKey = (id) => 'team:' + id;
@@ -59,10 +59,17 @@ export function installSidebarTeam(Sidebar) {
   /** …and what it waits for, which is one press away: its question in For you, else its own chat, where a step waits to be allowed */
   proto._toWhatWaits = function (s) { const team = this._teamOf(this._memberKey(s)); if (this.app.sessionAsks?.show?.(s)) return; if (team) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); else [...(this.listEl?.querySelectorAll('.session-item-card') || [])].find((c) => c._row === s)?.click(); };
   /** the states moved, or a while went by: every card that is drawn says its own anew, and the lines that count them */
-  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); };
+  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); };
   /** …asked of the hub from the first draw on */
   proto._nowHeard = function () { if (this._nowCtl || typeof this.app.ws?.onGlobal !== 'function') return; this._nowCtl = new AbortController(); convNow(this.app).on(() => this._nowMoved(), this._nowCtl.signal); };
-  proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s).does); return { n: all.length, busy: all.filter(busy).length, waits: all.filter((d) => d === 'you').length }; };
+  proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s)); return { n: all.length, busy: all.filter((n) => busy(n.does)).length, waits: all.filter(waits).length }; };
+  /** HOW MANY OF A GROUP OR A FOLDER WORK, beside how many there are (`words`: said in words, on a phone's card, whose green edge goes with it). Green is who works and nothing else: a dot for whatever is open read as «14 at work» over a line that says five */
+  proto._busyMark = function (rows, { words = false } = {}) {
+    const el = document.createElement('span'), run = rows.filter((s) => s.status === 'live' || s.status === 'tmux'); el.className = 'list-busy';
+    el._now = () => { const n = run.filter((s) => busy(this._nowOf(s).does)).length, says = n ? tc('team', '{n} at work', { n }) : '', is = words ? says : n ? String(n) : ''; if (el.textContent !== is) { el.textContent = is; if (!words) el.dataset.tip = says; } el.hidden = !n; el.closest('.mobile-folder-card')?.classList.toggle('has-live', !!n); };
+    el._now(); return el;
+  };
+  proto._busyNow = function () { for (const el of this.listEl?.querySelectorAll('.list-busy') || []) el._now?.(); };
   proto._liveById = function () { return new Map((this._webuiSessions || []).map((s) => [s.id, s])); };
   proto._memberDoes = function (s) { return this._nowOf(s).does; };
   /** the order of a team's members is the team's own: who came first stands first, whatever one of them does now, so that no row moves under the hand (in place) */
@@ -86,7 +93,7 @@ export function installSidebarTeam(Sidebar) {
     // THE NUMBER IS A PRESS OF ITS OWN: into the first room that has something new, whatever a press on a card does by the person's settings
     const toNews = () => { const r = oneTalk(roomsOf(this._teamTalks() || {}, team)).rooms.find((x) => x.news && !x.away); this.app.openTeamTalk?.(team.id, { room: r ? r.id : 'all' }); };
     // WHO WAITS FOR THE PERSON IS SAID BY NAME (the person's words of 2026-12-31), and a press leads straight to the question; of several, to a choice among them
-    const waiting = () => [...members, ...hidden].filter((s) => this._nowOf(s).does === 'you'), saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
+    const waiting = () => [...members, ...hidden].filter((s) => waits(this._nowOf(s))), saysOf = (s) => `${this._teamCalls(team, s)}: ${this.app.sessionAsks?.line?.(s) || tr('it waits in its chat')}`;
     const toWaits = (e) => { const who = waiting(); if (who.length < 2) return void (who[0] && this._toWhatWaits(who[0])); const at = e?.currentTarget?.getBoundingClientRect?.() || { left: 0, bottom: 0 }; showContextMenu(at.left, at.bottom + 4, who.map((s) => ({ label: saysOf(s), action: () => this._toWhatWaits(s) }))); };
     // HOW MANY WORK, AND WHICH (the person, the same day: «写着5个在忙，打开之后又不知道是哪5个»): the number is a press that shows those alone, pressed again all of them. The number and the rows are of one reading, so they never differ
     const only = this._teamOnly || (this._teamOnly = new Set()), toBusy = () => { if (only.has(team.id)) only.delete(team.id); else only.add(team.id); if (only.has(team.id) && !open) return this._teamFold(team.id, true); el._teamNow(); };
@@ -96,6 +103,8 @@ export function installSidebarTeam(Sidebar) {
       mark('team-busy', n.busy || on ? tc('team', '{n} at work', { n: n.busy }) : '', on ? tr('Show all of them') : tr('Show those alone'), toBusy); marks['team-busy']?.setAttribute('aria-pressed', String(on));
       mark('badge-team-waits', !who.length ? '' : who.length === 1 ? tr('{name} waits for you', { name: this._teamCalls(team, who[0]) }) : tr('{n} wait for you', { n: who.length }), who.slice(0, 8).map(saysOf).join(' · '), toWaits); mark('badge-team-news', told ? String(told) : '', tr('New lines in the team’s talk: {n}', { n: told }), toNews);
       for (const c of el.querySelectorAll('.team-kids > .session-item-card')) { const off = on && !!c._row && !busy(this._nowOf(c._row).does); if (c.hidden !== off) c.hidden = off; }
+      // …and below them how many are not shown, which is the way back
+      const box = el.querySelector('.team-kids'), rest = box ? box.querySelectorAll(':scope > .session-item-card[hidden]').length : 0; let back = box && box.querySelector(':scope > .team-rest'); if (!rest) back?.remove(); else { if (!back) box.appendChild(back = button('team-go team-rest', '', toBusy)); const say = tc('team', 'Show the other {n}', { n: rest }); if (back.textContent !== say) back.textContent = say; }
     };
     fold.setAttribute('aria-expanded', String(open)); row.append(fold, button('team-go', tc('team', 'Chart'), () => this.app.openTeam?.(team.id, { tab: 'chart' }))); lines?.appendChild(row); el._teamNow();
     row.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this._showTaskContextMenu(e.clientX, e.clientY, team.id); });

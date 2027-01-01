@@ -155,6 +155,7 @@ html, body {
 .ut-sess-mark .ut-sm-icon svg { width: 12px; height: 12px; }
 .ut-sess-mark .ut-sm-head { flex: none; color: var(--accent); font-weight: 600; white-space: nowrap; }
 .ut-sess-mark .ut-sm-sep { flex: none; color: var(--text-dim); }
+.session-item-card[data-does="you"] .ut-sess-mark[data-n="1"]:has(.ut-sm-q) :is(.ut-sm-head, .ut-sm-sep) { display: none; }   /* (its state says «waits for you» already, right above: the question alone) */
 .ut-sess-mark .ut-sm-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (pointer: coarse) { .ut-sess-mark { min-height: 44px; font-size: 13px; } } /* a finger's target */
 .session-card-sub { display: flex; min-width: 0; }
@@ -822,7 +823,9 @@ html, body {
 .folder-group.collapsed .folder-sessions { display: none; }
 .folder-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 .folder-path::before { content: '\200e'; content: '\200e' / ""; }
-.folder-count { font-size: 10px; color: var(--text-dim); font-weight: 400; }
+.list-busy { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 10px; color: color-mix(in srgb, var(--green) 58%, var(--text)); } .list-busy::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.list-busy[hidden] { display: none; } .list-busy:not([hidden]) + .folder-count::before { content: '/ '; content: '/ ' / ""; } .mobile-folder-meta .list-busy { font-size: inherit; margin-left: 8px; }
+.folder-count { white-space: nowrap; font-size: 10px; color: var(--text-dim); font-weight: 400; }
 .folder-sessions { padding-left: 6px; }
 /* Mobile two-level folder/group navigation */
 .mobile-folder-card {
@@ -5517,7 +5520,7 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .folder-teams { padding-left: 6px; }
 .team-block { margin-bottom: 3px; }
 .badge-team-lead { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); flex: none; }
-.badge-team-waits { background: color-mix(in srgb, var(--yellow, #e5c07b) 18%, transparent); color: var(--yellow, #e5c07b); flex: none; white-space: nowrap; }
+.badge-team-waits { background: color-mix(in srgb, var(--yellow, #e5c07b) 24%, transparent); color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); flex: none; white-space: nowrap; }
 .team-row .badge-team-waits { position: relative; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .team-row .badge-team-waits:hover { filter: brightness(1.1); }
 .team-for[hidden] { display: none; }
@@ -5854,22 +5857,24 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 .now-chip .chip-icon { display: inline-flex; } .now-chip .chip-icon svg { width: 11px; height: 11px; }
 .now-chip .now-long { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .now-chip .now-long::before { content: '·'; content: '·' / ""; margin-right: 4px; }
-.now-chip.is-busy { color: var(--green); }
+.now-chip.is-busy { color: color-mix(in srgb, var(--green) 58%, var(--text)); } .now-chip.is-busy .now-sign { color: var(--green); }   /* (the bare green is too pale for words on a light ground) */
 .now-chip.is-busy .now-sign { animation: now-breathes 2.4s ease-in-out infinite; }
-.now-chip[data-does="you"] { color: var(--yellow, #e5c07b); background: color-mix(in srgb, var(--yellow, #e5c07b) 18%, transparent); padding: 0 6px; font-weight: 600; }
-.now-chip[data-does="queue"], .now-chip[data-does="away"] { color: var(--yellow, #e5c07b); }
+.now-chip[data-does="you"] { color: color-mix(in srgb, var(--yellow, #e5c07b) 66%, var(--text)); background: color-mix(in srgb, var(--yellow, #e5c07b) 24%, transparent); padding: 0 6px; font-weight: 600; }
+.now-chip[data-does="queue"], .now-chip[data-does="away"] { color: var(--text-secondary); }   /* (yellow is the one that waits for the person, and nobody else) */
 .now-chip.is-press { cursor: pointer; } .now-chip.is-press:hover { filter: brightness(1.12); }
 .now-chip[data-does="you"] .now-long, .now-chip[data-does="queue"] .now-long { color: inherit; opacity: .8; }
-.session-item-card.tags-icon .now-chip .now-long { display: none; }
+.session-item-card.tags-short .now-chip .now-long, .session-item-card.tags-bare .now-words, .session-item-card.tags-bare .now-said { display: none; }
 .now-words { flex: 0 1 auto; min-width: 0; max-width: 46%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(10px * var(--ui-font-scale, 1)); color: var(--text-dim); }
-.now-words[hidden], .now-remark[hidden] { display: none; } .session-item-card.tags-icon .now-words { display: none; }
+.now-words[hidden], .now-remark[hidden] { display: none; }
 .now-remark { display: inline-flex; flex: none; color: var(--text-secondary); } .now-remark svg { width: 12px; height: 12px; } .now-remark[data-sign="stuck"] { color: var(--red, #e55); }
 @keyframes now-breathes { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .now-chip.is-busy .now-sign { animation: none; } }
-@container (max-width: 420px) { .now-words { display: none; } }
+@container (max-width: 420px) { .now-words, .now-remark:not([data-sign="stuck"]):not([data-sign="asks"]) { display: none; } }   /* (a tick or an eye alone says too little of who says it, and of what) */
 @container (max-width: 190px) { .now-chip .now-long { display: none; } }
-.session-item-card[hidden] { display: none; }
-.team-busy { color: var(--green); } .team-busy[aria-pressed="true"] { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--green) 16%, transparent); }
+@container (max-width: 160px) { .session-card-main { flex-wrap: wrap; row-gap: 0; } .session-card-main > .session-card-name { flex: 1 0 100%; } }   /* (so narrow, the name has a line of its own: it was pushed out by the signs beside it) */
+.session-item-card[hidden] { display: none; } .team-kids > .team-rest { align-self: flex-start; margin: 2px 0 2px 8px; }
+.now-said { margin-left: 4px; font-size: calc(10px * var(--ui-font-scale, 1)); white-space: nowrap; }
+.team-busy { color: color-mix(in srgb, var(--green) 58%, var(--text)); } .team-busy[aria-pressed="true"] { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--green) 16%, transparent); }
 .session-status-pop { padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
 .session-status-pop-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary); justify-content: space-between; }
 .session-status-pop-row select, .session-status-pop-row input {

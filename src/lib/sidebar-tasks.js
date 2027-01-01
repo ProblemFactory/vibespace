@@ -1113,7 +1113,6 @@ export function installSidebarTasks(SidebarClass) {
         if (c && pat) groupEl.dataset.pattern = pat;
       }
 
-      const hasLive = taskSessions.some(s => s.status === 'live' || s.status === 'tmux');
       const linkedFolders = task.folders || [];
       const folderHint = linkedFolders.length ? tr(' ({n} folders)', { n: linkedFolders.length }) : '';
       const statusChip = task.archived
@@ -1140,11 +1139,7 @@ export function installSidebarTasks(SidebarClass) {
         const is = attnBadge(); if (is === attnHtml) return; attnHtml = is;
         header.querySelector('.task-attn-badge')?.remove(); if (is) (header.querySelector('.task-status-chip') || header.querySelector('.folder-path')).insertAdjacentHTML('afterend', is);
       };
-      if (hasLive) {
-        const dot = document.createElement('span');
-        dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0';
-        header.insertBefore(dot, header.querySelector('.folder-count'));
-      }
+      header.querySelector('.folder-count').before(this._busyMark(taskSessions));   // (sidebar-team.js: how many of them work)
 
       const nameSpan = header.querySelector('.folder-path');
       if (nameSpan) {
@@ -1272,14 +1267,13 @@ export function installSidebarTasks(SidebarClass) {
     for (const task of blocks) {
       const team = isTeam(task), { teams, members, own, all: taskSessions } = this._blockOf(task, team ? [task] : inside.get(task.id) || [], sessions);
       members.forEach((m, id) => assignedIds.add(id)); for (const f of teams) for (const id of f.names) assignedIds.add(id);
-      const liveCount = taskSessions.filter(s => s.status === 'live' || s.status === 'tmux').length;
       const attn = this._attentionOf([...(team ? [] : [task]), ...teams.map((f) => f.team)], sessions);
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
       card.innerHTML = MOBILE_ICON_TASK
         + `<span class="mobile-folder-path">${task.muted ? muteBell(muteWords()) : ''}${escHtml(task.title)}${attn.waiting || attn.declared ? ` <span class="task-attn-badge${attn.still ? ' still' : ''}">⚠</span>` : ''}</span>`
-        + `<span class="mobile-folder-meta">${task.archived ? tr('archived') + ' · ' : team ? tr('Team') + ' · ' : ''}${tr('{n} sessions', { n: taskSessions.length })}${liveCount ? ' · ' + tr('{n} live', { n: liveCount }) : ''}</span>`
+        + `<span class="mobile-folder-meta">${task.archived ? tr('archived') + ' · ' : team ? tr('Team') + ' · ' : ''}${tr('{n} sessions', { n: taskSessions.length })}</span>`
         + `<span class="mobile-folder-arrow">›</span>`;
-      if (liveCount) card.classList.add('has-live');
+      const atWork = this._busyMark(taskSessions, { words: true }); card.querySelector('.mobile-folder-meta').append(atWork); atWork._now();
       card.onclick = () => { this._mobileDrilldown = { type: 'group', key: task.id, label: task.title }; this._renderMobileTaskDetail(task.title, own, sessions, task.id); };
       // Long-press — same task menu as desktop's header right-click
       card.addEventListener('contextmenu', (e) => {

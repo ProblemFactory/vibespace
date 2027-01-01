@@ -134,11 +134,7 @@ export function installSidebarRender(SidebarClass) {
 
       const header = document.createElement('div'); header.className = 'folder-header';
       header.innerHTML = `<span class="folder-chevron">\u25BC</span><span class="folder-path">${escHtml(cwdShort)}</span><span class="folder-count">${items.length}</span>`;
-      if (hasLive) {
-        const dot = document.createElement('span');
-        dot.style.cssText = 'width:6px;height:6px;border-radius:50%;background:var(--green);flex-shrink:0';
-        header.insertBefore(dot, header.children[2]);
-      }
+      if (hasLive) header.insertBefore(this._busyMark(items), header.children[2]);   // (sidebar-team.js: how many of them work)
 
       const addBtn = document.createElement('button'); addBtn.className = 'folder-add-btn';
       addBtn.textContent = '+'; addBtn.title = tr('New session in {dir}', { dir: cwdShort });

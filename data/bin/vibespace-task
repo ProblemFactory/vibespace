@@ -381,7 +381,7 @@ async function main() {
     console.error('vibespace-task: the Task Group checklist was removed — keep working steps in your own session todo list; log finished work with:\n   vibespace-task progress "one-line summary"\npark NON-immediate items (deferred decisions / future work) with:\n   vibespace-task backlog-add "item" [--detail "context"]');
     process.exit(1);
   } else if (cmd === 'status') {
-    console.error('vibespace-task: a Task Group (岗位) has NO status. To report THIS session\'s own state use:\n   vibespace-status <working|needs-input|blocked|review|done>');
+    console.error('vibespace-task: a Task Group (岗位) has NO status. To report THIS session\'s own state use:\n   vibespace-status <needs-input|blocked|review|done>');
     process.exit(1);
   } else {
     console.error('vibespace-task: unknown command "' + cmd + '"'

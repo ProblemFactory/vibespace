@@ -33,16 +33,15 @@ export function installSidebarRenderMobile(SidebarClass) {
     });
     for (const [cwd, items] of entries) {
       const cwdShort = cwd.replace(/^\/home\/[^/]+/, '~');
-      const liveCount = items.filter(s => s.status === 'live' || s.status === 'tmux').length;
       const card = document.createElement('div'); card.className = 'mobile-folder-card';
       const lastSlash = cwdShort.lastIndexOf('/');
       const pathHead = lastSlash > 0 ? cwdShort.slice(0, lastSlash + 1) : '';
       const pathTail = lastSlash > 0 ? cwdShort.slice(lastSlash + 1) : cwdShort;
       card.innerHTML = MOBILE_ICON_FOLDER
         + `<span class="mobile-folder-path"><span class="mobile-folder-path-head">${escHtml(pathHead)}</span><span class="mobile-folder-path-tail">${escHtml(pathTail)}</span></span>`
-        + `<span class="mobile-folder-meta">${tr('{n} sessions', { n: items.length })}${liveCount ? ' · ' + tr('{n} live', { n: liveCount }) : ''}</span>`
+        + `<span class="mobile-folder-meta">${tr('{n} sessions', { n: items.length })}</span>`
         + `<span class="mobile-folder-arrow">\u203A</span>`;
-      if (liveCount) card.classList.add('has-live');
+      const atWork = this._busyMark(items, { words: true }); card.querySelector('.mobile-folder-meta').append(atWork); atWork._now();
       card.onclick = () => { this._mobileDrilldown = { type: 'folder', key: cwd, label: cwdShort }; this._renderMobileFolderDetail(cwd, cwdShort, items, sessions); };
       // Long-press (synthesized contextmenu on touch) — folder quick actions
       card.addEventListener('contextmenu', (e) => {

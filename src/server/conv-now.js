@@ -4,7 +4,7 @@
  * Read out of the conversation itself: its turn (./turn-facts.js), what it stands still for (../helper-ask.js chipAsksOf), and the end of its list, by the reading that the talk with a team has at its foot (../talk-said.js nowOf). A list begins with the hub, so no history is loaded for it.
  *   watch    a page says that it shows states, and gets all of them at once; from then on what moved, at most every TELL_MS and only where the word is another. A hub that nobody looks at costs one look at a set for each change of a chat.
  *   heard    one change of a chat's list, or of its turn: that one is read again with the next telling, and nobody else is
- * HELPERS THAT WORK ON AFTER ITS TURN (Claude's go on behind it) are told by the program's own list of what runs behind (src/message-manager.js `_bgTasks`); a program that lists none says nothing of them, and then nothing is said.
+ * HELPERS THAT WORK ON AFTER ITS TURN (Claude's go on behind it, and it says «idle» only once they are through: its turn has its result by then, src/message-manager.js `_turnLive`) are told by the program's own list of what runs behind (src/message-manager.js `_bgTasks`); a program that lists none says nothing of them, and then nothing is said.
  * Of a terminal the hub reads nothing here: what its program says of itself is on its row (../terminal-says.js), and the page's verdict takes it.
  */
 const SAID = require('../talk-said.js');
@@ -22,7 +22,7 @@ function create({ sessions, keyOf, now = () => Date.now(), later = setTimeout, w
   function read(id, s) {
     const l = s && s.mode === 'chat' && s._normalizer && s._normalizer.messages; if (!Array.isArray(l) || !turnKnown(s)) return null;
     const on = turnOf(s) !== 'idle', fold = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l), asks = chipAsksOf(s); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now());
-    const n = SAID.nowOf(fold, { works: on, waits: asks.length ? asks[asks.length - 1].at : 0 }); return { does: !on && n.does === 'rests' && helped(s) ? 'helpers' : n.does, at: (on ? n.at : null) || n.since || null };
+    const n = SAID.nowOf(fold, { works: on, waits: asks.length ? asks[asks.length - 1].at : 0 }); return { does: n.does !== 'you' && (!on || s._normalizer._turnLive === false) && helped(s) ? 'helpers' : n.does, at: (on ? n.at : null) || n.since || null };
   }
   function look(id, s) { try { const key = keyOf(s); return key ? [key, read(id, s)] : null; } catch (e) { warn(`[conv-now] what a conversation does was not read (${(e && (e.code || e.name)) || 'an error'})`); return null; } }
   const send = (ws, msg) => { if (ws.readyState === 1) try { ws.send(JSON.stringify({ type: 'conv-now', ...msg })); } catch { /* (its close takes it off) */ } };
