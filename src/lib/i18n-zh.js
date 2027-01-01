@@ -3421,6 +3421,7 @@ export default {
   "Mounted at {mp} on {name} ({via})": "已挂载到 {name} 的 {mp}（{via}）",
   "over the device tunnel": "经设备隧道",
   "over the public address": "经公网地址",
+  "a picture goes into the message": "图片放进消息里",
   "Drop to upload to {dir}": "拖放以上传到 {dir}",
   "Upload files to": "文件上传到",
   "Where files dropped or attached in chat are saved. Empty = the session’s working directory (default). Set an absolute path (e.g. ~/Downloads or /data/uploads) to collect every upload in one place, or a name (e.g. uploads) for a folder under the working directory. For remote sessions the path is on the remote machine. Empty and the working directory temporary (/tmp, /var/tmp): the files are kept with the conversation instead, in VibeSpace's data folder, and the chat says where. There a same-named file is never overwritten (a number is added); anywhere else you are asked before a same-named file is replaced.": "在聊天中拖放或附加的文件保存到哪里。留空 = 会话的工作目录（默认）。填绝对路径（如 ~/Downloads 或 /data/uploads）可把所有上传集中到一处，或填一个名字（如 uploads）作为工作目录下的子文件夹。远程会话中该路径位于远程机器上。留空且工作目录是临时文件夹（/tmp、/var/tmp）时，文件改为随对话保存在 VibeSpace 的数据文件夹里，聊天里会说明位置；在那里同名文件不会被覆盖（会加上编号）；在其他位置，替换同名文件之前会先问你。",

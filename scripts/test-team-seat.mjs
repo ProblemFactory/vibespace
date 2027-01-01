@@ -104,6 +104,17 @@ console.log('⑦ out of sight is out of sight');
   ok(/\.team-t\.narrow\.in-room:not\(\.is-waiting\) > \.team-t-thr, \.team-t\.narrow\.in-room \.team-t-pane\.on \{ visibility: inherit; \}/.test(style) && style.indexOf('.team-t.narrow.in-room:not(.is-waiting) > .team-t-thr') > style.indexOf('.team-t.narrow > .team-t-thr { position: absolute; inset: 0; visibility: hidden; }'), 'in a narrow window the talk that is open shows the part around it too, which a list on show hides');
 }
 
+console.log('⑧ what is dropped into a chat');
+{
+  const CV = 'src/lib/chat-view.js', drop = async (V, sits) => {
+    const went = [], on = {}, c = Object.assign(new El(), { addEventListener(k, f) { on[k] = f; } }), v = Object.assign(Object.create(V.prototype), { app: { settings: { get: () => '' } }, ...(sits ? { _reach: {} } : {}), _chatInput: { uploadFiles: (l) => went.push(`folder: ${l.map((f) => f.name)}`), _addImageAttachment: (l) => went.push(`message: ${l.map((f) => f.name)}`) } });
+    v._setupChatDrop(c); const dataTransfer = { types: ['Files'], items: [], files: [{ name: 'hero.png', type: 'image/png', size: 9 }, { name: 'data.csv', type: 'text/csv', size: 9 }] }, e = { dataTransfer, target: null, preventDefault() {} }; on.dragover(e); const says = c.children[0].children[0].textContent; await on.drop(e); clearTimeout(v._dropHideTimer); return { says, went };
+  };
+  const { ChatView } = await import(href(path.join(REPO, CV))), own = await drop(ChatView, false), team = await drop(ChatView, true), { ChatView: Every } = await red(CV, 'const pics = this._reach ? files.filter(', 'const pics = true ? files.filter(', 'a-picture-everywhere'), lost = await drop(Every, false);
+  ok(same(own, { says: 'Drop to upload to the working directory', went: ['folder: hero.png,data.csv'] }) && same(team, { says: 'Drop to upload to the working directory · a picture goes into the message', went: ['message: hero.png', 'folder: data.csv'] }), 'in a chat of its own window every file goes into the folder, as the sheet says; in the team\'s window, where the talk stands, a picture goes into the message, and the sheet says that', { own, team });
+  ok(same(lost.went, ['message: hero.png', 'folder: data.csv']), 'RED (a picture is a picture everywhere): the sheet promises the folder, and the file is nowhere in it', lost);
+}
+
 console.log('③ closed');
 {
   const x = world(); x.wm.createTabChain(x.T, x.A); x.wm.addToTabChain(x.T._tabChain, x.B); await x.wm.requestCloseGroup('T'); ok(x.said.asked === 0 && same(x.said.left, ['B', 'A']) && same(x.said.closed, ['B', 'A', 'T']) && same([...x.wm.windows.keys()], ['F']), 'its ✕: nobody is asked, each guest is put away by the seat\'s own way, the frame last', x.said);

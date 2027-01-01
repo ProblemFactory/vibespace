@@ -3421,6 +3421,7 @@ export default {
   "Mounted at {mp} on {name} ({via})": "{name} の {mp} にマウントしました（{via}）",
   "over the device tunnel": "デバイストンネル経由",
   "over the public address": "公開アドレス経由",
+  "a picture goes into the message": "画像はメッセージに入ります",
   "Drop to upload to {dir}": "ドロップして {dir} にアップロード",
   "Upload files to": "ファイルのアップロード先",
   "Where files dropped or attached in chat are saved. Empty = the session’s working directory (default). Set an absolute path (e.g. ~/Downloads or /data/uploads) to collect every upload in one place, or a name (e.g. uploads) for a folder under the working directory. For remote sessions the path is on the remote machine. Empty and the working directory temporary (/tmp, /var/tmp): the files are kept with the conversation instead, in VibeSpace's data folder, and the chat says where. There a same-named file is never overwritten (a number is added); anywhere else you are asked before a same-named file is replaced.": "チャットでドロップまたは添付したファイルの保存先。空 = セッションの作業ディレクトリ（デフォルト）。絶対パス（例: ~/Downloads や /data/uploads）を指定するとすべてのアップロードを一か所に集約でき、名前（例: uploads）を指定すると作業ディレクトリ下のフォルダになります。リモートセッションではパスはリモートマシン上です。空欄で作業ディレクトリが一時フォルダー（/tmp、/var/tmp）の場合、ファイルは代わりに VibeSpace のデータフォルダーに会話と一緒に保存され、チャットに保存先が表示されます。そこでは同じ名前のファイルは上書きされず（番号が付きます）、それ以外の場所では同名のファイルを置き換える前に確認します。",

@@ -4061,7 +4061,7 @@ class ChatView {
     const set = this._hiddenReasons || (this._hiddenReasons = new Set());
     if (on) set.add(r); else set.delete(r);
     const was = this._offShow; this._offShow = set.size > 0 && !(set.size === 1 && set.has('said'));   // with the talk in the place of its list (src/lib/chat-said.js) the list rests, and the window is before the person all the same
-    this._applySuspend(set.size > 0); if (was && !this._offShow) { this._askOwedChips(); if (this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide'); }   // (also where the list goes on resting behind the talk)
+    this._applySuspend(set.size > 0); if (was && !this._offShow) { if (this._suspended) this._sayTicking?.(); this._askOwedChips(); if (this.app?._reconnectQueue?.take(this)) this._runQueuedReattach('unhide'); }   // (also where the list goes on resting behind the talk)
     this._sayShown(!this._offShow);   // C2 (stage C): a hub that reads it learns the window stopped / started being shown
   }
 
@@ -7954,7 +7954,7 @@ class ChatView {
   /** What is left of a wait, said anew each second. A chat nobody sees says nothing (its words are said as it is shown: _applySuspend), and one
    *  that holds none of them is looked through once, not once for each kind: with thirty windows open that search ran a hundred and twenty times a second */
   _sayTicking() {
-    if (this._suspended || !this._container?.querySelector?.('[data-sub-since], [data-settle-until], [data-wait-since], [data-sleep-until]')) return;
+    if (this._offShow || !this._container?.querySelector?.('[data-sub-since], [data-settle-until], [data-wait-since], [data-sleep-until]')) return;
     const put = (el, words) => { if (el.textContent !== words) el.textContent = words; };   // (the same words written again would lay the line out anew)
     try {
       const now = Date.now();
@@ -9213,8 +9213,8 @@ class ChatView {
     overlay.appendChild(hintEl);
     // Reflect chat.uploadDir when set so the drop target is never a surprise.
     const refreshDropHint = () => {
-      const dir = (this.app?.settings?.get('chat.uploadDir') || '').trim();
-      hintEl.textContent = dir ? t('Drop to upload to {dir}', { dir }) : t('Drop to upload to the working directory');
+      const dir = (this.app?.settings?.get('chat.uploadDir') || '').trim(), to = dir ? t('Drop to upload to {dir}', { dir }) : t('Drop to upload to the working directory');
+      hintEl.textContent = this._reach ? `${to} · ${t('a picture goes into the message')}` : to;
     };
     refreshDropHint();
     this._refreshDropHint = refreshDropHint;
@@ -9246,7 +9246,7 @@ class ChatView {
       e.preventDefault();
       const files = await this._collectDroppedFiles(e.dataTransfer);
       if (!files.length || !this._chatInput) return;
-      const pics = files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) && !f._relPath?.includes('/')), rest = files.filter((f) => !pics.includes(f));   // row B-5418: a picture that is dropped is a picture of the message, as a pasted one; everything else goes the way it went
+      const pics = this._reach ? files.filter((f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) && !f._relPath?.includes('/')) : [], rest = files.filter((f) => !pics.includes(f));   // row B-5418: in its team's window, where the talk stands, a picture that is dropped is a picture of the message, as a pasted one, and the sheet says so; anywhere else each file goes into the folder, as the sheet says
       if (pics.length) this._chatInput._addImageAttachment(pics); if (rest.length) this._chatInput.uploadFiles(rest);
     });
   }
