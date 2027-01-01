@@ -471,10 +471,10 @@ async function whose(input) {
 }
 /** …the digest is that of src/server/queued-wakes.js digestOf */
 async function named(prompt) { if (process.env.VIBESPACE_PROMPT_DIGEST) try { console.error('vibespace-hook: prompt ' + (await import('node:crypto')).createHash('sha256').update(prompt).digest('hex').slice(0, 24)); } catch { } }
-/** …AND WHOSE WORDS THEY ARE, for the hub to say who began this turn (src/server/prompt-begins.js): how long they are and their digest, that of src/sent-provenance.js, and whether they are the program's own notice of a job of its. Never the words */
+/** …AND WHOSE WORDS THEY ARE, for the hub to say who began this turn (src/server/prompt-begins.js): how long they are and their digest, that of src/sent-provenance.js, and whether they are the program's own notice of a job of its. Never the words. In a header of its own: the same ask has the one word of whose() too */
 function begins(prompt) {
   if (typeof prompt !== 'string') return {}; const s = prompt.replace(/\\s+/g, ' ').trim(); let a = 0x811c9dc5, b = 0x01000193 ^ s.length; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b ^ (c + i), 0x5bd1e995) >>> 0; }
-  return s ? { 'X-VibeSpace-Prompt': s.length + ':' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0') + (s.startsWith('<task-notification>') ? ':own' : '') } : {};
+  return s ? { 'X-VibeSpace-Prompt-Is': s.length + ':' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0') + (s.startsWith('<task-notification>') ? ':own' : '') } : {};
 }
 /** why this turn has no hub context — stderr only (never the model's context), one line */
 function say(why) { try { console.error('vibespace-hook: no hub context this turn — ' + String(why).slice(0, 200)); } catch { } }
