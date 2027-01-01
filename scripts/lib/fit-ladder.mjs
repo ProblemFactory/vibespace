@@ -71,7 +71,8 @@ export const columnFactsSource = (sel) => `(() => {
   const blocky = (e) => [...e.querySelectorAll('*')].some((d) => /^(block|flex|grid|list-item|table|inline-flex|inline-grid)$/.test(cs(d).display) && d.textContent.trim() && vis(d));
   const controls = [...p.querySelectorAll('button, [role="button"]')].filter((b) => vis(b) && b.textContent.trim() && !blocky(b));
   const rangeRects = (node) => { const r = document.createRange(); r.selectNodeContents(node); return [...r.getClientRects()].filter((q) => q.width > 0.5); };
-  const textLines = (e) => { const tops = new Set(); const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim()) for (const q of rangeRects(n)) tops.add(Math.round(q.top + q.height / 2)); return tops.size; };
+  // (a figure larger than the words beside it has its middle elsewhere and stands on their line all the same: two runs are on two lines only where neither's middle lies within the other)
+  const textLines = (e) => { const lines = []; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent.trim()) for (const q of rangeRects(n)) { const mid = (r) => (r.top + r.bottom) / 2, within = (r, y) => y > r.top && y < r.bottom; if (!lines.some((l) => within(l, mid(q)) || within(q, mid(l)))) lines.push(q); } return lines.length; };
   // the width a control needs on ONE line, and the line it has (its parent's content box): a control alone wider than its line
   // may wrap inside itself (a full-width door in a 128 px column) — one that would fit never. The need is the control's OWN width on
   // one line, measured FREE of its line (no max-width, max-content, never shrunk), its border and margins with it (主开发 r8648): a

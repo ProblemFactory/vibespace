@@ -94,7 +94,7 @@ console.log('②b a second pass at any moment of the first');
   ok(lost.length === 0, '②b the rows in view stand where they stood, whenever the hub says the next thing while the page is being drawn', lost); }
 console.log('③ a star');
 await A.at(0); const mid = await A.ev(`(() => { const b = ${BODY}, r = b.querySelector('.acct-key-row[data-id="${IDS[5]}"]'); b.scrollTop += r.getBoundingClientRect().top - b.getBoundingClientRect().top - 140; return 1; })()`); await sleep(120); was = await A.seen();
-await mark(A); ok(mid === 1 && was.top > 20 && await A.press(`${BODY}.querySelector('.acct-key-row[data-id="${IDS[5]}"] .acct-def')`) && !!await A.until('!window.__was.isConnected'), '③ the star of a row in the middle is pressed, and the page is drawn anew'); await A.drawn(); now = await A.seen();
+await mark(A); ok(mid === 1 && was.top > 20 && await A.press(`${BODY}.querySelector('.acct-key-row[data-id="${IDS[5]}"] .acct-def')`) && await A.press(`[...document.querySelectorAll('.dialog-overlay:not(#agents-dialog-overlay) button')].filter((b) => b.getClientRects().length && b.textContent.trim() === '设为默认').at(-1)`) && !!await A.until('!window.__was.isConnected'), '③ the star of a row in the middle is pressed (an account that is paid by use: the page asks first, and hears yes), and the page is drawn anew'); await A.drawn(); now = await A.seen();
 ok(moved(was, now).length === 0 && now.focus?.row === IDS[5] && /\bacct-def on\b/.test(now.focus.kind), '③ its row stands where it stood, and the focus is on its star, that is set now', { moved: moved(was, now), focus: now.focus });
 
 console.log('④ the row at the top is gone for good');

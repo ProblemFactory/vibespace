@@ -113,7 +113,7 @@ const cleanup = () => {
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });
 
-const api = async (p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); return r.json(); };
+const api = async (p, body) => { const r = await fetch(`http://127.0.0.1:${PORT}${p}`, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${PORT}` }, body: JSON.stringify(body) }); return r.json(); };   // (as this hub's own page: a key paid by use becomes the default by a person's press alone)
 const WIPED = (dl) => ({ claudeAiOauth: { accessToken: '', refreshToken: '', expiresAt: 0, refreshTokenExpiresAt: dl, scopes: ['user:inference', 'user:profile'] } });
 const LIVE = (tag) => ({ claudeAiOauth: { accessToken: 'at-' + tag, refreshToken: 'rt-' + tag, expiresAt: NOW + 6 * 3600e3, refreshTokenExpiresAt: NOW + 25 * DAY, scopes: ['user:inference', 'user:profile'], subscriptionType: 'max' } });
 

@@ -340,8 +340,8 @@ try {
     if (ok(!!g && g.rings >= 2, `${at}: the roster's usage cell drawn by the real renderer (${g && g.rings} rings)`, g)) {
       const noteW = await T('guessed');
       // 主开发 r8687 (1): the guess's SENTENCE is said ONCE — by the «guessed» mark's line; the ring says it in one word
-      ok(g.figure === '≈100%' && g.ring.endsWith(' · ' + noteW) && (lang === 'en' ? !/a guess — Anthropic refused/.test(g.ring) && /a guess — Anthropic refused without naming a limit/.test(g.said) : !/推测——Anthropic/.test(g.ring) && /推测——Anthropic 拒绝时没有指明限额/.test(g.said)),
-        `${at}: the figure is an estimate «${g.figure}», the ring says why in one word («${g.ring.slice(-60)}»), the sentence stands once, at the head of the row's «…» («${g.said.slice(0, 160)}»)`, g);
+      ok(g.figure === (lang === 'en' ? 'used up' : '用完') && g.ring.includes('≈100%') && g.ring.endsWith(' · ' + noteW) && (lang === 'en' ? !/a guess — Anthropic refused/.test(g.ring) && /a guess — Anthropic refused without naming a limit/.test(g.said) : !/推测——Anthropic/.test(g.ring) && /推测——Anthropic 拒绝时没有指明限额/.test(g.said)),
+        `${at}: the ring says «${g.figure}», and where the pointer rests that it is an estimate, and why in one word («${g.ring.slice(-60)}»), the sentence stands once, at the head of the row's «…» («${g.said.slice(0, 160)}»)`, g);
       await ev('window.painted()');
       ok(await shot(`guess-row-${lang}-1200.png`, await frameOf('#host')), `${at}: the row and its ring pictured (guess-row-${lang}-1200.png)`);
     }
