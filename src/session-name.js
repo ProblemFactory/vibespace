@@ -23,6 +23,13 @@ function sessionDisplayName(s, customName) {
   const cwdFolder = s.cwd ? String(s.cwd).replace(/\/+$/, '').split('/').pop() : '';
   return s.name || s.webuiName || cwdFolder || (s.sessionId ? String(s.sessionId).substring(0, 12) + '...' : '');
 }
+/** WHAT ONE OF A TEAM IS CALLED (the person's words of 2026-12-31): by the name it was given or gave itself, else the one it had (`said`: what the hub calls it), else what it is here for. NEVER BY ITS FOLDER, which it has in common with the others: a card that is
+ *  called like the project tells nobody whose question stands on it. `s`: its row on this page's list, or null; `custom`: the person's own name for it → '' where nothing of it is known: the caller says «Member» and the beginning of its id */
+function calledOf({ s = null, custom = '', said = '', key = '', for: what = '' } = {}) {
+  const own = sessionGivenName(s, custom) || (s && (s.name || s.webuiName)) || ''; if (own) return own;
+  const id = String(key).slice(String(key).indexOf(':') + 1), folder = s && s.cwd ? String(s.cwd).replace(/\/+$/, '').split('/').pop() : '', name = String(said || '').trim(), none = !name || name === key || name === folder || (!!id && id.startsWith(name.replace(/(?:\.\.\.|…)$/, '')));
+  return none ? String(what || '').trim() : name;
+}
 /** WHAT A ROW OF THE LIST IS CALLED WHEREVER ITS NAME STANDS (For you, a toast, a search, the tasks, a window of its browser): in a team as the team calls it, else by the ladder above; '' where it has no name, and the caller says what it says
  *  then. `own`: the name that goes along with a START (a resume, a window opened anew) and is written down there as one that was given: never what its team calls it, which may be only what it is here for. Each place had a reading of its own, and one whose name was given was called by the first words of its chat there: after a compaction by «This session is being continued…» */
 function nameOfConv(sidebar, s, { own = false } = {}) {
@@ -30,4 +37,4 @@ function nameOfConv(sidebar, s, { own = false } = {}) {
   try { team = (!own && sidebar && sidebar._nameInTeam && sidebar._nameInTeam(s)) || ''; custom = (!team && sidebar && sidebar.getCustomName && sidebar.getCustomName(s)) || ''; } catch { /* a list that is not up yet: the row's own names */ }
   return team || sessionGivenName(s, custom) || s.name || s.webuiName || '';
 }
-module.exports = { sessionDisplayName, sessionGivenName, nameOfConv };
+module.exports = { sessionDisplayName, sessionGivenName, calledOf, nameOfConv };

@@ -358,7 +358,7 @@ export function installSidebarTasks(SidebarClass) {
   // written in place drops it (_upsertTaskLocal). Every caller gets a list of its own. The bucket reads `waiting` alone, so where no window waits no group
   // is walked at all (主开发 r17859)
   proto._taskBoardOrder = function() {
-    const tasks = (this._tasks || []).filter((t) => !isMaking(t)) /* (row B-5418: a team that waits for its lead is nobody's to see yet) */, rows = this._allSessions, statuses = this._sessionStatuses, waiting = [...(this.app.getWaitingSessionKeys?.() || [])].join('\n');
+    const tasks = (this._tasks || []).filter((t) => !isMaking(t)) /* (row B-5418: a team that waits for its lead is nobody's to see yet) */, rows = this._allSessions, statuses = this._sessionStatuses, waiting = (this._needsNow ? [...this._needsNow().keys()] : [...(this.app.getWaitingSessionKeys?.() || [])]).join('\n');   // (who needs the person, and not whose window blinks)
     let kept = this._boardKept;
     if (!kept || kept.tasks !== this._tasks || kept.rows !== rows || kept.statuses !== statuses || kept.waiting !== waiting) {
       const bucket = new Map(tasks.map((t) => [t, waiting && this._taskAttention(t).waiting ? 0 : t.archived ? 3 : 1]));
@@ -953,7 +953,7 @@ export function installSidebarTasks(SidebarClass) {
   proto._taskViewMatch = function(s, waiting) {
     const f = this._taskViewStatusFilter;
     if (!f || !f.length) return true;
-    return filterHas(f, this._synthSessionState(s, waiting), this._saidOfIt(s));
+    return filterHas(f, this._synthSessionState(s, waiting), this._saidOfIt(s)) || (f.includes('working') && busy(this._nowOf(s).does));   // (one that works on with a question open is found by both)
   };
   /** the states moved (sidebar-team.js _nowMoved): with a filter on, the flat list is drawn anew where a row comes or goes by it → whether it was */
   proto._filterMoved = function() {

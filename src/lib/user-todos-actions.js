@@ -66,6 +66,7 @@ import { answerRelogin } from './relogin-ask.js';   // a held sign-in's two answ
 import { answerPluginNews } from './plugin-news-ui.js'; // row B-44c1: a plugin's new version — See what changed… / Skip this version
 import { oneAfterAnother } from '../pool-terminal-move.js'; // B-ca30 (主开发 r13588 small 2): a press's handed restarts, one after another
 import { nameOfConv } from '../session-name.js';   // what a conversation is called, in every place
+import { asListed } from './team-model.js';   // what is over, or lies with a lead, is said nowhere
 
 /** The badge's tiers — ONE spelling shared by the taskbar / nav button, the
  *  popup's Inbox tab and the window's Actions tab (B-328d: "same words as the badge"). */
@@ -1016,11 +1017,11 @@ export function inboxModel(app) {
   // board state (vibespace-status) — the sidebar-tasks mixin already holds
   // `_sessionStatuses` and its broadcast; the inbox only reads it. An item keyed
   // `<backend>:<id>` may have its status still under `webui:<id>`.
-  const boardWord = (state) => (state === 'needs-input' ? t('needs input') : state === 'blocked' ? t('blocked') : state === 'review' ? t('review') : state === 'working' ? t('working') : '');
+  const boardWord = (state) => (state === 'needs-input' ? t('needs input') : state === 'blocked' ? t('blocked') : state === 'review' ? t('review') : '');   // (whether it works is seen on its card, and is nobody's word)
   const statusFor = (key) => {
     const st = app.sidebar?._sessionStatuses || {};
-    if (st[key]) return st[key];
-    for (const wid of webuiIdsFor(key)) if (st[`webui:${wid}`]) return st[`webui:${wid}`];
+    if (st[key]) return asListed(st[key]);
+    for (const wid of webuiIdsFor(key)) if (st[`webui:${wid}`]) return asListed(st[`webui:${wid}`]);
     return null;
   };
   /** {rec, word, why} of a session's board state ('' word = nothing the chip shows), or null. `why` = the chip's

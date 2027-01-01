@@ -145,7 +145,7 @@ export function installWindowStanding(App) {
     },
     _standPress(s, line) {
       if (s.standing) return this._standingPress(s.webuiId, line.press);
-      return line.inside ? this.openInsteadOf({ ...line.inside, id: idOf(s), name: nameOfConv(this.sidebar, s), cwd: s.cwd, hostId: onOf(s) }) : undefined;
+      return line.inside ? this.openInsteadOf({ ...line.inside, id: idOf(s), name: nameOfConv(this.sidebar, s, { own: true }), cwd: s.cwd, hostId: onOf(s) }) : undefined;
     },
 
     /** THE BAR IN THE TERMINAL ITSELF, above its screen, and in a chat above its status line: drawn, changed and taken down by the list's facts alone (sidebar _mergeAndRender) */

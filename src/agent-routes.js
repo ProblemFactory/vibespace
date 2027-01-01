@@ -79,7 +79,7 @@ const clipBytes = (text, max) => { const b = Buffer.from(String(text), 'utf-8');
 // block). The census names the three by their door names.
 const msgPeerRow = (ep, st, lv) => ({
   name: ep.t.name ? agentText(ep.t.name, { kind: 'line', max: 200 }) : null, conversationId: ep.cid, level: lv,
-  groups: GM.livingOf(ep.groups), state: st.state || null, stateReason: st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
+  groups: GM.livingOf(ep.groups), state: (!st.past && st.state) || null, stateReason: !st.past && st.reason ? agentText(st.reason, { kind: 'line', max: 300 }) : null,
   machine: ep.t.host || null, mode: ep.t.mode || null,
 });
 /** row B-5418: what an agent hears of a group beside its name: it is its team's own room (`team`), the user is not in it (`person: false`) */

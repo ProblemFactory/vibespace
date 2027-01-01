@@ -123,7 +123,7 @@ ok(verdictOf(bundle.includes('pidLooksClaude')) || verdictOf(bundle.includes('PI
   ok(gateOf(/\n      (?:name: s\.name, )?nameExplicit: !!s\._nameExplicit, /.test(srv)) && verdictOf(/nameExplicit: \{ digest: \(v\) => \(v \? '1' : ''\) \},/.test(sb)), 'the live payload carries it and LIVE_SESSION_FACTS carries + gates it (a rename re-renders the card)');
   // lane session-title-record moved the chain into THE name ladder (src/session-name.js — its PURE table below)
   const CHAIN = "const originalName = sessionDisplayName(s, '');";
-  ok(gateOf(card.includes(CHAIN)) && verdictOf(card.includes("import { sessionDisplayName } from '../session-name.js';")), 'the card: a custom name, else THE ladder (the GIVEN live name, the CLI title, the first message, the live default)');
+  ok(gateOf(card.includes(CHAIN)) && verdictOf(card.includes("import { nameOfConv, sessionDisplayName } from '../session-name.js';")), 'the card: a custom name, else THE ladder (the GIVEN live name, the CLI title, the first message, the live default)');
 
   console.log('lane session-title-record: THE name ladder (src/session-name.js) — PURE table');
   const NM = require('../src/session-name.js'), D = require('../src/discovery-facts.js');

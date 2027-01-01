@@ -325,9 +325,9 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
     const rung = "return s.cliTitle || '';";
     if (!ok(verdictOf(src.includes(rung)), 'the ladder\'s cliTitle rung is where the control cuts')) return;
     // the page bundle takes an ESM rendering of the copy (a CJS copy carries mutant-copy's createRequire prologue — node only)
-    const cjsTail = 'module.exports = { sessionDisplayName, sessionGivenName, nameOfConv };';
+    const cjsTail = 'module.exports = { sessionDisplayName, sessionGivenName, calledOf, nameOfConv };';
     if (!ok(verdictOf(src.includes(cjsTail)), 'the module ends in the export line the ESM rendering swaps')) return;
-    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), cjsTail, 'export { sessionDisplayName, sessionGivenName, nameOfConv };', "src/session-name.js"), 'no-cli-title', { esm: true });
+    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), cjsTail, 'export { sessionDisplayName, sessionGivenName, calledOf, nameOfConv };', "src/session-name.js"), 'no-cli-title', { esm: true });
     await bundle(mut);
     const K = await create('k', 'claude', path.join(ROOT, 'control'));
     if (!ok(gateOf(K.sid) && verdictOf(K.cli), 'a control session was created on the fake claude')) return;

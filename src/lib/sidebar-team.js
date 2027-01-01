@@ -60,6 +60,17 @@ export function installSidebarTeam(Sidebar) {
   proto._toWhatWaits = function (s) { const team = this._teamOf(this._memberKey(s)); if (this.app.sessionAsks?.show?.(s)) return; if (team) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); else [...(this.listEl?.querySelectorAll('.session-item-card') || [])].find((c) => c._row === s)?.click(); };
   /** does this row wait for the person: by what it does now. Of a terminal of which nobody can say more, by its window, which blinks for them (`waiting`: app getWaitingSessionKeys) */
   proto._needsPerson = function (s, waiting) { const n = this._nowOf(s); return waits(n) || (n.does === 'terminal' && !!waiting && waiting.has(this._waitKeyOf(s))); };
+  /** WHO NEEDS THE PERSON NOW → Map: the name of its status → its row. Asked of what runs here and of who has a question open, not of every conversation there ever was */
+  proto._needsNow = function () {
+    const waiting = this._waitingSet?.() || new Set(), asks = new Set((this.app._inboxModel?.todos?.open || []).map((i) => i && i.sessionKey)), out = new Map();
+    for (const s of this._allSessions || []) if ((s.status === 'live' || s.status === 'tmux' || (asks.size && asks.has(this._memberKey(s)))) && this._needsPerson(s, waiting)) out.set(this._statusKeyOf?.(s) || this._memberKey(s), s);
+    return out;
+  };
+  /** …SAID AS THAT MOVES, AND ONLY THEN: a row goes to its place by it, a group's ⚠ counts it, and the tab's. Each of these walks over the groups and who is in them, and something of some state moves every second while anybody works */
+  proto._needsMoved = function () {
+    const now = new Set(this._needsNow().keys()), was = this._needWas, moved = was ? [...[...now].filter((k) => !was.has(k)), ...[...was].filter((k) => !now.has(k))] : null; if (moved && !moved.length) return; this._needWas = now;
+    for (const g of this.listEl?.querySelectorAll('.task-board-item') || []) g._attnNow?.(); this._attnTab?.(); if (moved) this._statusWords?.(moved);
+  };
   /** the states moved, or a while went by: every card that is drawn says its own anew, and the lines that count them */
   proto._nowMoved = function () { if (document.hidden) return; if (this._filterMoved?.()) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); this.app._mobileNav?.bar?.onList?.(); };   // (…and the head of a phone, which says it of the one on show)
   /** …asked of the hub from the first draw on */
@@ -119,7 +130,7 @@ export function installSidebarTeam(Sidebar) {
   /** what the page knows of the teams' talks (./team-feed.js), or null; whatever is new there is said on the cards at once */
   proto._teamTalks = function () { const feed = this.app.teamTalks; if (!feed) return null; if (this._heardTalks !== feed) { this._heardTalks = feed; feed.on(() => this._teamsNow()); } return feed.now(); };
   /** WHAT THE LEADS' CARDS SAY, as it is now: asked for at each list of what runs and each change of For you (sidebar.js, user-todos-panel.js), for neither draws the list again */
-  proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); for (const g of this.listEl?.querySelectorAll('.task-board-item') || []) g._attnNow?.(); this._attnTab?.(); };
+  proto._teamsNow = function () { for (const el of this.listEl?.querySelectorAll('.team-block') || []) el._teamNow?.(); this._needsMoved(); };
   /** …its members below the lead's card, each with what it is here for */
   proto._teamMembers = function ({ team, members, lead, hidden = [] }) {
     const box = div('team-kids'), said = team.led.members || [];

@@ -14,7 +14,7 @@ import { foldRung, paintNow, paintRemark, remarkOf, waits } from './conv-now.js'
 import { UI_ICONS } from './icons.js';
 import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
 import { shownText } from './record-clear-ui.js'; // "Clear content…": a cleared status reason is worded in this device's language
-import { sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
+import { nameOfConv, sessionDisplayName } from '../session-name.js'; // lane session-title-record: THE name ladder
 import { defaultArgsSay } from './mode-args-said.js'; // row B-4492: the default extra args name a permission mode too
 import { browserFactWords } from '../browser-fact.js'; // lane S2: THE browser fact's words (the card's chip prints them)
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // lane auto-resume-bulk: WHY it stopped — the card's mark («因用量停止 · 重置 14:00»)
@@ -108,7 +108,7 @@ export function registerSessionCardMenu() {
     return c.app.resumeSession(c.s.sessionId, c.s.cwd, c.customName || c.s.name, { mode, accountId: c.heldBy ? undefined : (cfgA.account || undefined), ...c.agentOpts });
   };
   // verbs (session.* — shared with the window menu where the semantics are identical)
-  registerCommand({ id: 'session.focusWindow', title: () => tr('Focus window'), run: (c) => (c.s.runsIn ? enterRow(c.app, c.s, c.displayName) : c.app.attachSession(c.s.webuiId, c.s.webuiName || c.displayName, c.s.cwd, { mode: c.s.webuiMode, ...c.agentOpts })) });
+  registerCommand({ id: 'session.focusWindow', title: () => tr('Focus window'), run: (c) => (c.s.runsIn ? enterRow(c.app, c.s, nameOfConv(c.state, c.s, { own: true })) : c.app.attachSession(c.s.webuiId, c.s.webuiName || c.displayName, c.s.cwd, { mode: c.s.webuiMode, ...c.agentOpts })) });
   // one-click Terminate+Resume (owner UX 2.369.8 — the entry used to
   // support only terminate-then-hunt-then-resume); also 'Resume session' on a
   // dead window's title menu (dead sessions skip straight to resume)
@@ -386,6 +386,7 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   // session-title-record) › the first message › … — the user's rename (customName) outranks all of them
   const originalName = sessionDisplayName(s, '');
   const displayName = customName || called || originalName;
+  const ownName = nameOfConv(state, s, { own: true });   // (what goes along with a start is written down there as its name: never what its team calls it)
   const backendMeta = getBackendMeta(s.backend || 'claude');
   const agentKindMeta = getAgentKindMeta(s.agentKind || 'primary');
   const agentRoleLabel = getAgentRoleLabel(s.agentRole);
@@ -926,13 +927,13 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     const detailAttachBtn = document.createElement('button');
     detailAttachBtn.className = 'session-detail-btn session-detail-btn-primary';
     detailAttachBtn.innerHTML = ICON.terminal + ' ' + tr('Attach');
-    detailAttachBtn.onclick = (e) => { e.stopPropagation(); if (s.runsIn) return void enterRow(app, s, displayName); app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts }); };
+    detailAttachBtn.onclick = (e) => { e.stopPropagation(); if (s.runsIn) return void enterRow(app, s, ownName); app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts }); };
     actionsDiv.appendChild(detailAttachBtn);
   } else if (s.status === 'tmux') {
     const detailTmuxBtn = document.createElement('button');
     detailTmuxBtn.className = 'session-detail-btn session-detail-btn-primary';
     detailTmuxBtn.innerHTML = ICON.terminal + ' ' + tr('View');
-    detailTmuxBtn.onclick = (e) => { e.stopPropagation(); app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd); };
+    detailTmuxBtn.onclick = (e) => { e.stopPropagation(); app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd); };
     actionsDiv.appendChild(detailTmuxBtn);
   } else if (agentOpts.heldSid || agentOpts.chatSid) {
     const backBtn = document.createElement('button'), inChat = !agentOpts.heldSid;
@@ -1264,16 +1265,16 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     card.onclick = (e) => {
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (windowOf(s)) app.flashWindow(windowOf(s));
-      else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
-      else if (s.status === 'live') enterRow(app, s, displayName);   // no window known: it is said, nothing starts
+      else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd);
+      else if (s.status === 'live') enterRow(app, s, ownName);   // no window known: it is said, nothing starts
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else if (clickBehavior === 'goto') {
     card.onclick = (e) => {
       if (e.target.closest('.session-detail-btn') || e.target.closest('.session-inline-btn') || e.target.closest('.session-expand-btn') || e.target.closest('.session-detail-copyable')) return;
       if (windowOf(s)) app.goToWindow(windowOf(s));
-      else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
-      else if (s.status === 'live') enterRow(app, s, displayName);   // no window known: it is said, nothing starts
+      else if (s.status === 'tmux') app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd);
+      else if (s.status === 'live') enterRow(app, s, ownName);   // no window known: it is said, nothing starts
       else if (pressResumes) app.resumeSession(s.sessionId, s.cwd, customName || s.name, { ...agentOpts });
     };
   } else {
@@ -1281,13 +1282,13 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
     if (s.status === 'live' && s.webuiId) {
       card.onclick = () => app.attachSession(s.webuiId, s.webuiName || displayName, s.cwd, { mode: s.webuiMode, ...agentOpts });
     } else if (s.runsIn) {
-      card.onclick = () => enterRow(app, s, displayName);   // row B-8c35: the window it runs in, a /clear in another conversation's, say
+      card.onclick = () => enterRow(app, s, ownName);   // row B-8c35: the window it runs in, a /clear in another conversation's, say
     } else if (s.status === 'tmux') {
-      card.onclick = () => app.attachTmuxSession(s.tmuxTarget, displayName, s.cwd);
+      card.onclick = () => app.attachTmuxSession(s.tmuxTarget, ownName, s.cwd);
       card.title = tr("Running in tmux \u2014 click to view (closing won't kill it)");
     } else if (s.status === 'live') {
       // LIVE with no window known: nothing is started beside it (that start would end it), and the press says so
-      card.onclick = () => enterRow(app, s, displayName);
+      card.onclick = () => enterRow(app, s, ownName);
     } else if (pressResumes) {
       card.onclick = () => app.resumeSession(s.sessionId, s.cwd, customName || s.name, {
         ...agentOpts,

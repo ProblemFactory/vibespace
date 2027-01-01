@@ -120,7 +120,7 @@ function create({ activeSessions, standing = () => require('./window-standing.js
   const typedOf = (s, t) => { const key = Number(s._userInputAt) || 0; return key > t ? 0 : key; };
   /** what stands now, and what follows from it. `fresh`: its record was read just now; an item is filed on nothing older */
   function judge(id, s, { fresh = false, why = 'wait-over' } = {}) {
-    const k = of(s), t = now(), typed = typedOf(s, t); if (k.says && k.says.is === 'working') k.began = k.began || k.says.since || k.says.at || t; else if (k.says && k.says.is === 'idle' && k.began) { const at = k.began; k.began = 0; if (sessionKeyOf) getSessionStatus()?.turnOver(sessionKeyOf(s, id), at); }   // (a turn of it is over that began then: what its agent said of itself before it is, too)
+    const k = of(s), t = now(), typed = typedOf(s, t); if (k.says && k.says.is === 'working') k.began = k.began || k.says.since || k.says.at || t; else if (k.says && k.says.is === 'idle' && k.began) { const at = k.began; k.began = 0; if (sessionKeyOf) getSessionStatus()?.turnOver(sessionKeyOf(s, id), at, { typedAt: Number(s._userInputAt) || 0 }); }   // (a turn of it is over that began then: what its agent said of itself before it is, too)
     let wait = T.waitOf(k.wait, k.calls && [...k.calls.values()].some((c) => c.stands) ? null : k.says, t, typed);
     if (fresh) {   // what stands open for this window and is not this wait's goes: the wait before it, one that ended while no hub ran, one that a person opened again after its end
       const open = itemsOf(`${T.KEY}${id}:`).filter((it) => it.status === 'open' && !String(it.itemKey).startsWith(CALL(id))); let mine = wait && !wait.over ? open.find((it) => it.itemKey === T.itemKeyOf(id, wait)) : null;
