@@ -81,7 +81,9 @@ function hub(dir, { A = ROUTES, S = SH, J = JobManager, claimLandMs = 8000, grac
   });
   const H = { dir, c, stand, W: writer, jm, view, deliver, posts, units, logs, later, filed, shut, inbox, marks: () => marks, flushes: () => flushes, refusals: () => spendNo, refuse: (n) => { spendNo = n; }, session: () => sessions.get(WID) };
   H.goLive = () => { sessions.set(WID, { claudeSessionId: CID, backendSessionId: CID, name: 'gamma', mode: 'chat', backend: 'claude', agentToken: TOKEN, cwd: ROOT, _isStreaming: false, _toolsIntroSeen: true, _mgrIntroSeen: true }); inbox.add(CID); };
-  H.put = async (w, more) => { const q = jm.pendingNotifs.get(CID) || []; q.push({ jobId: 'jb-' + w.toLowerCase(), jobName: 'nightly', text: w, ts: c.now, urgency: 'low', ...more }); jm.pendingNotifs.set(CID, q); jm._saveNotifs(); await H.landed(); };
+  /** the one hub with a short grace (`graceMs`) gives its engine a third of it to have its lock on the disk; where a loaded machine takes longer the engine is read-only until the lock lands, and a claim of it is no claim: it has started first */
+  H.started = async () => { if (jm.ready && !jm.readOnly) return; await until(() => jm.ready && !jm.readOnly, 'the engine has its lock and has read its files'); for (const t of jm._timers || []) { clearInterval(t); clearTimeout(t); } jm._timers = []; };
+  H.put = async (w, more) => { await H.started(); const q = jm.pendingNotifs.get(CID) || []; q.push({ jobId: 'jb-' + w.toLowerCase(), jobName: 'nightly', text: w, ts: c.now, urgency: 'low', ...more }); jm.pendingNotifs.set(CID, q); jm._saveNotifs(); await H.landed(); };
   H.landed = async () => { if (!(await jm.whenNotifsLanded({ timeoutMs: 8000 })).landed) throw new Error('NOT FORMED: a healthy disk takes the notices'); await new Promise((r) => setImmediate(r)); };
   H.answer = (clock) => call('GET /api/agent/prompt-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' }, clock });
   H.begin = (clock) => call('GET /api/agent/task-context', { headers: { authorization: `Bearer ${TOKEN}`, 'x-vibespace-confirm': '1' }, clock });   // a session's start: a resume
