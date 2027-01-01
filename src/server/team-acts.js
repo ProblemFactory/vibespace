@@ -39,7 +39,7 @@ const { nameOf: nameOfTask } = require('../team-task-book.js');
 const WORK = require('./team-tasks.js');
 const LABELS = require('./team-labels.js');
 const VALUES = require('./team-values.js');
-const { FOLLOW, MODES_OF, valueSaid } = require('../team-values.js');
+const { ASK_BACK, FOLLOW, MODES_OF, valueSaid } = require('../team-values.js');
 const { MODES: VAL_MODES } = require('../team-tree.js');
 
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
@@ -64,6 +64,7 @@ const TOOK_STEP_MS = 100;
  * @param {(p: string) => Promise<string|null>} o.realpath  off the hub's loop, bounded
  * @param {() => Promise<boolean>} o.fence   did Codex's sandbox answer that it works on this machine (src/server/cli-env.js)
  * @param {(key: string) => Promise<object|null>} o.kept    an ended conversation's kept facts (src/resume-line.js keptFacts)
+ * @param {(key: string, s: object|null) => boolean} o.letGo   the mode that the person picked for it by hand is its saved one no more; false: that could not be written
  * @param {(key: string) => object} o.picks  what is saved for its next start → { mode, byHand, tools, beneath: the mode beside a plan that stands, model, effort }; a list that cannot be read throws
  * @param {(key: string) => string|null} o.nameOf  an ended conversation's name
  * @param {(id: string) => object|null} o.rowOf    a live conversation's row of facts (src/server/conversation-facts.js)
@@ -86,7 +87,7 @@ const TOOK_STEP_MS = 100;
  * @param {() => object|null} o.holds   the one keeper of who is on hold (src/server/member-holds.js) · `zoneMin`, `keepsStill`, `note`: as src/server/team-hold.js takes them · `zone`: the owner's zone by its name (src/server/team-spent.js)
  * @param {number} o.tookMs   how long a running program may take to answer that it runs in another mode now (`took`)
  */
-function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => require('../harnesses').chatHarnessIds(), realpath, fence = async () => false, kept = async () => null, picks = () => ({}), nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, named = () => null, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), work = () => WORK.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
+function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => require('../harnesses').chatHarnessIds(), realpath, fence = async () => false, kept = async () => null, picks = () => ({}), letGo = () => true, nameOf = () => null, rowOf = () => null, press = async () => no('not_ready', 'the hub is still starting: nothing was changed'), modelOf = (s) => s._pickedModel || s._spawnModel || null, lineOf = async () => null, folderOf = () => null, talk = () => null, dataDir = undefined, named = () => null, say = async () => no('not_ready', 'the message groups are not up yet: nothing was sent'), ask = () => no('not_ready', 'the hub is still starting: nothing was done'), rooms = () => null, questions = () => QUESTIONS.current(), work = () => WORK.current(), shares = {}, room: roomOf = async () => no('not_ready', 'the hub is still starting: ask again in a moment'), when = (ms) => require('./owner-facts.js').when(ms), belt = (t) => String(t), block = (t) => String(t), holds = () => null, turnLog = () => require('./turn-log.js').installed(), zoneMin = () => 0, zone = () => require('./owner-facts.js').zone().zone, keepsStill = () => false, tell = () => false, note = () => { }, tookMs = 4000, log = () => { } } = {}) {
   const mask = (text) => require('../agent-output-belt.js').maskForSink(text, { dataDir, message: true });   // agent-output-sinks: BEFORE it lands
   let fenced = false;   // (the machine's answer, read again before each time the steps are)
   const askFence = async () => { fenced = (await fence()) === true; };
@@ -132,7 +133,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   // ── THE LABELS (src/server/team-labels.js) ──
   const labels = LABELS.create({ tasks, called: (key) => belt(nameNow(key) || key, 80), mask, log });
   /** what each layer sets (src/server/team-values.js), and its mode as one more step that holds whoever stands there */
-  const values = VALUES.create({ tasks, liveOf, facts: agentFacts, programs, modelOf, saved: (key) => { try { const p = picks(key) || {}; return { model: p.model || null, effort: p.effort || null }; } catch { return null; } }, press, mask, log });
+  const values = VALUES.create({ tasks, liveOf, facts: agentFacts, programs, modelOf, saved: (key) => { try { const p = picks(key) || {}; return { model: p.model || null, effort: p.effort || null }; } catch { return null; } }, press, modeBack: (T, key, why) => modeBack(T, key, why), mask, log });
   /** …of Claude's own modes by their order there, in which a plan is the least (what it lets run is not all in Accept edits, and it is less all the same: src/team-ceiling.js says so of that one place): such a word adds no step. `word`: the mode that is asked about, null: none was named */
   const layerSteps = (L, agent = null, word = null) => (!L.mode || (agent === MODES_OF && word && VAL_MODES.includes(word) && VAL_MODES.indexOf(word) <= VAL_MODES.indexOf(L.mode.v)) ? [] : [CEILING.stepOf({ agent: MODES_OF, mode: L.mode.v, bound: true })].filter(Boolean));
   /** …and the verdict of a mode under both: the lead's as ever, then the layer's, each with its own words */
@@ -354,7 +355,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
   /** WHAT WAS PICKED FOR ONE IS TAKEN BACK («follow»): it has again what its layer says, or what it ran in before. What else was said with it is done first */
   async function setBack({ member, follows, rest, why }, caller) {
     const but = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, follows.includes(k) ? null : v])); let did = {}; if (Object.values(but).some((v) => v !== null)) { const r = await set({ member, ...but, why }, caller); if (!r.ok) return r; did = r; }
-    const t = target(caller, member, 'set'); if (!t.ok) return t; const { key } = t, T = t.w.T, hit = liveOf(key); for (const k of follows) { const own = values.ownOf(T, key, k); if (own && own.by === 'you') return no('set_by_person', `the person picked the ${k === 'mode' ? 'permission mode' : k} of ${called(key)}, and that stands: ask the person`); if (!own && k !== 'mode') return no('nothing_set', `no ${k} was picked for ${called(key)} alone: it follows its label, or the whole team, already`); }
+    const t = target(caller, member, 'set'); if (!t.ok) return t; const { key } = t, T = t.w.T, hit = liveOf(key); for (const k of follows) { const own = values.ownOf(T, key, k); if (own && own.by === 'you') return no('set_by_person', `the person picked the ${k === 'mode' ? 'permission mode' : k} of ${called(key)}, and that stands. ${ASK_BACK}`); if (!own && k !== 'mode') return no('nothing_set', `no ${k} was picked for ${called(key)} alone: it follows its label, or the whole team, already`); }
     if (follows.includes('mode')) { const bounds = await boundsFor(t.w), c = modeUnder({ agent: agentOf(key), want: null, bounds, alone: t.w.team.limits.alone, fence: fenced }, values.layer(T, { key })); if (!c.ok) return c; const r = await set({ member, mode: c.word, why }, caller); if (!r.ok) return r; did = { ...did, ...r }; }
     const w = allowed(caller, 'set', { on: key, T }); if (!w.ok) return w; const back = values.pick(T, w.me, key, Object.fromEntries(follows.map((k) => [k, null])), { under: mayBy(w, 'set', key), why }); if (!back.ok) return back; const moved = (await values.follow(T)).find((m) => sameConversation(m.key, key)) || {};
     return { ...did, ok: true, target: key, follows, ...(moved.model ? { model: moved.model } : {}), ...(moved.effort !== undefined ? { effort: moved.effort || 'default' } : {}), ...(!hit && follows.some((k) => k !== 'mode') ? { next: true } : {}), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
@@ -372,15 +373,15 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const hit = liveOf(key), did = {}, part = (r) => ({ ...r, ...(Object.keys(did).length ? { did, why: `${r.why}. What was done before that stands` } : {}) });
     if (!hit && (model || effort || name !== null)) return no('not_running', `${called(key)} does not run, and its ${name !== null ? 'name' : model ? 'model' : 'effort'} is changed only while it does: bring it back first`);
     // …the mode
-    const byPerson = () => { const byHand = byHandOf(key, hit); return byHand ? no('set_by_person', `the person picked the permission mode of ${called(key)} by hand (${byHand}), and that stands: ask the person`) : null; };
+    const byPerson = () => { const byHand = byHandOf(key, hit); return byHand ? no('set_by_person', `the person picked the permission mode of ${called(key)} by hand (${byHand}), and that stands. ${ASK_BACK}`) : null; };
     let c = null; if (mode) {
       const p = byPerson(); if (p) return p;
       c = modeUnder({ agent, want: mode, bounds, alone: w.team.limits.alone, fence: fenced }, values.layer(T, { key })); if (!c.ok) return c;
       if (hit && c.pick && JSON.stringify(c.pick) !== JSON.stringify(hit.s._toolPick || null)) return no('mode_at_start', `"${c.word}" is taken only as ${called(key)} starts: stop it, set the mode, bring it back`);
     }
     // …the model and the effort, by the person's limits; a model that the person locked in its window stands, as the mode does
-    const picked = () => { const k = Object.entries({ model, effort }).filter(([, v]) => v).map(([x]) => x).find((x) => (values.ownOf(T, key, x) || {}).by === 'you'); return k ? no('set_by_person', `the person picked the ${k} of ${called(key)}, and that stands: ask the person`) : null; };
-    const locked = () => (!model || hit.s._modelLocked !== true ? picked() : no('set_by_person', `the person locked the model of ${called(key)} in its window${hit.s._lockedModel ? ` (${belt(hit.s._lockedModel, 80)})` : ''}, and that stands: ask the person`)); const lock = locked(); if (lock) return part(lock);
+    const picked = () => { const k = Object.entries({ model, effort }).filter(([, v]) => v).map(([x]) => x).find((x) => (values.ownOf(T, key, x) || {}).by === 'you'); return k ? no('set_by_person', `the person picked the ${k} of ${called(key)}, and that stands. ${ASK_BACK}`) : null; };
+    const locked = () => (!model || hit.s._modelLocked !== true ? picked() : no('set_by_person', `the person locked the model of ${called(key)} in its window${hit.s._lockedModel ? ` (${belt(hit.s._lockedModel, 80)})` : ''}, and that stands. ${ASK_BACK}`)); const lock = locked(); if (lock) return part(lock);
     const F = model || effort ? agentFacts(agent) : null, runsOn = F && (model || modelOf(hit.s)), takes = F && F.takesOf(runsOn), fixed = F && F.fixedOf(runsOn), asked = F && (effort || hit.s._effort || null);
     const fits = () => { const L = F ? values.layer(T, { key }) : {}, lay = F && ((model && L.models) || (effort && L.effort)) ? OPENING.layerFits({ agent, model, effort, layer: { ...(model && L.models ? { models: L.models } : {}), ...(L.effort ? { effort: L.effort } : {}) }, rows: F.rows, takesOf: F.takesOf, fixedOf: F.fixedOf, runsOn }) : { ok: true }; return lay.ok ? fits0() : lay; };
     const fits0 = () => (!F ? { ok: true } : model ? OPENING.opening({ limits: w.team.limits, agent, model, effort: asked, rows: F.rows, takes, fixed }) : OPENING.effortFits(TR.agentLimits(w.team.limits, agent), agent, asked, { takes, fixed }));
@@ -408,6 +409,17 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, programs = () => re
     const landed = mode || words || material ? await w.tk.persisted() : true; return { ok: true, target: key, ...did, ...(landed ? {} : { notOnDisk: true }) };
   }
 
+  /** THE PERSON GIVES A PERMISSION MODE THAT THEY PICKED FOR ONE BY HAND BACK TO WHOEVER LEADS (主开发 r20059): it goes on at once in the one that the team had given it, else in the widest that its lead and its label let it, and that is nobody's pick by hand. One that does not run, or whose sandbox goes with a start
+   *  alone, has it from its next start on */
+  async function modeBack(T, key, why = '') {
+    const own = values.ownOf(T, key, 'mode'), theirs = !!own && own.by === TREE.YOU; if (!theirs && !byHandOf(key)) return no('nothing_set', `the person picked no permission mode for ${called(key)}: that is the word of whoever leads already`); await askFence();
+    const w0 = youIn(T), bounds = w0.ok ? await boundsFor(w0) : null, w = youIn(T); if (!w.ok) return w; const agent = agentOf(key), had = (w.team.members.find((m) => sameConversation(m.key, key)) || {}).mode || null, under1 = (want) => modeUnder({ agent, want, bounds, alone: w.team.limits.alone, fence: fenced }, values.layer(T, { key }));
+    let c = had ? under1(had) : null; if (!c || !c.ok) c = under1(null); if (!c.ok) return c; const f = await kept(key).catch(() => null), hit = liveOf(key), now = !!hit && !(c.pick && JSON.stringify(c.pick) !== JSON.stringify(hit.s._toolPick || null));
+    if (letGo(key, hit && hit.s) === false) return no('not_saved', 'that the person gives it back could not be saved just now: nothing was changed, press again'); const under = w.team.lead ? [K.mode(conversationOf(w.team.lead))] : [];
+    if (now) { const r = await TRAIL.saying({ ...reason(why), under }, () => press({ type: 'set-permission-mode', sessionId: hit.id, mode: c.mode })); if (!r.ok) return r; if (await took(hit.s, c.mode) === 'refused') return no('mode_not_taken', `the program of ${called(key)} did not take "${c.word}": it runs in "${hit.s._permissionMode || 'default'}" as before, and has the other one from its next start on`); }
+    else MODES.noteNext(conversationOf(key), c.mode, { ran: f && f.mode !== 'terminal' && typeof f.permission === 'string' ? f.permission : null, under });
+    w.tk.writeLed(T, 'a member\'s permission mode', (led) => TR.withMember(led, key, { mode: c.word }, Date.now())); if (theirs) values.pick(T, TREE.YOU, key, { mode: null }, { why }); return { ok: true, mode: c.word, ...(now ? {} : { next: true }), ...((await w.tk.persisted()) ? {} : { notOnDisk: true }) };
+  }
   /** SOMETHING FOR THE PERSON, said in the room of the whole team or in a group of its members. The right to speak first is judged where the line is written; whom the person wrote to may answer without it */
   async function report({ to = null, text = '', files = [] } = {}, caller) {
     const w = where(caller); if (!w.ok) return w;

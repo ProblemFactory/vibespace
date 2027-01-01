@@ -504,7 +504,9 @@ The whole team is the top layer, each label stands in the one above it, and a co
 
 - **What the user set at a layer stands over what you or another lead set there,** larger or smaller, and over what comes from above it,
   until the user takes it back; then yours holds again. `show` says so: `at most 10 (set by the user, over 6)`. Plan with what holds.
-  Until then nobody who leads changes it there (`set_by_person`): say less for a label below it, or for one member.
+  Until then nobody who leads changes it there (`set_by_person`): say less for a label below it, or for one member. So with what the
+  user picked for one member, in its window or on this team's page. If the work needs another value, ask the user to press
+  "Give back to the lead" beside it on the page of the team: yours holds again at once.
 - **What nobody set follows the layer above, and the smallest holds.** The limits of the user for the team and the mode of its lead hold
   over all of it. Models of which the user allows none here are refused (`model_left_out`).
 - **Nobody gives more than they have** (`beyond`: the words say what there is, and from where). Whoever leads a label may make its mode,

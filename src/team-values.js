@@ -22,6 +22,8 @@ const modelOk = (v) => typeof v === 'string' && /^[\w@~][\w.:/ @+~,=()[\]-]{0,11
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const isLayer = (at) => at === TREE.TOP || LAB.isPlace(at), labelOf = (at) => LAB.labelOf(at);
 
+/** what whoever leads can do about a word of the person's (主开发 r20059): a refusal names the next step, and the page has a press of that name */
+const ASK_BACK = 'To change it, ask the person to press "Give back to the lead" beside it on the page of this team';
 /** a value of its form → it, as it is kept | undefined */
 function form(k, v) {
   switch (k) {
@@ -83,7 +85,7 @@ function plan(tree, by, { at, k, v, now = 0 }) {
   const place = placeOf(tree, by), K = place && place !== TREE.YOU ? (place === TREE.TOP ? TREE.TOP : labelOf(place)) : null, name = layerName(tree, id); if (!place) return no('no_right', `${SAID[k]} of ${name} is set by whoever leads there or above it`);
   if (K && !TREE.isIn(tree, id, K)) return no('no_right', `${name} is not below the label that this conversation leads`); if (K && K !== TREE.TOP && K === id && WHOLE.includes(k)) return no('no_right', `${SAID[k]} of ${name} is the word of whoever leads above it: share out what there is within`);
   // (the person's word at a layer stands until the person takes it back: whoever leads says less a layer further down)
-  const you = by === TREE.YOU ? null : (l.set[k] || []).find((w) => w.place === TREE.YOU); if (you) return no('set_by_person', `the person set ${SAID[k]} of ${name} to ${valueSaid(k, you.v)}, and that stands until the person takes it back: less can be set for a label below it, or for one member`, { is: you.v });
+  const you = by === TREE.YOU ? null : (l.set[k] || []).find((w) => w.place === TREE.YOU); if (you) return no('set_by_person', `the person set ${SAID[k]} of ${name} to ${valueSaid(k, you.v)}, and that stands. ${ASK_BACK}; or set less for a label below it, or for one member`, { is: you.v });
   const had = (l.set[k] || []).find((w) => w.place === (LAB.isPlace(place) ? labelOf(place) : place)) || null; if (v === null) return had ? { ok: true, row: { at, k, place, v: null }, gone: had } : no('nothing_set', `${by === TREE.YOU ? 'the person' : 'this conversation'} set nothing of that at ${name}: it follows what is above it already`);
   const val = form(k, v); if (val === undefined) return no('bad_args', `${SAID[k]} is one of: ${FORMS[k]}`);
   // (nobody gives more than they have: what comes to this layer from above, and from the person. The person's own word is bound by nothing here)
@@ -94,7 +96,7 @@ function plan(tree, by, { at, k, v, now = 0 }) {
 const pickedBy = (by) => (by === TREE.YOU ? TREE.YOU : 'own');
 /** …FOR ONE CONVERSATION ALONE, of what its layer lets it have → the same answer. Who may do it is asked before this (src/team-rights.js `set`); nobody's pick but the person's goes beyond the layer */
 function pickPlan(tree, by, { key, k, v, now = 0 }) {
-  const m = tree.ones.find((x) => x.key === key); if (!m) return no('no_member', 'that conversation is not in this team'); const had = (m.own || {})[k] || null, theirs = !!had && had.by === TREE.YOU, place = pickedBy(by); if (by !== TREE.YOU && theirs) return no('set_by_person', `the person picked ${SAID[k]} of that one, and that stands until the person takes it back`, { is: had.v });
+  const m = tree.ones.find((x) => x.key === key); if (!m) return no('no_member', 'that conversation is not in this team'); const had = (m.own || {})[k] || null, theirs = !!had && had.by === TREE.YOU, place = pickedBy(by); if (by !== TREE.YOU && theirs) return no('set_by_person', `the person picked ${SAID[k]} of that one, and that stands. ${ASK_BACK}`, { is: had.v });
   if (v === null) return had && (theirs || by !== TREE.YOU) ? { ok: true, row: { at: key, k, place, v: null }, gone: had } : no('nothing_set', had ? 'the person picked nothing of that for it alone: what stands there is the word of whoever leads' : `nothing of that was picked for it alone: it follows ${layerName(tree, m.lid)} already`);
   const val = form(k, v); if (val === undefined) return no('bad_args', `${SAID[k]} is one of: ${FORMS[k]}`); if (by !== TREE.YOU) { const f = pickFits(tree, m.lid, k, val); if (!f.ok) return f; } return { ok: true, row: { at: key, k, place, v: val, by: by === TREE.YOU ? null : by, set: now } };
 }
@@ -117,4 +119,4 @@ function kept(raw, here, is) {
   if (had.every(stays)) return raw; const left = had.filter(stays); if (left.length) return { ...raw, values: left }; const { values: _, ...bare } = raw; return bare;
 }
 
-module.exports = { MODES_OF, LAYER, OWN, WHOLE, LEAST, FOLLOW, SAID, form, rows, once, hasOf, atLayer, holdsAt, saysIn, pickedBy, layerName, belowFits, placeOf, valueSaid, plan, pickPlan, pickFits, withValue, roomIn, kept, isLayer };
+module.exports = { ASK_BACK, MODES_OF, LAYER, OWN, WHOLE, LEAST, FOLLOW, SAID, form, rows, once, hasOf, atLayer, holdsAt, saysIn, pickedBy, layerName, belowFits, placeOf, valueSaid, plan, pickPlan, pickFits, withValue, roomIn, kept, isLayer };
