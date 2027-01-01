@@ -223,25 +223,25 @@ if (realVersion) {
   }
   // the bundle's landing
   const root = install('land', built);
-  const a = land(root, '9.9.7', null);
-  ok(a.status === 0 && /^VS-AGENTD-LANDED 9\.9\.7 /.test(a.out) && curOf(root) === '9.9.7' && fs.readFileSync(a.name).equals(a.stub) && a.order.ok, 'THE LANDING\'s ORDER (the ssh road, the agent\'s own landBundle): the verdict reads the bytes, then ONE sync of the temp, then its name, then `current`', { status: a.status, out: a.out.slice(0, 80), order: a.order });
-  const b = land(root, '9.9.8', { match: 'agentd.js.tmp', code: 'EIO' });
-  ok(b.status === 3 && /^VS-AGENTD-DEFERRED bundle-not-synced from=/.test(b.out) && curOf(root) === '9.9.7' && !fs.existsSync(b.dir) && /upgrade to 9\.9\.8 REFUSED — bundle-not-synced/.test(agentLog(root)),
+  const a = land(root, '9999.9.7', null);
+  ok(a.status === 0 && /^VS-AGENTD-LANDED 9999\.9\.7 /.test(a.out) && curOf(root) === '9999.9.7' && fs.readFileSync(a.name).equals(a.stub) && a.order.ok, 'THE LANDING\'s ORDER (the ssh road, the agent\'s own landBundle): the verdict reads the bytes, then ONE sync of the temp, then its name, then `current`', { status: a.status, out: a.out.slice(0, 80), order: a.order });
+  const b = land(root, '9999.9.8', { match: 'agentd.js.tmp', code: 'EIO' });
+  ok(b.status === 3 && /^VS-AGENTD-DEFERRED bundle-not-synced from=/.test(b.out) && curOf(root) === '9999.9.7' && !fs.existsSync(b.dir) && /upgrade to 9999\.9\.8 REFUSED — bundle-not-synced/.test(agentLog(root)),
     'a sync that FAILS (EIO, placed) REFUSES the landing by name: answered VS-AGENTD-DEFERRED (this version keeps running, the hub\'s next connect tries again — never a refusal for good), `current` untouched, nothing of it left, said in the agent\'s log', { status: b.status, out: b.out.slice(0, 120), current: curOf(root), left: fs.existsSync(b.dir) });
-  const c = land(root, '9.9.9', { match: 'agentd.js.tmp', code: 'ENOTSUP' });
-  ok(c.status === 0 && /^VS-AGENTD-LANDED 9\.9\.9 /.test(c.out) && curOf(root) === '9.9.9' && /offers no sync of the bundle \(ENOTSUP\)/.test(agentLog(root)), 'a sync the file system does NOT OFFER (ENOTSUP, placed): said once in the agent\'s log, and the landing goes on', { status: c.status, out: c.out.slice(0, 80), current: curOf(root) });
-  const d = land(root, '9.9.10', null, { readOnly: true });
-  ok(d.status === 0 && /^VS-AGENTD-LANDED 9\.9\.10 /.test(d.out) && curOf(root) === '9.9.10' && d.order.ok, 'a bundle staged READ-ONLY (0400) still lands: its sync opens it read-only on this platform (its fresh read: a read-write open would refuse every push)', { status: d.status, out: d.out.slice(0, 80) });
-  const e = land(root, '9.9.11', { match: 'agentd.js.tmp', code: 'ENOTSUP', closeCode: 'EIO' });
-  ok(e.status === 3 && /^VS-AGENTD-DEFERRED bundle-not-synced from=/.test(e.out) && curOf(root) === '9.9.10' && !fs.existsSync(e.dir), 'a sync NOT OFFERED whose CLOSE then fails (EIO, placed — a write-back error surfacing at the close) refuses the landing: a close that fails is never «not offered»', { status: e.status, out: e.out.slice(0, 120), current: curOf(root) });
+  const c = land(root, '9999.9.9', { match: 'agentd.js.tmp', code: 'ENOTSUP' });
+  ok(c.status === 0 && /^VS-AGENTD-LANDED 9999\.9\.9 /.test(c.out) && curOf(root) === '9999.9.9' && /offers no sync of the bundle \(ENOTSUP\)/.test(agentLog(root)), 'a sync the file system does NOT OFFER (ENOTSUP, placed): said once in the agent\'s log, and the landing goes on', { status: c.status, out: c.out.slice(0, 80), current: curOf(root) });
+  const d = land(root, '9999.9.10', null, { readOnly: true });
+  ok(d.status === 0 && /^VS-AGENTD-LANDED 9999\.9\.10 /.test(d.out) && curOf(root) === '9999.9.10' && d.order.ok, 'a bundle staged READ-ONLY (0400) still lands: its sync opens it read-only on this platform (its fresh read: a read-write open would refuse every push)', { status: d.status, out: d.out.slice(0, 80) });
+  const e = land(root, '9999.9.11', { match: 'agentd.js.tmp', code: 'ENOTSUP', closeCode: 'EIO' });
+  ok(e.status === 3 && /^VS-AGENTD-DEFERRED bundle-not-synced from=/.test(e.out) && curOf(root) === '9999.9.10' && !fs.existsSync(e.dir), 'a sync NOT OFFERED whose CLOSE then fails (EIO, placed — a write-back error surfacing at the close) refuses the landing: a close that fails is never «not offered»', { status: e.status, out: e.out.slice(0, 120), current: curOf(root) });
   // a refused SIGNATURE syncs nothing (the verdict FIRST: the new block can only refuse)
   {
-    const v = '9.9.12', stub = Buffer.from(`/* a stand-in release ${v} */ module.exports = {};\n`);
+    const v = '9999.9.12', stub = Buffer.from(`/* a stand-in release ${v} */ module.exports = {};\n`);
     const stage = path.join(root, 'state', `stage-${v}.js`), mf = path.join(root, 'state', `stage-${v}.manifest.json`);
     fs.writeFileSync(stage, stub); fs.writeFileSync(mf, JSON.stringify(SIG.sign(K1.privateKeyPem, Buffer.from('other bytes'), v, C)));
     const r = run(root, ['--land-upgrade', stage, '--version', v, '--manifest', mf], null);
     const tmp = path.join(root, v, 'agentd.js.tmp');
-    ok(r.status === 3 && /^VS-AGENTD-REFUSED bad-signature /.test(r.out) && !r.ev.some((e) => e[0] === 'fsync' && e[1] === tmp) && curOf(root) === '9.9.10', 'a REFUSED signature (a manifest over other bytes) syncs NOTHING: the verdict comes first, and the sync is only on its yes', { status: r.status, out: r.out.slice(0, 80), synced: r.ev.some((e) => e[0] === 'fsync' && e[1] === tmp) });
+    ok(r.status === 3 && /^VS-AGENTD-REFUSED bad-signature /.test(r.out) && !r.ev.some((e) => e[0] === 'fsync' && e[1] === tmp) && curOf(root) === '9999.9.10', 'a REFUSED signature (a manifest over other bytes) syncs NOTHING: the verdict comes first, and the sync is only on its yes', { status: r.status, out: r.out.slice(0, 80), synced: r.ev.some((e) => e[0] === 'fsync' && e[1] === tmp) });
   }
   // THE STREAM ROAD's refused landing: its answer carries the code, and the hub's OWN reader (DeviceManager._refused) keeps its tries
   {
@@ -249,7 +249,7 @@ if (realVersion) {
     const i = AD.indexOf('const verdict = landBundle(tmp, dir, version, { sig, localProof }, { dialed });');
     const carries = i > 0 && /if \(!verdict\.ok\) \{\s*try \{ mux\.control\(\{ op: 'upgrade-failed', version, code: verdict\.code,/.test(AD.slice(i, i + 400));
     const { DeviceManager } = require(path.join(REPO, 'src/agentd/client.js'));
-    const reader = (code) => { const led = { tries: 1, gaveUp: false }, heard = []; const me = { _ledgerRead: () => led, _ledgerWrite: () => { }, _log: () => { }, _onUpgradeRefused: (...a) => heard.push(a), _releaseState: () => ({ sha256: null }) }; DeviceManager.prototype._refused.call(me, { code }, '1.0.0', '9.9.9', led); return { gaveUp: led.gaveUp, heard: heard.length }; };
+    const reader = (code) => { const led = { tries: 1, gaveUp: false }, heard = []; const me = { _ledgerRead: () => led, _ledgerWrite: () => { }, _log: () => { }, _onUpgradeRefused: (...a) => heard.push(a), _releaseState: () => ({ sha256: null }) }; DeviceManager.prototype._refused.call(me, { code }, '1.0.0', '9999.9.9', led); return { gaveUp: led.gaveUp, heard: heard.length }; };
     const ns = reader('bundle-not-synced'), bs = reader('bad-signature');
     ok(carries && !ns.gaveUp && ns.heard === 0 && bs.gaveUp && bs.heard === 1, 'THE STREAM ROAD: its refused landing answers `upgrade-failed` with the landing\'s code, and the hub\'s own reader does NOT give up on bundle-not-synced (it keeps its tries) — while it does give up on a signature refusal (the contrast: the reader can see)', { carries, notSynced: ns, badSignature: bs });
   }
@@ -267,8 +267,8 @@ if (realVersion) {
   const SYNC_CALL = /([A-Za-z_$][\w$]*)\.fsyncSync\(sfd\);/g;
   const nCut = (built.match(SYNC_CALL) || []).length;
   const rootX = install('land-cut', built.replace(SYNC_CALL, 'void sfd;'));
-  const xa = land(rootX, '9.9.7', null), xb = land(rootX, '9.9.8', { match: 'agentd.js.tmp', code: 'EIO' });
-  ok(nCut === 1 && !xa.order.ok && xa.order.sync < 0 && xb.status === 0 && curOf(rootX) === '9.9.8', 'RED CONTROL (the landing\'s sync cut from the built agent): its name taken with no sync, and the refused sync lands — red', { cuts: nCut, order: xa.order, refusedLanded: xb.status === 0 });
+  const xa = land(rootX, '9999.9.7', null), xb = land(rootX, '9999.9.8', { match: 'agentd.js.tmp', code: 'EIO' });
+  ok(nCut === 1 && !xa.order.ok && xa.order.sync < 0 && xb.status === 0 && curOf(rootX) === '9999.9.8', 'RED CONTROL (the landing\'s sync cut from the built agent): its name taken with no sync, and the refused sync lands — red', { cuts: nCut, order: xa.order, refusedLanded: xb.status === 0 });
 }
 
 // ── ⑦ THE CLASS: every device record through the door ──

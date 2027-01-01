@@ -149,7 +149,7 @@ const link = (stream, token) => {
 };
 const sockOf = (d) => until(() => { try { const p = fs.readFileSync(path.join(d.state, 'socket-path'), 'utf8').trim(); return fs.existsSync(p) ? p : null; } catch { return null; } }, 10000);
 const sockLink = async (d) => { const p = await sockOf(d); if (!p) return null; const s = net.connect(p); const okc = await new Promise((r) => { s.once('connect', () => r(true)); s.once('error', () => r(false)); }); if (!okc) return null; const L = link(s, d.token); const ack = await L.hello(); return { L, s, ack, p }; };
-const NEXT = '9.9.7', next = Buffer.from(`/* the next release: never started (the node it would run on is gone) */\n/* module.exports = { VERSION: "${NEXT}" }; */\n`);
+const NEXT = '9999.9.7', next = Buffer.from(`/* the next release: never started (the node it would run on is gone) */\n/* module.exports = { VERSION: "${NEXT}" }; */\n`);
 const push = async (L) => { L.mux.control({ op: 'upgrade', version: NEXT, size: next.length, sig: SIG.sign(K.privateKeyPem, next, NEXT, C) }); L.mux.data(1, next); return L.wait((m) => m.op === 'upgrade-done' || m.op === 'upgrade-failed', 15000); };
 const stayed = (d) => /upgrade hand-over: the successor did not start — this daemon stays, listening again on /.test(d.log());
 const BACKOFF_MS = 1000, MARGIN_MS = 1500;
