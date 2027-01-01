@@ -125,12 +125,12 @@ class Scripts {
     const ran = this.list.filter((s) => s.at <= at + 50 && at <= s.until + 50); if (!ran.length) return (live && this.list.filter((s) => s.at <= at && at <= s.until + 2000).pop()) || null;
     const of = ran.length > 1 && words ? ran.filter((s) => s.code.includes(words) || s.code.includes(JSON.stringify(words).slice(1, -1))) : ran; return of.length === 1 ? of[0] : null;
   }
-  /** something that has a card was done. `proc`: its process; `live`: the chat was told of it · `words`: of its command → { behind: the card it stands behind, in the order they began, gone } */
+  /** something that has a card was done. `proc`: its process; `live`: the chat was told of it · `words`: of its command → { behind: the card it stands behind, in the order they began, its: its script, gone } */
   did(id, card, { at, proc = null, live = false, words = '' } = {}) {
     let s = this.byInner.get(id) || null, x = s && s.did.find((d) => d.id === id); if (proc) this.procs.set(String(proc), card);
     if (!live || !s) { const o = this._ownerOf(at, live, words); if (o && o !== s) { if (x) s.did.splice(s.did.indexOf(x), 1); s = o; x = { id, card, at, live: live || !!(x && x.live) }; s.did.push(x); this.byInner.set(id, s); } else if (x) x.at = at; if (s) s.did.sort((a, b) => a.at - b.at); }
     const before = s ? s.did[s.did.indexOf(x) - 1] : null;
-    return { behind: before ? before.card : s && !s.gone ? s.card : null, gone: this._judge([s, ...(proc ? this.lookers.get(String(proc)) || [] : [])]) };
+    return { behind: before ? before.card : s && !s.gone ? s.card : null, its: s, gone: this._judge([s, ...(proc ? this.lookers.get(String(proc)) || [] : [])]) };
   }
   /** the end of something that it did came */
   again(id) { return this._judge([this.byInner.get(id)]); }

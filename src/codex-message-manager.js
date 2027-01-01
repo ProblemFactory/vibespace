@@ -2122,8 +2122,9 @@ class CodexMessageManager extends MessageWindow {
   /** something that a script did has its card; `fresh`: made just now, of the line that the file has of its end: it stands where it began, behind its script's card */
   _scriptDid(toolCallId, { fresh = false, ...how }) {
     const card = this.messageIndex.get(this.toolCallMessageIds.get(toolCallId)); if (!card) return;
-    const { behind, gone } = this._scripts.did(toolCallId, card, how);
+    const { behind, its, gone } = this._scripts.did(toolCallId, card, how);
     if (fresh && behind) this._standBehind(card, behind);
+    if (its && its.gone && its.card.meta && !card.meta) card.meta = its.card.meta;
     this._scriptsGo(gone);
   }
   /** THE CARDS OF SCRIPTS WHOSE DOINGS ALL HAVE THEIR OWN go from the list. Only while a list is read (nobody was handed them, no op says it), and only in the turn that is read; what stood on one and is of the turn, not of the script, goes on to the card behind it */
@@ -2133,7 +2134,7 @@ class CodexMessageManager extends MessageWindow {
       this.messages.splice(i, 1); if (i < this._usageMark) this._usageMark--; const next = this.messages[i] || null;
       this.messageIndex.delete(card.id); this.toolCallMessageIds.delete(id); this.pendingToolCalls.delete(id); this._cmdOpen.delete(id);
       if (card.turnStart) { if (next && next.role !== 'user') next.turnStart = true; else this._turnStartPending = true; }
-      if (card.meta && did[0] && !did[0].card.meta) did[0].card.meta = card.meta;   // (the answer of the model that wrote the script)
+      if (card.meta) for (const d of did) if (!d.card.meta) d.card.meta = card.meta;   // (the answer of the model that wrote the script wrote each of its commands)
       for (const x of this._floatFacts.values()) if (x.rideBefore === card.id) x.rideBefore = next ? next.id : null;
     }
   }

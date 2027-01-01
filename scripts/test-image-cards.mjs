@@ -281,9 +281,9 @@ const IMAGEVIEW_0153_JSONL = `
     { type: 'event_msg', payload: { type: 'item_completed', thread_id: 'th', turn_id: 'tu', item: { type: 'Reasoning', id: 'rs_0f70caa71c94cdcc016a9c7b15dd1087d0a867cd8e68931709', summary_text: [], raw_content: [] }, started_at_ms: 1788640021881, completed_at_ms: 1788640032584 } },
     { type: 'event_msg', payload: { type: 'item_completed', thread_id: 'th', turn_id: 'tu', item: { type: 'UserMessage', id: '01a07384-c7bd-7803-8165-9becb8b12a3c', client_id: '1788642582283-pvnt1d', content: [{ type: 'text', text: '…', text_elements: [] }] }, started_at_ms: 1788644476861, completed_at_ms: 1788644476861 } },
     { type: 'event_msg', payload: { type: 'item_completed', thread_id: 'th', turn_id: 'tu', item: { type: 'AgentMessage', id: 'msg_0f70caa71c94cdcc016a9c7aef9c4887d087009d07f2120212', content: [{ type: 'Text', text: '…' }], phase: 'commentary' }, started_at_ms: 1788639983635, completed_at_ms: 1788639987328 } },
-    { type: 'event_msg', payload: { type: 'item_completed', thread_id: 'th', turn_id: 'tu', item: { type: 'CommandExecution', id: 'exec-9b5911e2-85ef-4eb8-853d-da3f92417940', process_id: '8847', command: ['/usr/bin/zsh', '-lc', 'ls -lh'], cwd: 'file:///home/u/w/proj', status: 'failed', exit_code: 2 }, started_at_ms: 1788716114037, completed_at_ms: 1788716114037 } },
-    { type: 'event_msg', payload: { type: 'item_started', item: { type: 'CommandExecution', id: 'exec-9b5911e2-85ef-4eb8-853d-da3f92417940' } } },
-  ]);
+    { type: 'event_msg', payload: { type: 'item_completed', thread_id: 'th', turn_id: 'tu', item: { type: 'CommandExecution', id: 'call_9b5911e285ef4eb8853dda3f', process_id: '8847', command: ['/usr/bin/zsh', '-lc', 'ls -lh'], cwd: 'file:///home/u/w/proj', status: 'failed', exit_code: 2 }, started_at_ms: 1788716114037, completed_at_ms: 1788716114037 } },
+    { type: 'event_msg', payload: { type: 'item_started', item: { type: 'CommandExecution', id: 'call_9b5911e285ef4eb8853dda3f' } } },
+  ]);   // (a command by its own call; one that a script ran, `exec-…`, is its card: test-codex-one-card)
   global.__vsEvent = prevEvent;
   // (Extension web.search / image_gen and SubAgentActivity completed are the
   // OTHER routed carriers of the same allowlist — they DO render, by design,
@@ -304,9 +304,11 @@ const IMAGEVIEW_0153_JSONL = `
   // paths every carrier of an image funnels through — _processViewImageEvent
   // (viewed) and, since 2.369.58, _processImageGenEvent (generated). Never an
   // inline `replace(/^file:\/\//)` at a call site: that is how a second,
-  // subtly-different decoder gets born.
-  ok('fileUrlToPath is declared ONCE and called only from the image CARD PATHS', (cmm.match(/function fileUrlToPath\(/g) || []).length === 1
-    && (cmm.match(/fileUrlToPath\(/g) || []).length === 3
+  // subtly-different decoder gets born. Since 2027-01-01 the folder of a command
+  // that a script ran is read by it too (_drawInner).
+  ok('fileUrlToPath is declared ONCE and called only from the CARD PATHS: the two of an image, and a script\'s command', (cmm.match(/function fileUrlToPath\(/g) || []).length === 1
+    && (cmm.match(/fileUrlToPath\(/g) || []).length === 4
+    && gateOf(/_drawInner\(it, known\) \{[\s\S]{0,400}d\.input\.cwd = fileUrlToPath\(d\.input\.cwd\);/.test(cmm))
     && gateOf(/_processViewImageEvent\(event, emit\) \{[\s\S]{0,300}const path = fileUrlToPath\(/.test(cmm))
     && gateOf(/_processImageGenEvent\(event, emit\) \{[\s\S]{0,300}const path = fileUrlToPath\(/.test(cmm))
     && !/replace\(\/\^file:\\\/\\\/\//.test(cmm), 'decoder sites: ' + (cmm.match(/fileUrlToPath\(/g) || []).length);

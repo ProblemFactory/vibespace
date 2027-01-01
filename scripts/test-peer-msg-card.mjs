@@ -670,7 +670,7 @@ const userRec = (n, text, extra = {}) => ({ timestamp: T(n), type: 'response_ite
         if (seen.has(n) || ['_processMessage', '_processRecord', '_feedRecord'].includes(n)) continue;
         seen.add(n);
         if (body.includes('_leaveRecord(')) continue;
-        if (n !== '_create' && /\._create\(|\._place\(|messages\.(?:push|splice)\(/.test(body)) found.push(way.join(' > '));
+        if (n !== '_create' && /\._create\(|\._place\(|messages\.(?:push\(|splice\([^,()]+,[^,()]+,)/.test(body)) found.push(way.join(' > '));   // (a splice of two words takes a card away: none is made)
         for (const c of body.matchAll(/this\.([A-Za-z_$][\w$]*)\??\.?\(/g)) if (all.has(c[1])) line.push([...way, c[1]]);
       }
       return { found, methods: all.size, from: from.length, seen: seen.size };
