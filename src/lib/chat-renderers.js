@@ -154,6 +154,7 @@ import { renderProposalCard, patchProposalCard } from './browser-proposal-card.j
 import { enterRow } from './resume-pacer.js'; // row B-8c35: the window that a conversation runs in
 import { peerCore, peerCardFold, demoteHeadings, PEER_FOLD_SETTING } from './peer-card-model.js'; // lane peer-card-fold: the ONE fold verdict + preview + demoted headings
 import { personRow, skillLoadedOf, commandOf, shellOf, shellSaid, typedWordsOf } from '../assistant-note.js'; // PURE (lane minimap-person-rows): THE verdict «did the person type this record?» — the minimap's list folds by the same one
+import { readMark, unmarked, mayBe } from '../to-user.js';
 import { parseReply as parseInboxReply } from '../inbox-reply.js'; // PURE: the For-you reply's marker + quote block (design-user-inbox-reply D1.8) — text-derived, so live and history agree
 
 // WHAT A PERSON TYPED IS TEXT (row B-59eb; 主开发 r16472): its markdown is drawn as ever, its markup is not read. A tag (`<i>`, the `<string>` of
@@ -498,6 +499,8 @@ export function agentStepsText(desc) {
   const rp = (p) => Object.fromEntries(Object.entries(p || {}).map(([k, v]) => [k, typeof v === 'string' ? revealHidden(v) : v]));
   return (desc && desc.steps || []).map((s) => t(s.key, rp(s.params))).join(' · ');
 }
+/** over words that an agent marked for the person, in its own chat (../to-user.js). Seen in a team's chat alone (chat.css) */
+export const toUserHtml = () => `<div class="chat-to-user">${escHtml(t('To you'))}</div>`;
 /** r6 F7: a text with every hidden character MARKED, as escaped HTML (`⟦U+202E⟧` in a `.chat-hidden-char` span). */
 export function revealedHtml(text) {
   return revealParts(text).map((p) => (p.code ? `<span class="chat-hidden-char">⟦${escHtml(p.code)}⟧</span>` : escHtml(p.text))).join('');
@@ -1988,7 +1991,8 @@ class ChatRenderers {
       if (!thinkTxt.trim()) el.classList.add('chat-empty-thinking');
       html = `<details class="chat-thinking"${msg.status === 'streaming' ? ' open' : ''}><summary><span class="chat-thinking-label">${t('Thinking')}</span></summary><pre>${escHtml(thinkTxt)}</pre></details>`;
     } else if (block.type === 'text') {
-      html = `<div class="chat-text">${this.renderMarkdown(stripAnsi(block.text || ''), { vsLinks: true })}</div>`   // the conversation's own words: the scheme's links (the option)
+      const own = stripAnsi(block.text || ''), said = msg.status === 'streaming' && mayBe(own) ? { text: '' } : readMark(own);   // the line by which an agent says that these words are for the person is drawn nowhere (../to-user.js)
+      html = (said.marked ? toUserHtml() : '') + `<div class="chat-text">${this.renderMarkdown(said.text, { vsLinks: true })}</div>`   // the conversation's own words: the scheme's links (the option)
         + (msg.backendMeta?.cutOff ? `<div class="chat-cut-off">${escHtml(t('Cut off: the agent stopped before the end of this message'))}</div>` : '')   // row B-1970: Codex marks it so in its own file
         + (msg.notKept ? `<div class="chat-cut-off" title="${escHtml(t('{name} left this text out of its own record of the conversation. It can be gone the next time VibeSpace loads the conversation.', { name: msg.notKept }))}">${escHtml(t('Not kept by {name}', { name: msg.notKept }))}</div>` : '');   // row B-f955: its letters came, its record did not (src/message-manager.js _leftOut)
     } else {
@@ -4334,6 +4338,7 @@ class ChatRenderers {
     const raw = c.map((b) => b.text || '').join(''), typed = typedWordsOf(msg, raw);
     if (typed !== raw) return typed;   // a command as it was typed, never its tags
     return c.map(b => {
+      if (b.type === 'text' && msg.role === 'assistant') return unmarked(b.text || '');
       if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || '';
       if (b.type === 'tool_call') return `[Tool: ${b.toolName}]\n${JSON.stringify(b.input, null, 2)}`;
       if (b.type === 'tool_result') return `[${b.toolName}] ${callEnd(b, msg.permission)?.text || b.status}\n${b.output || ''}`;   // B-1b6a: a skipped call is copied as one, never as «error»

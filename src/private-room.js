@@ -11,12 +11,15 @@ const { personRow, userNoteOf } = require('./assistant-note.js');
 const { parseReply } = require('./inbox-reply-text.js');
 const { isTextCard } = require('./text-window.js');
 const { localCommandText } = require('./turn-state.js');
+const { readMark } = require('./to-user.js');
 
 const TURNS_MAX = 50;      // turns of the person's a page
 const NEAR = 40, FAR = 200;   // lines of a file read from a turn's end for its last words: first, and once more where none stood there
 const SAME_MS = 10 * 60e3;   // how far two clocks may be apart on one and the same line
 
 const textOf = (m) => (Array.isArray(m.content) ? m.content : []).filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('\n\n').trim();
+/** …of the agent's own, without the line that says they are for the person (./to-user.js) → { text, to?: they are }. `to` counts in a turn that somebody else began: what answers the person is shown either way */
+const wordsOn = (c) => { const m = readMark(textOf(c)); return { text: m.text.trim(), ...(m.marked ? { to: true } : {}) }; };
 /** the question that an answer stands to, as the person asked for it reads it: without the lines that say when it was filed and what its parts are called, which its agent reads (src/inbox-reply.js composeReply) */
 const askedOn = (quote) => { const l = String(quote).split('\n'), i = l.indexOf('detail:'); if (/^filed .+ · urgency \w+$/.test(l[0])) l[0] = null; if (i > 0) l[i] = null; if (l.length > 1 && /^options: /.test(l[l.length - 1] || '')) l.pop(); return l.filter((x) => x !== null).join('\n').trim(); };
 /** TWO THINGS THAT CLAUDE CODE WRITES IN A PERSON'S PLACE, and that pass for the person's own words where a list or a file's map does not say that they are the program's: the line beside a picture its agent read, of its size; and the summary of a compaction, which begins with a mark of its own where somebody else's words are in it
@@ -57,7 +60,7 @@ function turnsOf(cards, { late = false } = {}) {
       if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
       const t = typedOn(c); if (t) { end(at); out.push(open = { at, card: c.id || null, ...t, said: null, until: Infinity }); fresh = true; continue; }
       const how = endOf(c); if (how === 'yes' && (fresh || c.turnStart === false)) rode = true; else if (how === 'yes' && c.midTurn === true && c.turnStart !== true) rode = true; else if (how === 'no' && c.midTurn === true) goesOn = true; else if (how === 'yes' || how === 'stopped') end(at, how === 'stopped'); else if (how === 'words' && open && open.said) shut = true;
-    } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && c.content[0].row)) fresh = false; if (open && !shut && saysOn(c)) { const text = textOf(c); if (text) open.said = { text, at, card: c.id || null }; } }
+    } else { if (c.role !== 'system' || (Array.isArray(c.content) && c.content[0] && c.content[0].row)) fresh = false; if (open && !shut && saysOn(c)) { const w = wordsOn(c); if (w.text) open.said = { ...w, at, card: c.id || null }; } }
   }
   return out;
 }
@@ -71,12 +74,21 @@ function lastSaid(cards, { since = 0, until = Infinity, most = Infinity } = {}) 
   for (const c of most < list.length ? list.slice(-most) : list) {
     const ts = Number(c && c.ts); if (!c || !(ts >= since) || !(ts <= until)) continue;
     if (c.role === 'user') { if (!c.content || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue; const how = typedOn(c) ? 'yes' : endOf(c); if (how === 'words') shut = shut || !!said; else if (how !== 'no' && how !== 'rode') shut = false; }
-    else if (!shut && saysOn(c)) { const text = textOf(c); if (text) said = { text, ts, id: c.id || null }; }
+    else if (!shut && saysOn(c)) { const w = wordsOn(c); if (w.text) said = { ...w, ts, id: c.id || null }; }
   }
   return said;
 }
+/** WHAT THE AGENT MARKED FOR THE PERSON AT THE END OF A TURN THAT SOMEBODY ELSE BEGAN, the last one that there is by `until` → as lastTurn has a turn | null: the person began it (lastTurn has it), or its last words have no mark */
+function lastMarked(cards, { until = Infinity, most = 4000 } = {}) {
+  const list = Array.isArray(cards) ? cards : []; let from = 0, at = 0;
+  for (let i = list.length - 1, n = 0; i >= 0 && n < most; i--, n++) {
+    const c = list[i]; if (!c || c.role !== 'user' || !c.content || Number(c.ts) > until || (Array.isArray(c.content) && c.content.some((b) => b && b.type === 'tool_result'))) continue;
+    if (typedOn(c)) return null; if (endOf(c) === 'yes' && c.turnStart !== false && (c.midTurn !== true || c.turnStart === true)) { from = i; at = Number(c.ts) || 0; break; }
+  }
+  const said = lastSaid(list.slice(from), { since: at, until, most }); return said && said.to ? { at: at || said.ts, card: null, text: '', said: { text: said.text, at: said.ts, card: said.id, to: true }, until: Infinity } : null;
+}
 /** …the last words among some cards alone (a stretch of a file) */
-function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], text = c && c.role === 'assistant' && isTextCard(c) ? textOf(c) : ''; if (text) return { text, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
+function wordsIn(cards) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], w = c && c.role === 'assistant' && isTextCard(c) ? wordsOn(c) : null; if (w && w.text) return { ...w, at: Number(c.ts) || 0, card: c.id || null }; } return null; }
 
 /** a row of a file's map, by the same rule → endOf's words | 'typed'. (A message that a program took into its running turn has a row only where a person typed it, so any other row that is not passed over began a turn) */
 const rowHow = (r) => (r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact || (!r.other && OWN_RE.test(r.preview || '')) || ((!r.other || r.other === 'notification') && LOCAL_RE.test(r.preview || '')) ? 'no' : r.other ? endsBy(r.other) : 'typed');
@@ -113,4 +125,4 @@ function page({ turns, reports, before = Infinity, person, member }) {
   return { records, more: floor > -Infinity, next: floor > -Infinity ? floor : null };
 }
 
-module.exports = { TURNS_MAX, textOf, typedOn, saysOn, endOf, endsBy, rowHow, isTalk, turnsOf, lastTurn, lastSaid, wordsIn, stretches, above, looksFor, page };
+module.exports = { TURNS_MAX, textOf, typedOn, saysOn, endOf, endsBy, rowHow, isTalk, turnsOf, lastTurn, lastSaid, lastMarked, wordsOn, wordsIn, stretches, above, looksFor, page };

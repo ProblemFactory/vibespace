@@ -24,6 +24,7 @@ const { NOT_LOOKED } = require('../transcript-service.js');
 const { transcriptFoldsAsync } = require('../adapters/codex.js');
 const { bornHere, takenBack } = require('./card-lines.js');
 const { capsOf } = require('../backend-caps.js');
+const BEGINS = require('./prompt-begins.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
@@ -133,7 +134,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const q = { ...q0, late: capsOf(backend).peerDelivery === 'cli-inbox' };
     const s = liveOf(backend, cid); if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
     let own = { turns: [], first: Infinity, floor: -Infinity };
-    if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofLive(s._normalizer.messages, q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
+    if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = ofLive(BEGINS.listOf(s), q); if (own.floor > -Infinity || bornHere(s)) return own; if (own.turns.length >= q.limit) return { ...own, floor: own.turns[own.turns.length - 1].at }; }
     try {
       const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(backend, cid)) || {}, ref = { backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press, memo: {} };
       const rest = await ofFile(ref, { ...q, before: Math.min(q.before, own.first), limit: q.limit - own.turns.length }); return { ...rest, turns: [...own.turns, ...ROOM.above(own.turns, rest.turns)], first: Math.min(own.first, rest.first), ...(rest.unread === 'no-file' && s ? { unread: null } : {}) }; }   // (one that runs and has no record yet: nothing was said there before)
@@ -153,7 +154,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     return { ok: true, group: r.group, ...p, ...(unread.size ? { unread: [...unread][0] } : {}) };
   }
   /** ONE PAGE OF THE TALK WITH ONE MEMBER, as the page draws it (../talk-said.js): each turn with what the person typed in it, its last words, and whether the person began it. `foldOf(session)`: the hub's running fold of a chat that is loaded here (./team-said.js) → { ok, turns: the oldest first, more, unread? } | null: it is no such room */
-  async function said({ group, before = null, limit = 60, by = null, press = false, foldOf = (s) => SAID.of(s._normalizer.messages) } = {}) {
+  async function said({ group, before = null, limit = 60, by = null, press = false, foldOf = (s) => SAID.of(BEGINS.listOf(s)) } = {}) {
     const room = aloneAt(group); if (!room) return null; const top = Number(before) > 0 ? Number(before) : Infinity, spans = room.spans, last = spans[spans.length - 1], turns = [], unread = new Set(); let floor = -Infinity, left = false; if (!last) return { ok: true, turns: [], more: false };
     const q = { open: (at) => spans.some(([a, b]) => at >= a && at < b), since: spans[0][0], before: Math.min(top, last[1]), limit: Math.max(1, Math.min(200, Number(limit) || 60)) };
     for (const [cid, until] of room.ids) {

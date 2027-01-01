@@ -21731,6 +21731,8 @@ export default {
   "Waits for you": "あなたを待っています",
   "At rest": "休止中",
   "{n} steps": "{n} ステップ",
+  "What it did": "何をしたか",
+  "To you": "あなたへ",
   "The whole of it": "全過程",
   "Show everything that was done for it": "この回答のために行ったことをすべて表示",
   "to {n} of them": "{n} 人宛て",

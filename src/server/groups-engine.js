@@ -121,7 +121,7 @@ const PAGE_WAIT_MS = 10000;     // …and a page that is asked for, under the fi
 const WAKE_BEHIND_MS = 30000;   // a wake stands behind the one before it to the same member no longer than this (each has bounds of its own)
 const LANDED_TELL_MS = 1000, LANDED_TELL_MAX = 8;   // the logs that land one behind another are told together: at most so far apart, and so many (shownLog)
 const READ_MAX = 200;
-const LAST_TEXT_MAX = 160;
+const LAST_TEXT_MAX = ROOM.LINE_MAX;
 const WAITING_NAMED = 3;        // the trailer names at most this many waiting groups, then counts
 const PENDING_TEXT_MAX = 400;   // a waiting message's words as the strip previews them (its first line is what shows)
 // lane ci-351-reds (2026-10-24 — the boot's listen tick measured 255 ms of main-thread CPU against the 250 ms law): the boot
@@ -470,8 +470,8 @@ function create({
     }
   }
   const memberSince = (m) => (Number.isFinite(m.reportedUpTo) ? m.reportedUpTo : m.joinedAt - 1);
-  const ownerUnread = (g) => { const read = ownerReadOf(g.id), n = G.personIn(g) ? unreadFor(g, G.OWNER, read) : 0; return answerNew(g, read) ? (n || 0) + 1 : n; };   // row B-5418: a group the person is not in counts nothing for the person
-  /** …the answer that stands in a member's own chat is one line of its room (src/team-room.js isNews), until the room or that chat is seen */
+  const ownerUnread = (g) => { const read = ownerReadOf(g.id), n = G.personIn(g) ? unreadFor(g, G.OWNER, read) : 0; return answerNew(g, read) ? (n || 0) + (g.said.n || 1) : n; };   // row B-5418: a group the person is not in counts nothing for the person
+  /** …each message to the person that stands in a member's own chat is one line of its room (src/team-room.js isNews), until the room or that chat is seen */
   const answerNew = (g, read = ownerReadOf(g.id)) => !!g.said && !g.said.seen && g.said.at > read;
   /** The OWNER's list (the panel, every broadcast): every group + its unread
    *  count for the owner. Agents read `listFor` (their own counts). */
@@ -481,7 +481,7 @@ function create({
   const takerIn = (g) => { if (!G.ofOneTeam(g)) return null; let lead = null; try { lead = leadNow(g.team || g.of || teamOf(((g.members || [])[0] || {}).member)); } catch { /* nobody can say who leads: whoever made it takes it, or nobody */ } return G.takerOf(g, lead); };
   const roomStarts = STARTS.create({ startMember, changed: (gid) => announce([gid], null, null, { pending: false }), notice: (m) => broadcast(m), now, log: (m) => (log.info || log.log || (() => {})).call(log, m) });
   /** ROW B-5418: A MEMBER OWES THE PERSON AN ANSWER in a group of its team until it gives one there, or its turn ends (the rule: src/room-owed.js; the end of a turn: src/server/room-answers.js) */
-  const answers = ANSWERS.create({ groups: all, aloneOf: (cid) => { const t = teamAt(cid), g = t ? ROOM.aloneOf(all(), t, cid) : null; return g && !g.archivedAt ? g : null; }, append: (g, line) => appendIn(g, line), changed: (gids, recs) => announce(gids, recs), textMax: TEXT_MAX, now, warn: (m) => (log.warn || log.log || (() => {})).call(log, m),
+  const answers = ANSWERS.create({ groups: all, aloneOf: (cid) => { const t = teamAt(cid), g = t ? ROOM.aloneOf(all(), t, cid) : null; return g && !g.archivedAt ? g : null; }, speaks: (cid) => { try { return speaksFirst(teamAt(cid), cid); } catch { return null; } }, append: (g, line) => appendIn(g, line), changed: (gids, recs) => announce(gids, recs), textMax: TEXT_MAX, now, warn: (m) => (log.warn || log.log || (() => {})).call(log, m),
     held: (run) => groupsPaused() && !!store.whenRead && (store.whenRead(GROUP_FAMILIES, run), true),
     update: async (fn) => { let out = null; await store.groups.update(async (gr) => { out = await fn(gr); return out.groups.length ? out : store.groups.unchanged; }); return out; } });
   const chatOf = (cid) => { const s = sessionOf(cid); return s && s.webuiId ? sessionAt(s.webuiId) : null; };

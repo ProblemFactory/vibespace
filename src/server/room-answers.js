@@ -18,19 +18,20 @@
  * A TURN THAT IS CUT SHORT: its program ended with it, and no record says so (src/server/conversation-deliver.js onProcessGone). Its lines are written as stopped. No later turn's words answer those, but the turn's that the hub's own «continue» began.
  * AN END THAT CAME FIRST. A short turn is over before the hub has written down that its agent took the line in: at its end nothing is owed yet. So the last end of each chat is kept, and asked once more when a line is written as taken in from
  * before it (`takenLate`). What was settled by then is on the row, so nobody is answered twice; and a room that hears of that end after another had its words does not get them as well (`used`).
- * WHAT THE PERSON SAYS TO THAT MEMBER ALONE stands in its chat, and its answer too; that one came is news in the small room of the two all the same (`talkSaid`, the rule: src/team-room.js isNews).
+ * WHAT THE PERSON SAYS TO THAT MEMBER ALONE stands in its chat, and its answer too; that one came is news in the small room of the two all the same (`talkSaid`, the rule: src/team-room.js isNews). So is what it marked for them at the end of a turn that somebody else began (src/to-user.js), where it may speak to them unasked.
  */
 const OWED = require('../room-owed.js');
-const { lastTurn, typedOn } = require('../private-room.js');
-const { isNews } = require('../team-room.js');
+const { lastTurn, lastMarked, typedOn } = require('../private-room.js');
+const { isNews, newsOf } = require('../team-room.js');
 const { endFacts } = require('./turn-facts.js');
+const BEGINS = require('./prompt-begins.js');
 const { capsOf } = require('../backend-caps.js');
 const ENDS_MAX = 1000;   // chats whose last end is kept
 
-/** `groups()`: all there are · `update(fn)`: the one write of their store · `append(group, line)`: the log's one writer, inside that write · `changed(group ids, lines)`: the pages are told · `held(run)`: true where the store is unread now, and `run` is called once it reads · `aloneOf(cid)`: the group where that member of a team reports to the person alone | null */
-function create({ groups, update, append, aloneOf = () => null, changed = () => {}, held = () => false, now = () => Date.now(), textMax = 16 * 1024, warn = () => {} } = {}) {
+/** `groups()`: all there are · `update(fn)`: the one write of their store · `append(group, line)`: the log's one writer, inside that write · `changed(group ids, lines)`: the pages are told · `held(run)`: true where the store is unread now, and `run` is called once it reads · `aloneOf(cid)`: the group where that member of a team reports to the person alone | null · `speaks(cid)`: may it speak to them unasked? null: nobody can say now */
+function create({ groups, update, append, aloneOf = () => null, speaks = () => null, changed = () => {}, held = () => false, now = () => Date.now(), textMax = 16 * 1024, warn = () => {} } = {}) {
   const began = now(), ends = new Map(), turns = new Map(), ranWell = (rec, reason) => require('./boot-restore.js').turnRan(rec, { _promptStopReason: reason });   // conversation id -> its last end · -> what is being written of it
-  const listOf = (session) => (session && session._normalizer && session._normalizer.messages) || null, inputOf = (session) => Number(session && session._userInputAt) || 0;
+  const listOf = BEGINS.listOf, inputOf = (session) => Number(session && session._userInputAt) || 0;
   const old = (rows) => rows.some((r) => OWED.owed(r.m).some((x) => x.took < began));
   /** for the turn that runs now: did the person write in that chat itself? null: nobody knows */
   const typedBy = (cid, input) => { const e = ends.get(cid); return e ? e.carried || input > e.at : input > 0 ? true : null; };
@@ -61,13 +62,13 @@ function create({ groups, update, append, aloneOf = () => null, changed = () => 
     ends.delete(cid); ends.set(cid, end); if (ends.size > ENDS_MAX) ends.delete(ends.keys().next().value);
     const settled = inTurn(cid, () => settleBy(cid, session, end)); if (!how || how === 'failed') inTurn(cid, () => talkSaid(cid, session, at)); return settled;
   }
-  /** …and where the person began it in that chat: its last words are news in the room of the two. Asked behind what it owed, for a report of that turn stands there by then */
+  /** …and where the person began it in that chat, or its agent marked its last words for them: those are news in the room of the two. Asked behind what it owed, for a report of that turn stands there by then */
   async function talkSaid(cid, session, at) {
     const room = aloneOf(cid); if (!room) return null;
     if (session && session._rebuildPromise) try { await session._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-    const turn = lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
-    if (!isNews(room, turn)) return null;
-    return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = { at, of: turn.said.at }; return wrote([g.id]); });
+    const marked = lastMarked(listOf(session), { until: at }), turn = marked || lastTurn(listOf(session), { until: at, late: capsOf((session && session.backend) || 'claude').peerDelivery === 'cli-inbox' });   // (by now the next turn may have begun)
+    if (!isNews(room, turn) || (marked && speaks(cid) === false)) return null;
+    return update((gr) => { const g = gr.groups[room.id]; if (!g || g.archivedAt || !isNews(g, turn)) return wrote([]); g.said = newsOf(g, turn, at, (gr.ownerRead && Number(gr.ownerRead[g.id])) || 0); return wrote([g.id]); });
   }
   /** its program ended: a turn that ran by then gives no answer any more */
   const gone = (cid, session) => turnEnded(cid, session, null, { at: now(), gone: true });

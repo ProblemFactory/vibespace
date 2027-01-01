@@ -546,6 +546,7 @@
 .chat-browser-session .chat-vs-notice-head svg { flex: 0 0 auto; }
 .chat-browser-session-note { font-size: 11px; margin-top: 4px; }
 .chat-cut-off { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+.chat-to-user { display: none; } .is-of-team .chat-to-user { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 2px; }   /* words that the agent marked for the person (src/to-user.js): outside a team nobody has a talk that shows them */
 .chat-browser-session-actions { display: flex; gap: 6px; margin-top: 6px; }
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-browser-session-replay { min-height: 44px; padding: 6px 14px; font-size: 12px; } }
 /* lane browser-propose (2026-09-30): the agent's PROPOSAL card — what Approve runs, word for word; ONE primary Approve + a quiet Reject */

@@ -12,19 +12,23 @@ const SAID = require('../talk-said.js');
 const { turnOf, turnKnown } = require('./turn-facts.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { OWNER } = require('../channel-groups.js');
+const BEGINS = require('./prompt-begins.js');
 
 const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
- *  `heldNow(key)`: is that conversation on hold in its team · `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
-function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, heldNow = (key) => require('./member-holds.js').heldNow(null, key), now = () => Date.now(), later = setTimeout, warn = () => {} }) {
+ *  `speaks(team, cid)`: may that one speak to the person unasked? null: nobody can say now · `heldNow(key)`: is that conversation on hold in its team · `teamOf(cid)` · `privateRooms` · `cidOf(session)`: the conversation a chat is */
+function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms, cidOf, speaks = () => null, heldNow = (key) => require('./member-holds.js').heldNow(null, key), now = () => Date.now(), later = setTimeout, warn = () => {} }) {
   const rooms = (team) => (talksOf(team) || {}).ones || null, looks = new Map(), quiet = new Map(), folds = new WeakMap(), due = new Map(), sends = new Map(), born = now().toString(36); let made = 0;   // team → the sockets that look at it · session → its fold · session → its timer · team → what went to several
+
+  /** WHAT ONE MARKED FOR THE PERSON THAT MAY NOT SPEAK TO THEM UNASKED (src/to-user.js) is told as whatever else it says last in such a turn. Of one that is put away nobody can say what it might do then */
+  const allowed = (team, r, turns) => (turns.some((t) => t.said && t.said.to) && !r.archived && speaks(team, r.cid) === false ? turns.map((t) => (t.said && t.said.to ? { ...t, said: { ...t.said, to: undefined } } : t)) : turns);
 
   // ── the running fold of a chat ──
   function foldOf(session) {
     const n = session._normalizer, list = n.messages, whole = session._historyLoaded === true, had = folds.get(session), same = !!had && had.n === n && had.list === list && had.whole === whole; if (same && had.fold.n === cardsOf(n)) return had.fold;
-    const from = SAID.startOf(list, list.length - FOLD_MAX), fold = SAID.of(from ? list.slice(from) : list, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}` }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
+    const from = SAID.startOf(list, list.length - FOLD_MAX), seen = BEGINS.listOf(session), fold = SAID.of(from ? seen.slice(from) : seen, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}` }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
   }
   const srcOf = (session) => { foldOf(session); return folds.get(session).src; };   // under which names its turns go: another list has other cards, and a page that holds the former ones asks for them again
   /** THE NEWEST TURNS, for whoever looks: the last ones that run or ran, and each word that waits. Of a list that holds only what came since the hub began, a turn that was running then has no beginning: it is left out (`head`) */
@@ -69,7 +73,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
       if (listed(s)) nowOf(s, foldOf(s));   // (one that rests has its last turn over BEFORE it is read out: at the first look nothing has said so yet, and the page would wait for the end of it)
       const p = await privateRooms.said({ group: r.id, before, limit, by, press, foldOf }); if (!p) continue; const f = listed(s) ? foldOf(s) : null, n = f && nowOf(s, f), blind = !!s && !turnKnown(s), on = blind || (!!f && !before && loaded(s) && runsOn(s, f, n.works)), turns = (f && !before && !loaded(s) ? overFile(s, f, n.works, p.turns) : p.turns).map(({ noEnd, ...t }) => (noEnd && on ? { ...t, until: null } : t));   // (`blind`: one in a terminal, whose turn nobody can see. Of its last one it is not said that it ended)
       if (r.archived && !before && !p.more && !p.unread && !turns.some((t) => t.mine || t.report || t.asked)) quiet.set(r.key, r.archived);   // (an archived one changes no more: whoever never said a word with the person is read once, and named to no page again. `quiet`: by when it was archived)
-      parts.push({ key: r.key, room: r.id, turns, more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
+      parts.push({ key: r.key, room: r.id, turns: allowed(team, r, turns), more: p.more, ...(r.lead ? await postsOf(team, p.more && p.turns.length ? p.turns[0].at : -Infinity, before) : {}), ...(p.unread ? { unread: p.unread } : {}), ...(f ? { src: srcOf(s), ...n } : { works: false, now: { does: 'rests', since: p.turns.length ? p.turns[p.turns.length - 1].until : null } }) });
     }
     return { ok: true, parts, sends: sends.get(team) || [], ...(rest.length ? { rest } : {}), ...(away.length ? { away: away.reverse() } : {}) };
   }
@@ -81,12 +85,12 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   function heard(id, session, op) {
     if (!looks.size || !listed(session)) return; const cid = cidOf(session), team = cid && teamOf(cid); if (!team || !looks.has(team)) return;
     const had = folds.get(session); if (had && op && had.n === session._normalizer && had.list === had.n.messages) {
-      if (op.op === 'create') { if (op.at === undefined && had.fold.n === cardsOf(had.n) - 1) SAID.take(had.fold, op.message); }   // (one laid between two others: the fold is made anew, for its count does not fit)
+      if (op.op === 'create') { if (op.at === undefined && had.fold.n === cardsOf(had.n) - 1) SAID.take(had.fold, BEGINS.cardOf(session, op.message)); }   // (one laid between two others: the fold is made anew, for its count does not fit)
       else if (op.op === 'edit') { const c = had.n.messageIndex?.get(op.id); if (c && c.role === 'user') had.fold.n = -1; else if (c) SAID.mend(had.fold, c); } else if (op.op === 'move') had.fold.n = -1; else if (op.op === 'meta' && op.subtype === 'rewound') folds.delete(session);   // (a person's card that changed: it was read, taken back, run by itself. The fold is made anew under the same names)
     }
     if (!due.has(session)) { const t = later(() => { due.delete(session); try { told(session, team, cid); } catch (e) { warn(`[team-said] a new word was not told (${(e && (e.code || e.name)) || 'an error'})`); } }, TELL_MS); t?.unref?.(); due.set(session, t); }
   }
-  function told(session, team, cid) { const r = (rooms(team) || []).find((x) => x.cid === cid); if (!r || !listed(session)) return; const src = srcOf(session), f = foldOf(session), n = nowOf(session, f), head = headOf(session, f), e = folds.get(session), anew = !n.works && head.length > 0 && (!e.anew || head.includes(f.turns.filter((t) => !t.apart).pop())); if (anew) e.anew = true; tell(team, { type: 'talk-said', key: r.key, src, turns: tailOf(session, f), ...n, ...(anew ? { anew } : {}) }); }   // (`anew`: how that one ended stands in its file)
+  function told(session, team, cid) { const r = (rooms(team) || []).find((x) => x.cid === cid); if (!r || !listed(session)) return; const src = srcOf(session), f = foldOf(session), n = nowOf(session, f), head = headOf(session, f), e = folds.get(session), anew = !n.works && head.length > 0 && (!e.anew || head.includes(f.turns.filter((t) => !t.apart).pop())); if (anew) e.anew = true; tell(team, { type: 'talk-said', key: r.key, src, turns: allowed(team, r, tailOf(session, f)), ...n, ...(anew ? { anew } : {}) }); }   // (`anew`: how that one ended stands in its file)
 
   /** …a picture of the person's in it */
   async function picture({ team, key, card = null, line = null, n = 0, by = null }) { const r = (rooms(team) || []).find((x) => x.key === key); return r ? privateRooms.pictureOf({ group: r.id, card, line, n, by }) : null; }

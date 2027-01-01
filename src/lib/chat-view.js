@@ -14,7 +14,7 @@ import { stripAnsi } from './highlight.js';
 import { ChatMinimap } from './chat-minimap.js';
 import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
 import { ChatSearch } from './chat-search.js';
-import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded } from './chat-renderers.js';
+import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded, toUserHtml } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
 import { wrapperWords, activityWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
@@ -35,6 +35,7 @@ const MOVED_PRESS_ROWS = '.chat-channel-touch, .chat-peer-name';
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
 import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
+import { readMark, mayBe } from '../to-user.js';
 import { lettersOnto } from '../letters.js';   // PURE (row B-f955): letters more on an open card
 import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation (src/server/history-floor.js)
 import { COPY_STANDS, COPY_ASK_MS } from './history-reask.js';   // B-1309 step A: a window drawn from a copy that stands still
@@ -7365,7 +7366,7 @@ class ChatView {
     if (!msg || !oldEl || msg.status !== 'streaming') return;
     const textDiv = oldEl.querySelector('.chat-text');
     if (textDiv && msg.content[0]?.type === 'text') {
-      textDiv.innerHTML = this._renderers.renderMarkdown(stripAnsi(msg.content[0].text), { vsLinks: true, streaming: true });   // the assistant text's streaming frame: the option on, as its block
+      const own = stripAnsi(msg.content[0].text), said = mayBe(own) ? { text: '' } : readMark(own); if (said.marked && !oldEl.querySelector('.chat-to-user')) textDiv.insertAdjacentHTML('beforebegin', toUserHtml()); textDiv.innerHTML = this._renderers.renderMarkdown(said.text, { vsLinks: true, streaming: true });   // the assistant text's streaming frame: the option on, as its block
       this._renderers.addDiagrams(textDiv); // lane chat-mermaid: a fence closed mid-stream draws (from the cache on every later frame)
     } else if (msg.content[0]?.type === 'thinking') {
       const summaryEl = oldEl.querySelector('.chat-thinking-label') || oldEl.querySelector('.chat-thinking summary'); // the label alone: the summary also holds the Copy door (lane think-tools-phone)

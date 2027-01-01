@@ -226,11 +226,8 @@ const GROUP_REPORT_BUDGET = 4096;
  *  machine turn this only picks the WORDS of the echo guard — the report's head
  *  says once that these arrived while the agent handled something else, to be
  *  answered each in its own group (src/server/groups-engine.js ASIDE_LINE). */
-function turnIsUserInitiated(s) {
-  const u = Number(s && s._userInputAt) || 0;
-  const m = Number(s && s._machineInputAt) || 0;
-  return !(m > u);
-}
+const beganBy = (s, req = null) => require('./server/prompt-begins.js').whoBegan(s, req, { conv: s && req ? addressableId(s) : null });
+function turnIsUserInitiated(s, req = null) { return beganBy(s, req) === 'person'; }   // (a turn that the program began by itself: its hook says which prompt it has)
 /** THE PEER ASK (B-ea39, 主开发 r10064 Road A) — the ONE place prompt-context judges which road an ask takes. A wrapper that
  *  fetches the context itself because its harness declares no hook (data/bin/agy-wrapper.js, data/bin/acp-wrapper.js) asks
  *  with ?turn=peer for a turn nobody typed: a peer's frame, a delivered notification. That answer composes ONLY what waits
@@ -238,7 +235,8 @@ function turnIsUserInitiated(s) {
  *  stash-handover summaryFor) — under the same caps and the same confirm, the repeat line included. Nothing else is
  *  composed, consumed or staged for it: no per-turn reminder or extra, no preamble, no status notice, no task-context
  *  delta or mark, no intro, no jobs update, no cwd notice — those ride the next typed turn exactly as before. Nothing
- *  waiting ⇒ an empty answer (the wrapper adds no prefix: the turn's text is the release's). Its unconfirmed answer is its
+ *  waiting ⇒ an empty answer (the wrapper adds no prefix: the turn's text is the release's), but for whoever may speak to the person in
+ *  a team: the one line on how, which every turn that nobody typed has (src/team-told.js reminder). Its unconfirmed answer is its
  *  OWN route's (turn-carry law B: 'PeerTurn'), so it never drops a typed turn's unconfirmed one. Any other value of the
  *  parameter, or none, is the typed road, as before. */
 function peerAskOf(req) { return !!(req && req.query) && req.query.turn === 'peer'; }
@@ -808,10 +806,11 @@ function resolveAgentGroup(hit, req, res, { writes = false } = {}) {
 // toggle is stored under the backend:backendSessionId form.
 /** row B-5418: WHAT IS TO BE TOLD OF ITS PLACE IN A TEAM now → { mark, text } | null: nothing. `anew`: its program starts and holds nothing of what it was told; else only where the place became another one. The groups' own switches do
  *  not reach it: whoever leads and does not know it leads nobody */
-function teamPlace(s, id, anew = false) {
+function placeNow(s, id) {
   let p = null; try { p = require('./server/conversation-ops.js').teamTold(s, id); } catch (e) { console.warn(`[inject] ${id}: its place in a team was not told (${(e && e.code) || 'an error'}): asked again at its next turn`); }
-  return p && (p.mark !== (s._teamTold || '') || (anew && p.mark)) ? p : null;
+  return p;
 }
+const teamPlace = (s, anew, p) => (p && (p.mark !== (s._teamTold || '') || (anew && p.mark)) ? p : null);
 const MANAGER_UNKNOWN = 'whether this session is a Group manager is not known yet — the conversation list could not be read (nothing is written over it); ask again once it is read';
 function isManagerSession(key) {
   if (!serverSetting('agents.allowGroupManagement')) return false;
@@ -965,7 +964,7 @@ app.get('/api/agent/task-context', function taskContextRoute(req, res) { inTurn(
     // context's too) and it rides at the head, before the drains — no cap cuts it, and it cuts nothing
     let dl = '';
     try { if (deliver && !start) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
-    const place = start ? null : teamPlace(s, id, true); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: whom it works for, or whom it leads, at EVERY start of its program (a compaction drops it): at the head beside the drop line, its room held with it
+    const place = start ? null : teamPlace(s, true, placeNow(s, id)); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: whom it works for, or whom it leads, at EVERY start of its program (a compaction drops it): at the head beside the drop line, its room held with it
     const dlRoom = dl ? B(dl) + 2 : 0;
     // r7: a once-per-session teaching rides only when it fits WHOLE beside what is committed (the pending preamble
     // rides above it) — else it waits for the first prompt-context and is NOT stamped seen
@@ -1126,7 +1125,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     tasks.tellTo?.(key);   // row B-5418: from here on a team's table is what this member is told of it
     // lane report-mark-on-ack: every mark this answer would move is STAGED (carry.stage) and moves when the caller confirms the
     // turn carried it (TC.CONFIRM_ROUTE) — a previous answer never confirmed is dropped here, said in the journal, and composed again
-    const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
+    const carry = openCarry(s, { owner: key, route: waitingOnly ? 'PeerTurn' : 'UserPromptSubmit', turn: turnIsUserInitiated(s, req) ? 'person' : 'machine', confirm: TC.confirmable(req), sent: TC.sentAt(req), store: carryOutstanding });
     const parts = [];
     // Recreated-cwd safety notice (B-7812, user-mandated defense): a resume
     // whose working directory was DELETED got it recreated EMPTY on explicit
@@ -1141,7 +1140,9 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
     // r10175 (3): a drop at the stash's cap — ONE line at the HEAD, among the heads: parts.join counts it in every fit and drain below
     let dl = '';
     try { if (deliver) dl = dropLineFor(deliver, waitsUnder(s, id, jobsCaller(s, id).conversationId), carry); } catch { dl = ''; }
-    const place = waitingOnly ? null : teamPlace(s, id); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
+    const now = placeNow(s, id), place = waitingOnly ? null : teamPlace(s, false, now); if (place) { dl = dl ? `${dl}\n\n${place.text}` : place.text; carry.stage('team-place', () => { s._teamTold = place.mark; }); }   // row B-5418: its place in a team is another one than it was told
+    // HOW TO SPEAK TO THE PERSON, in one line with every turn that they did not begin (the owner, 2027-01-01), for whoever may do it unasked. At the head, whose room is held before anything else is weighed: no cap cuts it. Not beside its place, which says it whole, and not with words that go into a turn that runs
+    if (now && now.speaks && !place && (waitingOnly || (['hub', 'own'].includes(beganBy(s, req)) && !(hookOriginated(req) && require('./server/prompt-begins.js').intoTurn(s))))) { const line = require('./team-told.js').reminder({ terminal: s.mode === 'terminal' }); dl = dl ? `${dl}\n\n${line}` : line; }
     if (dl) parts.unshift(dl);
     const toolFlags = toolsFor(s, id);   // lane channels-teach: + `channels` (the session's reach), asked once per call
     const groups = tasks.groupsForSession({ sessionKey: key, cwd: s.cwd, hostId: s.host || null, initialGroupId: s._initialGroupId, initialGroupIds: s._initialGroupIds });
@@ -1196,7 +1197,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
         ge.turnBegan?.(myCid);   // B-0ec4: on its way from here is what THIS report holds — also when no room is left for one
         // verify r1: a re-delivery's cut pointer keeps its room (CUT_PTR_MAX)
         const room = Math.min(GROUP_REPORT_BUDGET, INLINE_CAP - INLINE_TAIL_MARGIN - committed() - (injectGroups.length ? CUT_PTR_MAX + 4 : 0));
-        rep = room >= 400 ? ge.reportsForTurn(myCid, { budget: room, aside: !turnIsUserInitiated(s) }) : { text: '', marks: [] };
+        rep = room >= 400 ? ge.reportsForTurn(myCid, { budget: room, aside: !turnIsUserInitiated(s, req) }) : { text: '', marks: [] };
         if (rep.marks.length) { const { marks } = rep; reportUnsent = () => ge.reportsNotSent?.(myCid, marks); }
         if (rep.text) tailHeld += B(rep.text) + 2;
         else if (room < 400) console.log(`[groups] ${key}: the next-turn group reports wait for the next prompt — ${room} B left under the inline cap`);

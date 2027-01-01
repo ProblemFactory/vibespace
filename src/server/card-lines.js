@@ -491,6 +491,7 @@ const SESSION_NO_CARD = [
   ["_pressedBy", "the sign-in handle of the person whose press opened it, or none"],
   ["_prevGoal", "objective text"],
   ["_promptStopReason", "a stop reason word"],
+  ["_prompted", "times, and lengths and digests of prompts"],
   ["_ptyOpenedAt", "a time in ms"],
   ["_purpose", "a word, sign-in or install:<program>"],
   ["_putbackBelt", "versions and draft prefixes"],

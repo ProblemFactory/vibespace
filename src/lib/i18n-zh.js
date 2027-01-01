@@ -21732,6 +21732,8 @@ export default {
   "Waits for you": "在等你",
   "At rest": "休息",
   "{n} steps": "{n} 步",
+  "What it did": "看它做了什么",
+  "To you": "给你的",
   "The whole of it": "全部过程",
   "Show everything that was done for it": "看为这个回答做的全部过程",
   "to {n} of them": "发给 {n} 个人",

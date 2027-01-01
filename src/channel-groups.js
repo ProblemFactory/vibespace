@@ -371,7 +371,7 @@ function validateGroup(g) {
   if (!(g.person === undefined || (typeof g.person === 'boolean' && !g.team))) return err('bad-request', 'person says whether the user is in a group that a team made among itself');
   if (!(g.of === undefined || (typeof g.of === 'string' && g.of && (typeof g.person === 'boolean' || outNow(g))))) return err('bad-request', 'of is the id of the Task Group whose members made this group among themselves');
   if (!(g.alone === undefined || (typeof g.alone === 'string' && g.alone && !g.team && !g.pair && g.person === undefined && Array.isArray(g.members) && g.members.length === 1 && Number.isFinite(g.since)))) return err('bad-request', 'alone is the id of a Task Group, one member alone is in such a group, and since says from when on');
-  if (!(g.said === undefined || (g.alone && g.said && Number.isFinite(g.said.at) && Number.isFinite(g.said.of) && (g.said.seen === undefined || g.said.seen === true)))) return err('bad-request', 'said is when the last turn of the talk with that one ended, and which words of it');
+  if (!(g.said === undefined || (g.alone && g.said && Number.isFinite(g.said.at) && Number.isFinite(g.said.of) && (g.said.seen === undefined || g.said.seen === true) && (g.said.n === undefined || (Number.isInteger(g.said.n) && g.said.n > 1))))) return err('bad-request', 'said is when the last turn of the talk with that one ended, which words of it, and how many such are new');
   if (!Array.isArray(g.members) || (g.members.length > MEMBER_MAX && !g.team)) return err('too-many-members', `a group holds at most ${MEMBER_MAX} members`);
   const seen = new Set();
   for (const m of g.members) {

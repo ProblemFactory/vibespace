@@ -153,10 +153,26 @@ vibespace-team take "Web page" manage:end --over "Prices"
 
 **The person reads what is said, not what is done.** One talk shows what the person wrote, to whichever of you, and the LAST WORDS
 of each turn they began; so say there what came of it, whole and in plain words, for nothing you wrote on the way stands beside it. The last
-words of a turn they did not begin are folded into one line, «Progress». Commands, tool calls and your messages to each other are not
-in it. The person names whom they write to; a message to all of you begins with @ and a word for everybody: answer that in one or
-two lines, and only if it asks something of you. What you say to each other they can read in a place of its own, under
-«Among the members». For what they did not ask you for there is `report`:
+words of a turn they did not begin are folded into one line, «Progress», which says how many they are and nothing more. Commands, tool
+calls and your messages to each other are not in it. The person names whom they write to; a message to all of you begins with @ and a
+word for everybody: answer that in one or two lines, and only if it asks something of you. What you say to each other they can read in
+a place of its own, under «Among the members».
+
+**To say something in a turn they did not begin**, mark your last message: its first line is `<!-- to-user -->`, alone, and nothing of
+that line is shown. It then stands in the talk as an answer does, at its hour, and is marked as new.
+
+```
+<!-- to-user -->
+The build is red since last night: the sign-in test. I am looking, and you hear from me by ten.
+```
+
+- Use it for what they asked you to tell them later, for what came of a thing that took its time, and for bad news. First what you are
+  doing and later what came of it are two messages, and that is right. A step is none, nor is what goes between members.
+- What you need an answer to goes by `vibespace-ask`: words in a talk are easily passed over, a question is not.
+- Only the last message of a turn counts, and only where the mark is its first line: in a quote or a block of code it is a word like any other.
+- In the middle of a turn, with a file, in a terminal: `report user`, which shows the same.
+
+For all of you, for a file, or in the middle of a turn there is `report`:
 
 ```
 vibespace-team report team "The page is up. The prices wait for your word on one thing."
@@ -175,7 +191,7 @@ vibespace-team report g-1a2b3c4d --text-file notes.md --file out/preview.png
   marked as such, and only where one place waited for you. A turn that was stopped, failed or said nothing leaves the line open:
   then only an answer of your own closes it, and no later turn's last words go there. In a terminal nothing goes there by itself:
   answer with `report`.
-- **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it a line in the whole team's
+- **To speak first is a right.** The lead has it; a member has it where `show` says so. Without it your mark is not heard, and a line in the whole team's
   room that names no member is refused (`no_right`): tell your lead, or name whom it is for with @ (`vibespace-msg send`).
 
 ## Reading back what was said

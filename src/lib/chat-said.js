@@ -1,20 +1,23 @@
-// THE TALK IN A CHAT'S WINDOW (the owner, 2026-12-31: «focus在需求对话本身而不用看具体的执行过程»): in the place of the chat's own list, above its own box, stands what was said: the person's words, the answers, the questions to the person, and what is handed to them. What was told unasked is one
-// quiet line, what was done is a small sign at the answer, and the chat's own list («the whole process») is one press away. Whose words: of one conversation, or of a whole team (./team-said.js holds them; PURE ../talk-said.js says which lines there are).
+// THE TALK IN A CHAT'S WINDOW (the owner, 2026-12-31: «focus在需求对话本身而不用看具体的执行过程»): in the place of the chat's own list, above its own box, stands what was said: the person's words, the answers, what an agent says to them by itself (../to-user.js), the questions to the person, and what is handed to them, a picture as itself. What was told unasked is one
+// quiet line with their number and none of their words (of five people who read a sample three took the words in it for news), what was done is a small sign at the answer, and the chat's own list («the whole process») is one press away. Whose words: of one conversation, or of a whole team (./team-said.js holds them; PURE ../talk-said.js says which lines there are).
 import { el, btn, icon, fileIcon } from './channel-chrome.js';
 import { showContextMenu, showImageOverlay, showToast } from './utils.js';
 import { clockOf, dateOf } from './page-time.js';
 import { inboxModel } from './user-todos-actions.js';
 import { t } from './i18n.js';
-import { linesOf, firstLine, nowOf, onItsWay, requestOf, withSends } from '../talk-said.js';
+import { linesOf, firstLine, isFor, nowOf, onItsWay, requestOf, withSends } from '../talk-said.js';
 import { helperAskHead } from '../helper-ask.js';
 import { rowWords } from './notice-words.js';
 import { requestPre } from './chat-renderers.js';
 import { needsOf, recordsOf } from '../foryou-actions.js';
 import { notLookedWords } from './reader-words.js';
+import { CHAT_PICTURES_MAX, mdImageUrl, pictureEnding } from './md-images.js';
 
 const AT_END = 48, TICK_MS = 1000, MANY_CUT = 160;
 /** so long, as a person says it */
 export function longOf(ms) { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? t('{n} sec', { n: s }) : s < 3600 ? t('{n} min', { n: Math.round(s / 60) }) : t('{h} h {m} min', { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) }); }
+/** how long a turn took */
+const tookOf = (turn) => { const ms = (turn.until || turn.seen || 0) - turn.at; return ms >= 1000 ? longOf(ms) : ''; };
 /** what one of them does now, in words */
 export const doesWords = (n) => ({ writes: t('Writing the answer'), thinks: t('Thinking'), runs: t('Running a command'), works: t('Working'), helpers: t('Waiting for its helpers'), you: t('Waits for you'), rests: t('At rest') }[n && n.does] || '');
 const dayOf = (at) => new Date(at).toDateString();
@@ -48,9 +51,12 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   /** what these words are about, over them: its first line, and all of it at a press */
   const quote = (id, text) => { const q = el('button', 'chat-said-quote'), set = () => { const is = open.has(id); q.setAttribute('aria-expanded', String(is)); q.textContent = is ? text : firstLine(text, 90); }; q.type = 'button'; q.onclick = () => { if (open.has(id)) open.delete(id); else open.add(id); set(); }; set(); return q; };
   const pictures = (line, key) => { const row = el('div', 'chat-said-pics'); for (let n = 0; n < (line.pictures || 0); n++) { const i = document.createElement('img'); i.className = 'chat-img'; i.alt = ''; i.loading = 'lazy'; i.src = store.pictureOf(key, line, n); i.onerror = () => i.replaceWith(el('span', 'chat-said-none', t('This picture cannot be shown any more'))); row.appendChild(i); } return row; };
-  /** what was done for it: small, and the press that shows all of it */
-  const done = (turn) => { const ms = (turn.until || turn.seen) - turn.at, b = btn('', () => whole(turn), 'chat-said-done'); b.textContent = [turn.steps ? t('{n} steps', { n: turn.steps }) : '', ms >= 1000 ? longOf(ms) : ''].filter(Boolean).join(' · ') || t('The whole of it'); b.title = t('Show everything that was done for it'); return b; };
-  const hands = (turn) => { const row = el('div', 'chat-said-hands'); for (const f of turn.hands || []) { const b = btn('', () => view._openArtifact?.(f, { pressed: true }), 'chat-said-file'); b.append(fileIcon(f.name || '', 16), el('span', '', f.name || f.title || '')); b.title = f.path || ''; row.appendChild(b); } return row; };
+  /** what was done for it: small, and the press that shows all of it, where its steps and its time stand */
+  const done = (turn) => { const b = btn('', () => whole(turn), 'chat-said-done'); b.textContent = t('What it did'); b.title = t('Show everything that was done for it'); return b; };
+  const hands = (turn) => { const all = turn.hands || [], seen = all.filter((f) => pictureEnding(f.path)).slice(0, CHAT_PICTURES_MAX), box = el('div'); if (seen.length) box.appendChild(shown(seen)); if (all.length > seen.length) box.appendChild(files(all.filter((f) => !seen.includes(f)))); return box; };
+  /** …a picture as itself. One that cannot be read is the file that it is */
+  const shown = (l) => { const row = el('div', 'chat-said-pics'); for (const f of l) { const i = document.createElement('img'); i.className = 'chat-img'; i.alt = i.title = f.name || ''; i.loading = 'lazy'; i.onerror = () => i.replaceWith(files([f])); i.src = mdImageUrl(f.path, f.host || ''); row.appendChild(i); } return row; };
+  const files = (l) => { const row = el('div', 'chat-said-hands'); for (const f of l) { const b = btn('', () => view._openArtifact?.(f, { pressed: true }), 'chat-said-file'); b.append(fileIcon(f.name || '', 16), el('span', '', f.name || f.title || '')); b.title = f.path || ''; row.appendChild(b); } return row; };
   const toWords = (to) => (to && !(to.length === 1 && to[0] === lead) ? (to.length > 2 ? t('to {n} of them', { n: to.length }) : t('to {names}', { names: to.map(nameOf).join(t(', ')) })) : '');
 
   /** THE CARD OF A PROGRAM THAT STANDS STILL: the chat's own card, its presses and its form (./chat-renderers.js), sent to the chat it is of; what else its step holds is a press away */
@@ -94,13 +100,13 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
       const e = el('div', 'chat-said-ask'); if (x.ask.c) return cardOf(x.ask.c, x.at, e); const c = cards._create({ ...x.ask.e, fold: false }); e._card = c; e.appendChild(c); return e;
     },
     told(x) {
-      const e = el('div', 'chat-said-told'), newest = x.items[x.items.length - 1], n = el('b', '', t('Progress')), c = el('span', 'chat-said-n', t('{n} of them', { n: x.items.length }));
-      e.append(...fold(x.id, '', [icon('chevronRight', 12), n, c, whyWords(newest.turn) ? el('span', 'chat-said-cut chat-said-failed', firstLine(whyWords(newest.turn))) : el('span', 'chat-said-cut', firstLine(newest.text)), el('span', 'chat-said-at', clockOf(newest.at))], () => x.items.map((i) => { const one = el('div', 'chat-said-item'); const w = body(i.text); if (!who && i.turn.who !== lead) w.prepend(el('b', 'chat-said-by', nameOf(i.turn.who))); if (i.turn.hands && i.turn.hands.length) w.appendChild(hands(i.turn)); add(w, why(i.turn)); one.append(el('span', 'chat-said-at', clockOf(i.at)), w); return one; }))); return e;
+      const e = el('div', 'chat-said-told'), ended = whyWords(x.items[x.items.length - 1].turn), n = el('b', '', t('Progress')), c = el('span', 'chat-said-n', t('{n} of them', { n: x.items.length }));
+      e.append(...fold(x.id, '', [icon('chevronRight', 12), n, c, ...(ended ? [el('span', 'chat-said-cut chat-said-failed', firstLine(ended))] : [])], () => x.items.map((i) => { const one = el('div', 'chat-said-item'); const w = body(i.text); if (!who && i.turn.who !== lead) w.prepend(el('b', 'chat-said-by', nameOf(i.turn.who))); if (i.turn.hands && i.turn.hands.length) w.appendChild(hands(i.turn)); add(w, why(i.turn)); one.append(el('span', 'chat-said-at', clockOf(i.at)), w); return one; }))); return e;
     },
   };
   const sigOf = (x) => (x.k === 'typed' ? `${x.at} ${x.line.text.length} ${x.line.pictures || 0} ${(x.to || []).length} ${x.line.state || ''} ${x.line.cut ? 1 : ''}` : x.k === 'answer' ? JSON.stringify([x.said || x.turn.said, x.turn.until, x.turn.until ? x.turn.steps : 0, (x.turn.hands || []).length, x.turn.stopped, x.turn.failed]) : x.k === 'answers' ? JSON.stringify([x.items.map((u) => [u.who, u.said, u.until, u.failed]), x.of.to.map((k) => [(store.now(k) || {}).now?.does, unknown(k, x), (store.now(k) || {}).unread])]) : x.k === 'told' ? `${x.items.length} ${x.at} ${x.items[x.items.length - 1].text.length} ${x.items.map((i) => whyWords(i.turn).length).join()}` : x.ask.c ? x.ask.c.kind : JSON.stringify([x.ask.open, x.ask.e.item.status, x.ask.e.item.resolvedAt]));   // (…the card of a program that waits stays as it is, with what is typed in it, until the program goes on)
 
-  function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked))); const all = who ? turns : withSends(turns, store.sends()); return linesOf(all, asks(), { one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person is for them)
+  function lines() { const parts = keys().map((k) => [k, store.now(k)]).filter(([, p]) => p), turns = parts.flatMap(([k, p]) => (who || k === lead ? p.turns : p.turns.filter((u) => u.mine || u.report || u.asked || isFor(u)))); const all = who ? turns : withSends(turns, store.sends()); return linesOf(all, asks(), { one: !!who, ...(who ? {} : { posts: store.now(lead)?.posts, sent: onItsWay(all, store.sends(), Date.now()) }) }); }   // (everybody's: what a member says last in a turn nobody of the person's began is for the lead, and stands in that one's own row; what it reports to the person, or marks for them, is for them)
   function draw() {
     if (signal.aborted) return; const was = pinned, held = was ? null : [...list.children].find((e) => e._id && e.offsetTop + e.offsetHeight > list.offsetTop + list.scrollTop), off = held ? held.offsetTop - list.scrollTop : 0, xs = lines(), els = []; let day = null;   // (`held`: the line that a reader further up has at the top stays where it is, whatever is laid in above it)
     for (const x of xs) {
@@ -150,6 +156,7 @@ export function showTalk(what) { try { localStorage.setItem(SHOWS, what); } catc
 export const chatSaid = {
   /** `spec`: what saidIn takes, null: this window shows the chat's own list again, as every chat outside a team */
   talkOf(spec) {
+    this._container?.classList.toggle('is-of-team', !!spec);   // (chat.css: there the words that it marked for the person say so)
     this._talkEnd?.abort(); this._talkEnd = null; this._talk?.el.remove(); this._talk = null; this._talkBack?.remove(); this._talkBack = null; this._talkTold = spec?.changed || null; if (!spec) { this._talkShown('all'); return null; }
     const ctl = this._talkEnd = new AbortController(); this.winInfo?._listenerCtl?.signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal });
     this._talk = saidIn(this, { ...spec, app: this.app, signal: ctl.signal, whole: (turn) => (spec.elsewhere?.(turn) ? undefined : this.talkWhole(turn)) }); this._messageList.before(this._talk.el); onTalkShows((w) => { this._talkBack?.remove(); this._talkBack = null; this._talkShown(w); }, ctl.signal); this._talkShown(talkShows()); return this._talk;
@@ -166,7 +173,7 @@ export const chatSaid = {
   async _talkAsk(id) { if (!this.talkIsSaid()) return false; if (this._talk.toAsk(id)) return true; await this._talkAside(); return false; },
   /** ALL THAT WAS DONE FOR ONE ANSWER: the chat's own list, at the card where that turn begins, and the press that leads back over it */
   async talkWhole(turn) {
-    await this._talkAside([t('Everything done for this answer'), turn.steps ? t('{n} steps', { n: turn.steps }) : ''].filter(Boolean).join(' · '));
+    await this._talkAside([t('Everything done for this answer'), turn.steps ? t('{n} steps', { n: turn.steps }) : '', tookOf(turn)].filter(Boolean).join(' · '));
     // (a turn read from the file has its line there and no place in the list; a list that let go of one is asked by its time)
     let far = null; const older = () => (far = Number.isInteger(turn.line) ? this.jumpToFileMatch({ id: null, line: turn.line, ts: turn.at, file: '' }) : this._jumpToFileTime(turn.at, null)), land = (e) => { this._messageList.scrollTop = e.offsetTop - 6; e.classList.add('chat-ask-flash'); setTimeout(() => e.classList.remove('chat-ask-flash'), 1800); };
     const there = Number.isInteger(turn.idx) ? await this.jumpToIndex(turn.idx, { id: turn.id, land, older }) : null; if (!there && !far) await older();
