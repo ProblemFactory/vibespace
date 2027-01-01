@@ -16,7 +16,7 @@ const no = (code, why) => ({ ok: false, code, why });
  * @param {(id: string) => Promise<number|null>} o.weekOf   what its week holds, in list dollars; null: not learned
  * @param {(id: string) => object} o.accountWord   it in words · `nameOf(key)`: a conversation by its name
  */
-function create({ tasks, logOf = () => null, byUse = () => false, weekOf = async () => null, accountWord = (id) => ({ id }), nameOf = () => null, belt = (t, n) => String(t).slice(0, n), zone = () => 'UTC', now = () => Date.now(), waitMs = WAIT_MS, log = () => { } }) {
+function create({ tasks, logOf = () => null, byUse = () => false, weekOf = async () => null, accountWord = (id) => ({ id }), nameOf = () => null, belt = (t, n) => String(t).slice(0, n), zone = () => 'UTC', now = () => Date.now(), waitMs = WAIT_MS, onKnown = () => { }, log = () => { } }) {
   const kept = new Map(); let line = Promise.resolve();   // «team days» → { at, cells: a promise } · one walk at a time
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; };
   function cellsOf(tk, T, days) {
@@ -47,6 +47,13 @@ function create({ tasks, logOf = () => null, byUse = () => false, weekOf = async
     const tk = store(), L = logOf(), out = new Map(); if (!tk || !L || !tk.ledOf(T) || !since.size) return out; const whose = TEAMS.compile(teamsNow({ tasks: tk })), mine = TEAMS.rowOf(T), of = (row) => { const x = whose.at(String(row.sid), Number(row.ts) || 0); return !!x && x.row === mine; };
     const got = await L.spent({ since: Math.min(...since.values()), until: now(), by: ['cell'], only: (row) => since.has(row.acct) && Number(row.ts) >= since.get(row.acct) && of(row), cell: (row) => ({ key: row.acct, name: null }) }); for (const c of got.by.cell) out.set(c.key, c.usd); return out;
   }
-  return { used, usedIn, partOf };
+  /** each one's share of what the team used in these seven days, for its chart, which waits for nothing → { ones: { <key>: share }, labels: { <id>: share, with all below it } } | null: not counted yet, and `onKnown(T)` tells once it is */
+  const last = new Map();   // team → { at, cells }
+  function shares(T) {
+    const tk = store(), team = tk && tk.ledOf(T); if (!team) return null; const had = last.get(T); if (!had || now() - had.at >= KEEP_MS) { last.set(T, { at: now(), cells: had ? had.cells : null }); cellsOf(tk, T, 7).then(({ cells }) => { const first = !(last.get(T) || {}).cells; last.set(T, { at: now(), cells }); if (first) onKnown(T); }, () => { }); }
+    const cells = had && had.cells; if (!cells) return null; const tree = LAB.treeOf(team, tk.get(T).sessions || [], sameConversation), of = (by, path) => USED.usedBy(tree, cells, { by, path }), ones = Object.fromEntries(of('one', []).rows.map((r) => [r.id, r.share]));
+    return { ones, labels: Object.fromEntries((team.labels || []).filter((l) => !l.away).map((l) => [l.id, of('label', [{ kind: 'label', id: l.id }]).share])) };
+  }
+  return { used, usedIn, partOf, shares };
 }
 module.exports = { create, KEEP_MS };
