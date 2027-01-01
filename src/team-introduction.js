@@ -1,6 +1,6 @@
 'use strict';
 // WHAT THE LEAD OF A TEAM IS TOLD AS IT BEGINS TO LEAD, AND THE LEAD OF A LABEL (the owner's words of 2026-12-31: no label, no right and no shape of a team is set out by the product; «但是我们可以给组长注入合适的prompt让他了解可用的小组管理工具和sample usage»). PURE (CJS): the hub hands it over, the page shows the same.
-//   LEAD, LABEL: the text itself, a paragraph a row: [its heading | '', the words]; `<label>` is the name of the label. A row of examples is [heading, words, [[from where, lines]]]. THE EXAMPLES ARE OF OTHER TRADES and show the words of the tool, never a shape to copy: no label is proposed anywhere (scripts/test-team-tree.mjs).
+//   LEAD, LABEL, OPENS: the text itself, a paragraph a row: [its heading | '', the words]; `<label>` is the name of the label. A row of examples is [heading, words, [[from where, lines]]]. THE EXAMPLES ARE OF OTHER TRADES and show the words of the tool, never a shape to copy: no label is proposed anywhere (scripts/test-team-tree.mjs).
 //   READ: the same rows for whoever reads them on the page in another language. An agent is told the English ones alone. The examples are one text for all: they are typed as they stand.
 //   introduction(kind, { label, own }): the whole text. `own`: the person's own words for this team, last and called that.
 const EXAMPLES = Object.freeze([
@@ -25,6 +25,13 @@ const LABEL = Object.freeze([
   ['', 'How much money <label> may use, and how many of it are at work at once, is the word of whoever leads above you: share it out within. Its mode, models and effort you may make smaller for all in it, and put back up to what was given, no further.'],
   ['', '`vibespace-team show` says what waits for you, `help` has the verbs. What your conversations hand in is yours to judge, and wakes nobody: it lies there until you have a turn. What you hand in lies there for the one above. Tell that one with `say up "…"` what came of it and what stands in the way; what only the person can decide goes to `ask-user`.'],
   ['', 'Each request is paid with all the memory of whoever makes it: the ones you open, the ones you wake, your own looks. Read several things in one (`why 3,4,7`); what you want to know again is a `note`. `room` and `spent` show the money: work so that it lasts. Say why in one line when you give, change or end something: every right can be traced. If <label> no longer needs a lead, say so.'],
+]);
+/** …and of a member that may open others and leads nothing (主开发 r20096): an agent alone reads it, so there is no other language of it */
+const OPENS = Object.freeze([
+  ['', 'You may open new members in this team. Whom you open is yours to look after: you say what it is for, give it its work (`task give`), judge what it hands in (`task accept`, `task back`), and when that is over put it away (`archive`) or, without that right, say so to your own lead. It hears that its work comes from you, and it reports to you. You stay a member yourself, and your own work still comes from whoever gives it to you.'],
+  ['', 'Name it as one names a colleague, by a trade and what it looks after (Stock cook, Wig maker): the person reads it on the page of the team, and the first sentence of a task is its name there. You may write to anyone in the team, and read what came of any task (`why <n>`): that needs no right.'],
+  ['', '`vibespace-team show` says what waits for you, `help` has the verbs. What is handed in to you wakes nobody: it lies there until you have a turn. What you hand in lies there for your own lead. Tell that one with `say up "…"` what came of it and what stands in the way.'],
+  ['', 'Each request is paid with all the memory of whoever makes it: the ones you open, the ones you wake, your own looks. Read several things in one (`why 3,4,7`); what you want to know again is a `note`. `room` and `spent` show the money: work so that it lasts. Say why in one line when you give, change or end something: every right can be traced.'],
 ]);
 const READ = Object.freeze({
   zh: { lead: [
@@ -62,8 +69,8 @@ const READ = Object.freeze({
     ['', '一回の要求ごとに、その会話の記憶全部に対して払います。開いたもの、起こしたもの、あなた自身の確認も同じです。一度に複数を読み（`why 3,4,7`）、また知りたいことは `note` に。`room` と `spent` で残りが見えます。もつように働いてください。渡す、変える、終わらせるときは理由を一行で。どの権限も出どころをたどれます。「<label>」にリーダーが要らなくなったら、そう言ってください。'],
   ] },
 });
-/** the whole text for whoever begins to lead: `kind`: 'lead' | 'label' */
+/** the whole text for whoever begins to lead, or to open others: `kind`: 'lead' | 'label' | 'opens' */
 function introduction(kind, { label = '', own = '' } = {}) {
-  const rows = (kind === 'label' ? LABEL : LEAD).map(([head, words, uses]) => `${head ? `${head}. ` : ''}${words}${uses ? `\n${uses.map(([where, lines]) => `${where}:\n${lines.map((l) => `  ${l}`).join('\n')}`).join('\n')}` : ''}`).join('\n\n').split('<label>').join(label); return own.trim() ? `${rows}\n\nTHE USER'S OWN WORDS FOR THIS TEAM. ${own.trim()}` : rows;
+  const rows = (kind === 'label' ? LABEL : kind === 'opens' ? OPENS : LEAD).map(([head, words, uses]) => `${head ? `${head}. ` : ''}${words}${uses ? `\n${uses.map(([where, lines]) => `${where}:\n${lines.map((l) => `  ${l}`).join('\n')}`).join('\n')}` : ''}`).join('\n\n').split('<label>').join(label); return own.trim() ? `${rows}\n\nTHE USER'S OWN WORDS FOR THIS TEAM. ${own.trim()}` : rows;
 }
-module.exports = { LEAD, LABEL, READ, EXAMPLES, introduction };
+module.exports = { LEAD, LABEL, OPENS, READ, EXAMPLES, introduction };

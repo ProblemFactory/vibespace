@@ -6,7 +6,7 @@ place when your program starts, and again when it changed. `vibespace-team show`
 
 ## How to lead well
 
-For whoever leads, before the first member is opened. The commands follow below.
+For whoever leads, and for a member that may open others: whom you open is yours to lead. The commands follow below.
 
 - **When to open a member:** for a piece of work that goes on by itself for half an hour or more, or for an eye that has
   not made the thing. Never for one question or one command: do that yourself. As few as the work has independent parts.
@@ -179,7 +179,12 @@ vibespace-team take "Web page" manage:end --over "Prices"
   may be given on, and `take manage` all of it. You take back what you gave; the lead takes back anything.
 - Whether a right may be given on is said once for all of it: over some with `--pass` and over others without is refused
   (`pass_differs`), and the answer says how to go about it.
-- A member is told what it may do here at its next turn. Its rights end when it leaves the team or is put away.
+- A member is told what it may do here at its next turn, and is told as well when a right was taken. Its rights end when it leaves the
+  team or is put away.
+- **Whoever may open members looks after whom it opens**, with a label or without one: it is told how to lead them and what the person
+  allows, gives them their work and judges it. Whom it opened hears that its work comes from there and reports there; `say up` goes
+  there too. The lead of a label it stands under goes before. Once whoever opened it has left the team, is put away or may not open any
+  more, its work comes from whoever leads the team again. Questions to the person go to the lead as ever (`ask`).
 
 ## Tasks
 
@@ -475,7 +480,7 @@ ask again. You are told the answer, and open the member again when it is yes.
 
 ## Words
 
-- `say up "…"` goes to whoever leads next above you, and from the team's lead to the user. `say "<member>"` and `say "<label>"` write to one,
+- `say up "…"` goes to whoever gives you your work, and from the team's lead to the user. `say "<member>"` and `say "<label>"` write to one,
   or to all under a label. It is the message of `vibespace-msg send`, by the same road: read at the next turn there and free; `--wake` is
   a billed turn now. Everybody may write to everybody in the team.
 - `ask-user "…"` is for what only the user can decide, and `--wants` for what only the user gives (`at-once`, `money`, `billed`). Where you may

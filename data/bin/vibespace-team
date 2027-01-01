@@ -27,7 +27,7 @@ const USAGE = `usage: this conversation's team (the person says who leads it; vi
   vibespace-team open "<name>" --for "<one line: what it is for>" [--label "<label>" | none] [--task <n> | --say "<its first task>" | --say-file <path>]
         [--cwd <full path>] [--agent <program>] [--model <model>] [--effort <level>] [--mode <permission mode>] [--account <id>]
         what you do not say is as it is for you: your folder, your program, the model of the settings, a mode of at most yours
-  vibespace-team say up | <member> | <label> "<text>" [--wake]   to whoever leads next above you (of the team's lead that is the user), to one, or to all under a label; read at the next turn there, --wake is a billed turn now
+  vibespace-team say up | <member> | <label> "<text>" [--wake]   to whoever gives you your work (of the team's lead that is the user), to one, or to all under a label; read at the next turn there, --wake is a billed turn now
   vibespace-team ask-user "<question>" [--detail "…"] [--wants at-once | money | billed [--amount <n>] [--until <when>]]   what only the user can decide; who may not ask the user asks its lead by it
   vibespace-team note "<text>" | note --done <n>      words for yourself: show has them until they are done
   vibespace-team who [<member> | <label>]             who may do what there, and by what
@@ -181,6 +181,7 @@ function showWords(r) {
   const called = (key) => { const m = list(r.members).find((x) => x.key === key); return m ? `"${m.name}"` : key; }, others = (key) => list(r.members).filter((m) => m.role !== 'lead' && m.key !== key && m.key && !String(m.key).startsWith('webui:')).length;
   out.push(`you: ${r.you && r.you.role === 'lead' ? 'its lead' : 'a member'}${!may.length ? ', with no right over the others: ask its lead' : r.you.role === 'lead' ? '. You may open members, and do with every member all that this command can' : `. You may ${mayWords(may, { names: called, all: others((list(r.members).find((m) => m.you) || {}).key) })}`}`);
   if (r.you && r.you.leads) out.push(`you lead its label "${r.you.leads}": what is said of rights above is of those who stand in it`);
+  if (r.you && r.you.by) { const m = list(r.members).find((x) => x.key === r.you.by); out.push(`your work comes from ${m ? `"${m.name}" ` : ''}(${r.you.by}), and you report to it`); }
   if (list(r.labels).length) out.push('labels:', ...r.labels.map((l) => `  ${'  '.repeat(Math.max(0, (l.depth || 1) - 1))}"${l.name}"${l.for ? `: ${l.for}` : ''} · ${l.leadName ? `led by "${l.leadName}"` : 'no lead of its own'} · ${list(l.members).length || 'nobody'} in it${list(l.sets).length ? ` · sets ${setsWords(l.sets)}` : ''}`), '');
   if (r.you && list(r.you.notes).length) out.push('your notes:', ...notesWords(r.you.notes), '');
   out.push('the person allows:', ...list(t.limits).map((l) => `  ${l}`), ...(list(r.sets).length ? [`set for the whole team: ${setsWords(r.sets)}`] : []), '');

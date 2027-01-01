@@ -816,7 +816,8 @@ function placeNow(s, id) {
 /** …whole, or in two halves: where the team's material is told in the same text (`beside`; a start always) whoever leads hears its place there, and the page of how leading works with its next message. The mark says which half it has heard */
 const teamPlace = (s, anew, p, beside = anew) => {
   const was = s._teamTold || ''; if (!p) return null; if (p.half && !anew && was === p.half.mark) return { mark: p.mark, text: p.half.page, page: true };
-  return p.mark === was && !(anew && p.mark) ? null : p.half && beside ? { mark: p.half.mark, text: p.half.text } : p;
+  if (p.mark === was && !(anew && p.mark)) return null; const now = p.half && beside ? { mark: p.half.mark, text: p.half.text } : p, told = require('./team-told.js');
+  return !anew && was && was !== told.ANEW && p.mark ? { ...now, text: told.changed(now.text) } : now;   // (a place that took the place of another one says so)
 };
 const MANAGER_UNKNOWN = 'whether this session is a Group manager is not known yet — the conversation list could not be read (nothing is written over it); ask again once it is read';
 function isManagerSession(key) {
