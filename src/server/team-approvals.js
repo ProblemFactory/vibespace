@@ -19,6 +19,7 @@ const KEPT = require('../team-asks-kept.js');
 const W = require('../team-approval-words.js');
 const CEILING = require('../team-ceiling.js');
 const PT = require('../peer-text.js');
+const { usedFor } = require('../trail-team.js');   // the book of decisions: by which right an act in a team is done
 const { hearing } = require('../wake-heard.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { createMessageManager, addAsksObserver } = require('../normalizers.js');
@@ -190,6 +191,8 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
   }
   const REFUSED = Object.freeze({ asks_other: 'that member asks for something else by now', not_lead: 'you do not lead that team now', with_the_user: 'it is before the user by now', no_question: 'it does not wait any more' });
   /** `yes`: may it take this step · `text`: why not, or the answer to a question in words (`answers`) */
+  /** by which right it answers: its place as the one that leads, as the book of decisions has it (src/trail-team.js) */
+  const byLead = (T, me) => { const tk = tasks(), g = tk && typeof tk.ledOf === 'function' ? tk.ledOf(T) : null; return g ? usedFor(g, tk.get(T).sessions || [], T, me, 'words') : []; };
   async function answer(T, me, { question, yes = false, text = null, answers = false } = {}) {
     const f = find(T, question); if (!f.ok) return f; const id = f.row.id, said = mask(String(text || '').trim()); if (busy.has(id)) return no('not_ready', 'an answer to it is on its way already: nothing was sent');
     const at = () => { const row = rowsOf(T).find((r) => r.id === id), hit = row && liveOf(row.key), w = hit && waitingOf(hit.s, [row]).find((x) => is(x, row)); return row && w && w.permission ? { row, s: hit.s, w } : null; };
@@ -203,7 +206,7 @@ function create({ tasks, sessions, keyOf, nameOf = () => null, leadFacts, go, ta
       wrote = put(T, (led) => KEPT.withSaid(led, one)); const kept = wrote && (await store().persisted()) !== false; if (!kept) { undo(); const r = rowsOf(T).find((x) => x.id === id); if (r && r.with === 'lead') toUser(T, r, 'not_known'); return no('not_written', 'your answer could not be written down, so it was not sent: it is before the user now'); }
       // the disk took a while: the person may have pressed, the lead's mode may be another
       const last = at(), p = placeOf(row.key), then = last && p ? TA.mayAnswer({ lies: last.row, by: me, now: verdict(p, row.key, last.s, last.w), mark: markOf(last.s, last.w), same: sameConversation, yes: ask }) : { ok: false, code: 'no_question' }; if (!then.ok) { undo(); return refuse(then.code); }
-      const q = words ? (w.permission.questions || [])[0] : null, tells = HEARD.whyWithNo(s.backend), sent = write(s, { requestId: w.permission.requestId, approved: ask, record: w.permission, ...(words ? { answers: { [q.question]: W.answered(name, said) } } : {}), ...(ask ? {} : { denyMessage: W.denied(name, said) }) });
+      const q = words ? (w.permission.questions || [])[0] : null, tells = HEARD.whyWithNo(s.backend), sent = write(s, { requestId: w.permission.requestId, approved: ask, record: w.permission, under: byLead(T, me), ...(words ? { answers: { [q.question]: W.answered(name, said) } } : {}), ...(ask ? {} : { denyMessage: W.denied(name, said) }) });
       if (!sent.ok) { undo(); if (sent.code === 'settled') return refuse('no_question'); const r = rowsOf(T).find((x) => x.id === id); if (r && r.with === 'lead') toUser(T, r, 'not_told'); return no('failed', `the answer did not reach its program (${PT.toAgentText(String(sent.why || ''), { kind: 'line', max: 300 })}): it is before the user now`); }
       wrote = false; const waits = at(); if (waits) put(T, (led) => KEPT.withRow(led, { ...waits.row, with: 'answered', since: now() })); arm(); log(`${T}: ${me} ${words ? 'answered' : ask ? 'allowed' : 'did not allow'} ${id}`); if (!ask && !tells) await Promise.resolve(beside(s, W.denied(name, said, { to: W.lineOf(w.permission) }))).catch((e) => { const cause = errWord(e); log(`${T}: why ${id} was not allowed did not reach its member (${cause})`); });
       return { ok: true, question: id, member: row.key, name: PT.toAgentText(nameNow(row.key), { kind: 'line', max: 80 }), ...(words ? { answered: true } : { allowed: ask }) };

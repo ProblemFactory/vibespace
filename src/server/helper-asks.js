@@ -530,11 +530,12 @@ function answerUnasked(session, data, { adapterRegistry, feedLive, sessionId = i
 /** WHOEVER LEADS ITS TEAM ANSWERS (row B-5418; who may, and what is written down before: src/server/team-approvals.js). Not the person's road: nothing that hears a person's yes hears this one (a plan that is over, a mode that was accepted, the order of the person's acts), and no «always» and no mode goes
  *  along. It answers THE REQUEST THAT WAS JUDGED (`record`), not what may stand there by now. And it is never «on its way»: where no bridge takes it this moment it is none, for an answer that waits would keep the person's own press out (`settledState`) and what was judged would be old
  *  → { ok: true } | { ok: false, code: 'settled' | 'not_sent', why } */
-function answerByLead(session, { requestId, approved, answers = null, denyMessage = null, record }, { adapterRegistry, feedLive } = {}) {
+function answerByLead(session, { requestId, approved, answers = null, denyMessage = null, record, under = [] }, { adapterRegistry, feedLive } = {}) {
   const no = (code, why) => ({ ok: false, code, why }), id = idOf(session), state = settledState(session, requestId), v = H.answerVerdict(state); if (!v.write) return no('settled', v.words);
   const shaped = answerFromRecord(record, { requestId, approved, ...(answers ? { toolInput: { answers } } : {}), ...(approved ? {} : { denyMessage }) }); if (!shaped.ok) return no('not_sent', shaped.why);
   const road = deps && deps.road; if (road && !takesNow(session, id, road)) return no('not_sent', 'its program takes nothing in at this moment');
-  let held = false; const res = answerPermission(session, { ...shaped.data, permissionUpdates: undefined }, { adapterRegistry, feedLive, road, sessionId: id, told: { sent: () => keepAnswered(session, requestId, state, approved), still: () => false } }); held = !!(res && res.held);   // (`still`: one that waits after all is never sent)
+  const who = ACTS.kept(), via = ACTS.door(), went = () => { keepAnswered(session, requestId, state, approved); noteAnswer(session, id, { approved: approved === true, tool: record && record.toolName, input: record && record.input }, { who, via, ask: requestId, under }); };   // (the book of decisions: whoever leads answered, by which right)
+  let held = false; const res = answerPermission(session, { ...shaped.data, permissionUpdates: undefined }, { adapterRegistry, feedLive, road, sessionId: id, told: { sent: went, still: () => false } }); held = !!(res && res.held);   // (`still`: one that waits after all is never sent)
   return !res || !res.ok || held ? no('not_sent', (res && res.why) || 'its program takes nothing in at this moment') : { ok: true };
 }
 /** …and whoever wants to know what the person answered, as it goes → off */

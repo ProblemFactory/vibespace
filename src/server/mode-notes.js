@@ -76,10 +76,10 @@ function noteOpened(s, id, data, { who = null, via = null, under = [], saved = n
   return noteMode(s, id, to, { who: !to ? WHO.program(id, s) : who || (headless ? WHO.hub('brought-back') : null), via, how, under, from: null, said: 'a start' });
 }
 
-/** AN ANSWER THAT WENT, of a card of this conversation (src/trail-answers.js: what is kept of it). `ask`: the id of what was asked */
-function noteAnswer(s, id, what, { who = null, via = null, ask = null, conv = null } = {}) {
+/** AN ANSWER THAT WENT, of a card of this conversation (src/trail-answers.js: what is kept of it). `ask`: the id of what was asked · `under`: by which right, where whoever leads answered for a member */
+function noteAnswer(s, id, what, { who = null, via = null, ask = null, conv = null, under = [] } = {}) {
   const of = conv || (s ? convOf(s, id) : ''); if (!of) return [];
-  return say({ act: 'answer', sets: [{ k: K.answer(of), from: null, to: keptOf(what) }], by: byOf(who, 'an answer'), via }, { ask: /^[\w.:-]{1,120}$/.test(String(ask ?? '')) ? String(ask) : null });
+  return say({ act: 'answer', sets: [{ k: K.answer(of), from: null, to: keptOf(what) }], by: byOf(who, 'an answer'), via }, { under, ask: /^[\w.:-]{1,120}$/.test(String(ask ?? '')) ? String(ask) : null });
 }
 
 module.exports = { wire, noteNext, noteMode, waited, byProgram, byPress, owes, goesOn, howOpened, noteOpened, noteAnswer, convOf };
