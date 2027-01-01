@@ -219,8 +219,8 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
       app.wm.setTitle(win.id, g.title); const up = parentsStand(g, (p) => sidebar._taskById(p)).map((p) => sidebar._taskById(p));
       put(head, `${up.length ? `<span class="team-w-of">${escHtml(t('belongs to {groups}', { groups: groupsNamed(up) }))}</span>` : ''}${g.archived ? `<span class="team-w-nobody" role="note">${escHtml(t('This team is archived.'))} ${press('unarchive', t('Unarchive'))}</span>` : ''}${facts && no ? `<span class="team-w-nobody" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('again', t('Try again'))}</span>` : ''}`);
     }
-    const n = facts ? facts.members.filter((m) => !m.lead).length : 0; was = seen();
-    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}${k === 'members' && facts ? ` <span class="task-log-count">(${n})</span>` : ''}</button>`).join(''));
+    was = seen();
+    put(tabs, TABS.map((k) => `<button type="button" class="sidebar-subtab${k === at ? ' active' : ''}" role="tab" aria-selected="${k === at}" data-act="tab-${k}">${escHtml(k === 'talk' ? tc('team', 'Talk') : k === 'chart' ? tc('team', 'Chart') : k === 'members' ? tc('team', 'Members') : t('Settings'))}</button>`).join(''));
     const pic = !wait && at === 'chart'; body.classList.toggle('team-w-pic', pic); if (!pic) chart?.shown(false);
     if (said) return void talk.follow();
     if (wait) { put(body, `<div class="empty-hint" role="status">${escHtml(wait)}${no && v === 'show' ? ` ${press('again', t('Try again'))}` : ''}</div>`); return; }
