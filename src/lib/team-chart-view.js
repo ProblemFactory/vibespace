@@ -20,7 +20,7 @@ import { inView, spotOf, firstLook, formOf, few, asker, nameOn, loudest, loud, l
 import { sameConversation } from '../task-membership.js';
 import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 
-const HEARD_MS = 700, MOVE_MS = 420, MOST = 2, WHEEL = 0.0015, ASIDE = 6;   // a burst of messages is one look; how long a new picture is gone to; as large as a hand may make it, how much a turn of the wheel does; and how far beside the talk an arrow goes
+const HEARD_MS = 700, MOVE_MS = 420, MOST = 2, WHEEL = 0.0015, ASIDE = 6, SMALLEST = 0.8;   // a burst of messages is one look; how long a new picture is gone to; as large as a hand may make it, how much a turn of the wheel does; how far beside the talk an arrow goes; and how small the letters of a card become where its name is too long for it
 const SVG = 'http://www.w3.org/2000/svg', PARTS = ['head', 'says', 'tells', 'acts', 'uses'];
 let made = 0;
 /** the word on the card of whoever may manage the whole team */
@@ -122,6 +122,11 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
   }
   /** …after the window or what stands beside it took another size, or the picture is on the screen again */
   const refit = (see = false) => { if (on && mode === 'chart' && shaped()) when.heard(); if (!on || mode !== 'chart' || !chart || !settle(see)) return; if (rests || !now.size) { cancelAnimationFrame(raf); go(null); } };
+  /** A NAME STANDS WHOLE ALSO IN A FACE THAT IS WIDER than the one the hub reckons by: the letters of that card are a little smaller, SMALLEST at the least. `list`: cards that were written anew; all are measured before any is written */
+  function fit(list) {
+    for (const c of list) c.style.removeProperty('--fit'); const at = list.map((c) => Math.min(1, ...[...c.querySelectorAll('.team-c-name > span')].filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth).map((e) => e.clientWidth / (e.scrollWidth + 1))));
+    list.forEach((c, i) => { c._fits = c.clientWidth ? c._fit : null; if (at[i] < 1) c.style.setProperty('--fit', String(Math.max(SMALLEST, Math.floor(at[i] * 100) / 100))); });
+  }
   function drawCards() {
     for (const [k, c] of cards) if (!Object.hasOwn(chart.at, k)) { c.remove(); cards.delete(k); }
     for (const k of Object.keys(chart.at)) {
@@ -130,8 +135,9 @@ export function chartOf({ teamId, facts, nameOf, stateOf, whereOf, actsOf, saysO
       const html = `<span class="team-dot" data-does="${s.does || 'off'}" aria-hidden="true"></span><span class="team-c-name"><span>${escHtml(two[0])}</span>${two[1] ? `<span class="team-c-cut">${escHtml(name.trim().slice(two[0].length, -two[1].length))}</span><span${under ? ' class="team-c-under"' : ''}>${escHtml(two[1])}</span>` : ''}</span>${all ? `<span class="team-c-all">${escHtml(ALL())}</span>` : ''}`;
       c.style.width = `${p.w}px`; c.style.height = `${p.h}px`; c.style.setProperty('--rows', String(two.length + (all ? 1 : 0)));
       if (c._html !== html) { c._html = html; c.innerHTML = html; } c.classList.toggle('lead', !!m.lead); c.classList.toggle('stopped', m.runs === false); c.title = [name, s.words, m.lead ? t('Lead') : all ? t('It has a right over the whole team') : '', line].filter(Boolean).join('\n'); c.setAttribute('aria-label', [name, m.lead ? t('Lead') : all ? t('Manages all') : '', s.words, line].filter(Boolean).join(', '));
-      c.setAttribute('aria-pressed', String(!!sel && sel.key === k));
+      c.setAttribute('aria-pressed', String(!!sel && sel.key === k)); c._fit = `${p.w} ${html}`;
     }
+    const anew = [...cards.values()].filter((c) => c._fits !== c._fit); if (anew.length) fit(anew);   // (one that was written while nothing was on the screen has no width yet: it is measured once it has)
   }
   /** WHAT STANDS OUT: a card that is told of, or that the pointer is on, with its lines and whom they lead to; a line with its two. All else steps back */
   function dims() {

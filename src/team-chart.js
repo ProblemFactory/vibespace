@@ -45,8 +45,9 @@ const loudest = (lines) => lines.reduce((n, l) => Math.max(n, l.talk), LOUD), lo
 
 // ── a card ──
 const FONT = 14, UNDER = 12, SIDES = 44, NARROW = 96, WIDEST = 240;
-/** about how wide a text is, in the size of its letters: no page is asked, for the hub lays out for all of them */
-const long = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) >= 0x2e80 ? 1 : /[A-Z0-9mw@%&+=<>~#]/.test(c) ? 0.68 : /[ ,.:;'’!|iljtfr()[\]·-]/.test(c) ? 0.34 : 0.58), 0);
+/** about how wide a text is, in the size of its letters: no page is asked, for the hub lays out for all of them. By the bold letters of a wide common face (Noto Sans, held against its own widths by the suite); a page whose face is wider still makes its
+ *  letters a little smaller (src/lib/team-chart-view.js fit) */
+const long = (s) => [...s].reduce((n, c) => n + (c.codePointAt(0) >= 0x2e80 ? 1 : /[mwMW@%]/.test(c) ? 0.97 : /[ ,.:;'’!|iljI()[\]·-]/.test(c) ? 0.34 : /[rtf]/.test(c) ? 0.46 : /[sczkvxyJ]/.test(c) ? 0.55 : /[A-Z&+=<>~#]/.test(c) ? 0.76 : 0.63), 0);
 /** A NAME AS IT STANDS ON A CARD → { lines: [one or two], under: the second is what the first one has it for }. It is whole: «a · b» on two lines, and so is one that is too long for one */
 function nameOn(name) {
   const s = String(name || '').trim(), dot = s.indexOf(' · '); if (dot > 0) return { lines: [s.slice(0, dot), s.slice(dot + 3)], under: true }; if (long(s) * FONT + SIDES <= WIDEST) return { lines: [s], under: false };
