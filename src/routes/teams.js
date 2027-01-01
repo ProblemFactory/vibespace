@@ -57,7 +57,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   const talks = (does2) => async (...a) => { const s = said(); return s ? does2(s, ...a) : { ok: false, code: 'not_ready', why: 'the message groups are not up yet: ask again in a moment' }; }, q = (req) => ({ before: req.query.before, limit: req.query.limit });
   app.get('/api/teams/:id/said', look(talks((s, team, _, req) => s.page({ team, key: typeof req.query.key === 'string' && req.query.key ? req.query.key : null, ...q(req), by: pressOfReq(req), press: req.query.press === '1' }))));
   app.get('/api/teams/:id/picture', look(talks(async (s, team, _, req) => {
-    const line = Number(req.query.line), p = await s.picture({ team, key: String(req.query.key || ''), card: typeof req.query.card === 'string' && req.query.card ? req.query.card : null, line: Number.isSafeInteger(line) && line >= 0 ? line : null, n: Number(req.query.n) || 0, by: pressOfReq(req) });
+    const line = Number(req.query.line), p = await s.picture({ team, key: String(req.query.key || ''), card: typeof req.query.card === 'string' && req.query.card ? req.query.card : null, line: Number.isSafeInteger(line) && line >= 0 ? line : null, n: Number(req.query.n) || 0, by: pressOfReq(req), press: req.query.press === '1' });
     if (!p || !/^image\/(png|jpeg|gif|webp)$/.test(p.mediaType)) return { ok: false, code: 'no_such_thing', why: 'that picture is not there any more' };
     return { ok: true, send: (res) => { res.set({ 'Content-Type': p.mediaType, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' }); res.end(Buffer.from(p.data, 'base64')); } };
   })));

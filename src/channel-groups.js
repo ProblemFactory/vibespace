@@ -580,8 +580,8 @@ function codeSpans(t) {
   return out;
 }
 const WORD_START = /^[\p{L}\p{N}_]/u;
-/** The word an unresolved @ reached for (to the next space, ≤ 40 characters) — what a refusal quotes. */
-const tokenAt = (t, i) => Array.from(t.slice(i + 1).split(/\s/)[0]).slice(0, 40).join('');
+/** The word an unresolved @ reached for (to the next space, ≤ 40 characters) — what a refusal quotes. No more than that is looked at: a pasted lock file has thousands of them, and the box of a team reads its words at each key. */
+const tokenAt = (t, i) => Array.from(t.slice(i + 1, i + 200).split(/\s/)[0]).slice(0, 40).join('');
 /** Does a name END at `j` of `lower` (whitespace / punctuation / end of text, or a script boundary)? The marks that a phone writes by itself are such («@name’s», a dash, «…»), and so is a stroke with the next name right behind it; a path goes on */
 const endsAt = (lower, j, key) => {
   const next = lower[j];

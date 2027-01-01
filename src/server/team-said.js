@@ -96,7 +96,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   function told(session, team, cid) { const r = (rooms(team) || []).find((x) => x.cid === cid); if (!r || !listed(session)) return; const src = srcOf(session), f = foldOf(session), n = nowOf(session, f), head = headOf(session, f), e = folds.get(session), anew = !n.works && head.length > 0 && (!e.anew || head.includes(f.turns.filter((t) => !t.apart).pop())); if (anew) e.anew = true; tell(team, { type: 'talk-said', key: r.key, src, turns: allowed(team, r, tailOf(session, f)), ...n, ...(anew ? { anew } : {}) }); }   // (`anew`: how that one ended stands in its file)
 
   /** …a picture of the person's in it */
-  async function picture({ team, key, card = null, line = null, n = 0, by = null }) { const r = (rooms(team) || []).find((x) => x.key === key); return r ? privateRooms.pictureOf({ group: r.id, card, line, n, by }) : null; }
+  async function picture({ team, key, card = null, line = null, n = 0, by = null, press = false }) { const r = (rooms(team) || []).find((x) => x.key === key); return r ? privateRooms.pictureOf({ group: r.id, card, line, n, by, press }) : null; }
 
   // ── the person's words ──
   /** `to`: keys · `named`: which of them the person named by itself (left out: one alone is named, several are not) · `text`, `pictures`: [{ mediaType, data }] → { ok, id, sent: [keys], not: [{ key, code, error, i18n?, picture? }] } | a refusal: nobody got it */

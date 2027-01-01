@@ -18,7 +18,7 @@ const AT_END = 48, TICK_MS = 1000, MANY_CUT = 160;
 /** so long, as a person says it */
 export function longOf(ms) { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? t('{n} sec', { n: s }) : s < 3600 ? t('{n} min', { n: Math.round(s / 60) }) : t('{h} h {m} min', { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) }); }
 /** how long a turn took */
-const tookOf = (turn) => { const ms = (turn.until || turn.seen || 0) - turn.at; return ms >= 1000 ? longOf(ms) : ''; };
+const tookOf = (turn) => { const ms = (turn.ended || turn.until || turn.seen || 0) - turn.at; return ms >= 1000 ? longOf(ms) : ''; };
 /** what one of them does now, in words */
 export const doesWords = (n) => wordOf(n && n.does);
 const dayOf = (at) => new Date(at).toDateString();
