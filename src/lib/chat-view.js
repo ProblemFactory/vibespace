@@ -17,6 +17,7 @@ import { ChatSearch } from './chat-search.js';
 import { ChatRenderers, toolDisplayName, formatSleepRemaining, formatSettleRemaining, isCompactSummaryText, resumeLoadingWords, resumeEndedWords, forkLoadNeverLanded, toUserHtml } from './chat-renderers.js';
 import { fmtElapsed } from './subagent-card.js'; // lane agy-subagent-cards: a running subagent card's elapsed time
 import { whoFacts } from './who-asks-view.js';   // who asks, on this chat's cards
+import { liesOf, liesWords, leadHas, undecided, answerTo, answeredWords, onAnswers } from './lead-asks.js';   // …and what its lead has to do with it
 import { wrapperWords, activityWords } from './notice-words.js';   // B-a134: a sentence the Codex wrapper sent as a code
 import { sayWait } from './wait-words.js'; // B-f3d9 U2b (主开发 r10243 (2)): a wait's words — the running turn's age, the starts the stream showed
 import { ChatInput } from './chat-input.js';
@@ -84,6 +85,7 @@ import { stoppedWhyFor, stoppedWhyText, exitedLineOf, readOnlyNote, stoppedReaso
 import { fineScrollEntry, pushFine, FINE_SCROLL_MS } from './scroll-forensics.js'; // lane run-open-jump (B-a7a9): the FINE scroll trace after a run toggle / the ↓ (PURE)
 import { NeedsCards, hiddenRecord } from './chat-needs-card.js'; // lane chat-needs-you-card: this conversation's own For-you items as cards in its chat + the «waiting for you · N» chip
 import { endLineWords } from './left-behind-line.js'; // B-69a7: a press's outcome said in place (the line never grows)
+import { wordOf } from './conv-now.js'; // row B-5418: what it does now, by the one word of every place
 import { askUntilFound } from './usage-ledger-note.js'; // B-54e3: a message the usage ledger does not hold yet is asked for again while its popup is open
 import { badgeTail } from './account-tails.js'; // B-ba7d: the badge carries no key tail — the person's read does (by account id)
 import { lateFocus, openClock, PAGE_START, asksByItself, itselfWord, owe } from './late-focus.js'; // B-c87d: the rewind answer's focus goes through THE door (the keyboard stays where the person last put it)
@@ -788,6 +790,7 @@ class ChatView {
       subagentKnown: (id) => !!this._messages?.some((m) => m?.taskInfo?.subId === id), // lane agy-subagent-cards: a conversation:// link's sub has a card here
       ownLine: (put) => (this._endKeeper ? this._endKeeper.line(put) : put()), // B-7b3d: a line of the page's own, in view for who stands at the end
       whoAsks: () => whoFacts(this.app, this.sessionId),
+      leadAsks: (p) => { const of = { requestId: p.requestId }, open = !p.resolved, lies = open ? liesOf(this.app, this.sessionId, of) : null; return { words: liesWords(t, lies), answered: open ? '' : answeredWords(t, answerTo(this.app, this.sessionId, of)) }; },
       getSessionCtx: () => this._getSessionIds(), // view-only/terminated windows keep host+cwd via openSpec
       resumeCancelWords: (c) => this._resumeCancelSay(c), // r12958 (6): this page's Cancel ended the load — «You cancelled», said once
       // lane door-healthy-chat: how many permission prompts this conversation has shown (the loaded ones + the pending set) — the third offers «let it work in this folder»
@@ -859,7 +862,9 @@ class ChatView {
     this._attnDock.setAttribute('aria-label', t('Waiting for you'));
     this._needsCards = new NeedsCards(this);
     this._needsCards.start(winInfo?._listenerCtl?.signal);
-    this._unNamed = app?.sidebar?.hearList?.(() => { for (const c of this._messageList.querySelectorAll('.chat-permission-inline')) c._named?.(); });   // (a card may stand before this page's list does, and a name or a team may change while it waits)
+    const named = () => { for (const c of this._messageList.querySelectorAll('.chat-permission-inline')) c._named?.(); this._setPendingAsks(this._asksAll || []); };
+    const answeredNow = () => { named(); for (const m of this._messages || []) { const p = m && m.permission, e = p && p.resolved && this._elements?.get(m.id); if (e && !e.querySelector('.chat-permission-inline') && this._renderers._leadAnswered(p)) this._renderers.renderPermissionOverlay(e, m); } };   // (a step that is through has no such line: one that its lead allowed gets it as its answer is read)
+    this._unNamed = app?.sidebar?.hearList?.(named); onAnswers(answeredNow, winInfo?._listenerCtl?.signal);   // (a card may stand before this page's list does, and a name or a team may change while it waits)
 
     // Scroll minimap — semantic scrollbar showing turns
     // The minimap's pointer events live on the CONTAINER, not on the message
@@ -7246,7 +7251,7 @@ class ChatView {
     }
     // …and an ask this card SETTLED leaves the waiting chip at once — a normalizer that publishes no
     // pending-asks op (codex, ACP) would otherwise leave the chip naming an answered card until re-attach
-    if ((fields.permission || fields.helperAsks || fields.taskInfo) && this._pendingAsks?.length) this._prunePendingAsks(msg);
+    if ((fields.permission || fields.helperAsks || fields.taskInfo) && (this._asksAll || this._pendingAsks)?.length) this._prunePendingAsks(msg);
 
     // Task info update — delegate to status bar
     if (fields.taskInfo) {
@@ -8572,8 +8577,11 @@ class ChatView {
   /** THE PENDING ASKS of this conversation (lane S1): the server's list (the attach payload + the
    *  normalizer's `pending-asks` meta op), oldest first — the waiting chip's words and its jump target. */
   _setPendingAsks(asks) {
-    this._pendingAsks = Array.isArray(asks) ? asks : [];
-    this._statusBar?.setPendingAsks?.(this._pendingAsks);
+    this._asksAll = Array.isArray(asks) ? asks : []; this._leadHas = leadHas(this.app, this.sessionId, this._asksAll);   // (row B-5418: what its lead has waits for nobody here, until it is the person's)
+    const left = new Map(this._asksAll.map((a) => [a, undecided(this.app, this.sessionId, { requestId: a.requestId, call: a.toolUseId ?? null })])), wait = Math.max(0, ...left.values());
+    this._pendingAsks = this._leadHas ? [] : this._asksAll.filter((a) => !left.get(a) && (liesOf(this.app, this.sessionId, { requestId: a.requestId, call: a.toolUseId ?? null }) || { with: 'person' }).with === 'person');
+    clearTimeout(this._asksTimer); this._asksTimer = wait ? setTimeout(() => { this._asksTimer = null; this._setPendingAsks(this._asksAll); }, wait) : null;
+    this._statusBar?.setPendingAsks?.(this._pendingAsks, this._leadHas, wait > 0);
     this._refreshTypingWord();
   }
 
@@ -8583,7 +8591,7 @@ class ChatView {
       if (this._readOnly || !this._typingSince) return;
       const silence = Date.now() - Math.max(this._lastInboundAt || 0, this._typingSince);
       const verdict = stallVerdict({
-        streaming: true, turnState: this._turnState || null, pendingAsks: this._pendingAsks || [],
+        streaming: true, turnState: this._turnState || null, pendingAsks: this._asksAll || this._pendingAsks || [],
         inboundAgoMs: silence, sinceReattachMs: Date.now() - (this._stallReattachAt || 0),
         forcedCount: this._stallForced || 0, gaveUp: !!this._stallGaveUp,
       });
@@ -8616,6 +8624,7 @@ class ChatView {
    *  render time, never stored as the label: the moment the state moves on, the line shows the
    *  label it was given again (the round-8 rule — no line that outlives its truth). */
   _typingWord(label) {
+    if (this._leadHas) return wordOf('lead'); if (this._asksTimer) return label;   // (with whom it lies is said in a moment)
     if (!waitingOnUser({ turnState: this._turnState || null, pendingAsks: this._pendingAsks || [] })) return label;
     const q = this._waitingQuestion();
     return q ? t('Waiting for you to allow: {what}', { what: q }) : t('waiting for you');
@@ -8645,8 +8654,8 @@ class ChatView {
     const open = new Set();
     if (msg.permission && !msg.permission.resolved && msg.permission.requestId != null) open.add(String(msg.permission.requestId));
     for (const a of (Array.isArray(msg.helperAsks) ? msg.helperAsks : [])) if (isWaiting(askState(a, msg))) open.add(String(a.requestId));
-    const next = this._pendingAsks.filter((a) => a.msgId !== msg.id || open.has(String(a.requestId)));
-    if (next.length !== this._pendingAsks.length) this._setPendingAsks(next);
+    const all = this._asksAll || this._pendingAsks, next = all.filter((a) => a.msgId !== msg.id || open.has(String(a.requestId)));
+    if (next.length !== all.length) this._setPendingAsks(next);
   }
 
   /** The element of an ask on screen: a helper's ask block inside its Agent card, else the card's
@@ -11663,6 +11672,7 @@ class ChatView {
     if (this._gapObserver) { this._gapObserver.disconnect(); this._gapObserver = null; }
     if (this._dropHideTimer) { clearTimeout(this._dropHideTimer); this._dropHideTimer = null; }
     if (this._historyStatusTimer) { clearTimeout(this._historyStatusTimer); this._historyStatusTimer = null; }
+    if (this._asksTimer) { clearTimeout(this._asksTimer); this._asksTimer = null; }
   }
 }
 

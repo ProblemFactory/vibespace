@@ -11,7 +11,7 @@ const one = (v, max = MAX) => { const s = revealHidden(String(v || '').replace(/
 const HEAD = Object.freeze({ permission: i18nKey('“{name}” asks for your permission'), question: i18nKey('“{name}” asks you'), plan: i18nKey('“{name}” has a plan and waits for your yes') });
 const BESIDE = Object.freeze({ permission: i18nKey('asks for your permission'), question: i18nKey('asks you'), plan: i18nKey('has a plan and waits for your yes') });
 const TEAM = i18nKey('Team “{team}”'), LEADS = i18nKey('Leads the team “{team}”'), BY = i18nKey('Opened by “{name}”'), FOR = i18nKey('Here for: {what}'), LAST = i18nKey('Your last words to it: “{words}”'), OF = i18nKey('In the conversation “{name}”');
-const ONLY = i18nKey('Changes only “{name}”'), STILL = i18nKey('the card in front of you still waits for your answer');
+const ONLY = i18nKey('Changes only “{name}”'), STILL = i18nKey('the card in front of you still waits for your answer'), NOTE = i18nKey('“{name}” says: {words}');
 
 /** the head of its card → { key, params } | null: it has no name. `row`: permission · question · plan */
 const headOf = (f, row = 'permission') => { const name = one(f && f.name); return name ? { key: Object.hasOwn(HEAD, row) ? HEAD[row] : HEAD.permission, params: { name } } : null; };
@@ -24,8 +24,11 @@ function aboutOf(f, { of = false, here = false } = {}) {
 }
 const english = (l) => l.key.replace(/\{(\w+)\}/g, (_, k) => String((l.params || {})[k] ?? ''));
 /** AN ITEM FOR THE PERSON SAYS IT TOO (`item`: as src/main-ask.js, interactive-ask-item.js, terminal-says.js and helper-ask.js make one). Its first line stays what it is, the conversation's name and what it asks for, for that is what the person has to read, and the hub finds such an
- *  item again by it (src/server/helper-asks.js resolveItems). What is known of the conversation begins its detail. `of`: a helper asks, its first line names that one, and the detail names the conversation too */
-function withAbout(item, f, { of = false } = {}) { const lines = aboutOf(f, { of }); return { ...item, detail: `${lines.map((l) => `${english(l)}\n`).join('')}${item.detail}`, i18n: { ...item.i18n, detail: [...lines, ...item.i18n.detail] } }; }
+ *  item again by it (src/server/helper-asks.js resolveItems). What is known of the conversation begins its detail. `of`: a helper asks, its first line names that one, and the detail names the conversation too. `f.why`: why it came to the person and not to its lead (src/lead-answer.js whyOf) */
+function withAbout(item, f, { of = false } = {}) {
+  const lines = aboutOf(f, { of }); if (f && f.why) lines.push({ key: f.why.key, params: f.why.params }, ...(f.why.note ? [{ key: NOTE, params: { name: f.why.params.name || '', words: one(f.why.note, 300) } }] : []));   // (a request that its lead had, or might have had)
+  return { ...item, detail: `${lines.map((l) => `${english(l)}\n`).join('')}${item.detail}`, i18n: { ...item.i18n, detail: [...lines, ...item.i18n.detail] } };
+}
 /** …and in the small line below an item, where else the conversation's name stands: its team, whether it leads that team, and who opened it → [{ key, params }]; [] where it is in none. `named`: does its first line name somebody else, so that the name has to stay */
 function whoseOf(item) { const d = (item && !item.clearedAt && item.i18n && Array.isArray(item.i18n.detail) && item.i18n.detail) || []; return { lines: d.filter((l) => l && [TEAM, LEADS, BY].includes(l.key)), named: d.some((l) => l && l.key === OF) }; }
 /** what the list of modes says above them: whose mode it is, and while something of it waits for the person (`waits`) that no mode answers that → [{ key, params }] */

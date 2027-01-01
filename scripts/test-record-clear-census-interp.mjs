@@ -421,6 +421,7 @@ const I_RECV = {
   'src/server/room-starts.js|r': ['error', 'row B-5418: why a member was not started by what the person wrote to it, as the start itself answered it (src/server/inbox-reopen.js, the ladder): a refusal\'s own sentence, no word of any message'],
   'src/routes/team-agent.js|e.constructor': ['error', 'row B-5418: an act of an agent in its team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/routes/teams.js|e.constructor': ['error', 'row B-5418: an act of the person on a team that threw, in the journal by the error\'s CODE, else its class NAME; never its message'],
+  'src/server/mounts-plugins-wiring.js|e': ['error', 'row B-5418: with whom a member\'s request lies was not told to the pages, in the journal by the error\'s CODE, else its NAME; never its message'],
   'src/server/mounts-plugins-wiring.js|e.constructor': ['error', 'row B-5418: the members of a team that were not put under its lead, in the journal by the error\'s CODE, else its class NAME; never its message'],
   'src/lib/chat-view.js|no': ['error', '主开发 r19496 (lane lg-providers): a store that refuses to open a conversation, in the window that asked: the key of its sentence, one of the closed list of src/opencode-serve.js, with the version of the program — no word of any message'],
   'src/server/after-turn-read.js|e': ['error', 'r13008 (3): the after-turn read\'s «failed» journal line'],

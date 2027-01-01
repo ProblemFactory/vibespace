@@ -40,6 +40,7 @@ function install({ userTodos = null, sessionKeyFor = null, activeSessions = null
   return { sync, forget, reconcileAll };
 }
 
+const LIES = (session, rid) => require('./team-approvals.js').current().forTray(session, rid);
 const idOf = (session) => (session && session._webuiId) || null;
 function keyOf(session) {
   if (!deps || typeof deps.sessionKeyFor !== 'function') return null;
@@ -76,7 +77,12 @@ const hiddenItemsOf = (key) => {
   try { return (userTodos.hiddenFor(key) || []).filter((it) => it && it.action && it.action.type === M.MAIN_ASK_ACTION); } catch { return []; }
 };
 
-function fileItem(session, ask) {
+/** is there one of this very request that the person hid? Codex counts its requests from the start of each of its programs, so the same number comes again: one that was filed before this request began is of another (`since`: when it began, 0 = not known) */
+const hiddenOne = (key, rid, since) => hiddenItemsOf(key).some((it) => String(it.action.requestId) === String(rid) && (Number(it.createdAt) || 0) >= since);
+/** does this request stand in For you, or did the person hide it there (src/server/team-approvals.js: then it is theirs) */
+function inTray(session, rid) { const key = keyOf(session), e = (perSession.get(session) || new Map()).get(String(rid)); return openItemsOf(key).some((it) => String(it.action.requestId) === String(rid)) || hiddenOne(key, rid, (e && e.at) || 0); }
+
+function fileItem(session, ask, since = 0) {
   const { userTodos, log } = deps || {};
   const key = keyOf(session);
   if (!userTodos || !key) return false;
@@ -84,7 +90,7 @@ function fileItem(session, ask) {
   if (openItemsOf(key).some((it) => String(it.action.requestId) === ask.requestId)) return true;
   // lane ui-needs-a-button (reader follow-up #1): …and so is an item the PERSON hid for this request («Stop reminding (the conversation
   // stays paused)») — a re-file would reopen it (the store reopens a closed copy), and a restart forgets `e.filed`
-  if (hiddenItemsOf(key).some((it) => String(it.action.requestId) === ask.requestId)) return true;
+  if (hiddenOne(key, ask.requestId, since)) return true;
   try {
     const it = WHO.named(M.inboxItemFor(ask, { name: nameOf(session), sessionId: idOf(session) }), session, idOf(session));
     userTodos.add(key, { ...it, origin: 'agent', by: 'agent', kind: 'action', urgency: 'high', sessionName: nameOf(session) || null });
@@ -151,14 +157,15 @@ function sync(session, now = Date.now()) {
         st.set(rid, e);
       }
       if (e.filed) continue;
+      const at = LIES(session, rid); if (at && at.with !== 'person') { if (e.timer) { clearTimeout(e.timer); e.timer = null; } continue; }   // (row B-5418: whoever leads its team has it. It is filed as soon as it is the person's)
       const fire = () => {
         if (e.timer) { clearTimeout(e.timer); e.timer = null; }
         // a session that is gone waits for nobody (the kill / exit path forgets it; this is the belt)
         if (forgotten.has(session) || (deps.activeSessions && idOf(session) && deps.activeSessions.get(idOf(session)) !== session)) return;
         const still = mainAsksOf(session).find((x) => x.requestId === rid);
-        if (still && !e.filed) e.filed = fileItem(session, still);
+        if (still && !e.filed && (LIES(session, rid) || { with: 'person' }).with === 'person') e.filed = fileItem(session, still, e.at);
       };
-      const wait = Math.max(0, M.inboxDueAt(e.at) - now);
+      const wait = at && at.moved ? 0 : Math.max(0, M.inboxDueAt(e.at) - now);   // (`moved`: it has waited for a lead already)
       if (wait === 0) fire();
       else if (!e.timer) { e.timer = setTimeout(fire, wait); if (e.timer.unref) e.timer.unref(); }
     }
@@ -212,4 +219,7 @@ function sweep(gone) {
   return n;
 }
 
-module.exports = { install, sync, forget, reconcileAll, mainAsksOf, waited, sweep, settledOf, lookAgain, LOOK_MS };
+/** ONE THAT LAY WITH A LEAD IS THE PERSON'S, in a conversation whose history nobody has read since a start of VibeSpace: its card is not known here, so the item is made of the request itself (src/server/team-approvals.js has it) */
+function fileUnread(session, permission) { const ask = M.mainAskOf(permission, { requestId: String(permission.requestId), toolName: permission.toolName, kind: permission.kind === 'user_input' ? 'question' : 'main', at: Date.now() }); return !!ask && !!deps && fileItem(session, ask); }
+
+module.exports = { install, sync, forget, reconcileAll, mainAsksOf, waited, sweep, settledOf, lookAgain, LOOK_MS, fileUnread, inTray };

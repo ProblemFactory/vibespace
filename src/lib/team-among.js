@@ -8,8 +8,10 @@ import { lastWordsBody } from './last-words-view.js';
 import { t } from './i18n.js';
 
 const PAGE = 120, AT_END = 48;
+/** what a lead answered a member's program: that is between the two */
+const LED = new Set(['led-yes', 'led-no', 'led-words']);
 /** PURE: is it between them? None chosen: all of it; one: whatever it says and is told; several: what goes from one of them to another */
-export const between = (r, who) => { if (!who.length) return true; if (r.kind === 'event') return who.length === 1 && (r.names || []).includes(who[0]); const to = r.to || []; return who.length === 1 ? r.from === who[0] || to.includes(who[0]) : who.includes(r.from) && to.some((k) => k !== r.from && who.includes(k)); };
+export const between = (r, who) => { if (!who.length) return true; if (r.kind === 'event') return (who.length === 1 && (r.names || []).includes(who[0])) || (LED.has(r.event) && who.includes(r.from) && (who.length === 1 || (r.names || []).some((k) => who.includes(k)))); const to = r.to || []; return who.length === 1 ? r.from === who[0] || to.includes(who[0]) : who.includes(r.from) && to.some((k) => k !== r.from && who.includes(k)); };
 
 /** `people()`: [{ key, name, lead, dot }] · `nameOf(key)` · `about(record)`: the press «say a word on this» → { el, draw(), only(keys) } */
 export function amongOf(app, team, { people, nameOf, about, signal }) {
@@ -30,7 +32,8 @@ export function amongOf(app, team, { people, nameOf, about, signal }) {
     b.onclick = (ev) => { if (ev.target.closest('a') || String(getSelection?.() || '')) return; if (open.has(id)) open.delete(id); else open.add(id); const y = b.getBoundingClientRect().top; e.replaceWith(said(r)); const n = [...list.querySelectorAll('.among-one')].find((x) => x._id === id); if (n) list.scrollTop += n.querySelector('.among-words').getBoundingClientRect().top - y; pinned = false; };
     e.oncontextmenu = (ev) => { if (ev.target.closest('a')) return; ev.preventDefault(); showContextMenu(ev.clientX, ev.clientY, [{ label: t('Say a word on this'), action: () => about(r) }, { label: t('Copy'), action: () => copyText(r.text) }]); }; return e;
   }
-  const EVENTS = { put: (r) => t('{who} brought {name} into the team', { who: t('You'), name: r.names.map((k) => nm(k, r)).join(t(', ')) }), opened: (r) => t('{who} opened {name}', { who: nm(r.from, r), name: r.names.map((k) => nm(k, r)).join(t(', ')) }), group: (r) => t('{who} opened the room “{name}”', { who: nm(r.from, r), name: r.what || '' }) };
+  const EVENTS = { put: (r) => t('{who} brought {name} into the team', { who: t('You'), name: r.names.map((k) => nm(k, r)).join(t(', ')) }), opened: (r) => t('{who} opened {name}', { who: nm(r.from, r), name: r.names.map((k) => nm(k, r)).join(t(', ')) }), group: (r) => t('{who} opened the room “{name}”', { who: nm(r.from, r), name: r.what || '' }),
+    'led-yes': (r) => t('{who} allowed {name} this one step: {what}', { who: nm(r.from, r), name: nm(r.names[0], r), what: r.what || '' }), 'led-no': (r) => t('{who} did not allow {name} this step: {what}', { who: nm(r.from, r), name: nm(r.names[0], r), what: r.what || '' }), 'led-words': (r) => t('{who} answered a question of {name}’s: {what}', { who: nm(r.from, r), name: nm(r.names[0], r), what: r.what || '' }) };
   function draw() {
     if (signal.aborted) return; chips(); if (!records) { list.replaceChildren(el('div', 'empty-hint', no ? t('What they say to each other could not be read just now.') : t('Loading…'))); return; }
     const out = [], mine = records.filter((r) => between(r, who)); let head = null, day = null; const was = pinned;
@@ -46,5 +49,6 @@ export function amongOf(app, team, { people, nameOf, about, signal }) {
   let late = false, timer = null; const again = () => { if (!root.clientHeight) { late = true; return; } late = false; clearTimeout(timer); timer = setTimeout(() => read(), 400); };
   const hear = (m) => { const mine = m.type === 'channel-groups-updated' ? (m.cleared || []).filter((c) => c && c.record) : []; for (const c of mine) gone.add(c.record.id); if (mine.length && records) { records = records.map(kept); draw(); }
     if (records && m.type === 'channel-groups-updated' && m.changed && m.changed.length) again(); }; app.ws.onGlobal(hear); signal.addEventListener('abort', () => { clearTimeout(timer); app.ws.offGlobal(hear); }); read();
+  let led = ''; const answered = () => { const a = (app.sidebar?._tasks || []).find((x) => x.id === team)?.led?.asks, sig = JSON.stringify((a && a.last) || {}); if (sig === led) return; const first = led === ''; led = sig; if (!first && records) again(); }; answered(); const unhear = app.sidebar?.hearList?.(answered); if (unhear) signal.addEventListener('abort', unhear);   // (no message of a group says that a lead answered a program)
   return { el: root, draw() { if (late) again(); draw(); }, only(keys) { who = keys; pinned = true; draw(); list.scrollTop = list.scrollHeight; }, end() { list.scrollTop = list.scrollHeight; pinned = true; } };
 }

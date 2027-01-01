@@ -1,7 +1,7 @@
 'use strict';
 /**
  * WHAT EACH CONVERSATION THAT RUNS HERE DOES NOW, TOLD TO THE PAGES THAT SHOW IT (the owner, 2026-12-31: «写着5个在忙，打开之后又不知道是哪5个… 可以采集对应对话的真正的状态»; the states: PURE ../conv-now.js).
- * Read out of the conversation itself: its turn (./turn-facts.js), what it stands still for (../helper-ask.js chipAsksOf), and the end of its list, by the reading that the talk with a team has at its foot (../talk-said.js nowOf). A list begins with the hub, so no history is loaded for it.
+ * Read out of the conversation itself: its turn (./turn-facts.js), what it stands still for, and for whom (./team-approvals.js stands), and the end of its list, by the reading that the talk with a team has at its foot (../talk-said.js nowOf). A list begins with the hub, so no history is loaded for it.
  *   watch    a page says that it shows states, and gets all of them at once; from then on what moved, at most every TELL_MS and only where the word is another. A hub that nobody looks at costs one look at a set for each change of a chat.
  *   heard    one change of a chat's list, or of its turn: that one is read again with the next telling, and nobody else is · `sees`: …or of what its list sees of it, which no card shows
  * HELPERS THAT WORK ON AFTER ITS TURN (Claude's go on behind it, and it says «idle» only once they are through: its turn has its result by then, src/message-manager.js `_turnLive`) are told by the program's own word (`helpersNow`); of one that says none, nothing is said.
@@ -9,7 +9,7 @@
  */
 const SAID = require('../talk-said.js');
 const { turnOf, turnKnown } = require('./turn-facts.js');
-const { chipAsksOf } = require('../helper-ask.js');
+const standsOf = (s) => require('./team-approvals.js').current().stands(s);   // what of it waits for the person, and what for its lead
 
 /**
  * WHAT IT DOES NOW, by the end of its list and by its program's own word → nowOf's answer. The one reading for a list of conversations (here) and for the foot of a talk (./team-said.js). WHAT IS SEEN IS SAID, AND WHAT IS NOT SEEN IS NOT GUESSED (主开发 r19864):
@@ -51,8 +51,8 @@ function create({ sessions, keyOf, nextOf = () => null, now = () => Date.now(), 
   /** → { does, at, next?: it rests till then } | null: nobody can say it here */
   function read(id, s) {
     const l = s && s.mode === 'chat' && s._normalizer && s._normalizer.messages; if (!Array.isArray(l) || !turnKnown(s)) return null;
-    const on = turnOf(s) !== 'idle', fold = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l), asks = chipAsksOf(s); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now());
-    const n = nowIn(s, fold, { works: on, asks }), next = n.does === 'rests' ? nextOf(s) : null; return { does: n.does, at: (on || n.left ? n.at : null) || n.since || null, ...(n.left ? { left: true } : {}), ...(next ? { next } : {}) };
+    const on = turnOf(s) !== 'idle', fold = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l), { asks, lead } = standsOf(s); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now());
+    if (on && lead) return { does: 'lead', at: lead }; const n = nowIn(s, fold, { works: on, asks }), next = n.does === 'rests' ? nextOf(s) : null; return { does: n.does, at: (on || n.left ? n.at : null) || n.since || null, ...(n.left ? { left: true } : {}), ...(next ? { next } : {}) };
   }
   function look(id, s) { try { const key = keyOf(s); return key ? [key, read(id, s)] : null; } catch (e) { warn(`[conv-now] what a conversation does was not read (${(e && (e.code || e.name)) || 'an error'})`); return null; } }
   const send = (ws, msg) => { if (ws.readyState === 1) try { ws.send(JSON.stringify({ type: 'conv-now', ...msg })); } catch { /* (its close takes it off) */ } };

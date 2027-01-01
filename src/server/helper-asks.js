@@ -52,11 +52,12 @@
 const H = require('../helper-ask.js');
 const { setAsksObserver, redrawAsk } = require('../normalizers');
 const { answerPermission } = require('./permission-answer'); // THE one permission answer (lane J r2) — written only after the table says so
-const { takeBack, nthAct, modeSwitched } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
+const { takeBack, nthAct, modeSwitched, takesNow } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
 const { PLAN_TOOLS } = require('../main-ask.js');
 const OVER = require('./main-asks.js');   // when a question of before a start is over (`settledOf`)
 const WHO = require('./who-asks.js');
+const pressed = new Set();   // who hears of a person's press that went: (session, { requestId, approved, record })
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt, road, broadcast }
@@ -137,6 +138,7 @@ function notReadYet(session, live) {
   return new Map([...restored.get(session)].filter(([rid]) => !live.has(rid) && !endsOf(session).has(rid)));
 }
 
+const LIES = (session, rid) => require('./team-approvals.js').current().forTray(session, rid);
 const idOf = (session) => (session && session._webuiId) || null;
 function keyOf(session) {
   if (!deps || typeof deps.sessionKeyFor !== 'function') return null;
@@ -231,19 +233,20 @@ function sync(session, now = Date.now()) {
       const e = st.get(rid) || { timer: null, filed: false, at: a.at || now };
       st.set(rid, e);
       if (e.filed) continue;
+      const at = LIES(session, rid); if (at && at.with !== 'person') { if (e.timer) { clearTimeout(e.timer); e.timer = null; } continue; }   // (row B-5418: whoever leads its team has it, src/server/team-approvals.js)
       const fire = () => {
         if (e.timer) { clearTimeout(e.timer); e.timer = null; }
         // a session that is gone waits for nobody (the kill / exit path forgets it; this is the belt to that brace)
         if (forgotten.has(session) || (deps.activeSessions && idOf(session) && deps.activeSessions.get(idOf(session)) !== session)) return;
         // still waiting? (the ask may have been settled while the timer ran — the store is told only about a live ask)
         const still = helperAsksOf(session).find((x) => String(x.requestId) === rid);
-        if (still && !e.filed && H.askTransition(H.ASK_INITIAL, 'timer').effects.includes('file-item')) e.filed = fileItem(session, still); // the table's timer row on `asked`
+        if (still && !e.filed && (LIES(session, rid) || { with: 'person' }).with === 'person' && H.askTransition(H.ASK_INITIAL, 'timer').effects.includes('file-item')) e.filed = fileItem(session, still); // the table's timer row on `asked`
         // B-44f3 (the first read's nit): For you held unread refused the filing — the ask is filed at its read (a sync then), never left
         // unfiled until some later change of the asks
         if (still && !e.filed) { const ut = deps && deps.userTodos; if (ut && typeof ut.isHeldUnread === 'function' && ut.isHeldUnread() && typeof ut.whenRead === 'function' && !syncAtRead.has(session)) { syncAtRead.add(session); ut.whenRead(() => { syncAtRead.delete(session); sync(session); }, "a helper's ask"); } }   // ONE waiter a session (a long hold never grows the list)
       };
       // a sync is also a TICK: an ask already due is filed now (the timer is the idle path)
-      const wait = Math.max(0, H.inboxDueAt(e.at) - now);
+      const wait = at && at.moved ? 0 : Math.max(0, H.inboxDueAt(e.at) - now);
       if (wait === 0) fire();
       else if (!e.timer) { e.timer = setTimeout(fire, wait); if (e.timer.unref) e.timer.unref(); }
     }
@@ -345,7 +348,7 @@ function stateHere(session, requestId) {
 function recordOf(session, requestId) {
   if (!session || requestId == null) return null;
   const rid = String(requestId);
-  const shape = (p) => ({ input: p.input, suggestions: p.suggestions, options: p.options, kind: p.kind, toolName: p.toolName });
+  const shape = (p) => ({ input: p.input, suggestions: p.suggestions, options: p.options, kind: p.kind, toolName: p.toolName, method: p.method, questions: p.questions });   // (the last two: what a program of another kind asks by, and its question: whoever keeps what was refused knows the step by them, src/team-approval.js matterOf)
   const inCards = (mm) => {
     const list = mm && Array.isArray(mm.messages) ? mm.messages : [];
     for (let i = list.length - 1; i >= 0; i--) { const p = list[i] && list[i].permission; if (p && p.requestId != null && String(p.requestId) === rid) return p; }
@@ -427,6 +430,7 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
   // verify r6 F6: WHAT the answer runs comes from THIS server's record of the request (answerFromRecord) — the
   // client's frame says only which answer (allow / deny / always / an ACP option / a question's answers)
   const shaped = serverDeny ? { ok: true, data: { ...data } } : answerFromRecord(recordOf(target.session, data.requestId), { ...data, denyMessage: undefined });
+  const record = pressed.size ? recordOf(target.session, data.requestId) : null;   // …and what was asked, for whoever hears of the press (`onPressed`)
   if (!shaped.ok) { redrawAsk(target.session, data.requestId); const words = `This answer was not sent: ${shaped.why}. Nothing was sent.`; return { ok: false, code: 'permission-mismatch', state: v.state, words, why: words }; }
   let held = false;
   const ownPlan = !serverDeny && ownPlanAsk(target.session, data.requestId);   // read at the press, while its card stands
@@ -438,6 +442,7 @@ function answerFrame(data, { activeSessions = deps && deps.activeSessions, adapt
     if (turnsTo) target.session._modeAccepted = { mode: turnsTo, at };   // …and the program's bare word naming THAT mode is the run's mode (claude-stream-json): a person's act stands behind it. An answer taken off or lost notes nothing
     if (turnsTo) modeSwitched(target.session, nth, turnsTo);   // …and another mode picked before it that still waits is not sent after it, but for a narrower one (row B-b79a)
     if (held) wentLater?.();
+    if (!serverDeny) for (const fn of pressed) { try { fn(target.session, { requestId: String(data.requestId), approved: shaped.data.approved === true, record }); } catch (e) { deps?.log?.warn?.(`[helper-ask] whoever hears of a press failed — ${e && e.message}`); } }
   };
   const told = endsOfAnswer(target, data, { serverDeny, sent: went });
   const res = answerPermission(target.session, shaped.data, { adapterRegistry, feedLive, road: deps && deps.road, sessionId: target.id, told });
@@ -517,4 +522,17 @@ function answerUnasked(session, data, { adapterRegistry, feedLive, sessionId = i
   return res;
 }
 
-module.exports = { install, sync, sessionForAnswer, knowsRequest, reconcileAll, forget, settledState, answerFrame, recordOf, answerUnasked };
+/** WHOEVER LEADS ITS TEAM ANSWERS (row B-5418; who may, and what is written down before: src/server/team-approvals.js). Not the person's road: nothing that hears a person's yes hears this one (a plan that is over, a mode that was accepted, the order of the person's acts), and no «always» and no mode goes
+ *  along. It answers THE REQUEST THAT WAS JUDGED (`record`), not what may stand there by now. And it is never «on its way»: where no bridge takes it this moment it is none, for an answer that waits would keep the person's own press out (`settledState`) and what was judged would be old
+ *  → { ok: true } | { ok: false, code: 'settled' | 'not_sent', why } */
+function answerByLead(session, { requestId, approved, answers = null, denyMessage = null, record }, { adapterRegistry, feedLive } = {}) {
+  const no = (code, why) => ({ ok: false, code, why }), id = idOf(session), state = settledState(session, requestId), v = H.answerVerdict(state); if (!v.write) return no('settled', v.words);
+  const shaped = answerFromRecord(record, { requestId, approved, ...(answers ? { toolInput: { answers } } : {}), ...(approved ? {} : { denyMessage }) }); if (!shaped.ok) return no('not_sent', shaped.why);
+  const road = deps && deps.road; if (road && !takesNow(session, id, road)) return no('not_sent', 'its program takes nothing in at this moment');
+  let held = false; const res = answerPermission(session, { ...shaped.data, permissionUpdates: undefined }, { adapterRegistry, feedLive, road, sessionId: id, told: { sent: () => keepAnswered(session, requestId, state, approved), still: () => false } }); held = !!(res && res.held);   // (`still`: one that waits after all is never sent)
+  return !res || !res.ok || held ? no('not_sent', (res && res.why) || 'its program takes nothing in at this moment') : { ok: true };
+}
+/** …and whoever wants to know what the person answered, as it goes → off */
+const onPressed = (fn) => { pressed.add(fn); return () => pressed.delete(fn); };
+
+module.exports = { install, sync, sessionForAnswer, knowsRequest, reconcileAll, forget, settledState, answerFrame, recordOf, answerUnasked, answerByLead, onPressed };

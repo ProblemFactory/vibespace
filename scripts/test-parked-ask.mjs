@@ -194,7 +194,7 @@ console.log('— ⑤ patched copies: each defect turns its leg RED');
       return root;
     };
     const m1 = copy('ignores-turn-state', 'src/lib/chat-view.js',
-      "streaming: true, turnState: this._turnState || null, pendingAsks: this._pendingAsks || [],", 'streaming: true, turnState: null, pendingAsks: [],');
+      "streaming: true, turnState: this._turnState || null, pendingAsks: this._asksAll || this._pendingAsks || [],", 'streaming: true, turnState: null, pendingAsks: [],');
     const c1 = await clientFacts(m1);
     ok('watchdog ignoring the turn state ⇒ the parked leg goes RED (it re-attaches a parked turn)', c1.parked.reattaches > 0, c1.parked.reattaches);
     const m2 = copy('unbounded', 'src/turn-state.js',

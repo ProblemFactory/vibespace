@@ -704,6 +704,8 @@
 .chat-ask-who { overflow-wrap: anywhere; line-height: 1.45; }
 .chat-ask-who-name { font-weight: 700; color: var(--text); }
 .chat-ask-who-about { font-size: 12px; color: var(--text-secondary); }
+.chat-ask-lead { font-size: 12px; line-height: 1.45; color: var(--text-secondary); overflow-wrap: anywhere; }
+.chat-ask-led { margin-inline-start: 8px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .chat-said-asks { color: var(--yellow, #e5c07b); font-weight: 600; }   /* beside the name over a card in the talk: its line looked like any other word of that one */
 .chat-permission-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
 .chat-permission-question { display: flex; flex-direction: column; gap: 6px; min-width: 180px; flex: 1 1 180px; }
@@ -2701,6 +2703,7 @@ html[data-vc="compact"] .chat-said-me { flex-direction: column; align-items: fle
 .chat-said-file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
 .chat-said-file:hover { border-color: var(--accent); }
 .chat-said-told { margin-block: 8px; }
+.chat-said-led { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-block: 8px; font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .chat-said-fold { display: flex; align-items: center; gap: 6px; width: 100%; box-sizing: border-box; padding: 5px 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .chat-said-fold:hover { background: var(--bg-hover); }
 .chat-said-fold b { flex: none; font-weight: 600; } .chat-said-n { flex: none; }

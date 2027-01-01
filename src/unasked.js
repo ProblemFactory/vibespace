@@ -382,4 +382,4 @@ const anyFolder = () => lineOf('folders');
 /** the line of a key that may open on accounts whose own rules and hooks were not looked at. `agent`: the program's name · `names`: theirs */
 const accountsLeft = (agent, names) => lineOf('homes', { agent, names: { list: names.slice(0, 6), more: Math.max(0, names.length - 6) } });
 
-module.exports = { CARD_HEAD, MODE_HEAD, asksAbout, aboutOurs, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, codexTrust, wordsOf, english };
+module.exports = { CARD_HEAD, MODE_HEAD, asksAbout, asksCommands, aboutOurs, RULES_MAX, HEAD_MAX, accountsLeft, anyFolder, promises, wideRule, short, claudeAnswers, codexRules, codexAnswers, codexTrust, wordsOf, english };

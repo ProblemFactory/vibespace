@@ -63,6 +63,7 @@ function helperAskOf(rec) {
     input: r.input && typeof r.input === 'object' ? r.input : {},
     description: str(r.description, 300),
     suggestions: Array.isArray(r.permission_suggestions) ? r.permission_suggestions.slice(0, 12) : [],
+    asked: askedOf(r, r.decision_reason_type),   // what it says beside it, and why it asks (src/team-approval.js)
   };
 }
 
@@ -74,6 +75,7 @@ function askRecordOf(ask) {
     type: 'control_request', request_id: ask.requestId,
     ...(ask.parentToolUseId ? { parent_tool_use_id: ask.parentToolUseId } : {}),
     request: {
+      ...Object.fromEntries(((ask.asked || {}).fields || []).map((f) => [f, true])), ...((ask.asked || {}).why ? { decision_reason_type: ask.asked.why } : {}),   // (the names of what it said beside it, no value: a later view would else take it for a plain ask)
       subtype: 'can_use_tool', tool_name: ask.toolName, input: ask.input || {},
       ...(ask.description ? { description: ask.description } : {}),
       permission_suggestions: ask.suggestions || [], tool_use_id: ask.toolUseId, ...(ask.agentId ? { agent_id: ask.agentId } : {}),
@@ -104,6 +106,7 @@ function helperParentOf(agentId, taskRecords) {
 // verify-r6 Z2: THE SET is src/hidden-chars.js (one answer for every approval surface) — a permission surface keeps a
 // Windows line ending (a Write's CR is not a trick) and marks everything else, joiners included
 const HC = require('./hidden-chars.js');
+const { askedOf } = require('./ask-facts.js');
 const HA_OPTS = Object.freeze({ allowCR: true, allowJoiners: false });
 /** The hidden characters a value holds, as `U+XXXX` codes (unique, in order of appearance; at most 32). */
 function hiddenCharsOf(value) { return HC.hiddenCharsOf(value, { ...HA_OPTS, max: 32 }); }

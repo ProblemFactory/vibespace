@@ -86,8 +86,9 @@ const TURN_EDGES = Object.freeze(['task_started', 'task_complete', 'turn_aborted
 /** may its agent be let out of the sandbox at all? Under «never» Codex runs every line inside it, one that was said yes to for the whole conversation too: so no such yes counts there, in the turn that runs or in the mode picked since */
 const asksNobody = (s) => [s._modeSaid && s._modeSaid.turn, codexRuns({ mode: word(s._permissionMode), said: s._modeSaid, pick: s._toolPick })].some((m) => !!m && m.approval === ASKS_NEVER && m.sandbox !== 'danger-full-access');
 /** one record of the wrapper, in its order → s._cmdYes: `runs` the commands that run now ({ command, cwd, yes }), `asks` those not answered yet, `kept` the lines of OUR_TOOLS (with their folder) that a person said yes to for the whole
- *  conversation, the newest KEPT_MAX of them, and `other`: a sub-agent's command said yes to in this turn */
-function noteCommand(s, msg) {
+ *  conversation, the newest KEPT_MAX of them, and `other`: a sub-agent's command said yes to in this turn
+ *  `byLead(request, item)`: was it whoever leads its team that said so (src/server/team-approvals.js, from what is stored: also an answer given before a restart)? Codex writes «accept» for both. Such a yes lets the command run and is none of the person's: no door of ours opens for it. Not known (null): none either */
+function noteCommand(s, msg, { byLead = () => false } = {}) {
   const p = (msg && msg.payload) || {}, kind = msg && msg.type === 'event_msg' ? p.type : msg && msg.type;
   if (!RUN_WORDS.includes(kind)) return;
   const st = s._cmdYes || { runs: new Map(), asks: new Map(), kept: new Set(), other: '' };
@@ -102,7 +103,7 @@ function noteCommand(s, msg) {
   } else if (kind === 'exec_command_end') st.runs.delete(String(p.call_id));
   else if (kind === 'server_request' && p.method === ASKED_COMMAND && p.params && !p.params.networkApprovalContext) put(st.asks, p.id, { item: p.params.itemId, other: !!p.params.threadId && p.params.threadId !== (s.backendSessionId || s.claudeSessionId), ...line(p.params, true) });   // a yes to one address of the network is no yes to the command
   else if (kind === 'server_request_resolved' && st.asks.has(String(p.id))) {
-    const { item, other, ...run } = st.asks.get(String(p.id)), now = st.runs.get(String(item)), yes = SAID_YES.includes(p.decision), all = p.decision === FOR_ALL; st.asks.delete(String(p.id));
+    const { item, other, ...run } = st.asks.get(String(p.id)), now = st.runs.get(String(item)), lead = byLead(String(p.id), item), yes = SAID_YES.includes(p.decision) && lead === false, all = p.decision === FOR_ALL; st.asks.delete(String(p.id));
     if (other) { if (yes) st.other = run.command; }   // of a command of another thread (a sub-agent's) the wrapper tells no end, so its yes is not counted
     else if (item && yes) { put(st.runs, item, { ...(run.command || !now ? run : { ...now, yes: true }), all }); if (all) keep(run, now); }   // an ask that brings no line of its own, or a list, stands at its command's own row: the yes is to that row's line
     else if (item && SAID_NO.includes(p.decision)) { for (const r of [run, now]) st.kept.delete(keyOf(r)); if (now) now.yes = false; }   // the newest word counts

@@ -87,12 +87,14 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     if (!TQ.withLead(it)) return { woke: false };
     const urgent = it.kind !== 'notice' && TQ.isUrgent(it.urgency), mark = markOf(it), t = it.lies.told; if (t && t.mark === mark && (t.urgent || !urgent)) return { woke: false };
     if (!own(it.lies.lead)) { toPerson(id, 'not_told'); return { woke: false }; }
-    const r = await go({ key: it.sessionKey, to: it.lies.lead, text: TQ.toLead(it), wake: urgent }), heard = !!r.ok && (!urgent || [r.woke, r.queued, r.later].some((l) => Array.isArray(l) && l.length) || !!r.starting || (r.refused || []).some((x) => x && x.parked));
+    const r = await go({ key: it.sessionKey, to: it.lies.lead, text: TQ.toLead(it), wake: urgent }), heard = urgent ? wokeBy(r) : !!r.ok;
     const is = todos() && todos().get(id); if (!is || is.status !== 'open' || !TQ.withLead(is)) return { woke: false };   // (answered, or moved on, while it was on its way)
     if (!heard) { log(`${is.lies.team}: whoever leads could not be told of ${id} (${r.code || 'nobody was woken'})`); toPerson(id, 'not_told'); return { woke: false }; }
     if (is.kind === 'notice') { todos().setStatus(id, 'done', 'agent'); return { woke: false }; }   // (nothing is due on it: it is over once it is told)
     todos().setLies(id, { ...is.lies, told: { at: now(), urgent, mark }, first: is.lies.first || now() }); arm(); return { woke: urgent };
   }
+  /** did an urgent one reach somebody: a turn was begun for it, or is owed to it */
+  const wokeBy = (r) => !!r && !!r.ok && ([r.woke, r.queued, r.later].some((l) => Array.isArray(l) && l.length) || !!r.starting || (r.refused || []).some((x) => x && x.parked));
   /** a message of `key` to another of the team. An @ in it calls nobody (`plain`) */
   async function go({ key, to, text, wake = false }) { try { return (await send({ from: conversationOf(key), to: conversationOf(to), text, wake, plain: true })) || no('failed', 'no answer'); } catch (e) { return no(errWord(e), 'the message groups gave no answer'); } }
 
@@ -204,7 +206,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
   Promise.resolve(begun()).then(() => { ready = true; from = now(); const u = userTodos(); if (u && u.isHeldUnread?.()) u.whenRead(sweep, 'the questions that lie with a lead'); else sweep(); }, () => { ready = true; });
   userTodos()?.onStatus?.(over);
 
-  return { put, asked, board, answer, pass, open, closeWith, written, waiting, sweep, stop };
+  return { put, asked, board, answer, pass, open, closeWith, written, waiting, sweep, stop, leadFacts, go };   // (the last two: a member's request for a permission goes the same way, src/server/team-approvals.js)
 }
 
 /** what the two doors ask where nothing is wired (a suite, a hub that starts): every question is the person's, as ever */

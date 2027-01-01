@@ -275,7 +275,7 @@ console.log('④ Codex: a person\'s yes, and a mode picked while a turn runs');
   const same2 = async (n, parts) => { const w = await wrongOf(parts, [sceneOf(n), FIRST]); return same(w, [`${n}: ran`]) ? null : `${n}: ${w.join(' · ') || 'still refused'}`; }, held = [];
   for (const [n, AR] of LEFT_OUT) held.push(await same2(n, { AR }));
   for (const [n, rel] of HEARD) held.push(await same2(n, { rel }));
-  const deaf = await wrongOf({ rel: copy(CXR, '            reach.noteCommand(session, msg);\n', '', 'yes-unheard') });
+  const deaf = await wrongOf({ rel: copy(CXR, "            reach.noteCommand(session, msg, { byLead: (rid, call) => require('../team-approvals.js').current().gave(session, rid, call) });   // (a lead's yes is not the person's)\n", '', 'yes-unheard') });
   ok(held.length === 20 && same(held.filter(Boolean), []) && same(names(deaf), SCENES.filter((s) => s[4] === 'ran').map((s) => s[0])), 'RED (each of twenty rules left out of a copy): the call it stands for rides on the yes; the yes not heard: a person is refused behind their own', { held: held.filter(Boolean), deaf });
 
   // TWO MODES IN ONE TURN: `wrapper_meta` names the pick, `turn_context` what the turn began under

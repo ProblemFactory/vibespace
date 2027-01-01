@@ -491,6 +491,7 @@ const ALLOW = [
   { file: 'src/server/channels-engine.js', prim: 'deliver-ladder', why: "the channels engine calls the gated ladder with spendReason 'channel-message' (a person's Deliver of a held digest: 'held-deliver') and stashes what it refuses (its per-assignment daily wake cap and the push coalescing window are pacing, not money)" },
   { file: 'src/server/channels-outbound.js', prim: 'deliver-ladder', why: "the channels engine's outbound family (lane dc-channels-seams: moved verbatim out of the engine) hands a decided proposal's receipt to the gated ladder with spendReason 'channel-receipt' (noWake unless the decider chose wake-now) and stashes what it refuses" },
   // B-2198 (int212): the raw-API receipt — the agent's NEXT turn, never a wake (noWake), forwarded to the gated ladder
+  { file: 'src/server/mounts-plugins-wiring.js', prim: 'deliver-ladder', why: "row B-5418: why its lead did not allow a member's step, for a program whose No has no place for words: it FORWARDS to the gated ladder with noWake, so it rides the turn that stands still for that answer and never opens one; refused, it is stashed for the next turn" },
   { file: 'src/server/channel-api-cards.js', prim: 'deliver-ladder', why: "the raw-API receipt FORWARDS to the gated ladder with noWake (spendReason 'channel-receipt' — it rides the agent's next turn, never opens one); a refusal is stashed, nothing beside the ladder" },
   // agent browser P3 (design-agent-browser-v2 §4.3.1): the handback announcer
   // FORWARDS to the gated ladder under its own declared reason

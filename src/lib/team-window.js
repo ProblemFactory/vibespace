@@ -22,6 +22,9 @@ import { chartOf } from './team-chart-view.js';
 import { teamFeed } from './team-feed.js';
 import { talkOf, windowOf } from './team-talk.js';
 import { convNow, nowWords } from './conv-now.js';
+import { answerLine, answersOf, onAnswers } from './lead-asks.js';
+import { techFoldHtml } from './plain-words.js';   // THE door of a fold
+import { clockOf } from './page-time.js';
 
 const TABS = ['talk', 'members', 'chart', 'settings'];   // (the first is where a page opens that nobody asked a tab of)
 const LIST_MS = 300;   // a burst of lists is one look
@@ -138,6 +141,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
   const byName = (m) => `<button type="button" class="team-w-name" data-act="open">${escHtml(nameOf(app, m))}</button>`;
   /** the presses of one that does not lead: what its card does, and what is done to it here alone */
   const doesTo = (m) => { const s = rowOf(sidebar, m.key), away = !!s && sidebar.isArchived(s); return `${s && m.runs ? press('stop', t('Stop')) : s && !away ? press('resume', t('Resume')) : ''}${s || !m.runs ? press('archive', away ? t('Unarchive') : t('Archive')) : ''}${m.runs && !away ? press('lead', facts.lead ? t('Let it lead…') : t('Let it lead')) : ''}${away ? '' : press('rights', t('Change its rights…')) + press('told', t('What it is told…'))}`; };
+  const rowsOfTeam = () => task() || {}, ledOpen = new Set(); onAnswers(() => { body._html = null; draw(); }, win._listenerCtl.signal);
   /** what is to be said of one, under its line and beside its card */
   const saysOf = (m) => {
     const says = []; if (m.lead) return '';
@@ -146,6 +150,8 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (m.asks) says.push(`<div class="team-w-says">${escHtml(t('It asks you before each step: the mode of its lead is not one its agent has. A mode you pick for it in its chat stands.'))}</div>`);
     if (toldWords(m.told)) says.push(`<div class="team-w-says">${escHtml(toldWords(m.told))}</div>`);
     for (const q of app.sessionAsks?.withLead?.(m.key) || []) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Asks the lead: {question}', { question: q }))}</div>`);   // (…none of the person's, who may read all of it here)
+    const asks = (rowsOfTeam().led || {}).asks; for (const r of (asks ? asks.rows : []).filter((x) => x.with === 'lead' && sameConversation(x.key, m.key)).slice(0, 1)) says.push(`<div class="team-w-says team-w-asks">${escHtml(t('Its program asks whether it may, and the lead has it: {time}', { time: clockOf(r.since) }))}</div>`);
+    { const l = answersOf(rowsOfTeam(), m.key); says.push(techFoldHtml(l.map((a) => answerLine(t, a)), { summary: t('What the lead answered its program for you: {n}', { n: l.length }), open: ledOpen.has(m.key), className: 'team-w-says team-w-answers' })); }   // (each of them can be looked up: what, yes or no, when; none of them = no fold)
     if (m.goneOn) says.push(`<div class="team-w-says">${escHtml(t('Its window was cleared and goes on as another conversation of this team.'))}</div>`);
     return says.join('');
   };
@@ -249,6 +255,7 @@ export function openTeam(app, id, { syncId, tab, row = null, room = null, laid =
     if (name === 'resume') return app.resumeSession(s.sessionId, s.cwd, c.customName || s.name, { ...c.agentOpts });
     await runCommand(COMMAND[name], c); return undefined;
   }
+  root.addEventListener('toggle', (e) => { const d = e.target, key = d.classList?.contains('team-w-answers') && d.closest('[data-key]')?.dataset.key; if (key) ledOpen[d.open ? 'add' : 'delete'](key); }, true);   // (the list stays open as it is drawn anew)
   root.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && root.contains(b) && !b.disabled) act(b.dataset.act, b); });
 
   // ── what moves it ──

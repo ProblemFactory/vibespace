@@ -14,6 +14,7 @@
 const { unknownFields: shapeUnknownFields, unknownFieldsSample } = require('./record-shape.js'); // §3 schema drift (2026-09-21)
 const { peerOriginOf, noteFieldDrift } = require('./message-manager'); // peerOriginOf = peerDisplayName's name + the PATH (S3 verify F3); noteFieldDrift = THE drift ledger (lane record-oracle-2-1-296)
 // web-search cards: the ONE results renderer + the twin-dedup key (PURE, shared with the client's title chip)
+const { askedOf } = require('./ask-facts.js');
 const { renderSearchOutput, searchActionKey, NO_SEARCH_DETAILS } = require('./search-card');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { MessageWindow } = require('./message-window.js'); // the ordered card list + its window arithmetic (dc-twins M10)
@@ -2873,6 +2874,7 @@ class CodexMessageManager extends MessageWindow {
       resolved: null,
       kind: 'approval',
       method,
+      asked: askedOf(params),   // what it says beside it (src/team-approval.js)
     };
 
     if (method === 'item/commandExecution/requestApproval') {

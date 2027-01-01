@@ -11,7 +11,7 @@
 const SAID = require('../talk-said.js');
 const { nowIn } = require('./conv-now.js');   // what it does now: one reading for the lists of conversations and for the foot of a talk
 const { turnOf, turnKnown } = require('./turn-facts.js');
-const { chipAsksOf } = require('../helper-ask.js');
+const standsOf = (s) => require('./team-approvals.js').current().stands(s);
 const { OWNER } = require('../channel-groups.js');
 const BEGINS = require('./prompt-begins.js');
 const { judgeImageBase64 } = require('../image-attach-rule.js');
@@ -47,11 +47,11 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
     return [...turns.filter((t) => !out.has(t)).map((t) => (t.noEnd && runs ? { ...t, until: null } : t)), ...more].sort((a, b) => a.at - b.at);
   }
   const works = (s) => !!s && turnKnown(s) && turnOf(s) !== 'idle';
-  /** WHAT STANDS STILL FOR THE PERSON'S YES OR ANSWER, by the program's own cards: an approval, its question, a helper's. No line of For you holds them at first, and in the chat they are cards of what is done: here each goes along whole (`patch`: which files, and what in them, where the question names none and the step's own card does), so it is answered where the talk stands */
-  function asksOf(session) {
-    return chipAsksOf(session).map((a) => { const m = a.msgId ? session._normalizer.messageIndex?.get(a.msgId) : null, p = a.kind === 'helper' ? a.ask || ((m && m.helperAsks) || []).find((x) => String(x.requestId) === String(a.requestId)) : m && m.permission, its = p && p.kind !== 'user_input' && m && Array.isArray(m.content) && m.content[0] && m.content[0].input; return p ? { id: String(a.requestId), at: a.at, kind: a.kind, card: a.msgId, idx: a.msgIndex, ...(a.label ? { label: a.label } : {}), ...(its && its.patch && !(p.input || {}).patch ? { patch: its.patch } : {}), permission: p } : null; }).filter(Boolean);
+  /** WHAT STANDS STILL FOR THE PERSON'S YES OR ANSWER, by the program's own cards: an approval, its question, a helper's. What its lead has is none of it (./team-approvals.js stands). No line of For you holds them at first, and in the chat they are cards of what is done: here each goes along whole (`patch`: which files, and what in them, where the question names none and the step's own card does), so it is answered where the talk stands */
+  function asksOf(session, waiting) {
+    return waiting.map((a) => { const m = a.msgId ? session._normalizer.messageIndex?.get(a.msgId) : null, p = a.kind === 'helper' ? a.ask || ((m && m.helperAsks) || []).find((x) => String(x.requestId) === String(a.requestId)) : m && m.permission, its = p && p.kind !== 'user_input' && m && Array.isArray(m.content) && m.content[0] && m.content[0].input; return p ? { id: String(a.requestId), at: a.at, kind: a.kind, card: a.msgId, idx: a.msgIndex, ...(a.label ? { label: a.label } : {}), ...(its && its.patch && !(p.input || {}).patch ? { patch: its.patch } : {}), permission: p } : null; }).filter(Boolean);
   }
-  function nowOf(session, fold) { const on = works(session), asks = asksOf(session); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now()); return { works: on, now: nowIn(session, fold, { works: on, asks }), ...(asks.length ? { asks } : {}) }; }
+  function nowOf(session, fold) { const on = works(session), { asks: waiting, lead } = standsOf(session), asks = asksOf(session, waiting); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now()); return { works: on, now: on && lead ? { does: 'lead', at: lead, since: lead } : nowIn(session, fold, { works: on, asks }), ...(asks.length ? { asks } : {}) }; }
   const cardsOf = (n) => (typeof n.posOf === 'function' ? n.posOf(n.messages.length) : n.messages.length);   // (a list may begin later than its chat: src/message-window.js posOf)
   const listed = (s) => !!(s && s._normalizer && Array.isArray(s._normalizer.messages)), loaded = (s) => listed(s) && s._historyLoaded === true;   // `listed`: its list goes on, though what came before may be in the file alone (after a start of the hub, or once it was let go of for memory)
 

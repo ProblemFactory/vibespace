@@ -15,6 +15,7 @@
 //   follows   a cleared chat's shares that have not gone along yet, one row a clear, the earliest first: { from, to, owed, at }, `owed` = 'all' of them, or what lies in the 'vault' (it waits to be opened). src/server/team-gives.js followOver pays them
 //   folders   the folders the person allowed when somebody of the team asked for them
 //   seen      the settings that stood in a folder when the person allowed a program to be opened there: [{ agent, folder, is, at }], `is` = their mark (src/team-line.js). Others standing there are asked about anew
+//   asks      what waits for a yes, what a lead answered and what the person refused (src/team-asks-kept.js): this computer's own, in no answer of `read` and in no export
 //   making    true from the first write of a new team until its lead is there
 // WHO IS IN IT is the group's own list (`sessions`) and nothing here. A row of one who is not on that list describes nobody, and a lead who is not on it leads nobody.
 // The field is not called `team`: a hub of 2.369.462 takes a group with `team` for the hidden second group of its day and refuses or hides it. It passes over `led`.
@@ -23,6 +24,7 @@
 // A WRITER CHANGES WHAT IT NAMES. The rest stays as it stands, also what a newer hub wrote beside it. Every function here answers a new record and leaves its argument alone, or
 // answers that very argument where nothing changes, so a caller knows by `===` that there is nothing to write.
 const { sameConversation, conversationOf } = require('./task-membership.js');
+const ASKS = require('./team-asks-kept.js');
 
 /** ARE TEAMS OPEN TO PEOPLE (主开发 r18771): yes, since their last part is there. This is the one place that says so, and one word here closes them again: then nobody makes a team, the hub refuses it by name (src/server/team-press.js make)
  *  and does not tell the page (GET /api/tasks `teamsOpen`), which draws none of its doors to a new one. A team that stands is whole either way. No setting says it */
@@ -286,7 +288,7 @@ const NAMED = Object.freeze({ members: ['key', 'by', 'hadBy', 'goneOn'], manage:
 function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
   const is = (v) => (Array.isArray(v) ? v.some((x) => x === from) : v === from), now = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => (x === from ? to : x)))] : v === from ? to : v);
-  let next = raw.lead === from ? { ...raw, lead: to } : raw; if (isObj(next.room) && next.room.to === from) next = { ...next, room: { ...next.room, to } };
+  let next = raw.lead === from ? { ...raw, lead: to } : raw; if (isObj(next.room) && next.room.to === from) next = { ...next, room: { ...next.room, to } }; next = ASKS.renamed(next, from, to);
   for (const [field, names] of Object.entries(NAMED)) {
     const list = raw[field]; if (!Array.isArray(list) || !list.some((r) => isObj(r) && names.some((n) => is(r[n])))) continue;
     let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));
@@ -322,8 +324,10 @@ function movedOn(raw, from, to, at = 0) {
   const had = rows(raw.members, memberRow).find((r) => sameConversation(r.key, from)), here = raw.lead && sameConversation(raw.lead, from) ? raw.lead : had ? had.key : from;
   const kept = Array.isArray(raw.notFor) ? raw.notFor.filter((r) => isObj(r) && keyOk(r.key) && sameConversation(r.key, here)) : [], { follows, ...rest } = raw, along = renamed(rest, here, to);   // (what it does not get, and what it is told, is said of both: the old one, brought back, has no more than before)
   const next = withTold(withMember(kept.length ? { ...along, notFor: [...along.notFor, ...kept] } : along, from, { for: had ? had.for : '', goneOn: to }, at), from, had && had.told, at), due = rows(follows, followRow).map((d) => (sameConversation(d.to, here) ? { ...d, to } : d)).filter((d) => !sameConversation(d.from, d.to));
-  return { ...(next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next), follows: [...due, { from: here, to, owed: 'all', at }] };   // (one that had given its place away before has one again)
+  return { ...ASKS.movedOn(next.members.some((r) => isObj(r) && r.key === to && r.goneOn) ? withMember(next, to, { goneOn: null }) : next, raw, here), follows: [...due, { from: here, to, owed: 'all', at }] };   // (one that had given its place away before has one again)
 }
+/** …what its members wait for a yes to, for a page (src/team-asks-kept.js forPage) → {} | { asks } */
+const asksShown = (raw) => { const a = ASKS.forPage(raw); return a ? { asks: a } : {}; };
 /** A CONVERSATION IS PUT AWAY WHILE ITS PROGRAM STILL RUNS: it stays on the list until that ends, and manages nobody from now on; what it had given goes with it */
 const managesNoMore = (raw, key) => { const list = over(raw).manage, its = (r) => isObj(r) && [r.to, r.by].some((k) => keyOk(k) && sameConversation(k, key)); return Array.isArray(list) && list.some(its) ? { ...raw, manage: list.filter((r) => !its(r)) } : raw; };
 /** WHO TAKES A PLACE: `sessions` = the group's list; `runs(key)` = does it run now. The lead takes none; one whose place went on with its window takes one only while it runs → [key] */
@@ -346,7 +350,7 @@ function kept(raw, sessions) {
   const list = Array.isArray(next.members) ? next.members : [], many = list.length - ROWS_MAX;
   if (many > 0) { const gone = new Set(list.filter((r) => !isObj(r) || !keyOk(r.key) || !onList(sessions, r.key)).sort((a, b) => (Number(a && a.at) || 0) - (Number(b && b.at) || 0)).slice(0, many)); if (gone.size) next = { ...next, members: list.filter((r) => !gone.has(r)) }; }
   if (notsFull(next)) { const here = next.notFor.filter((r) => isObj(r) && keyOk(r.key) && onList(sessions, r.key)); if (here.length < next.notFor.length) next = { ...next, notFor: here }; }   // (what was said of those who left, once the list is full)
-  return next;
+  return ASKS.kept(next, (k) => onList(sessions, k));
 }
 /** A RECORD OF ANOTHER INSTANCE (a backup a person brings in): the names and the limits come along. The folders do not, nor what stood in them: a path may be another thing here, so it is asked for */
 const fromOutside = (raw) => { const { folders: _, seen: ___, making: __, follows: ____, ...r } = read(raw, [over(raw).lead].filter(keyOk)); return { ...r, members: r.members.map(({ held: _____, ...m }) => m) }; };   // (nor is anybody on hold here for what another instance had left)
@@ -396,4 +400,4 @@ const REFUSALS = Object.freeze({
   team_no_parent: '«{team}» is a team: nothing is put under it. Put the team into a Task Group instead',
 });
 
-module.exports = { roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, withOut, cameBack, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };
+module.exports = { asksShown, roomSaid, withRoomSaid, MOST, ALONE, EFFORTS, ACCOUNTS, MODELS_BY, ACTS, TO_NOBODY, OWN, ROWS_MAX, WORDS_MAX, NAMED, REFUSALS, teamsOpen, NOTS_MAX, MANAGE_MAX, isTeam, read, toldRow, toldOf, withTold, keysOf, toldFacts, thingsKept, mayShare, notsFull, withNot, withoutNot, manageRoom, passClash, withManage, withoutManage, withRights, rightsFacts, manageRow, agentRow, agentLimits, limitsOf, limitsPlan, limitsFacts, fresh, withLead, withLimits, whole, withFolder, withoutFolder, sawSettings, withSettings, withoutSettings, withMember, withOut, cameBack, HOLD_ENDS, GOAL_MAX, heldRow, heldOf, heldIn, holds, withHeld, renamed, thingRenamed, sharesLeft, followed, movedOn, managesNoMore, takesPlace, kept, fromOutside, fromOld, hasOld, laid };

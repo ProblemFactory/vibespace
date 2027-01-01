@@ -22,6 +22,8 @@ const TAKES = Object.freeze({
   report: Object.freeze({ to: 'text', text: 'message', files: 'files' }),
   answer: Object.freeze({ question: 'text', text: 'message', 'no-wake': 'yes' }),
   pass: Object.freeze({ question: 'text', text: 'message' }),
+  allow: Object.freeze({ question: 'text' }),
+  deny: Object.freeze({ question: 'text', text: 'message' }),
   history: Object.freeze({ room: 'text', before: 'text', limit: 'text' }),
   uses: Object.freeze({ member: 'text' }),
   room: Object.freeze({}),

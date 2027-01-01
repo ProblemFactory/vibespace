@@ -135,6 +135,7 @@ export function installSidebarTasks(SidebarClass) {
     this._lastAttnSig = null; // declared attention may have changed
     this.refreshTaskAttention();
     this.app.onTasksUpdated?.(this._tasks);
+    { const sig = JSON.stringify((this._tasks || []).filter((x) => x && x.led && x.led.asks).map((x) => x.led.asks)); if (sig !== (this._asksSig || '[]')) { this._asksSig = sig; for (const fn of this._listHears || []) { try { fn(); } catch { } } } }   // row B-5418: with whom a member's request lies, or that its lead answered one: a card that stands says it anew (./lead-asks.js)
     const muted = (this._tasks || []).some((t) => t && t.muted); if ((muted || this._hadMuted) && metaChanged(msg)) this.app.updateTaskbar?.(); this._hadMuted = muted;   // 主开发 r19459: a group muted here or on another screen, or who is in it: its windows' signs
     if (msg && msg.local) for (const h of [...(this.app.ws?.globalHandlers || [])]) { try { h(msg); } catch { } }
   };

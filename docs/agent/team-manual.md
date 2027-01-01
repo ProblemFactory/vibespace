@@ -49,6 +49,8 @@ vibespace-team take <member> manage[:<right>…] [--over own | <member>…] [--p
 vibespace-team report team | user | <group> ("<text>" | --text-file <path>) [--file <path>]…
 vibespace-team answer <question> ("<text>" | --text-file <path>) [--no-wake]
 vibespace-team pass <question> ["<a line of yours>" | --text-file <path>]
+vibespace-team allow <request>
+vibespace-team deny <request> ("<why>" | --text-file <path>)
 vibespace-team history [team | user | <member> | <group>] [--before <time>] [--limit <lines>] [--json]
 vibespace-team room [--json]
 ```
@@ -185,15 +187,41 @@ vibespace-team pass ut-3f9a1c2b7d "I would say yes: it is the last thing before 
 For a member:
 
 - The answer comes as a message. Do not ask the person for the same in your chat, and do not use your program's own question
-  dialog for what your lead can answer: that one goes to the person.
+  dialog for what can wait: you stand still until it is answered.
 - `--urgency high` or `urgent` wakes your lead, one billed turn: for what you cannot go on without. Any other question is read at the
   lead's next turn.
 - `vibespace-ask resolve <question>` takes it back when you found the answer yourself.
 
-**What goes to the person all the same**, for nobody else can answer it: a permission of your program, a secret, a sign-in, taking over a
+**What goes to the person all the same**, for nobody else can answer it: a secret, a sign-in, taking over a
 browser, `vibespace-ask --grant` and `--propose`. And each question while nobody leads, while the lead does not run or stands at its usage limit,
 where it is urgent and the lead runs in a terminal, where the lead has had no turn for half an hour, and where it has had the question for two
 hours without an answer. It stays with the person then, until somebody answers it or you take it back.
+
+## When a member's program asks whether it may
+
+**A member stands still until its program has its yes.** The request comes to you as a message and wakes you; its number begins with `perm-`.
+
+```
+vibespace-team allow perm-3f9a1c2b
+vibespace-team deny perm-3f9a1c2b "Keep the old folder: the price list is still read from there."
+vibespace-team answer perm-7b20e4d1 "The east quay."
+vibespace-team pass perm-3f9a1c2b
+```
+
+- **Allow only what you would do yourself here without asking anybody.** VibeSpace holds you to it: where you would be asked too, the
+  request does not come to you, or is the user's by the time you answer. The refusal says why, and nothing was sent.
+- `allow` is for that one step. There is no «always» and no wider mode from you: those are the user's.
+- `deny` needs a reason the member can work with. It reads that you said it and that the user has not seen it.
+- `answer` is for a question of its program's in words. The member reads that the answer is yours.
+- **Answer before you end your turn.** What has no answer by then goes to the user, and so does what you leave for half an hour.
+  `with_the_user`: it is there already. `question_over`: it was answered, or the member asks for something else by now.
+- The user sees each yes and each no of yours, with your name and the time.
+- **Once the user has refused a member something**, that step is the user's for good, and so is whatever else it asks for in that turn.
+
+These go to the user whatever you may do: a change of files, a plan, a line of several commands, anything with a command of VibeSpace's in it, a
+tool of a service, whatever a rule in the settings asks about, a member that the user put on hold, and a member on another machine.
+
+For a member: what your program asks goes to your lead first, where your lead may say yes to it. Ask for one step at a time and say plainly what it is for.
 
 ## Talking to the person
 

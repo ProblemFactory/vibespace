@@ -16,6 +16,7 @@
 const { rewoundByRecord, applyRewound, rewoundOp } = require('./rewind-ops.js');
 const { cutOf, withPress, pressesAmong, isPersonPrompt, isSummary, isBoundary, carriedOver, lastSeenIdOf, Chain, rowOfChain, saysNoLeaf, REWIND_REQUEST_PREFIX, REWIND_FILES_PREFIX } = require('./rewind-cut.js'); // B-437e: the person's rewind, in record order (the cut only — the device bundles this file)
 const { workflowNameFromAck, shortWorkflowName } = require('./workflow-name.js');
+const { askedOf } = require('./ask-facts.js');
 const { markRefusal, refusalBy } = require('./model-refusal.js'); // B-e243: the vendor refused the conversation's model — the card's mark
 const { drawnSidesOfBase64 } = require('./image-attach-rule.js'); // PURE (row B-f15b): the sides a lifted picture is drawn with
 const { shellSaid } = require('./assistant-note.js'); // PURE: the record of what a line run in the terminal's own shell said
@@ -3423,6 +3424,7 @@ class MessageManager extends MessageWindow {
       toolName: raw.request.tool_name,
       input: raw.request.input || {},
       suggestions: raw.request.permission_suggestions || [],
+      asked: askedOf(raw.request, raw.request.decision_reason_type),   // what it says beside it, and why it asks (src/team-approval.js)
       resolved: autoResolved,
       ...(hasRealResult && endMark(rblock.output, rblock.status === 'error')), // B-1b6a: why, for the line's words
       ...(autoResolved === 'unknown' && unknownMarks(rblock.output)), // verify r5

@@ -18,15 +18,16 @@
  *   DELETE /api/teams/:id/rights   { member, act, by }: what the member `by` gave it of that right
  *   GET    /api/teams/:id/told?member=<session key>   what that one is told of the team's material by itself (src/server/team-tells.js) → { rows: [{ k, path, at, note, from }], choice: null | { off } | { only: [k] }, stamp }
  *   POST   /api/teams/:id/told     { member, choice, base } → { ok, rows, choice, stamp }; another stamp stands = `list_changed`
+ *   GET    /api/teams/:id/answers?member=<session key>   what its lead answered when a member's program asked whether it may (src/server/team-approvals.js) → { answers: [{ id, key, rid, call, by, name, yes, kind: 'step' | 'words', what, text, at }] }, the newest first
  *   GET    /api/teams/places?door=&resource=   who has that thing by a place in a team; DELETE with { door, resource, place }: one of them goes → { ok, lost: the names of those who have it no more by that besides }
  *   POST   /api/teams/asks/:askId  { answer: 'allow' | 'deny' } → { ok, outcome, say }: what the team asked for in For you (src/server/team-asks.js); a question that is over = `ask_unknown`
  *   DELETE /api/teams/:id          a team whose lead never started. One that is made ends by DELETE /api/tasks/:id; its name, its parents and what it is about are that group's own
- * THE SIX LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
+ * THE SEVEN LOOKS ARE NO PRESS (as src/routes/browser-peer-links.js, 主开发 r12480 M1): over plain http at a network address a browser says neither of the two headers a press is known by, so the person's own page would be refused its
  * own team, and each page of a thing would say «cannot be told right now» also to whoever has none. A bearer is refused there too, and a page that says it is another site's; what changes something stays with the strict verdict.
  * Every refusal carries its code, and `error` in words.
  */
 const { personVerdict } = require('./vault.js');
-const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its second form, for the six looks (the head of this file)
+const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its second form, for the seven looks (the head of this file)
 
 const STATUS = Object.freeze({ bad_args: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
@@ -63,6 +64,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   })));
   app.get('/api/teams/:id/among', look(talks((s, team, _, req) => s.among({ team, ...q(req) }))));
   app.post('/api/teams/:id/say', person(talks((s, team, b, req) => s.write({ team, to: b.to, named: b.named, text: b.text, pictures: b.pictures, by: pressOfReq(req) }))));
+  app.get('/api/teams/:id/answers', look((id, _, req) => teams.answers(id, { member: req.query.member })));   // what its lead answered its members' programs
   app.get('/api/teams/:id/chart', look((id, _, req) => teams.chart(id, { form: req.query.form === 'tall' ? 'tall' : 'wide' })));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
   app.post('/api/teams/:id/uses', person((id, b) => teams.setUse(id, { member: b.member, act: b.act, ...(b.what === undefined ? {} : { what: b.what }) })));

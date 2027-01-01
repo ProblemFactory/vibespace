@@ -41,6 +41,7 @@ import { reportLine, refreshLabel, signInLabel, refusalText, rowsSig, opensFor, 
 import { agoText as agoWords } from './user-todos-row.js'; // the client's relative-time helper, in the device's words
 import { VC_PHONE_MEDIA } from '../viewport-class.js'; // lane duo-build-1: the phone paths' ONE media list (compact ∪ regular)
 import { columnShape } from './side-column.js'; // B-78db slice 1b: the bar in the system's side column — the conversation's search and menu come here
+import { wordOf } from './conv-now.js'; // row B-5418: what it does now, by the one word of every place
 import { contextOf } from '../lock-context.js'; // B-6c55: a pick's 1M ask (PURE)
 import { refusedByName } from '../device-acts.js'; // PURE, row B-0577: a machine's «no» to an ask nobody pressed, by its name
 import { chipWords as stoppedChipWords } from '../stopped-by.js'; // B-87fd (1), r5637 (2): the pool's own stop, in the card's words (PURE)
@@ -912,12 +913,13 @@ export class ChatStatusBar {
     this.render();
   }
 
-  setPendingAsks(asks) {
+  /** `lead`: the name of its lead, where all that it waits for lies there (./lead-asks.js leadHas) · `moment`: with whom it lies is said in a moment (`undecided` there) */
+  setPendingAsks(asks, lead = '', moment = false) {
     const next = Array.isArray(asks) ? asks : [];
-    const sig = next.map((a) => `${a.kind}:${a.requestId}:${a.label || ''}`).join('|');
+    const sig = `${lead}|${moment}|${next.map((a) => `${a.kind}:${a.requestId}:${a.label || ''}`).join('|')}`;
     if (sig === this._pendingAsksSig) return;
     this._pendingAsksSig = sig;
-    this._pendingAsks = next;
+    this._pendingAsks = next; this._leadHas = lead; this._asksMoment = moment;
     this.render();
   }
 
@@ -1051,7 +1053,8 @@ export class ChatStatusBar {
     // An unanswered ask is ITSELF the harness's word (its own control_request) — so the chip also stands
     // on it alone: after a server restart the turn state is unknown until the next record, while the
     // helper still waits (a restart used to hide the only pointer to it).
-    if (this._turnState === 'requires_action' || this._pendingAsks.length) {
+    if (this._leadHas) chip('turnstate', 'chat-status-turnstate', t('Its lead: {name}', { name: this._leadHas }), `${UI_ICONS.hourglass} <span class="chat-status-words">${escHtml(wordOf('lead'))}</span>`);
+    else if (!this._asksMoment && (this._turnState === 'requires_action' || this._pendingAsks.length)) {
       const wc = waitingChip(this._pendingAsks, t);
       const canJump = wc.clickable && typeof this._onJumpToAsk === 'function';
       chip('turnstate', `chat-status-turnstate chat-status-needs-action${canJump ? ' chat-status-clickable' : ''}`, wc.title, `${UI_ICONS.hourglass} <span class="chat-status-words">${escHtml(t('waiting for you'))}</span>`);

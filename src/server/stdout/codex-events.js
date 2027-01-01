@@ -150,7 +150,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           {
             const reach = require('../../mode-reach.js'), said = reach.codexHears(session._modeSaid, msg.type, payload);
             if (said) { session._modeSaid = said; changed = true; }
-            reach.noteCommand(session, msg);
+            reach.noteCommand(session, msg, { byLead: (rid, call) => require('../team-approvals.js').current().gave(session, rid, call) });   // (a lead's yes is not the person's)
           }
           // A mid-life thread id change (thread/fork, a resume that minted a
           // new id) re-points the session here AND the normalizer's ledger-key

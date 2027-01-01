@@ -6005,6 +6005,7 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .team-w-does { margin-left: 8px; color: var(--text-dim); }
 .team-w-for, .team-w-says { margin-top: 3px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .team-w-says { color: var(--yellow, #e5c07b); }
+.team-w-answers { color: var(--text-secondary); }
 .team-w-led > .team-w-says, .team-w-led > .team-w-use { flex-basis: 100%; margin-top: 0; }
 .team-w-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 /* what one may do to the others (src/lib/team-managing.js): the chips under its line, and the form behind «Change its rights…» */

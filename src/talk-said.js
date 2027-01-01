@@ -11,6 +11,7 @@
 const { typedOn, endOf, rowHow, saysOn, textOf, wordsOn } = require('./private-room.js');
 const { mayBe } = require('./to-user.js');
 const { QUEUE_CHIPS } = require('./queue-chips.js');
+const { byLead } = require('./lead-answer.js');   // PURE: whose an answer to a question is
 const { callKindOf } = require('./channel-touch.js');   // PURE: what a step is, by the one table of the programs' names for it
 
 /** what became of a held word that no turn has taken: these stand by themselves; one that was sent again or taken off the page stands nowhere */
@@ -104,11 +105,11 @@ function words(s, t, c) {
   t.said = { at: Number(c.ts), card: c.id || null, ...w, ...(writes ? { writes: true } : {}) }; return true;
 }
 /** A QUESTION OF THE PROGRAM'S OWN (a tool of it that asks the person; an approval of a step is none) is said as whoever answered it said it: → [{ at, card, n, quote: the question, text: the answer }] | null. One that waits still, or ended without an answer, has no words yet: the page draws its card meanwhile (src/server/team-said.js asksOf).
- *  The answers stand on the card, or, read from a file, in the words that the program was told with them */
+ *  The answers stand on the card, or, read from a file, in the words that the program was told with them. One that whoever leads its team gave says so in itself (`lead`: its name): it is nobody's word of the person's */
 function answersOn(c) {
   const p = c.permission || {}, b = (Array.isArray(c.content) && c.content[0]) || {}, qs = p.kind === 'user_input' ? p.questions : c.toolName === 'AskUserQuestion' && b.input ? b.input.questions : null; if (!Array.isArray(qs) || (p.kind && p.resolved !== 'allowed')) return null;
   const given = p.selectedAnswers || p.answers || null, out = typeof b.output === 'string' ? b.output : '', at = Number(b.resultAt) || Number(c.ts);
-  const l = qs.map((q, n) => ({ at, card: c.id || null, n, quote: String((q && q.question) || ''), text: given ? wordsOf(given[q.question] !== undefined ? given[q.question] : given[q.id]) : toldOf(out, q && q.question) })).filter((x) => x.quote && x.text); return l.length ? l : null;
+  const l = qs.map((q, n) => ({ at, card: c.id || null, n, quote: String((q && q.question) || ''), text: given ? wordsOf(given[q.question] !== undefined ? given[q.question] : given[q.id]) : toldOf(out, q && q.question) })).filter((x) => x.quote && x.text).map((x) => { const its = byLead(x.text); return its ? { ...x, text: its.text, lead: its.name } : x; }); return l.length ? l : null;
 }
 const wordsOf = (a) => (a && Array.isArray(a.answers) ? a.answers : [a]).flat().filter((x) => typeof x === 'string' && x.trim()).join(', ').trim();
 const toldOf = (out, q) => { const k = `"${q}"="`, i = q ? out.indexOf(k) : -1, m = i < 0 ? null : /^([\s\S]*?)"(?=[,.\s]|$)/.exec(out.slice(i + k.length)); return m ? m[1].trim() : ''; };
@@ -180,13 +181,13 @@ const reportOf = (r) => ({ id: `r:${r.id}`, at: Number(r.at), mine: false, repor
 const isFor = (t) => !t.mine && !!t.said && t.said.to === true, flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 /** A QUESTION WITH NO ANSWER UNDER IT IS OWED ONE (主开发 r19944). A card in a person's place ended their turn before it had said anything, or in the middle of its work (`half`), and whether that card began a turn of its own or came into theirs is told by the program's list, which has been wrong in ways that nobody had thought of (row B-c171). So what the same conversation says last next
- *  is shown to them as well, whoever began that turn: at the worst one message more than they asked for, and never a question that stands there with nothing. Not of one that they stopped, that failed, or that is still at work; only until a turn ended with words, and of several that were cut off one after the other the last one alone; and where the next thing said is for them already (a report, words with the mark) that is it. What is known to be no answer stays where it was: what a hook or a job made it say behind one.
+ *  is shown to them as well, whoever began that turn: at the worst one message more than they asked for, and never a question that stands there with nothing. Not of one that they stopped, that failed, or that is still at work, or in which they answered a question of its program's themselves (what whoever leads its team answered there is nothing said to them); only until a turn ended with words, and of several that were cut off one after the other the last one alone; and where the next thing said is for them already (a report, words with the mark) that is it. What is known to be no answer stays where it was: what a hook or a job made it say behind one.
  *  `turns`: of one conversation or of several (`who`) → the question → the turn whose last words are shown for it */
 function owedIn(turns) {
   const out = new Map(), open = new Map();
   const saidAt = (t) => (t.mine ? t.at : (t.said || t.failed || t).at);
   for (const t of [...(turns || [])].sort((a, b) => saidAt(a) - saidAt(b))) {
-    if (t.apart) continue; const q = open.get(t.who); if (t.mine) { if ((!t.said || t.half) && !(t.mid || []).length && !(t.asked || []).length && t.until !== null && !t.stopped && !t.failed) open.set(t.who, t); else open.delete(t.who); continue; } if (!q || !(t.said || t.failed)) continue; if (!t.half || isFor(t) || t.report) open.delete(t.who); if (t.said) out.set(q, t);
+    if (t.apart) continue; const q = open.get(t.who); if (t.mine) { if ((!t.said || t.half) && !(t.mid || []).length && !(t.asked || []).some((x) => !x.lead) && t.until !== null && !t.stopped && !t.failed) open.set(t.who, t); else open.delete(t.who); continue; } if (!q || !(t.said || t.failed)) continue; if (!t.half || isFor(t) || t.report) open.delete(t.who); if (t.said) out.set(q, t);
   }
   return out;
 }
@@ -198,7 +199,7 @@ function lastOwed(cards, { until = Infinity, ended = 0, most = 4000 } = {}) {
 }
 
 /** THE LINES OF THE TALK, the oldest first, from the turns of whoever is in it (`who`: whose; one conversation, or a whole team) and what they ask the person (`asks`: [{ id, at, open }]):
- *  { k: 'typed', id, at, turn, line, to? }, an answer of theirs to a question of the program's own too · { k: 'answer', id, at, turn, said?: words on the way, of a turn that runs }, which is every message to the person: an answer, what an agent marked for them, what it reported to them · { k: 'answers', id, at, of, items: [turn, …] } who answers a message that went to several, in one, in the order it was written to them (`one`: the talk is of one of them alone, and shows its own answer) · `sent`: messages that stand in no chat yet (onItsWay) · `owes`: owedIn's, of all the turns there are, where `turns` are some of them · `posts`: what was said between them and the team in its room (src/server/team-said.js postsOf) · { k: 'ask', id, at, ask }, but for one whose answer stands here and carries it ·
+ *  { k: 'typed', id, at, turn, line, to? }, an answer of theirs to a question of the program's own too · { k: 'led', id, at, turn, line: { quote, text, lead } } that answer where whoever leads its team gave it · { k: 'answer', id, at, turn, said?: words on the way, of a turn that runs }, which is every message to the person: an answer, what an agent marked for them, what it reported to them · { k: 'answers', id, at, of, items: [turn, …] } who answers a message that went to several, in one, in the order it was written to them (`one`: the talk is of one of them alone, and shows its own answer) · `sent`: messages that stand in no chat yet (onItsWay) · `owes`: owedIn's, of all the turns there are, where `turns` are some of them · `posts`: what was said between them and the team in its room (src/server/team-said.js postsOf) · { k: 'ask', id, at, ask }, but for one whose answer stands here and carries it ·
  *  { k: 'told', id, at, items: [{ id, at, text, turn }] } what was told unasked between two of the others, in one */
 function linesOf(turns, asks = [], { one = false, posts = [], sent = [], owes = owedIn(turns) } = {}) {
   const paid = new Set(owes.values()), inMany = new Set();   // the turns whose words are shown for a question · …in the line of answers to a message that went to several
@@ -206,8 +207,8 @@ function linesOf(turns, asks = [], { one = false, posts = [], sent = [], owes = 
   for (const r of reports) { const t = turns.find((x) => !x.report && !x.apart && x.who === r.who && x.at <= r.at && (x.until === null || r.at <= x.until + 1e3)); if (t) { const l = its.get(t); if (l) l.push(r); else its.set(t, [r]); } }
   const twice = new Set([...its].flatMap(([t, l]) => (t.mine || isFor(t) ? l.filter((r) => t.said && flat(r.said.text) === flat(t.said.text)) : t.failed ? [] : [t])));   // (the same words are not said twice; and where the turn was for somebody else, and reported to the person, its own last words tell them nothing more)
   for (const t of turns || []) {
-    if (twice.has(t) && !paid.has(t)) continue; for (const x of t.asked || []) all.push({ k: 'typed', id: `d:${x.card}:${x.n}`, at: x.at, turn: t, line: x });   // (their answer, under the question)
-    if (!t.mine && t.asked && t.said && t.said.at >= t.asked[t.asked.length - 1].at) { all.push({ k: 'answer', id: `a:${t.id}`, at: t.said.at, turn: t }); continue; }   // (…and what is said behind it is said to them, whoever began the turn)
+    if (twice.has(t) && !paid.has(t)) continue; for (const x of t.asked || []) all.push({ k: x.lead ? 'led' : 'typed', id: `d:${x.card}:${x.n}`, at: x.at, turn: t, line: x });   // (their answer, under the question; `led`: whoever leads its team gave it)
+    const theirs = (t.asked || []).filter((x) => !x.lead).pop(); if (!t.mine && theirs && t.said && t.said.at >= theirs.at) { all.push({ k: 'answer', id: `a:${t.id}`, at: t.said.at, turn: t }); continue; }   // (…and what is said behind it is said to them, whoever began the turn)
     if (t.report || isFor(t) || paid.has(t)) { if (!inMany.has(t)) all.push({ k: 'answer', id: `a:${t.id}`, at: t.said.at, turn: t }); continue; }
     if (!t.mine) { const w = t.said || (t.until !== null && t.failed); if (w) all.push({ k: 'told', at: w.at, item: { id: w.card || t.id, at: w.at, text: t.said ? t.said.text : '', turn: t } }); continue; }   // (one that failed before a word is told as well: whoever reads here would take it for one that rests)
     let many = null;

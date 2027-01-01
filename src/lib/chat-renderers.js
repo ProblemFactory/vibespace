@@ -15,6 +15,7 @@ import { routeErrorText } from './channel-words.js'; // B-f37d C4a: a stored id 
 import { sandboxCardWords, afterErrorWords, noticeWords, asksCardWords } from './notice-words.js'; // lane lg-providers (r6384): the command sandbox card in the reader's language
 import { poolMarkUnsavedWords, jumpNoticeWords, wrapperWords, rowWords, skippedToolWords, skippedToolAnswered } from './notice-words.js'; // B-4373 unit C: a conversation's pool mark not saved, in the reader's language
 import { agyErrorWentOnWords } from './notice-words.js'; // B-f3d9 U2a (主开发 r10243 (3)): an error inside a turn that went on, in the reader's language
+import { byLead } from '../lead-answer.js';   // PURE: whose an answer to a question is
 import { whoLine } from './who-asks-view.js';   // who asks, on every card that waits for the person
 import { yesOf, rowOf, reachOf } from '../who-asks.js';   // PURE: …and how far its plain yes goes
 import { stepErrorWords } from './notice-words.js'; // B-f3d9 U3 (主开发 r10543 line 2): an error step Antigravity gave no words for, in the reader's language
@@ -1087,7 +1088,7 @@ class ChatRenderers {
    * @param {HTMLElement} opts.messageList - Message list DOM element
    * @param {Function} [opts.onPermissionResolve] - Called when a permission is resolved (allow/deny)
    */
-  constructor({ whoAsks = null, ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null, fromFile = false }) {
+  constructor({ whoAsks = null, leadAsks = null, ws, sessionId, app, backend = 'claude', compact, messageList, ownLine, onPermissionResolve, onFork, onRewind, canRewind, onMsgMenu, getSessionCtx, onSendText, onOpenModelPicker, onQueueChipClick, getQueueCaps, isCollabLive, getPublishedFiles, onOpenArtifact = null, getWorkflowVerdict, getSourceWinId, peerFold, subagentKnown = null, getPermissionPromptCount = null, undeliveredActsOf = null, queueChipFor = null, resumeCancelWords = null, fromFile = false }) {
     // Is THIS collab card the one the next row would coalesce into, on a turn
     // that is still streaming? Only the VIEW knows (it owns the streaming flag
     // and the message list), and the answer decides live age vs frozen span.
@@ -1114,6 +1115,7 @@ class ChatRenderers {
     this._compact = compact;
     this._messageList = messageList;
     this._onPermissionResolve = onPermissionResolve || (() => {});
+    this._leadAsks = leadAsks;   // what its lead has to do with one of its requests: (permission, call) → { lies, words, answered } (./lead-asks.js); absent = nothing is said of it
     this._whoAsks = whoAsks;   // what this page knows of the conversation (./who-asks-view.js whoFacts); absent = its cards name nobody
     this._onFork = onFork || null;
     this._onRewind = onRewind || null; // B-437e «Rewind to here» (chat-view _rewindFromMessage); absent = no button
@@ -2202,7 +2204,7 @@ class ChatRenderers {
     this.wrapMsg(el, 'tool', toolLabel, html);
 
     // Permission overlay — only for pending or denied (resolved+complete = no overlay needed)
-    if (msg.permission && (skipped || own || !(msg.permission.resolved === 'allowed' && msg.status === 'complete' && !msg.permission.denyLate))) {   // a Deny that came too late stays said (B-3082)
+    if (msg.permission && (skipped || own || !(msg.permission.resolved === 'allowed' && msg.status === 'complete' && !msg.permission.denyLate) || this._leadAnswered(msg.permission))) {   // a Deny that came too late stays said (B-3082), and so does a yes of its lead's: the person never gave it
       this.renderPermissionOverlay(el, msg);
     }
     // A HELPER's asks on its Agent card (lane S1)
@@ -2916,8 +2918,17 @@ class ChatRenderers {
   _saysWho(section, p, { who = true } = {}) {
     if (!who || !this._whoAsks || p.resolved || p.late || p.stale) return; const box = section.querySelector('.chat-permission-prompt'); if (!box) return;
     const say = () => { const had = box.querySelector(':scope > .chat-ask-who'), line = whoLine(t, this._whoAsks(), { row: rowOf(p), of: who === 'helper' }); if ((had ? had.textContent : '') === (line ? line.textContent : '')) return; if (had) had.remove(); if (line) box.prepend(line); };
-    section._named = say; say();
+    const both = () => { say(); this._saysLead(box, p); }; section._named = both; both();
   }
+
+  /** …and below it, of a member of a team: that its lead has this one, or why it came to the person (./lead-asks.js). Its buttons stay: whoever is first counts */
+  _saysLead(box, p) {
+    const had = box.querySelector(':scope > .chat-ask-lead'), words = this._leadAsks ? this._leadAsks(p).words : ''; if ((had ? had.textContent : '') === words) return; if (had) had.remove(); if (!words) return;
+    const e = document.createElement('div'), who = box.querySelector(':scope > .chat-ask-who'); e.className = 'chat-ask-lead'; e.textContent = words; if (who) who.after(e); else box.prepend(e);
+  }
+  _leadAnswered(p) { return !!(this._leadAsks && p && p.resolved && this._leadAsks(p).answered); }
+  /** of one that is over: that its lead answered it, and when */
+  _saysAnswered(section, p) { if (!this._leadAsks) return; const line = section.querySelector('.chat-permission-resolved'); if (!line) return; const say = () => { const had = section.querySelector('.chat-ask-led'), words = this._leadAsks(p).answered; if ((had ? had.textContent : '') === words) return; if (had) had.remove(); if (!words) return; const e = document.createElement('span'); e.className = 'chat-ask-led'; e.textContent = words; line.after(e); }; section._named = say; say(); }
 
   renderPermissionOverlay(el, msg, opts = {}) {
     if (!msg.permission) return;
@@ -3118,8 +3129,8 @@ class ChatRenderers {
         for (const [qText, answer] of Object.entries(msg.permission.selectedAnswers)) {
           const row = document.createElement('div');
           row.className = 'chat-permission-question';
-          const yesNo = (msg.permission.questions || []).some((q) => q.yesNo && q.question === qText);   // (the page's own words stood on its buttons)
-          row.innerHTML = `<span class="chat-status-dim">${escHtml(qText)}</span> → <strong>${escHtml(yesNo && answer === 'Yes' ? t('Yes') : yesNo && answer === 'No' ? t('No') : answer)}</strong>`;
+          const yesNo = (msg.permission.questions || []).some((q) => q.yesNo && q.question === qText), its = byLead(answer);   // (the page's own words stood on its buttons) · (one that whoever leads its team gave says so in itself)
+          row.innerHTML = `<span class="chat-status-dim">${escHtml(qText)}</span> → <strong>${escHtml(its ? its.text : yesNo && answer === 'Yes' ? t('Yes') : yesNo && answer === 'No' ? t('No') : answer)}</strong>${its ? ` <span class="chat-status-dim">${escHtml(t('“{name}” answered it', { name: its.name }))}</span>` : ''}`;
           prompt.appendChild(row);
         }
       }
@@ -3139,7 +3150,7 @@ class ChatRenderers {
       // says became of it — not run, ran, or waiting for its word (the server's one judge, message-manager lateAllowOf)
       const w = (msg.permission.late && lateAllowWords(msg.permission.late, t)) || mainAskSettledWords(msg.permission.resolved, t, msg.permission) || mainAskSettledWords('unknown', t);
       const cut = skippedToolAnswered(msg.permission, w.text, t);   // (neither a tick nor a cross: the answer was yes or no, the tool ran in neither case)
-      section.innerHTML = `<details class="chat-diff"><summary class="chat-diff-summary"><span class="chat-permission-resolved ${cut ? '' : permissionClassOf(w)}">${cut ? escHtml(cut) : `${escHtml(w.icon)} ${escHtml(w.text)}`}</span></summary></details>`;
+      section.innerHTML = `<details class="chat-diff"><summary class="chat-diff-summary"><span class="chat-permission-resolved ${cut ? '' : permissionClassOf(w)}">${cut ? escHtml(cut) : `${escHtml(w.icon)} ${escHtml(w.text)}`}</span></summary></details>`; if (!cut) this._saysAnswered(section, msg.permission);
     } else if (Array.isArray(msg.permission.options) && msg.permission.options.length) {
       // Harness-neutral ORDERED options (ACP request_permission: the agent
       // names them; kinds allow_once/allow_always/reject_once/reject_always

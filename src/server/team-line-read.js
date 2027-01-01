@@ -25,6 +25,7 @@ const RULES = require('./permission-rules.js');
 const TL = require('../team-line.js');
 const UN = require('../unasked.js');
 const BR = require('../folder-brings.js');
+const AF = require('../ask-first.js');
 const { tomlTokenize } = require('../harness-config.js');
 const { repoOf } = require('./repo-root.js');
 
@@ -273,7 +274,19 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
   async function placeOf(folder) {
     const files = filesUntil(now() + boundMs); try { const real = await files.real(folder), mine = await files.real(home()).catch(() => home()), repo = await repoOf(real, files), main = repo ? repo.main || repo.top : null; return { folder: real, home: mine, root: main === mine ? null : main }; } catch { return null; }
   }
-  return { lineOf, answersOf, bringsOf, placeOf };
+  /** DOES A RULE IN THE FILES THAT COUNT FOR A CONVERSATION OF `agent` IN `folder` ASK ABOUT THIS STEP, OR KEEP IT OUT (row B-5418, src/team-approval.js `ruled`; the step and its reading: src/ask-first.js) → true · false · null: not known, for a program whose files nobody reads
+   *  here and where one of them was not read. What a folder brings counts whether or not it is trusted: a rule that only asks gives nothing. `own`: as for answersOf. Never throws */
+  async function asksFirst(agent, folder, step, { own } = {}) {
+    const source = sourceOf(agent); if (!folder || !['settings-files', 'config-read'].includes(source) || own === null) return null;
+    try {
+      const files = filesUntil(now() + boundMs), real = await files.real(folder);
+      if (source === 'config-read') { const f = await codexFiles(real, files, { all: true, own: own ? own.dir : own }); return [f.rules, f.configs].some((l) => l.some((x) => x.error)) ? null : AF.codexAsks(f.rules, step); }
+      const layers = await RULES.readClaudeLayers({ cwd: real, home: home(), configDir: configDir(), files }), perm = (x, k) => { const p = x && x.permissions; return p && Array.isArray(p[k]) ? p[k] : []; };
+      const rules = layers.flatMap((l) => [l, ...(l.dropIns || [])]).flatMap((x) => [...perm(x.settings, 'ask'), ...perm(x.settings, 'deny')]), said = AF.claudeAsks(rules, step);
+      return said !== false ? said : layers.some((l) => l.error || l.unread || l.dropInsUnread || l.dropInsLeft) ? null : false;
+    } catch { return null; }
+  }
+  return { lineOf, answersOf, bringsOf, placeOf, asksFirst };
 }
 
 module.exports = { create, digest, configEntries, BOUND_MS, BYTES_MAX, FILES_MAX };

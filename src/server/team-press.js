@@ -17,6 +17,7 @@
  * Everything else of a team has its door already: its name, where it belongs and what it is about are the group's (PATCH /api/tasks/:id), and so is its end (DELETE).
  */
 const TR = require('../team-record.js');
+const KEPT = require('../team-asks-kept.js');
 const STAMP = require('../list-stamp.js');
 const GIVES = require('./team-gives.js');
 const MANAGE = require('./team-manage.js');
@@ -211,6 +212,8 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   const setRights = async (id, { member, rights, base } = {}) => { if (typeof member !== 'string' || !member) return no('bad_args', 'say which member'); const r = managing.save({ member, rights, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what one is told of the team's material by itself, with the rows to pick from; and saved, over the stamp the page read (`base`) */
   const told = (id, { member } = {}) => telling.look({ member }, { team: id });
+  /** WHAT THE LEAD ANSWERED its members' programs (src/server/team-approvals.js), of all of them or of one, the newest first: who said it, yes or no, to what, and when */
+  const answers = (id, { member } = {}) => { const w = place('what the lead of a team answered')({ team: id }); if (!w.ok) return w; const m = member === undefined ? { key: null } : memberOf(w, member); return m.ok === false ? m : { ok: true, answers: KEPT.saidFor(w.raw.led, m.key).map(({ mark: _, ...r }) => r) }; };
   const setTold = async (id, { member, choice, base } = {}) => { if (typeof member !== 'string' || !member || choice === undefined) return no('bad_args', 'say which member, and what it is told'); const r = telling.save({ member, choice, base }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
   /** what the member `by` gave it of the right `act` goes */
   const cutRight = async (id, { member, act, by } = {}) => { if ([member, act, by].some((v) => typeof v !== 'string' || !v)) return no('bad_args', 'say which member, which right, and who gave it'); const r = managing.take({ member, what: `manage:${act}`, by }, { team: id }); return r.ok ? { ...r, ...(await landed(tasks())) } : r; };
@@ -232,7 +235,7 @@ function create({ shares = {}, tasks, sessions, keyOf, copyWaits = () => false, 
   /** a row of the grants changed (grants-store onChange): where the person took somebody off it, what hung on that one goes too, and the pages are told who has it no more (src/server/team-gives.js below) */
   const listChanged = own.below(({ lost, unsure, stays, things }) => { const called = ([team, k]) => { const at = keyIn(tasks(), team, k); return nameNow(at) || at; }; notice(takenToo(lost.map(called), unsure, stays.map(called), typeof shares.named === 'function' ? things.map((x) => shares.named(x)).filter(Boolean) : [])); });
 
-  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, told, setTold, chart: drawn.chart };
+  return { make, mayStart, begins, drop, clear, leaders, state, limits, lead, takeBack, uses, setUse, places, cutPlace, ways, listChanged, setRights, cutRight, told, setTold, answers, chart: drawn.chart };
 }
 
 module.exports = { create, takenToo, CANNOT_LEAD, MAKING_MS };

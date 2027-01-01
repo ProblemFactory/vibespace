@@ -3491,7 +3491,7 @@ class TaskGroupManager {
     const rows = this._ctxRows(t), res = this._res(t);
     return {
       ...t, plan: undefined, backlog: (t.backlog || []).map((b) => ({ ...b })), progress: [...(t.progress || [])], sessions: [...(t.sessions || [])],
-      ...(TR.isTeam(t) ? { led: TR.read(t.led, t.sessions) } : {}),   // row B-5418: a team's record as it holds, never as it may lie torn in the file
+      ...(TR.isTeam(t) ? { led: { ...TR.read(t.led, t.sessions), ...TR.asksShown(t.led) } } : {}),   // row B-5418: a team's record as it holds, never as it may lie torn in the file; and with whom its members' requests lie
       left: leftOutOf(t.left),   // row B-34bd: the names no folder brings back (the page's own folder match asks them) — [] when none, a copy that merges this answer drops its old ones
       ...(Array.isArray(t.parents) ? { parents: [...t.parents] } : {}),   // lane lg-group-parents: a copy, never the live list
       // lane lg-group-parents U5a: the lineage as the store reads it, DERIVED (never stored) — the window draws «继承自 X» and greys

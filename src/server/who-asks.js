@@ -6,6 +6,7 @@
  */
 const { sameConversation } = require('../task-membership.js');
 const { withAbout } = require('../who-asks.js');
+const { whyOf } = require('../lead-answer.js');
 const { lastTurn } = require('../private-room.js');
 
 let deps = null;   // { tasks(), keyOf(session, id), nameOf(key) }
@@ -22,7 +23,11 @@ function factsOf(session, id) {
     return { ...facts, ...(led ? { team: tk.get(T).title || '', leads: same(led.lead) } : {}), ...(by ? { by } : {}), ...(row && row.for ? { what: row.for } : {}), tasks: tk.claimsOf(key).map((c) => c.text) };
   } catch { return facts; }
 }
+/** why this request of a member came to the person, where its lead had it or might have had it (src/server/team-approvals.js lies) → { key, params, note? } | null */
+function cameOf(item, session) {
+  try { const rid = item && item.action && item.action.requestId, l = rid == null ? null : require('./team-approvals.js').current().lies(session, rid), w = l && whyOf({ ...l, name: l.lead && deps ? deps.nameOf(l.lead) : '' }); return w ? { ...w, ...(l.note ? { note: l.note } : {}) } : null; } catch { return null; }
+}
 /** an item about this conversation, with what is known of it. `of`: a helper of it asks, and the item's first line names that one */
-const named = (item, session, id, o) => withAbout(item, factsOf(session, id), o);
+const named = (item, session, id, o) => withAbout(item, { ...factsOf(session, id), why: cameOf(item, session) }, o);
 
 module.exports = { install, factsOf, named };
