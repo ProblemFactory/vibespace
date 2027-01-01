@@ -1587,7 +1587,7 @@ class ChatView {
         // (chat-input dead-ws-window loss defense).
         this._chatInput?.confirmDelivery?.();
         if (msg.op === 'create' && msg.message && msg.message.webuiMsgId) this._chatInput?.sentLanded?.(msg.message.webuiMsgId); // B-437e: a person's send carries one, and so does a queued or a peer's message of Codex («peer-…»): an id this page did not send lands nothing
-        this._onLiveOp(msg);
+        this._onLiveOp(msg); if (msg.op === 'create') this._talkHears?.(msg.message);
         if (msg.op === 'create' && msg.message && msg.message.webuiMsgId && this._waits?.landed(msg.message.webuiMsgId, wordsOfMessage(msg.message))) this._chatInput?.waitingHere?.(undefined, { went: msg.message.webuiMsgId });   // …in the step that draws it
       } else if (msg.type === 'waiting-sends' && msg.sessionId === sessionId) {
         this._waits.set(msg.sends, { starting: msg.starting === true, went: msg.went }); this._chatInput?.waitingHere?.(msg.sends, { off: msg.went });

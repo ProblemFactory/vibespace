@@ -4,10 +4,10 @@ import { el, btn, icon, fileIcon } from './channel-chrome.js';
 import { showContextMenu, showImageOverlay, showToast } from './utils.js';
 import { clockOf, dateOf } from './page-time.js';
 import { inboxModel } from './user-todos-actions.js';
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { linesOf, firstLine, isFor, nowOf, onItsWay, requestOf, withSends } from '../talk-said.js';
 import { helperAskHead } from '../helper-ask.js';
-import { rowWords } from './notice-words.js';
+import { rowWords, wrapperWords } from './notice-words.js';
 import { requestPre } from './chat-renderers.js';
 import { needsOf, recordsOf } from '../foryou-actions.js';
 import { notLookedWords } from './reader-words.js';
@@ -153,6 +153,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
 // ── the talk as a part of a chat's window ──
 const SHOWS = 'vibespace.talkShows';   // for this device: 'said' | 'all'
 export const talkShows = () => { try { return localStorage.getItem(SHOWS) === 'all' ? 'all' : 'said'; } catch { return 'said'; } };
+const ACT_ANSWERED = new Set(['goal-unchanged', 'goal-not-there', 'review-not-started', 'pick-not-told', 'acp-ask-wrong', 'acp-ask-empty', 'acp-ask-late', 'acp-no-pictures', 'line-torn', 'frame-lost']);   // (`says.code` of a row: src/codex-message-manager.js wrapperSays, src/acp-message-manager.js)
 const heard = new Set(); export const onTalkShows = (fn, signal) => { heard.add(fn); signal.addEventListener('abort', () => heard.delete(fn)); };
 export function showTalk(what) { try { localStorage.setItem(SHOWS, what); } catch { /* this page alone knows it then */ } for (const fn of [...heard]) fn(what); }
 
@@ -166,6 +167,11 @@ export const chatSaid = {
     this._talk = saidIn(this, { ...spec, app: this.app, signal: ctl.signal, whole: (turn) => (spec.elsewhere?.(turn) ? undefined : this.talkWhole(turn)) }); this._messageList.before(this._talk.el); onTalkShows((w) => { this._talkBack?.remove(); this._talkBack = null; this._talkShown(w); }, ctl.signal); this._talkShown(talkShows()); return this._talk;
   },
   _talkShown(what) { const on = what === 'said' && !!this._talk; if (this._container.classList.contains('is-said') === on) { if (on) this._talk.draw(); return; } this._container.classList.toggle('is-said', on); this.setHidden('said', on); if (on) { this._talk.draw(); this._talk.end(); } this._talkTold?.(); },
+  /** WHAT THE PROGRAM ANSWERS TO AN ACT OF THE PERSON (it refused the goal, an answer to its form did not fit) is a row of the chat's own list and no word of the talk. Where the talk is on show it is said as a message that was refused is: the act was made a moment ago */
+  _talkHears(card) {
+    const b = card && card.role === 'system' && Array.isArray(card.content) ? card.content[0] : null, s = b && b.says; if (!s || !ACT_ANSWERED.has(s.code) || !this.talkIsSaid() || this._offShow) return;
+    showToast(wrapperWords(s, t, tc, this._renderers?.backend) || b.text || '', { type: 'warn' });
+  },
   /** is the talk on show, or the chat's own list? */
   talkIsSaid() { return !!this._container?.classList.contains('is-said'); },
   /** THE CHAT'S OWN LIST FOR ONCE, for a press that leads into it (a search, a place in what was done), and over it the press that leads back */
