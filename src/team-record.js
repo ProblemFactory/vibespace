@@ -315,6 +315,7 @@ function renamed(raw, from, to) {
   if (!isObj(raw) || !from || !to || from === to) return raw;
   const is = (v) => (Array.isArray(v) ? v.some((x) => x === from) : v === from), now = (v) => (Array.isArray(v) ? [...new Set(v.map((x) => (x === from ? to : x)))] : v === from ? to : v);
   let next = raw.lead === from ? { ...raw, lead: to } : raw; if (isObj(next.room) && next.room.to === from) next = { ...next, room: { ...next.room, to } }; next = ASKS.renamed(next, from, to);
+  if (Array.isArray(raw.pays)) { const was = JSON.stringify(raw.pays), pays = raw.pays.map((r) => PAY.renamedIn(r, from, to)); if (JSON.stringify(pays) !== was) { next = { ...next, pays }; raw = { ...raw, pays }; } }
   for (const [field, names] of Object.entries(NAMED)) {
     const list = raw[field]; if (!Array.isArray(list) || !list.some((r) => isObj(r) && names.some((n) => is(r[n])))) continue;
     let out = list.map((r) => (isObj(r) ? { ...r, ...Object.fromEntries(names.filter((n) => r[n] !== undefined).map((n) => [n, now(r[n])])) } : r));

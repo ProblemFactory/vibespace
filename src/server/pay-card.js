@@ -13,10 +13,10 @@ const idOf = (T, r) => `${T}|${r.to}|${r.from}`;
 /** THE ITEM's words. `r` = a right as src/server/team-pay.js shows it · `names`: who was stopped · `who`: whose it is, null: the whole team's */
 function wordsOf(r, { names = [], who = null, team = '' } = {}) {
   const list = names.slice(0, NAMED).join(', ') + (names.length > NAMED ? ` +${names.length - NAMED}` : ''), on = who ? { name: who } : { team }, much = typeof r.most === 'number' ? PAY.dollars(r.most) : '';
-  const text = r.is === 'used' ? (who ? { key: i18nKey('{name} has used up the {sum} for the account billed by use'), params: { ...on, sum: much } } : { key: i18nKey('The team {team} has used up the {sum} for accounts billed by use'), params: { ...on, sum: much } })
+  const text = r.is === 'uncounted' ? (who ? { key: i18nKey('What {name} spends by use cannot be counted now'), params: on } : { key: i18nKey('What the team {team} spends by use cannot be counted now'), params: on }) : r.is === 'used' ? (who ? { key: i18nKey('{name} has used up the {sum} for the account billed by use'), params: { ...on, sum: much } } : { key: i18nKey('The team {team} has used up the {sum} for accounts billed by use'), params: { ...on, sum: much } })
     : who ? { key: i18nKey('The time for which {name} may spend by use is over'), params: on } : { key: i18nKey('The time for which the team {team} may spend by use is over'), params: on };
   return { text, detail: [names.length ? { key: i18nKey('Stopped, with what it was at as it stands: {names}'), params: { names: list } } : { key: i18nKey('Nobody was at work at that moment.') },
-    { key: i18nKey('Nothing begins there by itself on that account until you give more. Until you press something here it stays so. A message of yours still goes, and is paid.') }] };
+    r.is === 'uncounted' ? { key: i18nKey('You gave an amount, and for ten minutes nobody could read what was spent. Nothing begins there by itself on that account until it can be read again, or you set no limit. A message of yours still goes, and is paid.') } : { key: i18nKey('Nothing begins there by itself on that account until you give more. Until you press something here it stays so. A message of yours still goes, and is paid.') }] };
 }
 
 /**
@@ -30,9 +30,9 @@ function create({ tasks, pays, userTodos, nameOf = (k) => k, now = () => Date.no
   function draw(T) {
     const u = userTodos(), P = pays(), tk = tasks(); if (!u || !P || !tk || tk.isHeldUnread() || later(u)) return; const group = tk.get(T), led = group && tk.ledOf(T), its = of(u, T);
     try {
-      const over = led ? P.shown(T).filter((r) => !r.ended && !r.old && ['used', 'over'].includes(r.is)) : [], ids = new Set(over.map((r) => idOf(T, r)));
+      const over = led ? P.shown(T).filter((r) => !r.ended && !r.old && ['used', 'over', 'uncounted'].includes(r.is)) : [], ids = new Set(over.map((r) => idOf(T, r)));
       for (const it of its) if (it.status === 'open' && !ids.has(it.action.pay)) { const r = led && P.shown(T).find((x) => idOf(T, x) === it.action.pay); if (r && r.is === 'unknown') continue;   // (not counted yet, as a hub begins: it stands)
-        u.resolveAnswered([it.id], r && !r.ended ? 'given' : 'over'); }
+        u.resolveAnswered([it.id], r && !r.ended && it.action.is !== 'uncounted' ? 'given' : 'over'); }
       for (const r of over) {
         const id = idOf(T, r), mine = its.filter((it) => it.action.pay === id), open = mine.find((it) => it.status === 'open'), last = open || mine.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null, list = r.cut.map((key) => ({ id: key, key, name: String(nameOf(key) || key).slice(0, 80) }));
         const knew = new Set(eachOf('m', last && last.action).map((m) => m.id)); if (!open && last && last.action.is === r.is && last.action.most === String(r.most) && last.action.till === String(r.till) && list.slice(0, NAMED).every((m) => knew.has(m.id))) continue;
