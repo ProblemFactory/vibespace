@@ -5,7 +5,7 @@
 // per-session token in the env — WHO reported is the server's fact, never an argument. Run with NO arguments to see the
 // usage and your own reports. The text is TEXT for its readers (drawn as text in the user's sheet); it is sent to this
 // VibeSpace only — which forwards it to the maintainers' instance when it has a telemetry forward target (lane
-// feedback-forward; the maintainer's «handled in 2.369.NNN» comes back to `list`).
+// feedback-forward; the maintainer's «handled in year.month.n» comes back to `list`).
 // lane cli-call-timeouts: THE ONE CALL to the hub (src/cli-call.js in a checkout; its boot-time copy cli-call.js beside
 // this file on a host) — every wait bounded by its verb class, ONE line naming the wait on expiry (exit 124); --timeout <s> overrides
 const CC = (() => {
@@ -17,7 +17,7 @@ CC.cliStart({ tool: 'vibespace-feedback', flags: ['--timeout', '--call-timeout']
 // THE MAINTAINERS' MODE (lane fleet-feedback-marks): on a fleet instance's own shell — the maintainers' triage job runs
 // `kubectl exec … runuser -u <user> --` there, no session — env VIBESPACE_MAINTAINER_KEY (the maintainer key; this
 // instance knows its sha256 only, VIBESPACE_MAINTAINER_KEY_SHA) opens `list --open` (every OPEN report here, with its id)
-// and `handled fb-… --version <2.369.NNN> [--note "…"]`, through the automation door (the instance judges: the two
+// and `handled fb-… --version <year.month.n> [--note "…"]`, through the automation door (the instance judges: the two
 // feedback verbs only). The API is this instance's own port when no session named it.
 const MKEY = String(process.env.VIBESPACE_MAINTAINER_KEY || '').trim();
 const API = process.env.VIBESPACE_API || (MKEY ? `http://127.0.0.1:${process.env.PORT || 3456}` : '');
@@ -61,7 +61,7 @@ const USAGE = [
 const MAINTAINER_USAGE = [
   'the maintainers (env VIBESPACE_MAINTAINER_KEY — this instance\'s maintainer key; no session needed):',
   '  vibespace-feedback list --open                                         every open report on this instance, with its id',
-  '  vibespace-feedback handled fb-… --version 2.369.NNN [--note "…"]        mark one handled, naming the release that shipped the fix',
+  '  vibespace-feedback handled fb-… --version year.month.n [--note "…"]        mark one handled, naming the release that shipped the fix',
 ].join('\n');
 
 async function call(method, route, body, bearer = TOKEN) {

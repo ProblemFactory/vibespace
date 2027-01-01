@@ -219,7 +219,7 @@ const OWNER_ARGS = '--no-sandbox,--disable-blink-features=AutomationControlled,-
     return eq(DX.HIDDEN_WINDOW_ARGS, ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'])
       && p0.args === '--ozone-platform=x11,--use-angle=swiftshader,--enable-unsafe-swiftshader,--disable-gpu-compositing'
       && !String(own.args).includes('--disable-gpu-compositing') && String(own.args).includes('--use-angle=swiftshader')
-      && P.c && P.c.webgl === true && P.a && P.c.gpu * 2 <= P.a.gpu && P.e && P.e.webgl === false && /^2\.369\.\d+$/.test(P.version) && /^\d{4}-\d\d-\d\d$/.test(P.measured);
+      && P.c && P.c.webgl === true && P.a && P.c.gpu * 2 <= P.a.gpu && P.e && P.e.webgl === false && !!require('../src/changelog-style.js').numberOf(P.version) && /^\d{4}-\d\d-\d\d$/.test(P.measured);
   };
   { const LE = D.HIDDEN_WINDOW_CPU_PROOF.lowEnd;
     ok(gateOf(LE) && LE.nineTabs.rpl.blockMs > 1000 && LE.nineTabs.shipped.blockMs < 100 && LE.webglAndCanvas2dKept === true && !D.HIDDEN_WINDOW_ARGS.some((a) => /low-end|process-per-site|renderer-process-limit|accelerated-2d|smooth-scrolling|device-scale|BackForwardCache/.test(a)),

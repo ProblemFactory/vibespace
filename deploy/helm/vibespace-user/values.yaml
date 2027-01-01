@@ -215,7 +215,7 @@ telemetry:
 # lets the maintainers' triage job list this instance's open agent feedback and
 # mark a report handled, naming the release that shipped the fix: on the pod's
 # shell, `vibespace-feedback list --open` / `vibespace-feedback handled <id>
-# --version <2.369.NNN> [--note "…"]` with the key in env
+# --version <year.month.n> [--note "…"]` with the key in env
 # VIBESPACE_MAINTAINER_KEY. Nothing else opens with it (any other verb is
 # refused `maintainer_key_scope`). The cluster admin provisions it; the value
 # stays with the maintainers. Injected as VIBESPACE_MAINTAINER_KEY_SHA; empty =

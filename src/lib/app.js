@@ -39,7 +39,7 @@ import { installManageAgents } from './manage-agents.js';
 import { openAccountModelsDialog } from './account-models.js'; // q-053 §3 (lane models-at-session): a provider with no models — the door to its account's models
 import { MENU_EMPTY } from '../model-providers.js'; // PURE: the one line an empty menu says
 import { installPluginsUI } from './plugins-ui.js';
-import { changelogEntryEl } from './changelog-entry.js'; // one changelog entry as DOM: this Update dialog's and a plugin's (row B-44c1)
+import { appendChangelog } from './changelog-entry.js'; // the changelog as DOM: this Update dialog's, a plugin's entries (row B-44c1)
 import { installUsageMeter } from './usage-meter.js';
 import { installSessionLifecycle } from './session-lifecycle.js';
 import { installWindowStanding } from './window-standing-view.js'; // row B-0848: a terminal whose program went on with another conversation
@@ -1465,7 +1465,7 @@ class App {
     // section, a list item per bullet; any other line (an old-format entry, an
     // intro) a plain paragraph — never a <pre> wall.
     const listEl = body.querySelector('.ucl-list');
-    if (entries.length) for (const e of entries) listEl.append(changelogEntryEl(e));
+    if (entries.length) appendChangelog(listEl, entries);
     else { const hint = document.createElement('div'); hint.className = 'empty-hint'; hint.textContent = t('No changelog details available.'); listEl.append(hint); }
     body.querySelector('[data-act=cancel]').onclick = () => close();
     body.querySelector('[data-act=go]').onclick = () => {

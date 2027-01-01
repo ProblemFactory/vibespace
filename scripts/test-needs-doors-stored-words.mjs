@@ -707,7 +707,7 @@ console.log('⑩ THE VERIFIER\'S LIST FOR PICKS 3–6 (stored words — the cens
     const item = { id: 'ut-1', text: 'x', i18n: { text: { key: e.key, params }, detail: [{ key: e.key, params }] } };
     const say = (dict) => { const said = (l) => UTL.saidLine(l, tOf(dict)); return `${UTL.itemTextOf(item, said)} ${UTL.itemDetailLinesOf(item, said).join(' ')}`; };
     const zh = say(ZH), ja = say(JA);
-    const d = { named: /^2\.\d+\.\d+$/.test(String(e.left)) && typeof e.filedBy === 'string' && fs.existsSync(path.join(REPO, e.filedBy)), rows: has(ZH, e.key) && has(JA, e.key), filedNow: storedNow.has(e.key), saidNow: words.has(e.key), english: sentence.test(zh) || sentence.test(ja), zh: zh.slice(0, 90), ja: ja.slice(0, 90) };
+    const d = { named: !!require(path.join(REPO, 'src/changelog-style.js')).numberOf(e.left) && typeof e.filedBy === 'string' && fs.existsSync(path.join(REPO, e.filedBy)), rows: has(ZH, e.key) && has(JA, e.key), filedNow: storedNow.has(e.key), saidNow: words.has(e.key), english: sentence.test(zh) || sentence.test(ja), zh: zh.slice(0, 90), ja: ja.slice(0, 90) };
     return { ...d, pass: d.named && d.rows && !d.filedNow && !d.english };
   };
   for (const [name, e] of Object.entries(LEG)) {

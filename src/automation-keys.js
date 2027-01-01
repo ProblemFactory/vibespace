@@ -56,7 +56,7 @@
  *     (`maintainerVerdict`). Its VALUE never lives on the instance (no vault entry, no record, no grant, no first-use card —
  *     the admin provisioned it; the maintainers' triage job holds the value). The vault's lock does not stop it: it opens
  *     no vault entry, and an instance whose owner never set a vault up is marked all the same. ONE audit line a use,
- *     subject `maintainer` («marked handled by the maintainer key · 2.369.NNN» — `maintainerNote`).
+ *     subject `maintainer` («marked handled by the maintainer key · year.month.n» — `maintainerNote`).
  */
 
 const KEY_ID_RE = /^ak-[0-9a-f]{12}$/;
@@ -233,7 +233,7 @@ const SCOPES = Object.freeze([
   // the fix (+ a note); and the OPEN reports with their ids — a READ (another agent's words: belted at the hub)
   Object.freeze({ verb: 'feedback.handled', layer: 'act', billed: false, label: "Mark an agent's feedback handled",
     args: (a) => argsOf(a, { id: (v) => shapeArg(v, 'id', FEEDBACK_ID_RE, 'a feedback report id (fb- and 10 hex digits — feedback.list names them)'),
-      version: (v) => shapeArg(v, 'version', RELEASE_RE, 'the release that shipped the fix (like 2.369.330)'), note: (v) => textArg(v, 'note', { optional: true, max: NOTE_MAX }) }) }),
+      version: (v) => shapeArg(v, 'version', RELEASE_RE, 'the release that shipped the fix (like 2027.1.4)'), note: (v) => textArg(v, 'note', { optional: true, max: NOTE_MAX }) }) }),
   Object.freeze({ verb: 'feedback.list', layer: 'read', billed: false, label: "Read the agents' open feedback",
     args: (a) => argsOf(a, {}) }),
 ]);
@@ -993,7 +993,7 @@ function maintainerVerdict({ token = '', sha = null, verb = '', matches } = {}) 
   if (!MAINTAINER_VERBS.includes(str(verb))) return { ok: false, code: 'maintainer_key_scope', why: `the maintainer key holds ${MAINTAINER_VERBS.join(' and ')} only — not ${clean(verb, 60) || 'that door'}` };
   return { ok: true, subject: MAINTAINER_SUBJECT, reach: 'instance' };
 }
-/** The audit note of a maintainer mark: «marked handled by the maintainer key · 2.369.NNN» (null for any other line). */
+/** The audit note of a maintainer mark: «marked handled by the maintainer key · year.month.n» (null for any other line). */
 const maintainerNote = (verb, args) => (verb === 'feedback.handled' && args && RELEASE_RE.test(str(args.version)) ? `marked handled by ${MAINTAINER_NAME} · ${args.version}` : null);
 
 /** A call's arguments as the AUDIT keeps them: names and ids only — never a text body (a rename's new name IS a name). */

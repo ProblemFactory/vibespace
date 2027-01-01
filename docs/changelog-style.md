@@ -5,7 +5,7 @@
 ## Format (enforced by `scripts/test-changelog-style.mjs`)
 
 ```
-## 2.369.197 — 2026-09-29
+## 2027.1.2 — 2027-01-09
 
 ### Added
 - Right-click an Activity entry, a For-you item, a status entry, a background job or a group message → "Clear content…" removes its text everywhere; the record keeps its place and time.
@@ -21,11 +21,12 @@
 
 - **The file starts** with its title (`# Changelog` / `# 更新日志` / `# 更新履歴`) and ONE intro line pointing at the engineering log; then the entries.
 - **Heading:** `## <version> — <YYYY-MM-DD>`. Nothing else on the line.
+- **The number (since 2027-01): `year.month.nth`** — the nth release that went out in that month; three parts, none with a zero in front (`2027.1.1`, `2027.1.10`, `2027.12.3`). The month is that of the day in the heading, the Pacific day of the push. Only a push takes a number: a candidate, or one made anew, has none. In a month no number is left out and none comes twice; a new month begins at 1. The numbers to `2.369.469` stand as they are, and none of their kind comes again: a paired machine takes no smaller number than the one it ran, so there is no way back to a `3.0`.
 - **Sections**, in this order, only the ones with content: `### Added` · `### Changed` · `### Fixed` · `### Removed` · `### Security` · `### Maintenance`. A version with nothing a user would notice has one `### Maintenance` line: `- Test and release tooling only; nothing changes for you.`
 - **Bullets:** one line each, one sentence, at most 160 characters, plain words. Say what the person sees or can do now ("You can now…", "X no longer…", "A … is shown …"). Name things as the UI names them (For you, Channels, Agent browser, Background Work, Task Group, the Update dialog).
 - **Never in this file:** lane / round / verify / census / control / patched copy; suite or file names (`test-…`, `src/…`, `scripts/…`); function names; commit shas; backlog or incident ids (`B-…`, `inc-…`); `§`, `不变量`, kb references; quotes of the owner's messages; counts of tests; how something was measured. If a sentence needs any of those, it belongs in the engineering log.
 - **One entry per version**, newest first, dates never increasing downwards. No prose between the heading and the first section.
-- **The newest entry is the release being cut:** package.json's version — or the next patch while a branch's release is written before the bump.
+- **The newest entry is the release being cut:** package.json's version — or the number behind it, by the day of the entry, while a branch's release is written before the bump.
 
 ## The engineering log
 

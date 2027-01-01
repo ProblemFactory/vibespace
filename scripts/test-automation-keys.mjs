@@ -51,7 +51,7 @@
 //      reach instance; every other verb of the table refused by name maintainer_key_scope — a generated property) · MUTANT:
 //      a verdict without the closed list ⇒ the key reaches conversations.open ⇒ RED · the engine over a REAL feedback store
 //      with the vault NOT set up (the key opens no vault entry): list (belted), handled (by «the maintainer key» — the same
-//      store call), ONE audit line «marked handled by the maintainer key · 2.369.NNN» (subject maintainer, never the note),
+//      store call), ONE audit line «marked handled by the maintainer key · year.month.n» (subject maintainer, never the note),
 //      a scope refusal audited and nothing run, an unknown key answered and never audited; THE SHA ONLY (no file under the
 //      data dir holds the value or the sha; env is the one place) · the doors (vsmk_ on the verb door, the two GETs refused
 //      by name, an owner door human_only) · the real CLI (`list --open`, `handled`, PORT's default door, refusals)
@@ -2071,7 +2071,7 @@ console.log('⑮ THE FEEDBACK VERBS (lane feedback-handled-verb — the owner 20
   ok(gateOf(mr.ok) && mx.disk === SAYS && !allSay(mx), `MUTANT RED: the direct write says handled ON DISK only — the live store (${mx.live}) and the mirror every sheet draws (${mx.mirror}) never moved`, mx);
   ok(verdictOf(/verbs: \{ \.\.\.\(convVerbs = require\('\.\/conversation-ops\.js'\)\.automationVerbs\(\{ activeSessions, groupsOf: automationGroupsStrict[\s\S]*?\}\), \.\.\.require\('\.\/feedback-store\.js'\)\.automationVerbs\(\{ store: feedback \}\) \}/.test(fs.readFileSync(path.join(ROOT, 'src/server/mounts-plugins-wiring.js'), 'utf8'))), 'WIRING: the hub hands the engine the feedback verbs over THE store the owner\'s routes use (the same `feedback` instance)');
   const CLI = R('data/bin/vibespace-api');
-  ok(gateOf(CLI.USAGE.includes('vibespace-api call feedback.list')) && verdictOf(CLI.USAGE.includes('vibespace-api call feedback.handled --id <fb-…> --version <2.369.NNN> [--note "…"]')), 'the CLI\'s usage names the two calls (`call` is generic: the hub\'s table judges every verb)');
+  ok(gateOf(CLI.USAGE.includes('vibespace-api call feedback.list')) && verdictOf(CLI.USAGE.includes('vibespace-api call feedback.handled --id <fb-…> --version <year.month.n> [--note "…"]')), 'the CLI\'s usage names the two calls (`call` is generic: the hub\'s table judges every verb)');
   ok(A.CODES.write_failed === 503 && verdictOf(/write_failed: 'the change could not be written on the server/.test(fs.readFileSync(path.join(ROOT, 'src/routes/automation.js'), 'utf8'))), 'a store that could not write ⇒ 503 write_failed, worded at the door');
 }
 

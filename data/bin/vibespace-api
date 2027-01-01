@@ -26,7 +26,7 @@ const USAGE = [
   '                                                    call one verb — e.g. vibespace-api call conversations.rename --name "Lane X"',
   '  vibespace-api audit [--key <name|id>] [--since <ISO time>] [--limit N]   this conversation\'s own audit lines',
   '  vibespace-api call feedback.list                 the agents\' OPEN feedback reports with their ids (JSON)',
-  '  vibespace-api call feedback.handled --id <fb-…> --version <2.369.NNN> [--note "…"]',
+  '  vibespace-api call feedback.handled --id <fb-…> --version <year.month.n> [--note "…"]',
   '                                                    mark one handled, naming the release that shipped the fix',
   'the typed verbs (each prints the hub\'s answer as JSON; --key <name|id> picks a key):',
   '  vibespace-api conversations open --cwd <absolute path> [--name "…"] [--backend claude] [--mode chat|terminal]',

@@ -668,9 +668,10 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
   // release has taken is a marker that no longer resolves).
   // COMPUTED (2026-09-08): a hardcoded "first free number" went red on master
   // the moment the next release landed (twice in one day). The leg derives it
-  // from the integration branch itself — highest released 2.369.N + 1 — and
+  // from the integration branch itself — the number behind the highest one released — and
   // proves both halves: N is claimed, N+1 is not.
   let NEXT_FREE = null;
+  const CL = require(path.join(REPO, 'src/changelog-style.js')), OURS_AT = /^(2\.369\.\d+|20[2-9]\d\.(?:[1-9]|1[0-2])\.\d+)(?![\d.])/, OURS_IN = /(?<![\d.])(?:2\.369\.\d+|20[2-9]\d\.(?:[1-9]|1[0-2])\.\d+)(?![\d.])/g;   // a number of ours: the old ones, and those by month
   // lane claude-md-diet: the index line moved from CLAUDE.md to the kb-bugfix-invariants INDEX head (`#INDEX` = that head);
   // CLAUDE.md itself stays in the squat census ③ below
   const SITES = ['docs/kb-bugfix-invariants.md#INDEX', 'data/bin/codex-chat-wrapper.js', 'src/codex-message-manager.js',
@@ -779,11 +780,10 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
       `${PREDECESSOR} is a RELEASED ancestor about the effort work every site cites it for (a marker is a cross-reference — it must resolve)`,
       JSON.stringify(pred).slice(0, 200));
     // ② the number the integrator will take is genuinely free — derived from
-    //    the branch, never declared: highest released 2.369.N on REF, plus one.
-    const releasedNs = [];
-    for (const line of REF_SUBJECTS.split('\n')) { const m = /^2\.369\.(\d+)(?![\d.])/.exec(line.trim()); if (m) releasedNs.push(+m[1]); }
-    for (const line of String(refChangelog || '').split('\n')) { const m = /^## 2\.369\.(\d+)(?![\d.])/.exec(line.trim()); if (m) releasedNs.push(+m[1]); }
-    const latestN = Math.max(...releasedNs);
+    //    the branch, never declared: behind the highest number released on REF, in its month (src/changelog-style.js).
+    const released = [], headedAt = (v, text) => (new RegExp(`^## ${v.replace(/\./g, '\\.')} — (\\d{4}-\\d{2}-\\d{2})`, 'm').exec(String(text || '')) || [])[1] || null;
+    for (const line of [...REF_SUBJECTS.split('\n'), ...String(refChangelog || '').split('\n').map((l) => (l.startsWith('## ') ? l.slice(3) : ''))]) { const m = OURS_AT.exec(line.trim()); if (m) released.push(m[1]); }
+    const latest = released.reduce((a, b) => (a && CL.compareVersions(a, b) >= 0 ? a : b), null), behindOf = (v, text) => { const n = CL.numberOf(v); return CL.nextOf(v, n && !n.old ? `${n.year}-${String(n.month).padStart(2, '0')}-01` : headedAt(v, text)); };
     // THE RELEASE BEING CUT IS CLAIMED BY THIS TREE (2.369.70 gate, the second
     // time this leg blocked a release for naming ITSELF): every release names
     // its own number in CLAUDE.md / the kb essays, and by construction that
@@ -795,18 +795,17 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
     // one: a push that the gate blocked gets its fix cut as the NEXT number on
     // top, so a single push legitimately carries two (.76 + .77) — the older
     // one is not on the integration branch either and is not a squat. The set
-    // is derived: each number in (latestN, package.json] whose entry this
+    // is derived: each number in (the latest, package.json] whose entry this
     // tree's CHANGELOG heads; a number in that range WITHOUT an entry is still
     // reported (negative control D′).
     const CURRENT = JSON.parse(read('package.json')).version;
-    const curN = Number((/^2\.369\.(\d+)$/.exec(CURRENT) || [])[1]);
     const headsEntry = (v) => new RegExp(`^## ${v.replace(/\./g, '\\.')}(?![\\d.])`, 'm').test(read(TREE_LOG));
     const CLAIMED_HERE = new Set();
-    if (Number.isFinite(curN)) for (let n = latestN + 1; n <= curN; n++) { const v = `2.369.${n}`; if (headsEntry(v)) CLAIMED_HERE.add(v); }
+    for (const v of CL.headedVersions(read(TREE_LOG))) if (latest && CL.compareVersions(v, latest) > 0 && CL.compareVersions(v, CURRENT) <= 0 && headsEntry(v)) CLAIMED_HERE.add(v);
     const cutting = CLAIMED_HERE.has(CURRENT);
-    NEXT_FREE = `2.369.${Math.max(latestN, cutting ? curN : latestN) + 1}`;
+    NEXT_FREE = cutting ? behindOf(CURRENT, read(TREE_LOG)) : behindOf(latest, refChangelog);
     ok(verdictOf([...CLAIMED_HERE].every((v) => claimants(v).length === 0)), `the release(s) being cut here (${[...CLAIMED_HERE].join(', ') || 'none'}) are not yet on ${REF} — the census exempts exactly them, and only because this tree's CHANGELOG heads each`, JSON.stringify([...CLAIMED_HERE].map((v) => claimants(v))).slice(0, 200));
-    ok(gateOf(Number.isFinite(latestN)) && claimants(`2.369.${latestN}`).length > 0, `the latest release on ${REF_AT} is 2.369.${latestN} (derived, not declared)`, JSON.stringify(releasedNs.slice(-5)));
+    ok(gateOf(!!latest && !!NEXT_FREE) && claimants(latest).length > 0, `the latest release on ${REF_AT} is ${latest} (derived, not declared)`, JSON.stringify(released.slice(-5)));
     const next = claimants(NEXT_FREE);
     ok(next.length === 0, `${NEXT_FREE} is unclaimed on ${REF_AT} — the integrator may take it`, JSON.stringify(next));
     // ③ and this branch stamps NO unreleased number in any of the files a
@@ -815,7 +814,7 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
     //    not a cross-reference to a release.)
     const unreleasedIn = (text) => {
       const out = [];
-      for (const v of text.match(/2\.369\.\d+(?![\d.])/g) || []) { if (!CLAIMED_HERE.has(v) && claimants(v).length === 0) out.push(v); }
+      for (const v of text.match(OURS_IN) || []) { if (!CLAIMED_HERE.has(v) && claimants(v).length === 0) out.push(v); }
       return [...new Set(out)];
     };
     const squatted = [];
@@ -833,9 +832,9 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
     ok(verdictOf(unreleasedIn(`(${NEXT_FREE} residue)`).includes(NEXT_FREE)), `negative control D: the number after the release being cut (${NEXT_FREE}) is still reported by the census`);
     // NEGATIVE CONTROL D′: a number inside the cut range that this tree's
     // CHANGELOG does NOT head is still reported — the range is not a blanket.
-    { const gap = `2.369.${latestN + 1}`; const gapClaimed = CLAIMED_HERE.has(gap);
+    { const gap = behindOf(latest, refChangelog); const gapClaimed = CLAIMED_HERE.has(gap);
       ok(gapClaimed ? unreleasedIn(`(${gap} residue)`).length === 0 : verdictOf(unreleasedIn(`(${gap} residue)`).includes(gap)),
-        `negative control D′: 2.369.${latestN + 1} is exempt only if this tree's CHANGELOG heads it (${gapClaimed ? 'it does' : 'it does not — reported'})`); }
+        `negative control D′: ${gap} is exempt only if this tree's CHANGELOG heads it (${gapClaimed ? 'it does' : 'it does not — reported'})`); }
     // NEGATIVE CONTROL A — the leg's own r2 defect: the predecessor release is
     // ON TOPIC, so the OLD predicate cleared it while the strict one does not.
     // This is the permanent proof that a same-topic squatter is now visible.
@@ -865,15 +864,15 @@ console.log('— ⑩ version markers resolve; this branch squats nothing');
     // reads — the release's per-call reader finds the latest AND ${NEXT_FREE} claimed; the one snapshot finds ${NEXT_FREE} free
     { const before = REF_SUBJECTS, cut = `${NEXT_FREE}: a release cut while this suite ran\n${before}`;
       let reads = 0; const perCall = (mark) => claimsIn(reads++ === 0 ? before : cut, refChangelog)(mark);
-      const raceLatest = perCall(`2.369.${latestN}`), raceNext = perCall(NEXT_FREE), snap = claimsIn(before, refChangelog);
-      ok(raceLatest.length > 0 && raceNext.length > 0 && snap(`2.369.${latestN}`).length > 0 && snap(NEXT_FREE).length === 0,
-        `the cut race, illustrated: with ${NEXT_FREE} cut between two reads, a reader per call finds 2.369.${latestN} AND ${NEXT_FREE} claimed; the snapshot at ${REF_AT} finds ${NEXT_FREE} free`,
+      const raceLatest = perCall(latest), raceNext = perCall(NEXT_FREE), snap = claimsIn(before, refChangelog);
+      ok(raceLatest.length > 0 && raceNext.length > 0 && snap(latest).length > 0 && snap(NEXT_FREE).length === 0,
+        `the cut race, illustrated: with ${NEXT_FREE} cut between two reads, a reader per call finds ${latest} AND ${NEXT_FREE} claimed; the snapshot at ${REF_AT} finds ${NEXT_FREE} free`,
         JSON.stringify({ raceNext, snapNext: snap(NEXT_FREE) })); }
   }
   // …and the CHANGELOG rule (test-harness-honesty's belt, kept): unreleased =
   // no entry (fine); released under the number we take = the entry must be OURS.
   const changelog = read(TREE_LOG);
-  const entries = changelog.split(/\n(?=## )/).filter((e) => /^## 2\.369\./.test(e));
+  const entries = changelog.split(/\n(?=## )/).filter((e) => /^## 2\.369\./.test(e) || OURS_AT.test(e.slice(3)));
   const shipped = entries.find((e) => describesThisChange(e));
   if (shipped) {
     // POST-RELEASE (2026-09-08): this change has a release entry of its own;

@@ -17,6 +17,8 @@
 //   headedVersions(text)        → Set of every `## <version>` a file heads (any heading tail —
 //                                 the engineering log's old headings carry a summary, not a date)
 //   compareVersions(a, b)       → <0 | 0 | >0
+//   numberOf(v)                 → {year, month, nth} of a month's number, {old: true} of one from before them, null
+//   nextOf(v, day)              → the number of the release behind `v` that goes out on `day` (YYYY-MM-DD)
 //
 // Every problem names its RULE, so a gate can say which rule a text broke.
 
@@ -86,6 +88,23 @@ function compareVersions(a, b) {
   return 0;
 }
 
+// A RELEASE'S NUMBER (since 2027-01): year.month.nth, the nth release that went out in that month, by the Pacific day of its
+// push; three parts, none with a zero in front. Only a push takes a number: a candidate has none. The numbers before (to
+// LAST_OLD) stand as they are, and none of their kind comes again: a paired machine takes no smaller number than it ran.
+const LAST_OLD = '2.369.469';
+const MONTH_NUMBER = /^(20[2-9]\d)\.([1-9]|1[0-2])\.([1-9]\d{0,5})$/;
+function numberOf(v) {
+  const m = MONTH_NUMBER.exec(String(v));
+  if (m) return { year: +m[1], month: +m[2], nth: +m[3] };
+  return /^\d+\.\d+\.\d+$/.test(String(v)) && compareVersions(v, LAST_OLD) <= 0 ? { old: true } : null;
+}
+const monthOf = (day) => { const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(String(day)); return m ? { year: +m[1], month: +m[2] } : null; };
+const sameMonth = (a, b) => !!a && !!b && a.year === b.year && a.month === b.month;
+function nextOf(v, day) {
+  const d = monthOf(day), n = numberOf(v);
+  return d && n ? `${d.year}.${d.month}.${sameMonth(n, d) ? n.nth + 1 : 1}` : null;
+}
+
 const codePoints = (s) => [...s].length;
 
 /** Lint ONE file's text in ONE language. Returns problems, each naming its rule. */
@@ -118,8 +137,14 @@ function lint(text, lang) {
         if (compareVersions(m[1], prev.version) >= 0) add(n, version, 'order', `${version} ${n}: not older than the entry above it (${prev.version}) — newest first, each version once`);
         else if (m[2] > prev.date) add(n, version, 'date-order', `${version} ${n}: dated ${m[2]}, after the newer ${prev.version} (${prev.date})`);
       }
+      if (m) {
+        const x = numberOf(m[1]), up = prev && numberOf(prev.version);
+        if (!x) add(n, version, 'number', `${version} ${n}: a release is numbered year.month.nth, no zero in front (the ones to ${LAST_OLD} stand as they are)`);
+        else if (!x.old && !sameMonth(x, monthOf(m[2]))) add(n, version, 'number-month', `${version} ${n}: its month is not that of its day, ${m[2]}`);
+        if (x && up && !up.old && up.nth !== (sameMonth(x, up) ? x.nth + 1 : 1)) add(prev.line, prev.version, 'number-skip', `${prev.version} ${prev.line}: the release behind ${m[1]} is ${nextOf(m[1], prev.date) || 'another'}`);
+      }
       cur = { version, date: m ? m[2] : null, line: n, sections: [], bullets: 0 };
-      if (m) prev = { version: m[1], date: m[2] };
+      if (m) prev = { version: m[1], date: m[2], line: n };
       continue;
     }
     if (!cur) {
@@ -227,5 +252,5 @@ function engineeringGaps(userText, logText, since = ENGINEERING_LOG_SINCE) {
 
 module.exports = {
   LANGS, SECTIONS, MAINTENANCE_LINE, TITLE, MAX_BULLET, BANNED, CJK, ENGINEERING_LOG_SINCE,
-  lint, parity, structureOf, versionsOf, headedVersions, compareVersions, engineeringGaps,
+  lint, parity, structureOf, versionsOf, headedVersions, compareVersions, engineeringGaps, LAST_OLD, numberOf, nextOf,
 };

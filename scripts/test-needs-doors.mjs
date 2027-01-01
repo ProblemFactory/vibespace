@@ -1955,7 +1955,7 @@ console.log('⑦ THE RELEASE FACTS (verifier #4 / #5)');
   // the three languages agree it has none. The head must still hold a section, so a parse that finds nothing is red, never a pass.
   // Its section titles are a CLOSED set a language (src/changelog-style.js SECTIONS, the titles the style allows): a misspelled or
   // new title is red by name, never read as «no Fixed» with its bullets unjudged (主开发 r1267).
-  const { SECTIONS } = require('../src/changelog-style.js');
+  const { SECTIONS, numberOf } = require('../src/changelog-style.js');
   const FIXED_AT = SECTIONS.en.indexOf('Fixed');
   const sectionOf = (t, lang) => {
     const top = t.split(/\n## /)[1] || '';
@@ -1970,7 +1970,7 @@ console.log('⑦ THE RELEASE FACTS (verifier #4 / #5)');
     const unknown = [en, zh, ja].flatMap((x) => x.unknown.map((u) => `${x.lang} «${u}»`));
     const agree = [zh, ja].every((x) => x.hasFixed === en.hasFixed && x.fixed.length === en.fixed.length);
     const held = [en, zh, ja].every((x) => x.sections > 0) && (!en.hasFixed || en.fixed.length > 0);
-    return { ok: /^2\.369\.\d+ — /.test(en.head) && held && unknown.length === 0 && agree && named.length === 0, named, unknown };
+    return { ok: !!numberOf(en.head.split(' — ')[0]) && / — /.test(en.head) && held && unknown.length === 0 && agree && named.length === 0, named, unknown };
   };
   const read = (file, lang) => sectionOf(fs.readFileSync(path.join(REPO, file), 'utf8'), lang);
   const en = read('CHANGELOG.md', 'en'), zh = read('CHANGELOG.zh.md', 'zh'), ja = read('CHANGELOG.ja.md', 'ja');

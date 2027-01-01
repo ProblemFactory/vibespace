@@ -2557,6 +2557,8 @@ export default {
   "Connected folders live under {base}. Shared links currently expire after 7 days; to create links that never expire, an admin can install the “mc” tool on the server.": "已连接的文件夹位于 {base} 下。分享链接目前 7 天后过期；如需创建永不过期的链接，管理员可在服务器上安装“mc”工具。",
   "What’s in this version:": "本版本更新内容:",
   "No changelog details available.": "暂无更新说明。",
+  "{month} · {n} versions": "{month} · {n} 个版本",
+  "{month} · 1 version": "{month} · 1 个版本",
   "Close": "关闭",
   "Its command tool left {n} process(es) running: {names}": "它的命令工具留下了 {n} 个仍在运行的进程：{names}",
   "Its command tool left {n} process(es) running on {machine}: {names}": "它的命令工具在 {machine} 上留下了 {n} 个仍在运行的进程：{names}",

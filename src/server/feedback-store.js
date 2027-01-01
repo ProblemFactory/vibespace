@@ -214,7 +214,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
  * audit are the engine's — nothing here judges who may call.
  *   feedback.handled  the OWNER's own act through THE SAME store call PATCH /api/feedback/:id makes (`store.setStatus`):
  *                     the release that shipped the fix and the note stamped, `by` = the calling conversation's name — the
- *                     sheet says «handled in 2.369.NNN by <name>»; the StateSync mirror and data/feedback.json follow as
+ *                     sheet says «handled in year.month.n by <name>»; the StateSync mirror and data/feedback.json follow as
  *                     for the owner's click
  *   feedback.list     the OPEN reports with their ids. Their words are OTHER agents' (a report, its about, the reporting
  *                     conversation's and its Task Group's names), so every piece leaves through the belt (src/peer-text.js:

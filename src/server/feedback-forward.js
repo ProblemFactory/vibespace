@@ -21,7 +21,7 @@
 // `forwardOf(id)` tells the filer's `vibespace-feedback list`. The filing agent never waits: `enqueue` writes the outbox and returns; the send
 // runs on a timer. THE MARK-BACK is a PULL (the hub has no door into an origin): at boot + 1 min and every 6 h the origin
 // asks GET /api/feedback/forward/marks?since=<cursor> with the same two credentials and applies each mark to its own
-// record (`applyMarks` — the filing agent's `vibespace-feedback list` then says «handled in 2.369.NNN»). The outbox
+// record (`applyMarks` — the filing agent's `vibespace-feedback list` then says «handled in year.month.n»). The outbox
 // survives a restart: `start()` sends what a crash or a stop left. THE BACKFILL: the first time this instance has a target
 // (at start or at its first new report), the OPEN reports already on file (`backlog()` — filed before this build, or
 // before the target was set) are queued once, oldest first, inside the same bound. ORCH tier.
