@@ -33,7 +33,9 @@ function create({ holds, tasks, userTodos, nameOf = (k) => k, now = () => Date.n
   let waits = false; const later = (u) => { if (!u.isHeldUnread?.()) return false; if (!waits && u.whenRead) { waits = true; u.whenRead(() => { waits = false; look(); }, 'who is on hold in a team'); } return true; };
   function draw(T) {
     const u = userTodos(), H = holds(), tk = tasks(); if (!u || !H || !tk || later(u)) return;
-    const list = H.all().filter((h) => h.T === T && !(h.until !== null && now() >= h.until)).map((h) => ({ key: h.key, id: h.id, name: String(nameOf(h.key) || h.key).slice(0, 80), until: h.until, why: h.why || '' })), its = of(u, T), open = its.find((it) => it.status === 'open');
+    // (A MEMBER IS CALLED AS IT WAS where nobody can say its name now: as a hub starts this is drawn before the conversations stand, and a name that only its chat has is theirs)
+    const its = of(u, T), open = its.find((it) => it.status === 'open'), called = new Map(eachOf('m', open && open.action).map((m) => [m.id, m.name])), name = (h) => { const n = nameOf(h.key); return (n && n !== h.key ? n : called.get(h.id)) || h.key; };
+    const list = H.all().filter((h) => h.T === T && !(h.until !== null && now() >= h.until)).map((h) => ({ key: h.key, id: h.id, name: String(name(h)).slice(0, 80), until: h.until, why: h.why || '' }));
     try {
       if (!list.length) { if (open) u.resolveAnswered([open.id], 'over'); return; }
       const last = open || its.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null, knew = new Set(eachOf('m', last && last.action).map((m) => m.id)); if (!open && last && list.slice(0, NAMED).every((m) => knew.has(m.id))) return;

@@ -793,7 +793,7 @@ const holdWrappers = (() => {
   return require('./hold-wrappers.js').create({ holds: () => memberHolds, sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; },
     can: (id, s) => { try { const c = WF.wrapperCaps(BUFFERS_DIR, id, s.socketPath); return !!(c && c.caps && c.caps.hold); } catch { return false; } }, write: (s, frame) => { if (!s.pty) return false; try { s.pty.write(JSON.stringify(frame) + '\n'); return true; } catch { return false; } },
     sideOf: async (id, s) => { const f = (await WF.resolveWrapperFilesAsync(BUFFERS_DIR, id, s.socketPath)).sidecar; return (JSON.parse(await fs.promises.readFile(f, 'utf-8')) || {}).hold || null; },
-    bring: (key, text, waits, id) => teamSays(key, text, waits && id ? { lift: { why: 'on-hold', places: [`hold:${id}`] } } : {}), log: (m) => console.log(`[hold] ${m}`) });
+    bring: (key, text, waits, id) => teamSays(key, text, waits && id ? { lift: { why: 'on-hold', places: [`hold:${id}`] } } : {}), runsOn: (h) => teamActs.holdRunsOn(h), log: (m) => console.log(`[hold] ${m}`) });
 })();
 require('./conversation-ops.js').provide({ holdWrappers });
 // row B-5418: WHAT AN AGENT DOES IN ITS TEAM, by the verbs that a key's calls go through; and in which mode a member comes back when nobody pressed (src/server/inbox-reopen.js asks `teamStart`)

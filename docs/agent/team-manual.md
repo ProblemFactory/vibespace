@@ -336,7 +336,7 @@ through its lead.
   It ends at its hour, by your `resume`, or as the user writes to it by its name: the user's words go in at once (what the user writes to everybody passes it over, in the team's talk and in any group; it reads that with its next turn). `--until`: `reset` (when its account's
   week begins anew, or it serves again: `no_reset` where nobody knows when, and nothing was done), a time (`22:00`, `90m`, `6h`, `3d`, a moment),
   or `resume`, which is also what stands where you say none. The same member again changes the hour. You read one line with your next turn when
-  it ended without you. A brief with a compaction first is kept without the compaction.
+  it ended without you, and when a goal of its program could not be set aside and goes on there all the same (`stop` ends that). A brief with a compaction first is kept without the compaction.
 - `resume` brings it back, in at most what the lead may do by now, and it waits for a message. It ends a hold as well. **What the person ended only
   the person brings back** (`ended_by_person`). `mode_not_known`, `no_mode_fits`: nothing says what it may do without asking
   here, and nothing was started; the person says so by picking a mode for it.

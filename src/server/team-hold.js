@@ -68,7 +68,11 @@ function create({ target, liveOf, called, belt, mask = (t) => t, holds, roomOf, 
     const spent = h.sum && h.sum.cut > 0 ? ` Its own program had begun ${h.sum.cut} turn${h.sum.cut === 1 ? '' : 's'} meanwhile, and each was stopped${h.sum.paid ? `; ${h.sum.paid} of them had asked its model already, and that is paid` : ''}.` : '';
     for (const key of [h.by, leadOf(h.T)].filter((k, i, l) => k && l.findIndex((x) => x && sameConversation(x, k)) === i)) if (!sameConversation(key, h.key) && !(h.who && sameConversation(key, h.who))) note(key, `${called(h.key)} is on hold no more: ${how}. What was kept for it goes in now.${spent}`);
   }
-  return { hold, lifted, ended, hourOf };
+  /** ITS GOAL GOES ON UNDER THE HOLD (src/server/hold-wrappers.js `runsOn`): whoever put it and the lead were told that nothing starts there by itself, and read with their next turn that this does, and what ends it */
+  function runsOn(h) {
+    for (const key of [h.by, leadOf(h.T)].filter((k, i, l) => k && l.findIndex((x) => x && sameConversation(x, k)) === i)) if (!sameConversation(key, h.key)) note(key, `${called(h.key)} is on hold, and its program has a goal that could not be set aside: it goes on there, turn after turn, and uses what its account has. vibespace-team stop ends that; it stays on hold.`);
+  }
+  return { hold, lifted, ended, runsOn, hourOf };
 }
 
 module.exports = { create, WHY_MAX, SHORTEST_MS, LONGEST_MS };

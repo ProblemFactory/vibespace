@@ -20,9 +20,11 @@ const ANSWER_MS = 1500, WORDS_SAID = 3500, ROWS_SAID = 12;
  * @param {(id: string, s: object) => boolean} o.can   does the wrapper of this session say that it can?
  * @param {(s: object, frame: object) => boolean} o.write   one line onto its input
  * @param {(id: string, s: object) => Promise<object|null>} o.sideOf   what its side file says of a hold (`hold`), null: nothing
+ * @param {(hold: object) => void} o.runsOn     its program has a goal that it could not set aside: it goes on under this hold, turn after turn (said once a hold)
  * @param {(key: string, text: string, waits: boolean, id?: string) => void} o.bring   words that go to that conversation with what else waits there · `waits`: they want that turn, whatever else waits, at the end of the hold `id`
  */
-function create({ holds, sessions, keyOf, can, write, sideOf = async () => null, bring = () => { }, log = () => { }, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) }) {
+function create({ holds, sessions, keyOf, can, write, sideOf = async () => null, bring = () => { }, runsOn = () => { }, log = () => { }, setTimer = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; }, clearTimer = (t) => clearTimeout(t) }) {
+  const ranOn = new Set();   // the holds of which that was said
   const waiting = new Map();   // session and hold → who waits for the wrapper's last word about it
   const heard = new Map(), told = new Set(), of = (id, hold) => `${id} ${hold}`;   // …the last word that came before anybody asked (the user wrote, and the wrapper ends it by itself) · whose sum has gone in: a wrapper that is asked says it once more
   const chat = (s) => !!s && s.mode === 'chat' && !s._ending;
@@ -58,7 +60,7 @@ function create({ holds, sessions, keyOf, can, write, sideOf = async () => null,
   /** what the wrapper says, as its line comes by */
   function said(id, s, line) {
     const H = holds(); if (!H || !line || typeof line.id !== 'string') return;
-    const g = line.goal; if (g && typeof g === 'object') { if (g.state === 'aside' && g.words) H.goalAside(line.id, { words: String(g.words), at: Number(g.at) || Date.now() }); else if (g.state === 'back' || g.state === 'dropped') H.goalAside(line.id, null); else if (g.state === 'kept') log(`${line.id}: a goal runs on in ${keyOf(s, id) || id}: it could not be set aside`); }
+    const g = line.goal; if (g && typeof g === 'object') { if (g.state === 'aside' && g.words) H.goalAside(line.id, { words: String(g.words), at: Number(g.at) || Date.now() }); else if (g.state === 'back' || g.state === 'dropped') H.goalAside(line.id, null); else if (g.state === 'kept' && !ranOn.has(line.id)) { ranOn.add(line.id); if (ranOn.size > 200) ranOn.delete(ranOn.values().next().value); log(`${line.id}: a goal runs on in ${keyOf(s, id) || id}: it could not be set aside`); const h = H.heldNow(s); if (h && h.id === line.id) runsOn(h); } }
     if (line.on !== false || !line.by) return;   // (a word about its goal alone says of nobody that it ended, and is no last word)
     const k = of(id, line.id), f = waiting.get(k); if (f) { f(line); return; } if (told.has(k)) return;
     if (line.by === 'clock') return;   // (by its hour: the hub's own clock says that end, and nothing goes before it: the wrapper is asked then, and says this again)
