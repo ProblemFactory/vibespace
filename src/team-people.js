@@ -53,5 +53,17 @@ const endOf = (raw) => (raw.archived ? Number(raw.archivedAt) || Number(raw.upda
 const awayOf = (l) => (Array.isArray(l) ? l : []).filter((x) => x && Number(x.from) > 0 && Number(x.till) > Number(x.from)).map((x) => ({ from: Number(x.from), till: Number(x.till) })).slice(-20);
 /** …and what is kept of it as it is deleted at `at`; null: nobody did anything in it. Its stretches all have an end */
 function goneOf(raw, led, { at, before = [] }) { const t = teamOf(raw, led, { until: Math.min(at, endOf(raw)), before }); return t.spans.length ? { ...t, title: String(t.title || ''), at } : null; }
+/** WHAT IS KEPT OF DELETED TEAMS WITHOUT SOME CONVERSATIONS (they are deleted for good): `ids`, bare or with their program, stand in none of it any more: no member, no stretch, nobody who led or opened. Where one had gone on from an earlier id that is not
+ *  among them, its part goes on under that one; a team of which nothing is left goes whole, and so does a row that cannot be read → { rows, ids: how many of them stood there, teams: how many went whole } */
+function goneWithout(list, ids) {
+  const out = new Set((Array.isArray(ids) ? ids : []).map((x) => String(x || '')).filter(Boolean).map((x) => conversationOf(x) || x)), found = new Set(), is = (k) => { const hit = !!k && out.has(k); if (hit) found.add(k); return hit; }; let teams = 0;
+  const rows = (Array.isArray(list) ? list : []).flatMap((t) => {
+    if (!t || !Array.isArray(t.members) || !Array.isArray(t.spans)) return [];
+    const spans = t.spans.filter((s) => !is(s.sid)), to = new Map([...new Set([...t.members.map((m) => m.key), ...t.spans.map((s) => s.key), t.lead])].filter(is).map((k) => [k, (spans.find((s) => s.key === k) || {}).sid || null])), now = (k) => (to.has(k) ? to.get(k) : is(k) ? null : k || null);
+    const members = t.members.filter((m) => now(m.key)).map((m) => ({ ...m, key: now(m.key), as: to.has(m.key) ? String(m.as).replace(m.key, () => now(m.key)) : m.as, by: now(m.by) })), next = { ...t, lead: now(t.lead), members, spans: spans.map((s) => ({ ...s, key: now(s.key) })) };
+    if (next.spans.length) return [next]; teams++; return [];
+  });
+  return { rows, ids: found.size, teams };
+}
 
-module.exports = { peopleOf, spansOf, movesOf, teamOf, endOf, awayOf, goneOf };
+module.exports = { peopleOf, spansOf, movesOf, teamOf, endOf, awayOf, goneOf, goneWithout };

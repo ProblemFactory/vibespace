@@ -558,6 +558,14 @@
   "stops": "the agent's «done»: it says not on disk"
  },
  {
+  "key": "task-groups · src/task-groups.js · TaskGroupManager.forgetInGoneTeams · _save()",
+  "verdict": "waits",
+  "why": "a conversation that is deleted for good: whoever asks hears whether its id is gone from the disk too",
+  "at": "src/task-groups.js:this._save(); const landed = await this.persisted();",
+  "branch": "src/task-groups.js:...(landed ? {} : { notOnDisk: true }) };",
+  "stops": "the plain answer: it says that this is not on disk yet"
+ },
+ {
   "key": "task-groups · src/task-groups.js · TaskGroupManager.unnameGone · _save()",
   "verdict": "waits",
   "why": "the press in the Usage window answers once the name is gone from the disk, or says that it is not yet",

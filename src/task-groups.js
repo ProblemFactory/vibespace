@@ -4063,6 +4063,13 @@ class TaskGroupManager {
     this._refuseUnread('taking away the name of a deleted team'); const row = this.goneTeams().find((x) => x.id === id); if (!row) return false;
     if (row.title) { this._state.goneTeams = this._state.goneTeams.map((x) => (x === row ? { ...row, title: '' } : x)); this._save(); } return true;
   }
+  /** CONVERSATIONS DELETED FOR GOOD (`ids`, bare or with their program) go from what is kept of deleted teams, every row of it (PURE src/team-people.js goneWithout). What the ledger still holds of one is a row of its own from then on.
+   *  → { ids: how many of them stood there, teams: how many teams went whole, for nothing was left of them, notOnDisk?: true }. With `notOnDisk` they are gone here and the write is owed; a restart before that brings them back, so whoever asks says so */
+  async forgetInGoneTeams(ids) {
+    this._refuseUnread('taking deleted conversations out of what is kept of deleted teams'); const r = PEOPLE.goneWithout(this._state.goneTeams, ids); if (!r.ids) return { ids: 0, teams: 0 };
+    this._state.goneTeams = r.rows; this._save(); const landed = await this.persisted();
+    return { ids: r.ids, teams: r.teams, ...(landed ? {} : { notOnDisk: true }) };
+  }
   /** row B-96a4: the two-step codes' list (src/server/vault-totp.js, built later than this store) — a store or a getter. Until it is handed
    *  over nobody knows what it holds: rightsOf says so, and a delete waits */
   setCodes(codes) { this._codes = typeof codes === 'function' ? codes : () => codes; }
