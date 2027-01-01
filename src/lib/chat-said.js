@@ -17,8 +17,8 @@ import { busy, nowWords, wordOf } from './conv-now.js';
 const AT_END = 48, TICK_MS = 1000, MANY_CUT = 160, NARROW = 560;
 /** so long, as a person says it */
 export function longOf(ms) { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? t('{n} sec', { n: s }) : s < 3600 ? t('{n} min', { n: Math.round(s / 60) }) : t('{h} h {m} min', { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) }); }
-/** how long a turn took */
-const tookOf = (turn) => { const ms = (turn.ended || turn.until || turn.seen || 0) - turn.at; return ms >= 1000 ? longOf(ms) : ''; };
+/** what stands over all that was done for an answer: how many steps, and how long it took */
+export const doneWords = (turn) => { const ms = (turn.ended || turn.until || turn.seen || 0) - turn.at; return [t('Everything done for this answer'), turn.steps ? t('{n} steps', { n: turn.steps }) : '', ms >= 1000 ? longOf(ms) : ''].filter(Boolean).join(' · '); };
 /** what one of them does now, in words */
 export const doesWords = (n) => wordOf(n && n.does, n);
 const dayOf = (at) => new Date(at).toDateString();
@@ -134,7 +134,7 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
   function says() { const g = missing(); gap.hidden = !g; if (!g) return; if (gapSays.textContent !== g.words) gapSays.textContent = g.words; gap.title = g.tip; gapPress.hidden = !!g.last; }
   /** WHAT GOES ON NOW, one line that lives: the one this talk is of, and whoever of the others has a word of the person's to answer */
   function now() {
-    const first = who || lead, on = keys().filter((k) => k !== first && (answering(k) || (store.now(k)?.asks || []).length)), rows = [first, ...on].map((k) => { const p = store.now(k); if (!p) return null; const n = nowOf({ turns: p.turns }, { works: p.works, asks: k === first ? asks() : [] }); const s = doesOf(k); return { k, n: s ? { ...n, does: s.does, at: s.at, since: s.at, until: s.until, latest: s.latest } : p.works && p.now ? { ...n, does: p.now.does, at: p.now.at } : n, works: p.works, on: s ? busy(s.does) : p.works }; }).filter(Boolean), clock = Date.now(), pick = rows.length > 1 && !rows[0].on && rows[0].n.does === 'rests' ? rows.slice(1) : rows;
+    const first = who || lead, on = keys().filter((k) => k !== first && (answering(k) || (store.now(k)?.asks || []).length)), rows = [first, ...on].map((k) => { const p = store.now(k); if (!p) return null; const n = nowOf({ turns: p.turns }, { works: p.works, asks: k === first ? asks() : [] }); const told = doesOf(k), s = told && told.does !== 'you' && p.works && (p.asks || []).length ? { does: 'you', at: p.asks[p.asks.length - 1].at } : told; return { k, n: s ? { ...n, does: s.does, at: s.at, since: s.at, until: s.until, latest: s.latest } : p.works && p.now ? { ...n, does: p.now.does, at: p.now.at } : n, works: p.works, on: s ? busy(s.does) : p.works }; }).filter(Boolean), clock = Date.now(), pick = rows.length > 1 && !rows[0].on && rows[0].n.does === 'rests' ? rows.slice(1) : rows;
     if (halt.parentNode !== last) last.appendChild(halt); atWork = rows.filter((r) => r.works).map((r) => r.k); halt.hidden = !atWork.length; { const say = atWork.length > 1 ? t('Stop one of them…') : t('Stop'); if (halt.textContent !== say) halt.textContent = say; } const some = list.clientWidth && list.clientWidth < NARROW ? 1 : 3, rest = pick.slice(some), busyMore = rest.filter((r) => r.on && r.n.does !== 'you').length, waitMore = rest.filter((r) => r.n.does === 'you').length; foot.replaceChildren(...pick.slice(0, some).map(({ k, n, on: runs }) => { const s = el('span', 'chat-said-does'), d = el('span', 'team-dot'); d.dataset.does = n.does === 'you' ? 'waits' : runs ? 'works' : 'rests'; d.setAttribute('aria-hidden', 'true'); const since = n.until ? 0 : runs ? n.at || n.since : n.since; s.append(d, el('span', '', `${pick.length > 1 || !who ? `${nameOf(k)} · ` : ''}${n.until ? nowWords(n) : doesWords(n)}`)); if (since) s.appendChild(el('span', 'chat-said-at', runs ? longOf(clock - since) : t('from {time} on', { time: clockOf(since) }))); return s; }), ...(rest.length ? [el('span', 'chat-said-at', [waitMore ? t('{n} wait for you', { n: waitMore }) : '', busyMore ? tc('team', '{n} more at work', { n: busyMore }) : ''].filter(Boolean).join(' · '))] : []));   // (on a phone one of them, and how many more: two lines of it, with the two rows below the box, took a third of the screen)
   }
   /** THE PRESS THAT STOPS: the one that works; of several it asks which, for the line beside it names them all */
@@ -185,7 +185,7 @@ export const chatSaid = {
   async _talkAsk(id) { if (!this.talkIsSaid()) return false; if (this._talk.toAsk(id)) return true; await this._talkAside(); return false; },
   /** ALL THAT WAS DONE FOR ONE ANSWER: the chat's own list, at the card where that turn begins, and the press that leads back over it */
   async talkWhole(turn) {
-    await this._talkAside([t('Everything done for this answer'), turn.steps ? t('{n} steps', { n: turn.steps }) : '', tookOf(turn)].filter(Boolean).join(' · '));
+    await this._talkAside(doneWords(turn));
     // (a turn read from the file has its line there and no place in the list; a list that let go of one is asked by its time)
     let far = null; const older = () => (far = Number.isInteger(turn.line) ? this.jumpToFileMatch({ id: null, line: turn.line, ts: turn.at, file: '' }) : this._jumpToFileTime(turn.at, null)), land = (e) => { this._messageList.scrollTop = e.offsetTop - 6; e.classList.add('chat-ask-flash'); setTimeout(() => e.classList.remove('chat-ask-flash'), 1800); };
     const there = Number.isInteger(turn.idx) ? await this.jumpToIndex(turn.idx, { id: turn.id, land, older }) : null; if (!there && !far) await older();

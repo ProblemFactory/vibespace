@@ -13,16 +13,16 @@ const { chipAsksOf } = require('../helper-ask.js');
 
 const TELL_MS = 1000, CARDS = 80, AT_ONCE = 12;   // the pages are told at most so often · so many cards of the end are read · so many conversations in one turn of the loop
 
-/** `sessions()`: what runs here, id → session · `keyOf(session)`: the name its row has on the page's list */
-function create({ sessions, keyOf, now = () => Date.now(), later = setTimeout, warn = () => {} }) {
+/** `sessions()`: what runs here, id → session · `keyOf(session)`: the name its row has on the page's list · `nextOf(session)`: when it goes on by an appointment of its own (./goes-on-at.js), null: there is none */
+function create({ sessions, keyOf, nextOf = () => null, now = () => Date.now(), later = setTimeout, warn = () => {} }) {
   const looks = new Set(), said = new Map(), moved = new Map(); let due = false;
   /** helpers and workflows of its own that work on now, by its program's word */
   const helped = (s) => { const l = s._normalizer._bgTasks; return Array.isArray(l) && l.some((t) => /^(agent|workflow)$/.test(String(t.type || ''))); };
-  /** → { does, at } | null: nobody can say it here */
+  /** → { does, at, next?: it rests till then } | null: nobody can say it here */
   function read(id, s) {
     const l = s && s.mode === 'chat' && s._normalizer && s._normalizer.messages; if (!Array.isArray(l) || !turnKnown(s)) return null;
     const on = turnOf(s) !== 'idle', fold = SAID.of(l.length > CARDS ? l.slice(-CARDS) : l), asks = chipAsksOf(s); if (!on && fold.open) SAID.over(fold, (fold.turns[fold.turns.length - 1] || {}).seen || now());
-    const n = SAID.nowOf(fold, { works: on, waits: asks.length ? asks[asks.length - 1].at : 0 }); return { does: n.does !== 'you' && (!on || s._normalizer._turnLive === false) && helped(s) ? 'helpers' : n.does, at: (on ? n.at : null) || n.since || null };
+    const n = SAID.nowOf(fold, { works: on, waits: asks.length ? asks[asks.length - 1].at : 0 }), does = n.does !== 'you' && (!on || s._normalizer._turnLive === false) && helped(s) ? 'helpers' : n.does, next = does === 'rests' ? nextOf(s) : null; return { does, at: (on ? n.at : null) || n.since || null, ...(next ? { next } : {}) };
   }
   function look(id, s) { try { const key = keyOf(s); return key ? [key, read(id, s)] : null; } catch (e) { warn(`[conv-now] what a conversation does was not read (${(e && (e.code || e.name)) || 'an error'})`); return null; } }
   const send = (ws, msg) => { if (ws.readyState === 1) try { ws.send(JSON.stringify({ type: 'conv-now', ...msg })); } catch { /* (its close takes it off) */ } };

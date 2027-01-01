@@ -5760,7 +5760,7 @@ html[data-vc="compact"] .sidebar-tab .task-attn-badge { display: none; }   /* (o
 .badge-team-lead.is-member { background: color-mix(in srgb, var(--text-dim) 16%, transparent); color: var(--text-secondary); }
 .team-t-own > .team-t-bar { padding: 6px 12px; }
 .team-t-own > .team-t-bar > .chanwin-head { flex-direction: row; align-items: baseline; gap: 10px; }
-.team-t-own > .team-t-bar .chanwin-title-row { flex: 0 1 auto; }
+.team-t-own > .team-t-bar .chanwin-title-row { flex: 0 1 auto; } .team-t-own > .team-t-bar .chanwin-title-row b { flex: 0 1 auto; min-width: 0; }   /* (a share of the row's width made a short name wider than itself, and what stands behind it lay over the next words) */
 .team-t-own > .team-t-bar .chanwin-meta { flex: 1 1 0; min-width: 0; }
 .team-t-toldhead { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-width: 0; padding: 6px 12px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .team-t-toldhead > b { flex: none; font-weight: 600; }

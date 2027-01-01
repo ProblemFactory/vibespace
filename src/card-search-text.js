@@ -1,5 +1,5 @@
 'use strict';
-// src/card-search-text.js — PURE, imports nothing. E5 unit 1 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §4): A CARD's
+// src/card-search-text.js — PURE (it takes src/to-user.js, which imports nothing). E5 unit 1 (lane bl-chat-c; 主开发 r9257 / r9267, the ten lines §2 / §4): A CARD's
 // SEARCHABLE TEXT, ONE extractor for the window's own search (src/message-window.js `search` → `_extractText`) and for the disk search
 // (src/transcript-search.js judges a record's cards by the same words), so the same words are found in memory and on disk.
 // TWO FORMS, each moved here verbatim from the class that had it (the window's answers unchanged — test-acp-harness's leg and
@@ -11,12 +11,15 @@
 // Beside it, the disk search's NEEDLES (the query's lowercase spelling and the same spelling as a JSON string holds it) and a
 // preview window around a match.
 
+const { unmarked } = require('./to-user.js');
 const asArray = (v) => (Array.isArray(v) ? v : []);
+/** the line by which an agent says that its words are for the person is no word of them: no search shows it, and none finds it */
+const wordsOf = (msg, b) => { const w = b.text || ''; return msg.role === 'assistant' && b.type === 'text' ? unmarked(w) : w; };
 
 /** MessageWindow's form (moved verbatim from src/message-window.js `_extractText`) */
 function windowText(msg) {
   return asArray(msg.content).map((b) => {
-    if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || '';
+    if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return wordsOf(msg, b);
     if (b.type === 'tool_call') return `${b.toolName || ''} ${JSON.stringify(b.input || {})}`;
     if (b.type === 'tool_result') return `${b.toolName || ''} ${b.output || ''}`;
     return '';
@@ -26,7 +29,7 @@ function windowText(msg) {
 /** the claude manager's form (moved verbatim from src/message-manager.js `_extractText`) */
 function namedText(msg) {
   return msg.content.map(b => {
-    if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return b.text || b.thinking || '';
+    if (b.type === 'text' || b.type === 'thinking' || b.type === 'system_info') return wordsOf(msg, b) || b.thinking || '';
     if (b.type === 'tool_result') return `${b.toolName}: ${b.output || ''}`;
     if (b.type === 'tool_call') return `${b.toolName}: ${JSON.stringify(b.input).substring(0, 200)}`;
     return '';

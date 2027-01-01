@@ -21825,7 +21825,6 @@ export default {
   "team::Member": "メンバー",
   "Stop one of them…": "誰かを停止…",
   "team::{n} more at work": "ほか {n} 人が作業中",
-  "{name} and {n} more": "{name} ほか {n} 人",
   "A turn that it began by itself was stopped: its team has it on hold": "自分で始めたターンは止められました：チームで一時停止中です",
   "Somebody": "ある会話",
   "Say a word on this": "これについてひと言",

@@ -62,6 +62,7 @@ const card = (role, content) => ({ id: 's:k', role, content });
 ok(M.textOf(card('user', [{ type: 'text', text: 'hi' }])) === 'hi' && M.textOf(card('assistant', [{ type: 'thinking', text: 'no' }, { type: 'text', text: 'yes' }, { type: 'tool_call', input: { a: 1 } }])) === 'yes',
   'textOf: user / assistant text blocks only (thinking + tool call excluded)');
 ok(M.textOf(card('assistant', [{ type: 'text', text: '<!-- to-user -->\nIt is six.' }])) === 'It is six.' && M.textOf(card('user', [{ type: 'text', text: '<!-- to-user --> is what?' }])).startsWith('<!--'), 'textOf: the line by which an agent says that its words are for the person is no word of it (src/to-user.js); what a person wrote stays');
+{ const CT = require(path.join(REPO, 'src/card-search-text.js')), said = card('assistant', [{ type: 'text', text: '<!-- to-user -->\nIt is six.' }]); ok(['window', 'named'].every((form) => CT.cardSearchText(said, form) === 'It is six.'), 'nor is it one for the search in one conversation, in either form'); }
 ok(M.textOf(card('tool', [{ type: 'tool_result', output: 'x' }])) === '' && M.textOf(card('system', [{ type: 'text', text: 'x' }])) === '' && M.textOf(null) === '', 'textOf: a tool / system card or nothing → not indexed');
 ok(Buffer.byteLength(M.textOf(card('user', [{ type: 'text', text: '限'.repeat(40000) }]))) <= 64 * 1024, 'textOf: one row is capped at 64 KB (never mid-character)');
 const KIND = [['/a/b.md', 'text'], ['/a/b.TS', 'text'], ['/a/b.html', 'html'], ['/a/b.docx', 'docx'], ['/a/b.png', null], ['/a/b.pdf', null]];

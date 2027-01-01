@@ -21826,7 +21826,6 @@ export default {
   "team::Member": "组员",
   "Stop one of them…": "停止谁…",
   "team::{n} more at work": "还有 {n} 个在忙",
-  "{name} and {n} more": "{name} 等 {n} 个",
   "A turn that it began by itself was stopped: its team has it on hold": "它自己开始的一轮没有做下去：小组让它先暂停",
   "Somebody": "某个对话",
   "Say a word on this": "就这条说一句",
