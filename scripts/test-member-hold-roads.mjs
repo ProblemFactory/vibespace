@@ -42,13 +42,15 @@ await part('① what comes for one that is on hold', async () => {
   ok(/"detail":"It says: the gate is down\\nIt is on hold in its team/.test(r.shown), '…and the user sees the urgent one at once, with that reason', r.shown);
 });
 /** …a group's, beside a job's: the floor of a group's own pace is asked nothing at the lift */
-const grouped = async (mods = {}) => {
-  const H = await team('group', { mods }); await H.hold(3 * 24 * HOUR); const g = await H.groups.sendToAgent({ from: H.cids[1], to: H.cids[0], text: 'the other member counted nine', wake: true }); await H.say('the first count is in', {}); await H.quiet(); await H.to(C.t + 90 * MIN);
+const grouped = async (mods = {}, jump = null) => {
+  const H = await team('group', { mods }); await H.hold(3 * 24 * HOUR); const g = await H.groups.sendToAgent({ from: H.cids[1], to: H.cids[0], text: 'the other member counted nine', wake: true, ...(jump ? { jump } : {}) }); await H.say('the first count is in', {}); await H.quiet(); await H.to(C.t + 90 * MIN);
   const before = H.mine().length, asks = H.asks(); await H.lift(); await H.to(C.t + 10 * MIN); await H.quiet();
   const out = { said: String((g.refused[0] || {}).reason), parked: !!(g.refused[0] || {}).parked, before, asks, turns: H.mine().length, has: ['the other member counted nine', 'the first count is in'].map((t) => count(H, t)) }; over(H); return out;
 };
 await part('…and a group\'s message', async () => {
   const r = await grouped(); ok(r.parked && /^it is on hold in its team until about .* UTC/.test(r.said) && r.before === 0 && r.asks <= 2 && r.turns === 1 && J(r.has) === '[1,1]', 'a wake by a group waits as they do, its sender told until when; it comes with what a job had, in one turn', r);
+  const jumps = [await grouped({}, 'gap'), await grouped({}, 'now')]; ok(jumps.every((x) => x.parked && /^it is on hold in its team until about/.test(x.said) && x.before === 0 && x.turns === 1 && J(x.has) === '[1,1]'), '…so does one that asked to jump the queue there, at either level: its sender is told the same, and it goes in with the rest', jumps);
+  const red = await grouped({ groups: copyOf('src/server/groups-engine.js', [['&& (!jump || isHoldWhy(r.why)) ? {', '&& !jump ? {']], 'a-jump-waits-for-nothing') }, 'gap'); ok(!red.parked, 'RED CONTROL (a jump waits for nothing): it is owed to no end, and its sender read that it goes in then', red);
 });
 /** forty-five of them, over a day, and a hub that starts in the middle of it */
 const many = async (mods = {}, restart = true, unread = false) => {
