@@ -13,7 +13,7 @@ import { openProviderWizard } from './provider-wizard.js';
 import { UI_ICONS } from './icons.js';
 import { enterSubmits } from './chat-enter-keys.js';
 import { linePress, wireHeadFold } from './account-folds.js';
-import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js';   // row B-6631: who set a value, and when
+import { whoData, whoPress, whoSetHtml, wireWhoSet } from './who-set.js';   // row B-6631: who set a value, and when
 import { byName, convsHtml, drawnFor, flagPress, iconButton, paysHtml, rowHeadHtml, rowHtml, wireHead } from './program-cards.js';
 import { keepNoteField, notePress, noteWriter } from './account-note.js';
 import { techFold } from './plain-words.js';   // (r3106 (2)) the damaged list's kept bytes, named in the one fold door   // the name a conversation wears in the sidebar (the remove confirm names it so)
@@ -91,12 +91,12 @@ const sharedOf = (r) => (r && Array.isArray(r.providers) ? r.providers : []);
 /** what an answer says of the programs whose new conversations started on this key, and do no longer: it was removed, or that program may not use it any more */
 const saidOff = (x) => { for (const be of (x && x.defaultsOff) || []) showToast(t('No default any more: new conversations of {program} start on what each machine is signed in as', { program: harnessLabel(be) }), { duration: 9000 }); };
 const harnessLabel = (be) => getBackendMeta(be).label || be;
-/** THE STAR OF A KEY (row B-6631, the owner 2026-12-30): new conversations may start on it, by the person's press alone. One star for the key, whichever programs start on it: filled as soon as one does. `may` = the programs that can take it here, `on` = those that start on it */
-const starOf = (p, may, on) => {
+/** THE STAR OF A KEY (row B-6631, the owner 2026-12-30): new conversations may start on it, by the person's press alone. One star for the key, whichever programs start on it: filled as soon as one does. `may` = the programs that can take it here, `on` = those that start on it, `by(program)`: who chose that (of several the last choice is told) */
+const starOf = (p, may, on, by = () => null) => {
   if (!may.length) return ''; const its = may.filter((b) => on.includes(b.key)), w = its.length ? t('New conversations of {programs} start on “{name}”, paid by use · press again to take that back', { programs: its.map((b) => b.label).join(' / '), name: p.label }) : t('Start new conversations on “{name}”: paid by use, a press asks first', { name: p.label });
   // ui-words: an attribute that says a menu opens, no words
   const asks = may.length > 1 ? ' aria-haspopup="menu"' : '';
-  return `<button type="button" class="acct-icon acct-def${its.length ? ' on' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-pressed="${!!its.length}"${asks}>${escHtml(its.length ? t('Default') : t('Set as default'))}</button>`;
+  return `<button type="button" class="acct-icon acct-def${its.length ? ' on' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-pressed="${!!its.length}"${asks}${whoData(its.map((b) => by(b.key)).filter(Boolean).sort((x, y) => (y.at || 0) - (x.at || 0))[0])}>${escHtml(its.length ? t('Default') : t('Set as default'))}</button>`;
 };
 /** the checks «which agents may use this key»: one for each program that can take it; one that cannot is said with its reason, not drawn as a check that does nothing. Used by the key's own dialog and by the wizard.
  *  `programs` = [{ key, label, installed }] · `on(b)`: is it checked · `hint(b)`: a small word beside its name */
@@ -153,7 +153,7 @@ export async function renderSharedKeys(body, { list, refresh = () => { }, done =
     const mine = its.filter((b) => b.installed), [lead, tail] = t('for {names}', { names: '\u0001' }).split('\u0001'), asksWho = t('a press asks which agents may use it');
     const who = `<span class="acct-takers">${mine.length ? `<button type="button" class="acct-taker" aria-haspopup="dialog">${escHtml(lead)}${mine.map((b) => { const w = `${t('{program} can use it', { program: b.label })} · ${asksWho}`; return `<span data-shared-on="${escHtml(b.key)}" data-shared-of="${escHtml(p.id)}" data-words="${escHtml(w)}" title="${escHtml(w)}">${escHtml(b.label)}</span>`; }).join(' / ')}${escHtml(tail)}</button>` : ''}${whoUses(p)}</span>`;
     const tmp = document.createElement('div'); tmp.innerHTML = rowHtml({ id: '', kind: t('A key of a third party — paid by use'), name: p.label, tip: [p.label, p.defaultModel, ...facts.line].filter(Boolean).join(' · '), note: p.note || '', convs: convsHtml(p.id),
-      words: warn.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join(''), cell: who, star: onIt.map((b) => (starts.who ? starts.who(b) : '')).join('') + starOf(p, mayStart, onIt), menu: `<button type="button" class="acct-icon acct-menu" aria-label="${escHtml(t('{name}: more actions', { name: p.label }))}" title="${escHtml(t('More actions'))}" aria-haspopup="menu">${DOTS}</button>` });
+      words: warn.map((w) => `<span class="acct-warn">${escHtml(w)}</span>`).join(''), cell: who, star: starOf(p, mayStart, onIt, starts.who), menu: `<button type="button" class="acct-icon acct-menu" aria-label="${escHtml(t('{name}: more actions', { name: p.label }))}" title="${escHtml(t('More actions'))}" aria-haspopup="menu">${DOTS}</button>` });
     const el = tmp.firstElementChild; el.classList.add('acct-provider-row'); el.dataset.provider = p.id; delete el.dataset.id; el.__facts = { a: p, head: [p.defaultModel, ...facts.line], also: its.length ? [t('for {names}', { names: its.map((b) => b.label).join(' / ') })] : [], ...(where ? { where } : {}) };
     for (const b of el.querySelectorAll('.acct-taker')) b.onclick = may;
     const star = el.querySelector('button.acct-def'); if (star) star.onclick = (e) => { if (mayStart.length === 1) { turn(mayStart[0]); return; } const r = e.currentTarget.getBoundingClientRect(); showContextMenu(r.left, r.bottom + 4, starItems); };

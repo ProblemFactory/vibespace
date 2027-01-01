@@ -25,7 +25,8 @@ import { money, monthFrom, spendNow } from './account-money.js';
 import { ago, dayAndTime, durationMark } from './page-time.js';
 import { openHtml, turnBlock, turnLine } from './account-folds.js';
 import { noteDoorHtml, noteHtml, noteLine } from './account-note.js';
-const t = (s, p) => I18N.t(s, p);
+import { whoWhen } from './who-set.js';
+const t = (s, p) => I18N.t(s, p), tc = (at, s) => (typeof I18N.tc === 'function' ? I18N.tc(at, s) : t(s));
 
 /** THE ORDER OF NAMES on this page, the same in every browser: those in Latin letters first, then by the page's language (Chinese by its sounds) */
 const latin = (s) => /^[\x00-\x7f]/.test(s);
@@ -80,7 +81,7 @@ export function rosterHtml(rows, { own = [] } = {}) {
 /** WHAT A GROUP OF ROWS IS, once over it: the sign of each (three circles, a crown, a key) was guessed at, or read as a heart */
 const overHtml = (words, more = '', cls = '') => `<div class="acct-over${cls}"><b>${escHtml(words)}</b>${more}</div>`;
 /** …over the subscriptions what their figures are as well: how much is used, and how long until it starts over. Over the small rings of the folded lines, which have no room for a word in them, which is which (public/style.css shows the one or the other, and of the three those that the card has) */
-const colsHtml = () => overHtml(t('Subscriptions'), `<span class="acct-over-figs">${escHtml(t('used · until it starts over'))}</span><span class="acct-cols" aria-hidden="true"><i>${escHtml(t('used'))}</i><i data-c="5h">5h</i><i data-c="7d">7d</i><i data-c="cap">${escHtml(t('Model'))}</i></span>`, ' is-cols');
+const colsHtml = () => overHtml(t('Subscriptions'), `<span class="acct-over-figs">${escHtml(t('used · until it starts over'))}</span><span class="acct-cols" aria-hidden="true"><i>${escHtml(tc('limits', 'used'))}</i><i data-c="5h">5h</i><i data-c="7d">7d</i><i data-c="cap">${escHtml(t('Model'))}</i></span>`, ' is-cols');
 export const paysHtml = () => overHtml(t('Paid by use'), `<span class="acct-over-figs is-paid">${escHtml(t('spent'))}</span>`);
 
 // ── a pool and its members ──
@@ -118,6 +119,8 @@ const set = (el, html) => { if (el && el.__html !== html) { el.__html = html; el
 const nowHtml = (l, here) => { const w = [l.name, t('new conversations start here')].join(' · '), c = `class="pool-now" title="${escHtml(w)}"`, inside = escHtml(t('in use: {name}', { name: l.name })); return here ? `<button type="button" ${c} data-go="${escHtml(l.id)}">${inside}</button>` : `<span ${c}>${inside}</span>`; };
 
 // ── the icons of a row ──
+/** HOW WIDE WORDS STAND, about, at `px` a letter's height: a full-width sign is as wide as it is high, and a thin letter takes half of another's (by one width for all «sign-in: 13h left» was taken for a third wider than it is, and its icon would stand where the words have room) */
+export const wordsWide = (s, px) => [...String(s ?? '')].reduce((w, c) => w + (c > '\u2e7f' ? 1 : /[ijlftrI1:;,.·|'’!()\[\] -]/.test(c) ? 0.32 : /[mwMW@%]/.test(c) ? 0.9 : /[A-Z]/.test(c) ? 0.66 : 0.58) * px, 0);
 /** a sign: an icon, a word, or both. `small`: the icon that stands for a word where a line is at its narrowest */
 const flagHtml = ({ f, icon = '', small = '', n = '', w, tone = '' }) => `<button type="button" class="acct-flag${tone ? ' is-' + tone : ''}${icon ? '' : ' is-word'}${small ? ' has-small' : ''}" data-f="${f}" title="${escHtml(w)}" aria-label="${escHtml(w)}">${icon || small}${n === '' ? '' : `<b>${escHtml(String(n))}</b>`}</button>`;
 /** WHEN A USED-UP LIMIT STARTS OVER, for a folded line, beside its rings: five readers of five asked that first of a red ring. The time of the ring itself, so that the clock that moves it moves this too: of the limits that stop the whole account the last to come back. With what it is the time of, or
@@ -194,12 +197,13 @@ export function flagPress(e) {
 const talksHtml = (row) => { const its = row.__talks || [], some = its.length > 6 ? its.slice(0, 5) : its; return its.length ? `<span class="row-head-talks">${UI_ICONS.robot}${some.map((x, i) => `<button type="button" class="row-head-talk" data-talk="${i}">${escHtml(x.name)}</button>`).join('')}${some.length < its.length ? `<button type="button" class="row-head-talk" data-talk="all">+${its.length - some.length}</button>` : ''}</span>` : ''; };
 /** WHAT LEFT THE ROW, IN WORDS: the head of its «…» menu, a few short lines (address and plan · its pools and where it runs · its conversations · when each limit is back · how old that is, and what asks something · money) → html */
 export function rowHeadHtml(row, now = Date.now()) {
+  const chosenBy = (r) => { const b = r.querySelector('.acct-def[data-who]'); return b ? t('Default chosen by: {who}', { who: whoWhen(JSON.parse(b.dataset.who)) }) : ''; };   // (the word on the line says that it is the default: who made it that is asked now and then)
   const f = row.__facts || {}, snap = f.snap && f.snap(), u = snap && snap.u, line = (xs) => xs.filter(Boolean).join(' · '), esc = (s) => escHtml(s);
   const ls = u ? limitsRead(snap.home ? snap.raw : u, snap.est || null, now, { home: !!snap.home, pair: f.pair }) : [], by = new Map();
   for (const l of ls) { const m = (l.group ? l.group.replace(/\s+models$/i, '').replace(/\s+and\s+/i, ' / ') + ' ' : '') + (l.kind === '5h' ? '5h' : l.kind === '7d' ? '7d' : l.name || ''), w = l.over ? t('reset · unconfirmed') : l.resetAt ? dayAndTime(l.resetAt, { now }) : ''; if (w) by.set(w, [...(by.get(w) || []), m]); }
   const resets = [...by].map(([w, ms]) => `${ms.join(' / ')} ${w}`), at = u && Number(u.fetchedAt), all = row.__flags || [], hot = all.filter((x) => x.h && (x.tone === 'warn' || x.tone === 'bad')), soft = all.filter((x) => x.h && !hot.includes(x));
   const pools = [...row.querySelectorAll('.acct-in-pool')].map((x) => `<span class="row-head-pool" style="${escHtml(x.getAttribute('style'))}">${x.innerHTML}</span>`), where = f.where, id = f.a && !f.a.own ? String(f.a.id || '') : '';
-  return [esc(line(f.head || [])), [...pools, where ? `<span class="row-head-pool" title="${esc(where.words)}">${UI_ICONS.monitor}${esc(where.names || where.name)}</span>` : ''].filter(Boolean).join(''), esc(line((f.also || []).map((x) => (typeof x === 'function' ? x() : x)))),
+  return [esc(line(f.head || [])), [...pools, where ? `<span class="row-head-pool" title="${esc(where.words)}">${UI_ICONS.monitor}${esc(where.names || where.name)}</span>` : ''].filter(Boolean).join(''), esc(line((f.also || []).map((x) => (typeof x === 'function' ? x() : x)))), esc(chosenBy(row)),
     talksHtml(row), resets.length ? esc(t('resets {when}', { when: resets.join(' · ') })) : '', at ? esc(t('read {when}', { when: ago(at, { now }) })) : row.querySelector('.acct-rings') && !hot.length ? esc(t('not read yet')) : '',
     ...hot.map((x) => `<span class="is-hot">${esc(x.h)}</span>`), ...soft.map((x) => esc(x.h)), row.__money ? esc(row.__money) : '', id ? `<button type="button" class="row-head-id" data-copy="${esc(id)}" title="${esc(t('Copy its ID'))}" aria-label="${esc(`${t('Copy its ID')}: ${id}`)}"><small>ID</small>${esc(id)}${UI_ICONS.copy}</button>` : '']
     .filter(Boolean).map((x) => `<span class="row-head-line">${x}</span>`).join('');
@@ -270,7 +274,7 @@ export function drawProgramFacts(app, { unread, held, now = Date.now(), root = d
     card.querySelector('.acct-list')?.__settle?.();
     for (const row of card.querySelectorAll('.acct-key-row')) {
       const l = row.dataset.pooled ? null : by.get(row.dataset.machine ? `${row.dataset.machine}:${card.dataset.program}` : row.dataset.id); row.__out = !!l && l.backend === card.dataset.program && !canServe(l); row.classList.toggle('is-off', row.__out);
-      row.__flags = flagsOf(row, now, monthFrom((app._acctMoney || {}).st)); const signs = row.__flags.filter((x) => !x.quiet), box = row.querySelector('.acct-flags'); set(box, (signs.length ? `<span class="acct-signs">${signs.map(flagHtml).join('')}</span>` : '') + (signs.some((x) => x.f === 'coin') ? '' : backHtml(row))); for (const [v, low] of [['--signs', false], ['--signs-low', true]]) box.style.setProperty(v, `${signs.reduce((n, x) => n + (x.icon || (low && x.small) ? 20 : x.f === 'reset' ? 0 : 6 + Math.ceil([...String(x.n)].reduce((w, c) => w + (c > '\u2e7f' ? 11 : 6.2), 0))), 0)}px`); row.classList.toggle('is-plain', !row.querySelector('.acct-rings, .pool-mark'));   // (--signs: what they take at the least, for the folded line; the stored reset gives way there. --signs-low: with the icon in the place of its words, where one has both)
+      row.__flags = flagsOf(row, now, monthFrom((app._acctMoney || {}).st)); const signs = row.__flags.filter((x) => !x.quiet), box = row.querySelector('.acct-flags'); set(box, (signs.length ? `<span class="acct-signs">${signs.map(flagHtml).join('')}</span>` : '') + (signs.some((x) => x.f === 'coin') ? '' : backHtml(row))); for (const [v, low] of [['--signs', false], ['--signs-low', true]]) box.style.setProperty(v, `${signs.reduce((n, x) => n + (x.icon || (low && x.small) ? 20 : x.f === 'reset' ? 0 : 6 + Math.ceil(wordsWide(x.n, 11))), 0)}px`); box.style.setProperty('--who', `${Math.min(68, Math.ceil(wordsWide(row.querySelector('.acct-key-name').textContent, 12)))}px`); row.classList.toggle('is-plain', !row.querySelector('.acct-rings, .pool-mark'));   // (--signs: what they take at the least, for the folded line; the stored reset gives way there. --signs-low: with the icon in the place of its words, where one has both. --who: what the name takes, its first 68 px)
       const its = runsOn(row, live, at);
       const w = its.length ? t('Conversations: {names}', { names: its.map((s) => s.name).filter(Boolean).join(' · ') }) : ''; row.__talks = its.map((s) => ({ name: s.name || t('Conversation'), open: talkOpen(app, s) }));
       for (const el of row.querySelectorAll('.acct-convs')) { set(el, its.length ? `${UI_ICONS.robot}<b>${its.length}</b>` : ''); tip(el, w); el.setAttribute('aria-label', w); el.setAttribute('aria-haspopup', 'menu'); el.hidden = !its.length; el.__open = (at = el) => convsMenu(app, at, its); }   // (the sign of an agent, as in the rail. A speech bubble over a line of the person's own words was read as the number of the notes: three readers of three)

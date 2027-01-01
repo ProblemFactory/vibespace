@@ -37,7 +37,7 @@ import { accountUsageStore, permissionRulesCaps, resetCreditCapable, scopedCapsR
 import { oatExpiredBy } from '../login-expiry.js'; // B-8703 follow: ONE last day — 0 days left still serves (the server's)
 import { allLinesItems, applyFolds, linePress, turnBlock, wireHeadFold } from './account-folds.js';
 import { keepNoteField, noteBusy, notePress, noteWriter } from './account-note.js';
-import { whoPress, whoSetHtml, wireWhoSet } from './who-set.js'; // row B-6631: who set a value, and when: one sign beside it
+import { whoData, whoPress, whoSetHtml, wireWhoSet } from './who-set.js'; // row B-6631: who set a value, and when: one sign beside it
 import { besideButton, byName, convsHtml, drawnFor, drawProgramFacts, fillMachines, flagPress, iconButton, keysInto, landOn, lightPool, machineChips, machineLine, needRows, nextNeed, noRings, openMachines, poolCanHtml, poolHues, poolMarksHtml, poolPress, poolUsesSlot, programCard, programMark, programItems, rosterHtml, rowHeadHtml, rowHtml, settleRows, wireHead, wordsOnHold } from './program-cards.js'; // row B-6631: one card for each program, in names, figures and icons
 import { askMoney, askSplit, drawMoney } from './account-money-view.js';
 import { linesOf } from './account-lines-view.js'; // row B-6631: what each account used, in money
@@ -608,8 +608,8 @@ function poolRowHtml(a, { isDef = false, hue = '', kind = '', words = '', star =
   return rowHtml({ id: a.id, cls: 'acct-pool-row' + (isDef ? ' is-default' : ''), data: ` data-pooled="1" role="button" tabindex="0" aria-pressed="false" style="--hue:${hue}"`, kind, name: a.name, tip: [a.name, where, t('press: only its accounts stay bright')].filter(Boolean).join(' · '), note: a.note || '', after: poolCanHtml(), words, cell: poolUsesSlot(), star, menu: moreHtml(a.name) });
 }
 const moreHtml = (name = '') => `<button type="button" class="acct-icon acct-menu" title="${escHtml(t('More actions'))}" aria-label="${escHtml(name ? t('{name}: more actions', { name }) : t('More actions'))}" aria-haspopup="menu">${ROSTER_ICONS.DOTS}</button>`;
-/** THE DEFAULT (said by a word; it was a star): what a new conversation starts on where nobody picks an account. One a program, for all machines together or for the one that is chosen; `where`: the machines it can start on (empty: all) */
-const starHtml = (on, name, where = '') => { const w = (on ? t('New conversations start on “{name}”', { name }) : t('Start new conversations on “{name}”', { name })) + (where ? ` · ${where}` : '') + (on ? ' · ' + t('press again to take that back') : ''); return `<button type="button" class="acct-icon acct-def${on ? ' on' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-pressed="${on}">${escHtml(on ? t('Default') : t('Set as default'))}</button>`; };
+/** THE DEFAULT (said by a word; it was a star): what a new conversation starts on where nobody picks an account. One a program, for all machines together or for the one that is chosen; `where`: the machines it can start on (empty: all) · `by`: who chose it (the head of the line's «…» says it) */
+const starHtml = (on, name, where = '', by = null) => { const w = (on ? t('New conversations start on “{name}”', { name }) : t('Start new conversations on “{name}”', { name })) + (where ? ` · ${where}` : '') + (on ? ' · ' + t('press again to take that back') : ''); return `<button type="button" class="acct-icon acct-def${on ? ' on' : ''}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-pressed="${on}"${on ? whoData(by) : ''}>${escHtml(on ? t('Default') : t('Set as default'))}</button>`; };
 /** …and one that is no choice of the person's: on the chosen machine the default cannot start (or there is none), so what that machine is signed in as takes it. It tells, and is no press */
 const starHere = (words) => `<span class="acct-icon acct-def on is-here" role="img" title="${escHtml(words)}" aria-label="${escHtml(words)}">${escHtml(t('Default'))}</span>`;
 export const rosterSort = (a, b) => acctTypeRank(a) - acctTypeRank(b) || byName(a.name, b.name);
@@ -2993,14 +2993,14 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** the words of a star that is nobody's choice */
   _hereWords(s) { return s.def ? t('New conversations on {host} start on this one: “{name}” cannot run there', { host: s.one.name, name: s.def.name }) : t('New conversations on {host} start on this one, as that machine is signed in', { host: s.one.name }); },
-  /** who chose what new conversations of `key` start on, and when: the sign before its star ('': nobody ever did) */
-  _whoChose(key) { const x = (this._accounts || {}).defaultsSetBy, f = billingRow(key).defaultIdField; return x && f in x ? whoSetHtml(x[f], t('What new conversations of {program} start on', { program: getBackendMeta(key).label })) : ''; },
+  /** who chose what new conversations of `key` start on, and when (null: nobody ever did) */
+  _whoChose(key) { return ((this._accounts || {}).defaultsSetBy || {})[billingRow(key).defaultIdField] || null; },
   /** the star of one row */
   _starOf(ctx, key, a, { where = null } = {}) {
     if (poolIsEmpty(a)) return '';   // (nobody is in it yet: nothing could start on it)
     const s = ctx.starts ||= this._startsWith(ctx, key), isDef = !!s.def && s.def.id === a.id; if ((s.one && isDef && !s.runs) || (!isDef && where && where.none)) return '';
-    if (!isDef && s.own && s.own.same && s.own.same.id === a.id) return (s.def ? '' : this._whoChose(key)) + starHere(this._hereWords(s));
-    return (isDef ? this._whoChose(key) : '') + starHtml(isDef, a.name || a.email || '', !ctx.many ? '' : where ? where.short || where.words : s.one || ctx.machines.filter((m) => ((ctx.factsOf(m).status || {})[key] || {}).installed).length < 2 ? '' : t('on every machine'));
+    if (!isDef && s.own && s.own.same && s.own.same.id === a.id) return starHere(this._hereWords(s));
+    return starHtml(isDef, a.name || a.email || '', !ctx.many ? '' : where ? where.short || where.words : s.one || ctx.machines.filter((m) => ((ctx.factsOf(m).status || {})[key] || {}).installed).length < 2 ? '' : t('on every machine'), this._whoChose(key));
   },
   /** …the same choice in words, first in a row's «…» (a narrow page draws the filled star alone) */
   _starItems(row) { const b = row.querySelector('button.acct-def'); return b ? [{ label: b.classList.contains('on') ? t('No default account any more') : t('Start new conversations on it'), title: b.title, action: () => b.click() }] : []; },

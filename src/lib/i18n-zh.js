@@ -22052,10 +22052,10 @@ export default {
   "whether it is signed in cannot be seen here": "这里看不出它有没有登录",
   "Kept off this computer since {when}: conversations there start without VibeSpace’s tools": "{when}起不再装到这台电脑：那里的会话不带 VibeSpace 的工具启动",
   // who set a value, and when (src/lib/who-set.js, row B-6631)
-  "What new conversations of {program} start on": "{program} 的新会话从哪里开始",
   "Who is in the pool": "池里有谁",
   "The order in which the pool uses its accounts": "池用账号的先后",
   "Kept off this computer": "不再装到这台电脑",
+  "Default chosen by: {who}": "默认是谁定的：{who}",
   "Who set this": "谁定的",
   "You · {device}": "你 · {device}",
   "The agent “{name}”": "「{name}」这个智能体",
@@ -22154,4 +22154,5 @@ export default {
   "Start new conversations of {program} on it…": "设为 {program} 新会话的默认…",
   "Start new conversations on it…": "设为新会话的默认…",
   "Your default is paid by use: it has no limit to read": "你的默认按量付费：没有额度可读",
+  "limits::used": "已用",   // (over the rings of a folded line, beside «5h 7d»: there is room for no more)
 };

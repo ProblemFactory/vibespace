@@ -261,8 +261,8 @@ try {
   check('Member A: the ring\'s tooltip keeps the whole «resets in …»', /resets in 1h\dm/.test(a.cols[0].tip) && /resets in 1[45]h/.test(a.cols[1].tip) && /resets in 3d/.test(a.cols[2].tip), a.cols.map((x) => x.tip));
   check('Member B (two EMPTY windows — the reset slides, B-8b12): two rings, NO time beside either, and no tooltip that claims one', b.cols.filter((x) => x.drawn).length >= 2 && b.cols.every((x) => x.eta === null && !/resets in/.test(x.tip)), b.cols);
   check('Member C (a passed reset + a missing one): no time beside either ring', c.cols.every((x) => x.eta === null), c.cols);
-  const plain = rows.filter((r) => !r.noted), noted = rows.filter((r) => r.noted);
-  check(`the rows are of one height, with times and without (${plain.map((r) => r.rowH.toFixed(1)).join(' / ')}); one with a note is higher by its line (${noted.map((r) => r.rowH.toFixed(1)).join(' / ')})`, plain.length >= 6 && spread(plain.map((r) => r.rowH)) < 0.5 && a.rowH <= 62 && noted.length === 1 && noted[0].rowH > a.rowH, rows.map((r) => [r.name, r.rowH]));
+  const ringed = (r) => !r.noted && r.cols.some((x) => x.drawn), plain = rows.filter(ringed), noted = rows.filter((r) => r.noted), bare = rows.filter((r) => !r.noted && !ringed(r));   // (`bare`: the machine's own sign-in, a row of its own whose usage was not read: one line, no figure under its name)
+  check(`the rows are of one height, with times and without (${plain.map((r) => r.rowH.toFixed(1)).join(' / ')}); of those without a reading the one with a note is no lower (${noted.map((r) => r.rowH.toFixed(1)).join(' / ')} to ${bare.map((r) => r.rowH.toFixed(1)).join(' / ')})`, plain.length === 6 && spread(plain.map((r) => r.rowH)) < 0.5 && a.rowH <= 62 && noted.length === 1 && bare.length === 1 && noted[0].rowH >= bare[0].rowH, rows.map((r) => [r.name, r.rowH]));
   for (const w of ['5h', '7d']) { const at = six.flatMap((r) => r.cols.filter((x) => x.of === w && x.drawn)); check(`2.245.2 kept: the ${w} rings of all rows stand at one x (spread ${spread(at.map((x) => x.x)).toFixed(1)}px over ${at.length}) and at one height in their rows (${spread(at.map((x) => x.mid)).toFixed(1)}px)`, at.length === 6 && spread(at.map((x) => x.x)) <= 1 && spread(at.map((x) => x.mid)) <= 1, at.map((x) => [x.x, x.mid])); }
   check(`Member F (7d spent, resets in 6 d 14 h), E (7d spent, in 20 h): their weekly ring says when`, /^[67]d$/.test(f.cols.find((x) => x.of === '7d').eta || '') && /^(20|19)h$/.test(e.cols.find((x) => x.of === '7d').eta || ''), [etas(f), etas(e)]);
 
@@ -340,7 +340,7 @@ try {
     await cdp('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 2, mobile: false });
     await openPage();
     const w = await panel(504, (r) => !!coin(byId(r, AE.id))), we = byId(w, AE.id);
-    check('wide font: E keeps its money sign inside the row and over no ring, the rows one height, nothing runs sideways', !!w && coin(we).inRow && !coin(we).overRings && spread(w.filter((r) => !r.noted).map((r) => r.rowH)) < 0.5 && noSideways(await sideways(LOCAL)), { signs: we.signs, sideways: await sideways(LOCAL) });
+    check('wide font: E keeps its money sign inside the row and over no ring, the rows one height, nothing runs sideways', !!w && coin(we).inRow && !coin(we).overRings && spread(w.filter((r) => SEEDED.includes(r.id)).map((r) => r.rowH)) < 0.5 && noSideways(await sideways(LOCAL)), { signs: we.signs, sideways: await sideways(LOCAL) });
     await shot('roster-1200x800-wide-font.png');
     await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: wide.identifier });
   } else console.log('  SKIP: §4 needs DejaVu Sans on this machine (fc-list)');
@@ -350,7 +350,7 @@ try {
   await openPage(); await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return 1; })()`); await openPage();
   {
     const z = await panel(504, (r) => !!coin(byId(r, AE.id))), ze = byId(z, AE.id), zd = byId(z, AD.id);
-    check('zh: E\'s money sign and its sentence, D\'s quiet line and the reason of the soonest, all in Chinese; the sign inside its row, over no ring', !!z && coin(ze).text === '额外付费' && /按量收费/.test(coin(ze).tip) && coin(ze).aria === coin(ze).tip && coin(ze).inRow && !coin(ze).overRings && zd.quiet.some((x) => /按量/.test(x)) && /[\u4e00-\u9fff]/.test(zd.soonWhy), [ze.signs, zd.quiet, zd.soonWhy]);
+    check('zh: E\'s money sign and its sentence, D\'s quiet line and the reason of the soonest, all in Chinese; the sign inside its row, over no ring', !!z && coin(ze).text === '在额外付费' && /按量收费/.test(coin(ze).tip) && coin(ze).aria === coin(ze).tip && coin(ze).inRow && !coin(ze).overRings && zd.quiet.some((x) => /按量/.test(x)) && /[\u4e00-\u9fff]/.test(zd.soonWhy), [ze.signs, zd.quiet, zd.soonWhy]);
     check('zh: every ring of one limit still at one x', ['5h', '7d'].every((k) => spread((z || []).flatMap((r) => r.cols.filter((x) => x.of === k && x.drawn).map((x) => x.x))) <= 1));
     await shot('roster-1200x800-zh.png');
   }

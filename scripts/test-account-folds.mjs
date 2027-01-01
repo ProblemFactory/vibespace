@@ -89,6 +89,8 @@ ok(new Set([F.lineKey('claude', 'a'), F.lineKey('codex', 'a'), F.lineKey('claude
 
 console.log('⑤ the person\'s own note');
 const N = await import(pathToFileURL(path.join(REPO, 'src/lib/account-note.js')).href), C = await import(pathToFileURL(path.join(REPO, 'src/lib/program-cards.js')).href), cards = read('src/lib/program-cards.js'), page = read('src/lib/manage-agents.js');
+// HOW WIDE WORDS STAND, about: what a folded line goes by where a sign stands in its words or by its icon (public/style.css --need, --room). Measured in the page's own face at 11 px: 54, 76 (without its last letter) and 102
+{ const W = (s) => C.wordsWide(s, 11); ok(Math.abs(W('登录剩 13h') - 55) < 4 && Math.abs(W('sign-in: 13h lef') - 77) < 6 && Math.abs(W('サインイン残り 13h') - 100) < 5 && C.wordsWide(null, 11) === 0, 'the width of words, by their letters: thin ones take half of another, a full-width sign as much as it is high', [W('登录剩 13h'), W('sign-in: 13h lef'), W('サインイン残り 13h')]); }
 ok(N.noteLine(' 4821\n09  NoReset ') === '4821 09 NoReset' && N.noteLine(null) === '' && N.noteLine('x'.repeat(500)).length === N.NOTE_MOST && new RegExp(`note \\|\\| ''\\)\\.trim\\(\\)\\.slice\\(0, ${N.NOTE_MOST}\\)`).test(read('src/accounts.js')), 'one line, and as long as the hub keeps');
 const on = C.rowHtml({ id: 'a', icon: '', name: 'Name', note: '<b>4821 09' }), off = C.rowHtml({ id: 'a', icon: '', name: 'Name', note: '' }), none = C.rowHtml({ id: 'a', icon: '', name: 'Name' }), main = /<span class="acct-key-main">([\s\S]*?)<\/span><span class="acct-flags">/.exec(on);
 ok(!!main && main[1].indexOf('acct-key-name') < main[1].indexOf('class="acct-note"') && main[1].includes('&lt;b&gt;4821 09') && !on.includes('<b>4821') && / is-noted"/.test(on), 'it stands under the name, as text', on);

@@ -431,7 +431,7 @@ class App {
       }
       if (msg.type === 'setting-holds' && Array.isArray(msg.holds)) this._setSettingHolds(msg.holds);   // lane setting-doors pick 2: a press, an «End now», a return
       if (msg.type === 'accounts-updated' && Array.isArray(msg.accounts)) {
-        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, gen: msg.tailsGen || null, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, notFor: Array.isArray(msg.providersNotFor) ? msg.providersNotFor : [], answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
+        this._accounts = { ...(this._accounts || {}), accounts: accountRowsOf(withTails(msg)), ...accountDefaultsOf(msg), defaultsSetBy: msg.defaultsSetBy || {}, keptSignIns: Array.isArray(msg.keptSignIns) ? msg.keptSignIns : [], homeStorage: msg.homeStorage || {}, gen: msg.tailsGen || null, providersUnread: !!(msg.providersUnread || msg.providersDamaged), held: msg.held || null, notFor: Array.isArray(msg.providersNotFor) ? msg.providersNotFor : [], answered: true };   // r3129 (2): the push's `held` — the lift ends the banner on every open page, and a page that never fetched during the hold learns it
         // B-ba7d: the push carries no key tail — the person's last read is laid on, and asked again (coalesced: one ask in flight) — a
         // key added, a key replaced, a provider re-keyed: the next draw reads the new tail, never the old one. ONE ask a tails
         // generation: the push carries its word; the roster's refresh below takes this read (B-ee0a smalls)
@@ -2943,7 +2943,7 @@ class App {
     const late = setTimeout(none, 15000);
     if (this._accounts?.answered === false) this._accounts = { ...this._accounts, answered: null };   // asked again
     const lay = (d) => {
-      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, gen: d.tailsGen || null, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, notFor: Array.isArray(d.providersNotFor) ? d.providersNotFor : [], answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
+      if (d) this._accounts = { accounts: accountRowsOf(d), ...accountDefaultsOf(d), defaultsSetBy: d.defaultsSetBy || {}, subscription: d.subscription || {}, keptSignIns: Array.isArray(d.keptSignIns) ? d.keptSignIns : [], homeStorage: d.homeStorage || {}, gen: d.tailsGen || null, providersUnread: !!(d.providersUnread || d.providersDamaged), cliKey: d.cliKey || {}, held: d.held || null, notFor: Array.isArray(d.providersNotFor) ? d.providersNotFor : [], answered: true };   // answered: the list was asked and said (B-8703 r4586: its door's «gone» waits for it) // every harness's default field (agent-meta); `held`: the B-f276 family (r2947)
       this._nsFollowAccounts?.();
       return this._accounts;
     };

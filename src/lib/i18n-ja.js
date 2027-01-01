@@ -13974,7 +13974,7 @@ export default {
   "No usage reading": "使用量の表示なし", // lane lg-providers
   "paid by use": "従量課金", // lane lg-providers
   "New key for {name}": "{name} の新しいキー", // lane lg-providers
-  "Third-party models": "サードパーティのモデル", // lane lg-providers
+  "Third-party models": "サードパーティモデル", // lane lg-providers
   "Add a third-party model…": "サードパーティのモデルを追加…", // lane lg-providers
   "{name} (third party)": "{name}（サードパーティ）", // lane lg-providers
   "New key…": "新しいキー…", // lane lg-providers
@@ -22051,10 +22051,10 @@ export default {
   "whether it is signed in cannot be seen here": "サインイン済みかどうかは、ここからは分かりません",
   "Kept off this computer since {when}: conversations there start without VibeSpace’s tools": "{when}から、このコンピューターには入れません。そこの会話は VibeSpace のツールなしで始まります",
   // who set a value, and when (src/lib/who-set.js, row B-6631)
-  "What new conversations of {program} start on": "{program} の新しい会話の既定",
   "Who is in the pool": "プールのメンバー",
   "The order in which the pool uses its accounts": "プールがアカウントを使う順番",
   "Kept off this computer": "このコンピューターには入れない",
+  "Default chosen by: {who}": "既定を決めたのは：{who}",
   "Who set this": "誰が決めたか",
   "You · {device}": "あなた · {device}",
   "The agent “{name}”": "エージェント「{name}」",
@@ -22153,4 +22153,5 @@ export default {
   "Start new conversations of {program} on it…": "{program} の新しい会話をこれで始める…",
   "Start new conversations on it…": "新しい会話をこれで始める…",
   "Your default is paid by use: it has no limit to read": "既定は従量課金です：読み取る上限はありません",
+  "limits::used": "使用",   // (over the rings of a folded line, beside «5h 7d»: there is room for no more)
 };

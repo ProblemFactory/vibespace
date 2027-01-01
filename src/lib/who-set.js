@@ -1,6 +1,6 @@
 // WHO SET THIS, AND WHEN (row B-6631): one small sign beside a value that somebody could have set (a person, an agent, a key for automation, VibeSpace itself, or a question mark where nobody knows), and no sentence. A press opens a small box:
-// what it is about, who, when. The facts are the hub's (src/set-by.js `told`), beside the value they speak of; a value that nobody ever set wears no sign. Used by Manage agents: the star, a pool's members and their order, the agents that may
-// use a key, a computer that stays free of VibeSpace's tools.
+// what it is about, who, when. The facts are the hub's (src/set-by.js `told`), beside the value they speak of; a value that nobody ever set wears no sign. Used by Manage agents: a pool's members and their order, the agents that may
+// use a key, a computer that stays free of VibeSpace's tools. Of a default the line keeps its one word: who chose it, and when, is a line at the head of its «…» (whoData, program-cards.js rowHeadHtml).
 //   whoSetHtml(said, about) → the sign · whoPress(e) → a click that was meant for one: true · wireWhoSet(root): for a place with no list of its own to hear the press
 import { t } from './i18n.js';
 import { escHtml, createPopover } from './utils.js';
@@ -29,9 +29,14 @@ export function whoWords(said) {
 }
 const signIcon = (said) => SIGNS[(said && said.kind) || 'unknown'] || SIGNS.unknown;
 
+/** who, and how long ago, in one piece of a line */
+export const whoWhen = (said) => [whoWords(said), said && said.at ? ago(said.at) : ''].filter(Boolean).join(' · ');
+/** …and the fact itself, kept on the button that shows the value; nothing where nobody knows */
+export const whoData = (said) => (said && said.kind && said.kind !== 'unknown' ? ` data-who="${escHtml(JSON.stringify(said))}"` : '');
+
 /** `said`: what the hub tells of it, null where it does not know · `about`: the value it stands beside, in words (the head of the box) */
 export function whoSetHtml(said, about) {
-  const w = [about, whoWords(said), said && said.at ? ago(said.at) : ''].filter(Boolean).join(' · ');
+  const w = [about, whoWhen(said)].filter(Boolean).join(' · ');
   return `<button type="button" class="acct-icon who-set" data-who="${escHtml(JSON.stringify(said || null))}" data-about="${escHtml(about)}" title="${escHtml(w)}" aria-label="${escHtml(w)}" aria-haspopup="dialog">${signIcon(said)}</button>`;
 }
 function openWho(btn) {
