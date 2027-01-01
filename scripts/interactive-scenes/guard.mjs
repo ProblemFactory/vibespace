@@ -6,7 +6,7 @@ export default {
   async drive(a) {
     await a.ready(); await a.ask('go'); await a.type(words.slice(0, 35)); await a.rest(); a.release('typing');
     await a.until(() => a.has(/^Send or clear your message to answer/), 'the dialog behind the typing'); await a.type(words.slice(35)); await a.rest(); a.snap('typed'); a.holds('no Select row while the words stand there', !a.dialog());
-    a.key('enter'); await a.until(() => a.has(/^You can answer in a moment$/) && a.came('UserPromptSubmit').length === 2, 'the moment between'); a.snap('enter1'); await a.until(a.dialog, 'the dialog takes keys'); await a.rest(); a.snap('enter1-later');
+    a.key('enter'); await a.until(() => a.has(/^You can answer in a moment$/) && a.came('UserPromptSubmit').length === 2 && a.whole(), 'the moment between'); a.snap('enter1'); await a.until(a.dialog, 'the dialog takes keys'); await a.rest(); a.snap('enter1-later');
     a.key('send now'); await a.rest(); a.key('enter'); await a.rest(); a.snap('end'); a.holds('nothing was answered, nothing more was asked', a.asked().length === 1 && a.dialog());
   },
 };

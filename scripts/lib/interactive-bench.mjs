@@ -191,6 +191,8 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
     if (T.unread() || writing) return false; if (!T.alive()) return true;
     const s = side(); return !!s && T.agrees(s) && !s.timers && s.hooks === open.size && s.requests === replies.size && [...replies].every(([id, r]) => s.reading[id] === r.written);
   }
+  /** the last picture is here to its end: both sides count the same bytes, whatever else the stand-in still has to do. For a screen in a passing moment, where `rest()` would wait the moment away (the real program keeps no count) */
+  const whole = () => { if (T.unread()) return false; if (real) return true; const s = side(); return !!s && T.agrees(s); };
   async function rest(ms = 10000) {
     const end = Date.now() + ms;
     if (real) { while (Date.now() - T.last() < 300 || T.unread()) { if (Date.now() > end) { fault('not at rest: it goes on printing'); return false; } await sleep(20); } return true; }
@@ -207,7 +209,7 @@ export async function openBench({ root, scene, knobs = {}, launch = null, sure =
   }
 
   const a = {
-    ...W, W, real, now, sleep, pace, state, reqs, calls, rows, faults, raw, seen, exit: () => exit, say, record, side, screen, cursor, rest, until, HOLD,
+    ...W, W, real, now, sleep, pace, state, reqs, calls, rows, faults, raw, seen, exit: () => exit, say, record, side, screen, cursor, rest, whole, until, HOLD,
     /** real time the program itself measures (a chord's three seconds): shorter on the stand-in, whose own clocks run faster too */
     pause: (ms) => sleep(ms * pace),
     write, key: (k) => write(KEYS[k] ?? k),

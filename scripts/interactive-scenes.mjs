@@ -29,7 +29,7 @@ export const FIXTURES = path.join(HERE, 'fixtures', 'interactive-screens');
  *  play, each with its reason; `unkept` = fields of a call that recording did not keep, so nothing is said about them; `tail: false` = its scene was over
  *  while the program went on; `faults` = the stand-in's clock where a scene looks in between */
 export const RECORDED = Object.freeze({
-  start: {}, dialogs: {}, keys: {}, late: {}, calls: { unkept: ['permission_suggestions'] }, draft: {}, helper: {}, three: {}, plan: {}, rewind: {}, refused: {}, trust: {}, queue: {}, wall: {}, tall: {}, box: {}, widths: {}, guard: {}, walk: {},
+  start: {}, dialogs: {}, keys: {}, late: {}, calls: { unkept: ['permission_suggestions'] }, draft: {}, helper: {}, three: {}, plan: {}, rewind: {}, refused: {}, trust: {}, queue: {}, wall: {}, tall: {}, box: {}, widths: {}, guard: { faults: { dialogLate: 10 } }, walk: {},
   clear: { excused: { 'call SubagentStop {"last_assistant_message":"ok 3","helper":true}': 'the program lets two side conversations write the summary', 'call SubagentStop {"last_assistant_message":"ok 4","helper":true}': 'the second of them' } },
   'ends-hup': { file: 'ends', pick: 'hup' }, 'ends-term': { file: 'ends', pick: 'term' }, 'walk-319': { file: 'walk', pick: 'older', build: '2.1.319' },
   // asked for by name, for what the mode needed to know (three sittings and two short ones)

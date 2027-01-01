@@ -21,6 +21,8 @@
 //     enterSaysYes        Enter alone takes the first option                 noSelectRow          a dialog without its last rows
 //     together            letters and Enter that arrive as one are a paste   lateDisplay ms       the words' call comes behind the others
 //     silentFrom n        nothing more is printed from the n-th frame on     chunk n              printed n bytes at a time
+//     inTwo [words, ms]   a print that holds these words comes in two, so long apart: what a loaded machine makes of one picture
+//     dialogLate k        a dialog opens k times as long behind its call
 //     notes k · escNote k the row «again to exit», and the row «again to clear», stand k times as long
 //     tries k · lastTry n the waits behind a fault of the model take k times as long, their words unchanged; the n-th of them never ends
 //     effortGoes ms       the row about the effort goes then, not after ten seconds (what a slow machine sees)
@@ -144,7 +146,10 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
     printed++; if (F.silentFrom && printed >= F.silentFrom) { silent = true; return; }
     const bytes = Buffer.from(stdout.isTTY ? s.replace(/\r\n/g, '\n') : s, 'utf8');
     side.out += Buffer.byteLength(s.replace(/\r/g, ''), 'utf8'); touched();   // the line ends are counted without \r: the terminal adds it
-    if (F.chunk) { for (let i = 0; i < bytes.length; i += F.chunk) stdout.write(bytes.subarray(i, i + F.chunk)); } else stdout.write(bytes);
+    if (F.chunk) { for (let i = 0; i < bytes.length; i += F.chunk) stdout.write(bytes.subarray(i, i + F.chunk)); return; }
+    const at = F.inTwo ? bytes.lastIndexOf(F.inTwo[0]) : -1, k = at < 0 ? 0 : at + Buffer.byteLength(F.inTwo[0]);
+    if (k) { stdout.write(bytes.subarray(0, k)); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, F.inTwo[1]); }
+    stdout.write(bytes.subarray(k));
   }
 
   // ── state ──
@@ -404,7 +409,7 @@ export function runFake({ argv = process.argv.slice(2), env = process.env, stdin
       d = dialogOf(agent, c, (v) => done({ ...v, by: 'person' }));
       if (!d) { unmeasured(`the dialog of ${c.name}`); return; }
       held.reply.then((r) => { if (r && r.failed && !over && !stopped) { if (agent.id) unmeasured("a helper's call that failed"); else blocked(`PermissionRequest hook failed: ${r.failed} · `); } const v = decisionOf(r, c); if (v) done({ ...v, byHook: true }); else if (agent.id && !over) { shownIt = true; blocked(); open(d); } });
-      if (!agent.id) stopTimer = later(330, () => { if (!over) open(d); });   // measured: 315 to 360 ms behind the call, also while the call is held
+      if (!agent.id) stopTimer = later(330 * (F.dialogLate || 1), () => { if (!over) open(d); });   // measured: 315 to 360 ms behind the call, also while the call is held
       t.onCut = () => done({ cut: true });
     });
     t.onCut = null; stopTimer(); close(d.current ? d.current() : d);
