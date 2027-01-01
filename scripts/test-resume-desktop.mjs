@@ -17,7 +17,8 @@ const m = src.match(/_snapshotWinBounds\(win\)\s*\{([\s\S]*?)\n {2}\},/);
 ok(!!m, '_snapshotWinBounds located in source');
 // the body calls PURE stage-rules carriedGeometry (lane stage-blank verify r1 of inc-munl8jkl-gaih) — hand it the real one
 const { carriedGeometry } = createRequire(import.meta.url)('../src/lib/stage-rules.js');
-const bodyFn = new Function('win', 'carriedGeometry', m[1] + '\n').bind(null);
+// …on a page with a window manager, which it asks whether the window sits in a team's window (row B-5418): none of these does
+const bodyFn = new Function('win', 'carriedGeometry', m[1] + '\n').bind({ wm: { windows: new Map(), seated: () => false } });
 const snapOf = (win) => bodyFn(win, carriedGeometry);
 const snap = snapOf({ _desktopId: 'desk-home-1', gridBounds: { left: 0.1, top: 0.2, width: 0.3, height: 0.4 }, isMaximized: false });
 ok(snap.desktopId === 'desk-home-1', 'snapshot CARRIES the window’s home desktop id (the dropped field)');
