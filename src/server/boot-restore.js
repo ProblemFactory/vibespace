@@ -361,11 +361,17 @@ function create({ rootDir, PORT, BUFFERS_DIR, META_DIR, SOCKETS_DIR, DTACH_CMD,
   attachToDtach, setupSessionPty, readSessionMeta, writeSessionMeta,
   readSessionMetaOff = null, owedMeta = null, metaSeqOf = null, patchSessionMeta = null, pipeScanReads = 8, onPipeScanTurn = null,   // r10140: the pipe scan's bound (a seam) and its turns · r10118: the boot's reads off the loop (absent: the one synchronous read, as before)
   deleteSessionMeta, broadcastToSession, broadcastActiveSessions,
-  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, readoptGapMs = 500, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
+  refreshWebuiPids, seedWebuiPids = null, getHosts, getDialBridge, getExitProxy = () => null, getDeliver = () => null, lookAtGoal = null, goalLookMs = 5000, note = () => { }, step = (name, fn) => fn(), agentEnv, onReadopted = null, getSyncStore = () => null, retireWaitMs = 5000, backfillMs = 3000, onBackfilled = () => { }, deadFactsBoundMs = 2000, roadsListingMs = 30000, readoptGapMs = 500, safeFs = null, rootLookMs = 20000 }) {   // safeFs: the file door (server.js's pool; none handed: one worker of its own), rootLookMs: the look at the transcripts' folder, the locate's own bound (r16668) · retireWaitMs: the duplicate retire's bound for the kernel's word (B-b2d3 step 2; a suite's seam) · deadFactsBoundMs: the re-probe's bound on a dead run's facts (r7934 (1); a suite's seam)
   const hosts = mk(getHosts);
   const dialBridge = mk(getDialBridge);
   const exitProxyRef = mk(getExitProxy); // B-92a4: a session the re-probe un-adopts ends its exit pairs + waiting asks like any ended one
   const deliverRef = mk(getDeliver);   // r13238 (3): a load that leaves with its session gives back its frames' entries now
+  /** A GOAL OF CLAUDE's IS MET, CLEARED OR TYPED IN ITS OWN FILE ALONE, and that is looked at behind each end of a turn: one that came to its end while no hub ran had none (./goal-sync.js, off the loop). Once its line stands, one chat after the other */
+  let goalAt = 0;
+  const goalLook = (session, id) => {
+    if (!lookAtGoal || session.mode !== 'chat' || (session.backend || 'claude') !== 'claude') return;
+    goalAt = Math.max(Date.now() + goalLookMs, goalAt + 40); const t = setTimeout(() => { if (activeSessions.get(id) === session) try { void lookAtGoal(session, id); } catch { /* the next turn's end looks */ } }, goalAt - Date.now()); t.unref?.();
+  };
   const ensureDir = (p) => { if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true }); };
   // B-526c unit 2 (r1070): the pin record at a LOCAL restore — each pool's folder listed ONCE this boot; the record's decision
   // written back into the meta (paced: the record stays); a record that cannot be read said by name
@@ -2202,6 +2208,7 @@ function drainSurvivorAttaches(queue, { tRestore, tBuilt, regTurns = null }) {
       attachToDtach(id, socketPath, session, { restore: true, catchUp: cu && cu.text ? cu : null, fence });
       release(entry);
       require('./press-road.js').askedAgain(session, id);   // …and it comes to its end, behind what was caught up
+      if (!session.host || session._goal) goalLook(session, id);
       session._restoreBuf = null; session._attachFailed = null;
       if (cu && cu.text) caught++;
       if (use) used++;
@@ -2320,6 +2327,7 @@ function wrapperReadFold(meta, wrapperFiles, sidecarText, raw, none = false, hea
   restoreBuf = answersOf(restoreBuf, { none, file: wrapperFiles.buf, caps: wrapperObs && wrapperObs.caps, backend: meta.backend, mode: sessionMode });   // B-54e3: an older ACP or Antigravity wrapper that still runs
   // WHAT THE HUB BEFORE THIS ONE HAD HEARD ends here; what its wrapper said since is no history yet: it goes to the readers of the stream with the attach's catch-up, in front of it (../heard-marks.js, `catchUpOf`). Only where that is joined to the live line: a wrapper that answers
   const from = raw && heard && restoreBuf && (restoreBuf.fence || restoreBuf.answers) && sessionMode === 'chat' ? HM.goesOn(raw, heard) : null;
+  if (from !== null) restoreBuf.goesOn = from > 0 ? 'line' : 'file';
   if (from !== null && from < restoreBuf.lineAt) { savedBuffer = raw.subarray(0, from).toString('utf-8'); restoreBuf.unheard = raw.subarray(from, restoreBuf.lineAt).toString('utf-8'); }
   return { sessionMode, wrapperStreaming, wrapperGoal, wrapperGoalStatus, wrapperGoalElapsed, wrapperGoalTokens, bareRemote, restoredRemote, wrapperAgentTasks, wrapperObs, wrapperHeld, wrapperTodos, wrapperFiles, savedBuffer, restoreBuf, wrapperLoading };
 }
@@ -3251,7 +3259,8 @@ async function readoptOrphanKeeperSessions() {
     session._taskRecords = (meta.taskRecords && typeof meta.taskRecords === 'object') ? meta.taskRecords : null; // 2.369.140: the live-only task records survive the restart
     session._artifacts = (meta.artifacts && typeof meta.artifacts === 'object') ? meta.artifacts : null; // lane artifacts-model: the deliverable rows (the user's saves live only here) survive the restart
     session._helperAskedAt = (meta.helperAskedAt && typeof meta.helperAskedAt === 'object') ? meta.helperAskedAt : null; // verify r3: each waiting helper ask's first-seen instant — the 60 s inbox clock survives the restart
-    require('./press-road.js').askedBack(session, id, meta.modeAsked); setupSessionPty(session, id, ptyProc, { newWrapper: true }); require('./press-road.js').askedAgain(session, id);   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
+    if (HEARD.current()?.goesOnAs(id, orphanIdOf(f, meta))) session._restoreBuf = { goesOn: 'file' };   // what was known of it, but for its turn: that is heard anew
+    require('./press-road.js').askedBack(session, id, meta.modeAsked); setupSessionPty(session, id, ptyProc, { newWrapper: true }); session._restoreBuf = null; require('./press-road.js').askedAgain(session, id); goalLook(session, id);   // (f) r6428: the re-adoption STARTS a new local wrapper (its predecessor's file may still be on disk)
     writeSessionMeta(sockName, { ...meta, orphanedAt: undefined, endedThere: undefined, readoptedAt: Date.now(), webuiSessionId: id, mode: 'chat' }, { bulk: true });   // 主开发 r6559 / r6682: the boot's readopt runs in a loop of orphans — no sync a conversation on the loop (its synced copy by the store writer); one orphan alone is bulk too: its old meta is unlinked right after, and a power loss before the writer's copy loses no more than the release
     try { fs.unlinkSync(path.join(META_DIR, f)); } catch { }
     leave(); adopted++;

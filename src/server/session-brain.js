@@ -12,6 +12,7 @@ const { titleFromRecord } = require('../discovery-facts.js'); // lane session-ti
 const { noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest } = require('../turn-state.js'); // PURE: a request's send instant (lane cache-warmth-tiles r4)
 const { ledgerModelOf } = require('../fast-mode.js'); // PURE: a fast request is priced as one, live too
 const MODEL_REFUSAL = require('../model-refusal.js'); // B-e243: the core's journal line (PURE, requires nothing)
+const HEARD = require('./heard-marks.js');   // whose stream goes on where it was
 const TURNS = require('./turn-log.js'); // the turn log (design «what was spent»): each turn's start, what opened it, its helpers and its end are told to it here, for both feeds; no log installed = nothing
 const { claudeRefusalOf } = require('../harnesses/model-refusals.js'); // B-e243: Claude's measured reader — the one its descriptor declares (PURE)
 
@@ -66,6 +67,7 @@ function noteTurnCmdRecord(session, cmdUuid, rec) {
 /** An attach (a boot, a re-attach after a dead bridge): the opener is UNKNOWN until a turn starts in this attach's sight. The
  *  background tasks still running (the normalizer's own level set) are unknown too: nobody here saw them start. */
 function noteTurnAttach(session) {
+  if (HEARD.goesOn.has(session)) return;   // (but its stream goes on where it was: nothing of it went by unheard)
   const prev = session._turnOpen;
   session._turnOpen = null;
   const st = turnStateOf(session);

@@ -6,6 +6,7 @@
 //   ④ a line that is made again with no start between: the same
 //   ⑤ a long stretch is heard in pieces, one a turn of the loop, and what comes live waits behind it
 //   ⑦ what follows from it is done by the gates of ever, and once: a limit met meanwhile is waited for and gone on from one time, however often the hub starts; a question in a conversation that runs without asking is answered, one behind a narrower mode that was picked is not
+//   ⑧ what the hub knew of it at that place stands again: since when its turn runs and who began it, that a person stopped it, when one used it; over a start, a killed hub, and a line that is made again
 //   ⑥ how its last turn ended counts for the conversation, however long ago (the real engine, pool and continue): a limit stops it and marks no account; what an older turn says does not
 // FAST, in process: the real restore, the real bridge wiring, the real readers; the suite's own is the program behind the bridge, which writes each line into its file first. RED CONTROLS: copies with ONE edit.
 import { anchored, scratch } from './scratch.mjs';
@@ -50,7 +51,7 @@ const wrapperIn = (dir, backend = 'codex') => {
   w.got = []; w.read = (x) => { let f = null; try { f = JSON.parse(x); } catch { return; } if (f.type !== 'webui_fence') { w.got.push(f); return; } w.asked++; fs.appendFileSync(buf, SJ.fenceLine(f.id) + '\n'); if (w.line) w.line.say(JSON.parse(SJ.fenceLine(f.id))); }; return w;
 };
 const folder = () => { const d = path.join(ROOT, 'd' + (++n)); for (const x of ['sockets', 'meta', 'buffers']) fs.mkdirSync(path.join(d, x), { recursive: true }); return d; };
-const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map() } = {}) => {
+const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map(), lookAtGoal = null } = {}) => {
   const met = [], turns = { n: 0 }, on = () => act.get(w.id), note = (what, more) => met.push({ what, stands: K.HEARD.standing.has(on()), turn: turns.n, ...more });
   const keeper = K.HEARD.configure({ dataDir: dir, writer: null, runs: (id) => act.has(id) });
   const engine = new Proxy({ _vsuPending: new Map(), usageEstimator: { noteLive() { } }, recordIsLate: () => false, noteTurnEnd: (s, r) => { note('end', { id: r && r.payload && r.payload.turn_id || null }); ends?.(s, r, act); } }, { get: (t, k) => (k in t ? t[k] : () => undefined), has: () => true });
@@ -59,11 +60,11 @@ const hub = (dir, w, K = BASE, { connects = true, ends = null, act = new Map() }
     getDeliver: () => ({ settleRpcDelivery: (cid, a) => note('back', { ok: a.ok }), noteTurnBegan() { }, noteTurnFailed() { } }), getPages: () => null, getPermissionRules: () => null, getBrain: () => null, getSyncStore: () => null });
   setNextBridge(() => { const b = bridge({ prog: w }); w.line = b; if (connects) setImmediate(() => b.connect()); return b; });
   const road = { activeSessions: act, reattachLocalPty: E.reattachLocalPty, ptyQuietSince: E.ptyQuietSince }; REAL.HA.install({ activeSessions: act, log: { log() { }, warn() { } }, broadcast() { }, road }); REAL.PR.install({ road, broadcast() { }, buffersDir: path.join(dir, 'buffers'), heldBack: () => 0, patch: async () => true, adapterOf: (b) => REAL.adapterRegistry.get(b) });
-  const api = K.BR.create({ rootDir: dir, PORT: 0, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), SOCKETS_DIR: path.join(dir, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: E.attachToDtach, setupSessionPty: E.setupSessionPty,
+  const api = K.BR.create({ lookAtGoal, goalLookMs: 5, rootDir: dir, PORT: 0, BUFFERS_DIR: path.join(dir, 'buffers'), META_DIR: path.join(dir, 'meta'), SOCKETS_DIR: path.join(dir, 'sockets'), DTACH_CMD: 'dtach', NODE_CMD: process.execPath, CHAT_WRAPPER: '', activeSessions: act, sessionCounterRef: { value: 0 }, attachToDtach: E.attachToDtach, setupSessionPty: E.setupSessionPty,
     readSessionMeta: (x) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'meta', x + '.json'), 'utf8')); } catch { return {}; } }, writeSessionMeta() { }, patchSessionMeta: async () => true, deleteSessionMeta() { }, broadcastToSession() { }, broadcastActiveSessions() { }, refreshWebuiPids() { }, sbNoteServerOp() { }, getHosts: () => null, getDialBridge: () => null, getExitProxy: () => ({ onSessionEnd() { } }), agentEnv: () => ({}) });
   api.restoreSessions();
   return { E, act, met, turns, keeper, s: on, heard: (what) => met.filter((m) => m.what === what), drawn: (t) => String(on().buffer).split('\n').filter((l) => l.includes(t)).length,
-    /** the hub ends: as a stop has it, or killed (`hard`: nothing more is written) */ dies({ hard = false } = {}) { act.clear(); w.line = null; if (!hard) keeper.stop(); } };
+    /** the hub ends: as a stop has it, or killed (`hard`: nothing more is written) */ dies({ hard = false } = {}) { w.line = null; if (!hard) keeper.stop(); act.clear(); } };
 };
 const settled = (h, w, asked) => until(() => w.asked >= asked, 2000).then(() => sleep(8));
 
@@ -129,7 +130,7 @@ console.log('⑥ how it stands');
   ok(J(h.heard('end').map((m) => [m.id, m.stands])) === J([['t1', false], ['t2', true]]) && !HEARD.standing.has(h.s()), 'two turns ended hours ago: the last one is how the conversation stands, the one before it is history, and the mark is off again', h.heard('end')); h.dies();
   // THE REAL ENGINE, THE REAL POOL AND THE REAL CONTINUE: what that last turn says of a limit, hours later
   const ENG = 'src/server/usage-pool-engine.js', { AccountManager } = require(path.join(REPO, 'src/accounts.js')), AR = require(path.join(REPO, 'src/server/auto-resume.js')), HOUR = 3600e3;
-  const met = ({ engine = require(path.join(REPO, ENG)), stands = true, resetsIn = 2 * HOUR, feed = 'event', after = [], armed = false } = {}) => {
+  const met = ({ engine = require(path.join(REPO, ENG)), stands = true, resetsIn = 2 * HOUR, feed = 'event', after = [], armed = false, split = null } = {}) => {
     const root = folder(), dataDir = path.join(root, 'data'), cacheDir = path.join(dataDir, 'usage-cache'); fs.mkdirSync(cacheDir, { recursive: true }); const am = new AccountManager({ dataDir }), sessions = new Map(), now = Date.now(), sec = (ms) => Math.floor((now + ms) / 1000);
     const ids = ['one', 'two'].map((name) => { const id = am.createSubscription({ name }).id; fs.writeFileSync(path.join(am.subDir(id), '.credentials.json'), J({ claudeAiOauth: { accessToken: 'made-up-' + id, refreshToken: 'r', expiresAt: now + 10 * HOUR, subscriptionType: 'max' } }), { mode: 0o600 }); fs.writeFileSync(path.join(cacheDir, id + '.json'), J({ fetchedAt: now - 60e3, source: 'cli-usage', fiveHour: { utilization: 0.1, resetsAt: sec(2 * HOUR) }, sevenDay: { utilization: 0.2, resetsAt: sec(72 * HOUR) } })); return id; });
     const P = am.createPool({ name: 'both' }).id; am.setPoolTarget(P, ids[0]); am.updatePool(P, { auto: true, hot: true }); const ar = AR.create({ dataDir, activeSessions: sessions, serverSetting: () => true, log() { }, notify() { }, sendToSession: () => true, beforeFire: () => false, fireIdentity: () => null }), asks = [];
@@ -138,6 +139,7 @@ console.log('⑥ how it stands');
     const kept = () => ids.map((id) => fs.readFileSync(path.join(cacheDir, id + '.json'), 'utf8')).join(), was = kept(), link = am.poolCurrentFor(P, SID); if (armed) { ar.armIfEnabled(SID, s, now + HOUR, 'usage limit', {}); }
     const say = (r) => { eng.noteStreamRecord(s, r); if (r.type === 'rate_limit_event') eng.recordRateLimitEvent(s, r); else if (r.type === 'assistant') { const t = r.message.content[0].text; if (r.isApiErrorMessage) eng.markLimitBanner(s, t, r); else eng.noteSessionProduced(s, r); } else eng.noteTurnEnd(s, r); };
     const word = (t, more = {}) => ({ type: 'assistant', timestamp: new Date(now - 3 * HOUR).toISOString(), message: { model: 'claude-opus-5-6', content: [{ type: 'text', text: t }] }, ...more }), LIMIT = "You've hit your session limit · resets 3pm", event = { type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: sec(resetsIn) } };
+    if (split) { eng.recordRateLimitEvent(s, event); const was = JSON.parse(J(H.known(s))); for (const k of H.OF_TURN) s[k] = undefined; if (split === 'kept') H.giveBack(s, was); eng.noteTurnEnd(s, { type: 'result', subtype: 'success', is_error: true, result: 'stopped' }); const b = ar._armed.get(SID), r = { stop: s._stoppedBy ? s._stoppedBy.kind : null, waits: !!(b && !b.fired) }; ar.stop?.(); eng.stop?.(); return r; }
     if (stands) HEARD.standing.add(s); say(word('at work')); if (feed === 'event') { say(event); say(word(LIMIT, { isApiErrorMessage: true })); } for (const t of after) say(word(t)); say({ type: 'result', subtype: 'success', is_error: feed !== 'none' && !after.length, result: feed !== 'none' && !after.length ? LIMIT : 'done' }); HEARD.standing.delete(s);
     const a = ar._armed.get(SID), r = { stop: s._stoppedBy ? s._stoppedBy.kind : null, member: (s._stoppedBy && s._stoppedBy.memberId) || null, waits: a && !a.fired ? Math.round((a.resetsAt - now) / 60e3) : null, accounts: kept() === was, link: am.poolCurrentFor(P, SID) === link, asks: asks.length }; ar.stop?.(); eng.stop?.(); return r;
   };
@@ -147,6 +149,7 @@ console.log('⑥ how it stands');
   ok(word.stop === 'quota' && word.waits === null && word.accounts && word.link, '…one that only the end itself tells of: said as the stop, and nothing goes on by itself, for nobody knows until when', word);
   const on = met({ after: ['it went on', 'and on'], armed: true }), fine = met({ feed: 'none', armed: true }), old = met({ stands: false }); ok(on.stop === null && on.waits === null && fine.stop === null && fine.waits === null && on.accounts && fine.accounts, 'a last turn that went on behind a limit, or met none: it is no stop, and a wait from before it is over', { on, fine });
   ok(old.stop === null && old.waits === null && old.accounts && old.asks === 1, 'a turn that another one came behind, or one of a line that stood still: as ever, none of it counts, and a limit in it is told to the user', old);
+  const cutOff = met({ split: 'kept' }), forgot = met({ split: 'gone' }); ok(J(cutOff) === J({ stop: 'quota', waits: true }) && J(forgot) === J({ stop: null, waits: false }), 'a limit that was met as the last hub heard it, and the end of that turn as this one does: it stops there and waits. RED CONTROL (what was known of the turn is not kept): it ended like any other, and stands still for good', { cutOff, forgot });
   const loud = M.load(ENG, anchored(read(ENG), "  if (limit && metUnheard(session, v, limit)) return undefined;\n", '  if (heardNow.has(session)) return run();\n', 'as-of-now'), 'as-of-now'), rl = met({ engine: loud }); ok(rl.accounts === false, 'RED CONTROL (taken as met now): the account that the conversation is on today is marked by it', rl);
 }
 console.log('⑦ what follows from it');
@@ -172,6 +175,33 @@ console.log('⑦ what follows from it');
   };
   const free = await open(), left = await open({ picked: 'default' }), plain = await open({ mode: 'default' });
   ok(J(free) === J({ r: 'allow', again: 1 }) && left.r === '' && plain.r === '', 'a question asked while no hub ran, in a conversation that runs without asking: answered as ever, once; not where a narrower mode was picked before that, nor where the person is asked', { free, left, plain });
+}
+
+console.log('⑧ what was known of it');
+{
+  const COMPACTS = { type: 'system', subtype: 'status', status: 'compacting', uuid: 'u3', session_id: 's' }, RUNS = { type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u1', session_id: 's' }, INIT = { type: 'system', subtype: 'init', uuid: 'u2', session_id: 's', model: 'm', cwd: '/', tools: [] };
+  const facts = (s) => J(Object.fromEntries([...H.OF_TURN, ...H.OF_CHAT].map((k) => [k, s[k] ?? null]).filter((x) => x[1] !== null).map(([k, v]) => [k, v && v.step !== undefined ? { ...v, step: undefined } : v])));
+  const over = async (backend, { K = BASE, more = () => { }, between = [], cut = false, hard = false, line = false } = {}) => {
+    const dir = folder(), w = wrapperIn(dir, backend), a = hub(dir, w, K); await settled(a, w, 1); const s = a.s(); s._userInputAt = Date.now() - 60e3; s._bookkeptAt = Date.now() - 30e3; w.say(...(backend === 'claude' ? [INIT, RUNS] : [CX.begin('t1')])); await sleep(5); more(s, w); await sleep(15); const was = facts(s); await sleep(30);
+    if (line) { w.line = null; w.say(...between); a.E.reattachLocalPty(w.id, s, 'the suite'); await settled(a, w, 2); await sleep(20); const now = facts(s); a.dies(); return { was, now }; }
+    a.dies({ hard }); w.say(...between); if (cut) { const t = fs.readFileSync(w.buf, 'utf8'); fs.writeFileSync(w.buf, t.split('\n').slice(-1 - between.length).join('\n')); } const b = hub(dir, w, K); await settled(b, w, 2); await sleep(10); const now = facts(b.s()), runs = b.s()._isStreaming; b.dies(); return { was, now, runs };
+  };
+  const has = (r, ...k) => k.every((x) => JSON.parse(r.now)[x] != null), same = (r) => r.was === r.now;
+  const cx = await over('codex'), cl = await over('claude', { more: (s) => { s._turnPersonStop = true; } }), co = await over('claude', { more: (s, w) => w.say(COMPACTS) });
+  ok(same(cx) && has(cx, '_turnOpenedAt', '_turnOpenSaidAt', '_userInputAt', '_bookkeptAt'), 'a Codex turn over a start: since when it runs, when a person used it and when it wrote its books, as before', cx);
+  ok(same(cl) && has(cl, '_turnOpenedAt', '_turnBy', '_turnPersonStop', '_turnLive') && same(co), 'a Claude turn: who began it, that a person stopped it, that it is its own turn that runs', { cl, co });
+  const killed = await over('codex', { hard: true }), line = await over('claude', { line: true }); ok(same(killed) && same(line) && has(line, '_turnBy', '_turnLive'), 'the same where the hub was killed, and over a line that is made again with no start between', { killed, line });
+  const next = await over('codex', { between: [CX.end('t1'), CX.begin('t2')] }), N = JSON.parse(next.now), W = JSON.parse(next.was); ok(next.runs === true && N._turnOpenedAt > W._turnOpenedAt && N._userInputAt === W._userInputAt, 'another turn began meanwhile: it is that one which is told of', next);
+  const gone = await over('codex', { between: [CX.word('a'), CX.word('b')], cut: true }), G = JSON.parse(gone.now); ok(G._turnOpenedAt === undefined && G._userInputAt === W._userInputAt || (G._turnOpenedAt === undefined && G._userInputAt > 0), 'more was said meanwhile than the file keeps: since when the turn runs is not known, and not told; when a person used it is', gone);
+  const NO = { ...BASE, SS: M.load(SS, anchored(read(SS), ' stands?.();\n', '\n', 'forgets'), 'forgets') }, rf = await over('codex', { K: NO }), rl = await over('claude', { K: NO }); ok(!same(rf) && !has(rf, '_turnOpenedAt') && !has(rl, '_userInputAt'), 'RED CONTROL (it does not stand again): nobody knows since when the turn runs, nor that a person used it a minute ago', { rf, rl });
+  { const looked = [], of = async (backend) => { const d = folder(), w = wrapperIn(d, backend), h = hub(d, w, BASE, { lookAtGoal: (s, id) => looked.push(id) }); await settled(h, w, 1); await sleep(30); h.dies(); return w.id; }, c = await of('claude'); await of('codex'); ok(J(looked) === J([c]), 'a goal of Claude\'s, which stands in its own file alone, is looked at once behind a start', looked); }
+  { const dir = folder(), K1 = HEARD.create({ dataDir: dir, writer: null, runs: () => true }), a = { _userInputAt: 5, _turnOpenedAt: 7 }; K1.hear(a, 'old')(lines(CX.begin('t1'))); K1.stop(); const K2 = HEARD.create({ dataDir: dir, writer: null, runs: () => true }), b = {}, took = [K2.goesOnAs('new', 'old'), K2.goesOnAs('newer', 'nobody')]; K2.stands(b, 'new', 'file')(); K2.stop();
+    ok(J([took, b]) === J([[true, false], { _userInputAt: 5 }]), 'a conversation taken up again over ssh has another name: when a person used it goes with it, of its turn nothing is said', { took, b });
+    const src = read(BOOT), i = src.indexOf("goesOnAs(id, orphanIdOf(f, meta))) session._restoreBuf = { goesOn: 'file' };"), j = src.indexOf('setupSessionPty(session, id, ptyProc, { newWrapper: true })'); ok(i > 0 && j > i, '…and that road says so before its line is wired'); }
+  { const T = JSON.parse(read('scripts/fixtures/over-a-start.json')), S = require(path.join(REPO, 'src/session-schema.js')).SESSION_FIELDS, unsaid = (fields) => { const all = [...T.place, ...['drawn', 'life', 'page', 'start'].flatMap((c) => T[c].facts), ...Object.keys(T.gone)], kept = Object.keys(fields).filter((k) => !fields[k].persisted); return { unsaid: kept.filter((k) => !all.includes(k)), stale: all.filter((k) => !kept.includes(k)), twice: all.filter((k, i) => all.indexOf(k) !== i) }; }, NONE = J({ unsaid: [], stale: [], twice: [] });
+    ok(J(unsaid(S)) === NONE && J(T.place) === J([...H.OF_TURN, ...H.OF_CHAT]) && Object.values(T.gone).every((w) => w.length > 5), 'every fact on a live conversation that no store keeps says what a start makes of it (scripts/fixtures/over-a-start.json); what is kept with the place is that list', unsaid(S));
+    ok(J(unsaid({ ...S, _madeUp: { owner: 'x', persisted: null } }).unsaid) === J(['_madeUp']), 'RED CONTROL: a new fact that says nothing of it is named'); }
+  const keptFile = fs.readFileSync(path.join(ROOT, fs.readdirSync(ROOT).filter((d) => fs.existsSync(path.join(ROOT, d, 'heard-marks.json'))).pop(), 'heard-marks.json'), 'utf8'); ok(!/the first words|said to nobody|"text"/.test(keptFile), 'what is kept has no word of a conversation', keptFile.slice(0, 200));
 }
 try { fs.rmSync(ROOT, { recursive: true, force: true }); } catch { }
 giveConsoleBack();

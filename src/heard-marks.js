@@ -8,6 +8,8 @@
  *   weighty(line)   a line that something follows from: a turn's begin and end, a question and its end, what became of a message. Behind one of those the place is written at once, behind any other in a while
  *   standing(text)  [before, its last turn, behind]: the last turn of it that has ended and that no other came behind. How that one ended is how the conversation stands NOW, however long ago it was; of every older one a late end says nothing any more
  *   slices(text, most)   its lines, in pieces that one turn of the loop takes
+ *   known(session)   WHAT THE HUB KNEW OF IT AT THAT PLACE and no file says again: when its turn began and who began it, that it compacts, that a person stopped it, when a person used it. Kept with the place, in one write, so what is heard from there on finds the conversation as it stood
+ *   giveBack(session, known, { turn })   …and there it stands again. `turn` false: the place itself is not there any more, so of the turn nothing is said
  */
 const crypto = require('crypto');
 const { failedForGood } = require('./turn-state.js');   // PURE: an error that the program tries again is no end
@@ -68,4 +70,17 @@ function slices(text, most = SLICE) {
   return out;
 }
 
-module.exports = { createEar, placeIn, goesOn, weighty, standing, slices, KEPT, SLICE };
+const OF_TURN = Object.freeze(['_turnOpenedAt', '_turnOpenSaidAt', '_turnOpenLate', '_turnBy', '_turnByBackground', '_turnPersonStop', '_turnLive', '_streamingKind', '_fallbackStopFired',
+  '_turnWallSigs', '_turnWorkAfterSig', '_turnLedgerHeld', '_turnLaneDefer', '_turnBannerLane']);   // (…and the limit that it met: its end may be heard by the next hub)
+const OF_CHAT = Object.freeze(['_userInputAt', '_machineInputAt', '_draftEditAt', '_bookkeptAt', '_lastGoalStatusUuid', '_promptStopReason', '_planAllowed', '_modeAccepted', '_typedModel', '_lastSendLocal', '_servedModel', '_servedModelAt']);
+function known(session) {
+  const take = (names) => { const o = {}; for (const k of names) { const v = session[k]; if (v !== undefined && v !== null) o[k] = v; } return o; }, turn = take(OF_TURN), by = turn._turnBy;
+  if (by) { const { step, ...rest } = by; turn._turnBy = rest; }   // (`step`: of the clock of this hub's own life)
+  return { turn, chat: take(OF_CHAT) };
+}
+function giveBack(session, was, { turn = true } = {}) {
+  const put = (names, o) => { for (const k of names) { if (o && Object.hasOwn(o, k)) session[k] = o[k]; else if (session[k] !== undefined) session[k] = typeof session[k] === 'boolean' ? false : null; } };
+  if (was && was.chat) put(OF_CHAT, was.chat); if (turn) put(OF_TURN, (was && was.turn) || {});
+}
+
+module.exports = { known, giveBack, OF_TURN, OF_CHAT, createEar, placeIn, goesOn, weighty, standing, slices, KEPT, SLICE };

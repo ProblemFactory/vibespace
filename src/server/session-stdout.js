@@ -248,6 +248,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
   // r6410 (a): a birth that STARTS a new wrapper (ws-create's spawns and the boot's keeper re-adoption say so) refuses the identity last
   // taken for this session; r6428: every conversation the same — a machine reached by ssh runs its wrapper here, its side file is ours
   if (session.mode === 'chat') { try { WF.primeWrapperCaps(BUFFERS_DIR, id, session.socketPath, { newWrapper: !!newWrapper, onHeld: (caps) => require('./undelivered-door.js').actsHeard(session, id, caps, broadcastToSession) }); } catch (e) { console.warn(`[caps] ${id}: the wrapper's caps were not primed: ${e.message}`); } }
+  let took = null;   // where its stream was taken up (../heard-marks.js): at the line that was heard last, in a file that has it no more, or with no start between
   if (session.mode === 'chat') {
     // Dispatch by DECLARED protocol (P4 → S5): the harness descriptor's caps
     // row NAMES the stream protocol (capsOf() IS that row — harness-contract
@@ -266,7 +267,9 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       global.__vsEvent?.('chat-protocol-no-consumer', `${session.backend}/${streamProto}`);
     }
     if (consumer) {
-      consumer.attach(session, id, ptyProcess, helpersFor(id));
+      // …FROM WHERE IT WAS HEARD: what was known of it there stands again, behind the reader's own beginning
+      const goesOn = fence && fence.readOff ? 'again' : (session._restoreBuf && session._restoreBuf.goesOn) || null, stands = goesOn ? HEARD.current()?.stands(session, id, goesOn) : null;
+      took = goesOn; if (goesOn === 'again') HEARD.goesOn.add(session); try { consumer.attach(session, id, ptyProcess, helpersFor(id)); } finally { HEARD.goesOn.delete(session); } stands?.();
       const ear = HEARD.current()?.hear(session, id); if (ear) ptyProcess.onData(ear);   // beside its reader, and behind it: what that was given is heard
     } else {
       // Chat backend with NO registered protocol (reported loudly above):
@@ -345,7 +348,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
     };
     const openGate = (why, { exit = false } = {}) => {
       if (gate.open) return;
-      gate.rest?.();
+      gate.rest?.(); if (!exit && took) HEARD.lost(session);   // (what lies between was not read)
       gate.open = true; if (gate.timer) { clearTimeout(gate.timer); gate.timer = null; }
       let held = SJ.sinceConnect(gate.held.join('')); gate.held = []; gate.size = 0; gate.tail = '';
       // B-5a4d (r5852 (2)): an EXIT before the fence (a conversation that ended INSIDE the window) — its last lines are in its file: read

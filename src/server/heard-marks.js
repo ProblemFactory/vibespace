@@ -1,9 +1,11 @@
 'use strict';
 /**
- * HOW FAR EACH CHAT WAS HEARD, KEPT OVER A START OF THE HUB (the rule: PURE ../heard-marks.js) — ORCH, one small file: data/heard-marks.json = { v: 1, marks: { '<window>': { at, lines: [digest…], end } } }.
+ * HOW FAR EACH CHAT WAS HEARD, KEPT OVER A START OF THE HUB (the rule: PURE ../heard-marks.js) — ORCH, one small file: data/heard-marks.json = { v: 1, marks: { '<window>': { at, lines: [digest…], end, known } } }.
  *   hear(session, id)   the listener that goes beside the reader of its stream (./session-stdout.js setupSessionPty): what its reader was given is heard
  *   markOf(id)          what the hub before this one had heard last of it
  *   place(session)      …and what this one has, for a line that is made again with no start between
+ *   stands(session, id, goesOn)   its stream is taken up at that place (`goesOn`: 'line', or 'file' where more was said than the file keeps; 'again': with no start between): what was known there stands again, behind its reader's own attach
+ *   lost(session)       …but what lies between could not be read after all: of its turn nothing is known
  * WRITTEN at once behind a line that something follows from, else every TEN SECONDS, and as the hub stops. So a hub that is killed hears again what came in its last moments, and nothing that a turn, an answer or a message hung on: those were on the disk the step after they were heard.
  * ANOTHER HUB RAN HERE SINCE, one that keeps no such file (an older release that was gone back to): what it heard nobody knows, so nothing of before counts (`anotherSince`).
  * A file that cannot be read says nothing: then a start draws what was said meanwhile and hears it not, as it did before there was this file.
@@ -25,26 +27,35 @@ function anotherSince(dir, at, began) {
 }
 function create({ dataDir, runs = () => false, writer, now = () => Date.now(), setTimer = (f, ms) => { const t = setTimeout(f, ms); t?.unref?.(); return t; }, log = console }) {
   const hold = SH.create({ file: path.join(dataDir, 'heard-marks.json'), valid, log, writer: writer === undefined ? (() => require('../store-writer.js').storeWriter()) : writer, onLift: () => { }, onSaid: () => { } });
-  const ears = new WeakMap(), moved = new Map(); let marks = null, before = {}, timer = null, due = false; const began = now();
+  const ears = new WeakMap(), moved = new Map(), live = new Map();   // live: every chat that is being heard; what was known of one may have moved with no line of its own
+  let marks = null, before = {}, timer = null, due = false; const began = now();
   const load = () => { if (marks) return; marks = {}; try { hold.readAtStart(); const v = hold.answer(); hold.takeText(); if (v) { marks = v.marks; const at = Math.max(0, ...Object.values(marks).map((m) => Number(m && m.at) || 0)); if (at && !anotherSince(path.join(dataDir, 'usage-history'), at, began)) before = { ...marks }; } } catch { /* (held: this life keeps its own, and is not written over what could not be read) */ } };
-  function write() {
+  function write(whole = false) {
+    for (const [id, x] of live) if (!runs(id)) live.delete(id); else if (whole === true) moved.set(id, x);
     due = false; if (timer) { clearTimeout(timer); timer = null; } load(); if (!moved.size) return; const t = now();
     const next = {}; for (const [id, m] of Object.entries(marks)) if (runs(id) || t - (Number(m && m.at) || 0) < GONE_MS) next[id] = m;
-    for (const [id, ear] of moved) { const m = ear.mark(); if (m.lines.length) next[id] = { at: t, ...m }; } moved.clear(); marks = next;
+    for (const [id, { ear, session }] of moved) { const m = ear.mark(); if (m.lines.length) next[id] = { at: t, ...m, known: H.known(session) }; } moved.clear(); marks = next;
     try { hold.owe({ v: 1, marks }, { name: 'heard-marks.write', bytes: (v) => JSON.stringify(v) }); } catch { /* held, or refused: the next one tries */ }
   }
-  const soon = () => { if (!timer) timer = setTimer(() => { timer = null; write(); }, SOON_MS); }, atOnce = () => { if (!due) { due = true; setImmediate(write); } };
+  const soon = () => { if (!timer) timer = setTimer(() => { timer = null; write(); }, SOON_MS); }, atOnce = () => { if (!due) { due = true; setImmediate(() => write()); } };
   return {
     hear(session, id) {
-      let ear = ears.get(session); if (!ear) { ear = H.createEar((line) => { moved.set(id, ear); if (H.weighty(line)) atOnce(); else soon(); }); ears.set(session, ear); load(); ear.begin(before[id]); }
+      let ear = ears.get(session); if (!ear) { ear = H.createEar((line) => { moved.set(id, { ear, session }); if (H.weighty(line)) atOnce(); else soon(); }); ears.set(session, ear); load(); ear.begin(before[id]); live.set(id, { ear, session }); }
       return (piece) => { try { ear.take(piece); } catch (e) { log.warn(`[heard] ${id}: a piece of its stream was not noted (${(e && (e.code || e.name)) || 'an error'})`); } };
     },
     markOf(id) { load(); const m = before[id]; return m && Array.isArray(m.lines) && m.lines.length && m.lines.every((x) => typeof x === 'string') ? m : null; },
     place: (session) => { const ear = ears.get(session), m = ear && ear.mark(); return m && m.lines.length ? m : null; },
-    write, stop() { write(); try { hold.stop(); } catch { } },
+    /** it is taken up again under another name (over ssh: a new wrapper reads the far stream from its first byte) → whether anything was kept of it */
+    goesOnAs(id, was) { load(); if (!before[was]) return false; before[id] = before[was]; return true; },
+    /** → to be called behind its reader's own attach, which forgets */
+    stands(session, id, goesOn) { load(); const was = goesOn === 'again' ? H.known(session) : (before[id] || {}).known, opener = goesOn === 'again' ? session._turnOpen : null; return () => { if (was) H.giveBack(session, was, { turn: goesOn !== 'file' }); if (opener) session._turnOpen = opener; }; },
+    write, stop() { write(true); try { hold.stop(); } catch { } },
   };
 }
 let shared = null;
+function lost(session) { H.giveBack(session, null); if (session._turnOpen) require('./session-brain.js').noteTurnAttach(session); }
+/** whose stream goes on where it was, with no start between: its reader's attach forgets nothing (./session-brain.js noteTurnAttach) */
+const goesOn = new WeakSet();
 /** whose last turn, of those that ended while nobody listened, is being heard this moment: its end is how the conversation stands, however old (./usage-pool-engine.js) */
 const standing = new WeakSet();
-module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, standing, SOON_MS };
+module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, SOON_MS };
