@@ -113,7 +113,8 @@ const FROM_NAME = 'VibeSpace notices';   // the hand-over's sender (src/notifica
 // BOUNDED, AND THE DROP IS SAID (verify r1 N1e, reproduced: 100 parks for one conversation = 100 entries, 58 KB, no cap —
 // the stash beside it caps at STASH_CAP and names an eviction). The park holds STASH_CAP per conversation: the oldest
 // waiting entry falls to its producer's stash as `not-reachable` with `evicted: true` (never dropped, never silent)
-const HOLD_CAP = 300;   // what one conversation that is on hold in its team keeps waiting for the end of it
+const HOLD_CAP = 300;   // what one conversation that is on hold in its team keeps waiting for the end of it: of the park, and of the list beside it
+const { filedForHold } = require('../spend-authorizer.js');
 const RETRY_CAP = STASH_CAP;   // the hand-over's sender (src/notification-senders.js lists it): the batch card reads like a hand-over's
 
 // THE SPEND CEILING ON THIS LADDER (design-account-hardening §4.4c / P9).
@@ -203,6 +204,8 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // line takes nothing); the drops counted after a line are then said by their COUNT ALONE (`anon`: their names and time were never kept
   // apart from the ones told) until a line tells them whole
   let dropMint = 0;
+  /** the cap that what fell just now fell off: of what waits for the end of a hold as much is kept as a hold has room for (capUnclaimed) */
+  const capOf = (gone) => (gone.every((e) => filedForHold(e) && !(e.held && e.held.maybeDelivered)) ? HOLD_CAP : STASH_CAP);
   function noteDropped(cid, gone) {
     if (!cid || !gone || !gone.length) return;
     const oldest = Math.min(...gone.map((e) => Number(e && e.ts) || Date.now()));
@@ -214,9 +217,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
       a.oldestTs = Math.min(Number(a.oldestTs) || oldest, oldest);
       for (const e of gone) { const nm = String((e && (e.fromName || e.source)) || 'unknown').slice(0, 300); if (a.from.length < 3 && !a.from.some((x) => String(x).slice(0, 80) === nm.slice(0, 80))) a.from.push(nm); }   // whole (a clear finds a job's name by the name itself, redactStash); the line cuts each at 80, so two alike up to there are one
     }
-    a.cap = STASH_CAP;   // the line names the cap from here — never a number typed twice
+    const cap = capOf(gone); a.cap = cap;   // the line names the cap from here — never a number typed twice
     d.agent = a;
-    d.person = { n: ((d.person && Number(d.person.n)) || 0) + gone.length, cap: STASH_CAP };
+    d.person = { n: ((d.person && Number(d.person.n)) || 0) + gone.length, cap };
   }
   /** the drop fact of ONE conversation — a copy: { agent: {n, from, oldestTs} | null, person: {n} | null } | null */
   const droppedOf = (cid) => (dropped[cid] ? JSON.parse(JSON.stringify(dropped[cid])) : null);
@@ -473,9 +476,12 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const keptDrops = [];
     { let k = q.filter((e) => keptE(e) && !e.ho).length - HELD_CAP; for (let i = 0; i < q.length && k > 0;) { if (keptE(q[i]) && !q[i].ho) { keptDrops.push(...q.splice(i, 1)); k--; } else i++; } }
     keptDrops.heldCap = keptDrops.length;   // how many fell off the held cap (first in the list): stashFor says them in that cap's own words
+    // WHAT WAITS FOR THE END OF A HOLD IS NONE OF THE THIRTY: a hold stands for days, and whoever wrote read that it goes in then. HOLD_CAP of its own, as the park has; past that the oldest of it falls, said with that number
+    const holdE = (e) => filedForHold(e) && !e.slot && !(e.held && (e.held.capHeld === true || e.held.maybeDelivered)) && !keptE(e);
+    { let k = q.filter((e) => holdE(e) && !e.ho).length - HOLD_CAP; for (let i = 0; i < q.length && k > 0;) { if (holdE(q[i]) && !q[i].ho) { keptDrops.push(...q.splice(i, 1)); k--; } else i++; } }
     let over = q.filter((e) => !(e && e.ho) && !keptE(e)).length - STASH_CAP;
     over -= q.filter((e) => e && e.slot && !e.ho).length;   // a KEYED SLOT entry (lane queued-is-not-woke, shape C: the sender's one waiting entry) is never counted and never dropped
-    const capHeld = (e) => !!(e && e.held && e.held.capHeld === true);   // B-0a33 (2): words a lowered cap took back out of a wrapper's queue — never dropped (bounded by queued-wakes' 50 per conversation)
+    const capHeld = (e) => !!(e && e.held && e.held.capHeld === true) || holdE(e);   // B-0a33 (2): words a lowered cap took back out of a wrapper's queue — never dropped (bounded by queued-wakes' 50 per conversation)
     over -= q.filter((e) => capHeld(e) && !e.ho && !e.slot).length;
     const dropped = keptDrops;
     if (over <= 0) return dropped;
@@ -564,7 +570,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     const keptOff = evicted.heldCap ? evicted.splice(0, evicted.heldCap) : [];
     if (keptOff.length) log(`[deliver] ${cid}: ${keptOff.length} oldest kept entr${keptOff.length === 1 ? 'y' : 'ies'} (it could not be judged now) fell off the held-entries cap of ${HELD_CAP} a conversation — never delivered`);
     const sentOff = evicted.filter((e) => e.held && e.held.maybeDelivered).length;   // those may have been read: only the others were never delivered (as the jobs' own cap says it)
-    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${STASH_CAP}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — ${!sentOff ? 'never delivered' : sentOff < evicted.length ? 'the others never delivered' : 'not sent again'}`);
+    if (evicted.length) log(`[deliver] ${cid}: ${evicted.length} oldest waiting entr${evicted.length === 1 ? 'y' : 'ies'} fell off the ${capOf(evicted)}-entry cap (${evicted.map((e) => `${e.source}:${stashKindOf(e)} ${new Date(Number(e.ts) || 0).toISOString()}${e.held && e.held.maybeDelivered ? ' — a may-have-landed copy, gave way first' : ''}`).join('; ')}) — ${!sentOff ? 'never delivered' : sentOff < evicted.length ? 'the others never delivered' : 'not sent again'}`);
     emitStash('stashed', cid, [entry]);
     const due = owes || (tried && tried.lift) || null, lift = due ? { lift: entry.sid } : {};   // …said to the producer too: the entry a lift will hand over by itself, a turn nobody typed (主开发 r18187)
     if (due) for (const fn of [...liftOwedListeners]) { try { fn(cid, { ...due, sid: entry.sid }); } catch (e) { log('[deliver] a listener of what waits for a lift threw:', (e && (e.code || e.name)) || 'error'); } }

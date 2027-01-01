@@ -1507,6 +1507,8 @@ const isHeldWhy = (why) => HELD_WHYS.includes(String(why || ''));
 const CAP_WHYS = Object.freeze(['hour-cap', 'day-cap', 'instance-cap']);
 const isCapWhy = (why) => CAP_WHYS.includes(String(why || ''));
 const isHoldWhy = (why) => String(why || '') === 'on-hold';   // its team holds the conversation (piece 3 of spending)
+/** an entry of the list of waiting words that is filed for the end of such a hold (`owes`, conversation-deliver.js stashFor): kept beside the thirty, and all of it goes in then */
+const filedForHold = (entry) => !!(entry && entry.owes && isHoldWhy(entry.owes.why));
 /** what waited for this goes IN ONE PACKET at its lift: a full limit's (row B-8c64), and a hold's, which may have stood for days: one turn, whatever came meanwhile */
 const isPacketWhy = (why) => isCapWhy(why) || isHoldWhy(why);
 /** …a refusal that whoever keeps the words asks again at its lift: a hold of the gate's, or a full limit where the guard named the place that waits for it (`places`; without one nobody says a lift, and it is a refusal as ever) */
@@ -1515,7 +1517,7 @@ const hasLift = (v) => !!v && (isHeldWhy(v.why) || (isCapWhy(v.why) && !!v.place
 module.exports = {
   isAttended, // a reason only a person's own press selects (row B-1bcc: the delivery is that person's act on its machine)
   pinPaysOf, // THE MONEY OF A PIN (r5623): one law for both pins and the page
-  HELD_WHYS, isHeldWhy, CAP_WHYS, isCapWhy, isHoldWhy, isPacketWhy, hasLift, isUrgent, stampsIn, lineRowsOf, urgentOf, tallyUrgent, urgentCounts, URGENT_FOLD_MS, PICTURE_WHYS, isPictureWhy, isLineWhy,
+  HELD_WHYS, isHeldWhy, CAP_WHYS, isCapWhy, isHoldWhy, filedForHold, isPacketWhy, hasLift, isUrgent, stampsIn, lineRowsOf, urgentOf, tallyUrgent, urgentCounts, URGENT_FOLD_MS, PICTURE_WHYS, isPictureWhy, isLineWhy,
   SPEND_ROW_KEYS, DOOR_LINK_WORDS, spendRowOf, spendRowLink, warnRowOf,
   authorizeUnattendedBatch, // lane auto-resume-bulk: ONE authorization for N turns (the resume of every wall-stopped session)
   SPEND_REASONS, BUDGET_DEFAULTS, HOUR_MS, DAY_MS, MAX_STAMPS, CAP_MAX, stampCap, OVERAGE_STALE_MS,

@@ -180,10 +180,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   function reachableFor(s) {
     try { return notificationDelivery(capsOf(s && s.backend)) !== 'stash'; } catch { return false; }
   }
+  /** What one frame has room for. Of what was filed for the end of a hold the list keeps more than thirty, and its end brings as many as the bytes hold: each further frame is a further turn */
+  const roomOf = (msg) => ({ maxEntries: HANDOVER_MAX_ENTRIES + msg.filter(SA.filedForHold).length, maxBytes: HANDOVER_MAX_BYTES });
   /** The entries a hand-over under its budget would NOT carry (the same render the hand-over does — a dry run). */
   function heldOf(msg) {
     if (!msg.length) return 0;
-    try { return renderMsgStash(msg, { maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES }).rest.length; } catch { return 0; }
+    try { return renderMsgStash(msg, roomOf(msg)).rest.length; } catch { return 0; }
   }
   /** What a hand-over now would LEAVE (the strip's «more are held»): past its budget, and — beside something it takes — what another answer holds. */
   function leavesOf(both) {
@@ -336,6 +338,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       const own = owed && owed.upTo < 0, meant = [...((owed && owed.sids) || []), ...((armedHeld.get(cid) || {}).sids || [])];   // `own`: of its own notices alone — what else waits here waits for a prompt
       armedHeld.set(marking(cid), { cid, held: String(r.why), places: r.places || null, why, upTo: own ? -1 : Math.max(0, ...noticesOf(cid).map(tsOf)), sids: meant.length ? new Map(meant) : null }); waitForLift(r.why, r.places); return;
     }
+    if (r && r.ok) passed.push(...pastFrame(cid));
     const again = !!r && (r.ok || r.code === 'in_flight') && comeBack(cid, passed);   // what another answer holds was left to it: looked at again by itself (nobody may type there); a press on its way took the rest, and a press comes back for nothing
     if (r && r.ok) log.log?.(`[stash] ${cid}: ${r.delivered} waiting notice(s) ${why === LIFTED ? 'posted as a message at the lift of what had held them' : 'posted as a message after the turn ended'} (hand-over ${r.id}, lane ${r.lane || '?'}${r.held ? `, ${r.held} more held` : ''})`);
     else log.log?.(`[stash] ${cid}: the armed hand-over ${why === LIFTED ? 'at its lift' : 'after the turn end'} was ${r && r.cameBack ? 'handed back' : 'not made'} — ${(r && r.code) || 'unknown'}: ${(r && r.error) || ''} (the notices keep waiting; ${again ? 'looked at again by itself' : 'the next prompt re-arms it'})`);
@@ -461,9 +464,12 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     return leftOf(cid).length > 0;
   }
   /** a frame went out, or may have: of what was left only what THIS hand-over passed by is left still. Its words are told (a frame the agent hands
-   *  back gives the SAME entries back: they are not come back for), and what fell past its budget rides the next prompt, as any rest. What somebody
+   *  back gives the SAME entries back: they are not come back for), and what fell past its budget rides the next prompt, as any rest (not what waited for the end of a hold: pastFrame). What somebody
    *  else holds under an earlier id of this conversation no frame of this one can carry: it is left still (heldBefore); what this one, `id`, holds there it has carried */
-  function stillLeft(cid, passed, id) { const set = leftTo.get(cid), w = set && allWaiting(cid); if (set) for (const e of set) if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }
+  function stillLeft(cid, passed, id) { const set = leftTo.get(cid), w = set && allWaiting(cid); if (set) for (const e of set) if (SA.filedForHold(e) && !e.ho) continue; else if (!passed.includes(e) && (e.ho === id || !heldBefore(e, w))) set.delete(e); }
+  /** WHAT WAITED FOR THE END OF A HOLD AND FOUND NO ROOM in the frame that brought the rest (roomOf) follows by itself, behind that turn, in as many as its length asks for: whoever wrote it read that it goes in
+   *  then. The agent may read it in the turn it has (vibespace-msg stash), and then nothing follows. Only what was in no frame yet: one that its program hands back is not posted again */
+  const pastFrame = (cid) => { const d = getDeliver(); return d && typeof d.stashEntries === 'function' ? d.stashEntries(cid).filter((e) => SA.filedForHold(e) && !e.ho) : []; };
   /** → does a look come back */
   function comeBack(cid, words) { if (closed || !leave(cid, words || [])) return false; armWake(cid, WAKE_BUSY_STEP, null, true); return true; }
   /** the notices owed a wake that an answer or a hand-over holds now */
@@ -514,7 +520,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
    *  hand-over that lift started? Behind a restart nothing is, and the row says «held» again. Where a wait ends and its entries still lie here, the engine is told once, and an open page draws their rows again */
   const lifting = new Set();   // the waits of `armedHeld` whose run is on its way, and what a hand-over took until its row has that stamp
   const stoodThen = (q, sid) => { const d = getDeliver(); return q.upTo >= 0 && !!d && typeof d.stashEntries === 'function' && d.stashEntries(q.cid, { filed: true }).some((e) => e.sid === sid && tsOf(e) <= q.upTo); };   // under an arm for all that waited at a refusal; `filed`: a row that is drawn judges no entry
-  const waitsForLift = (sid) => [...lifting, ...armedHeld.values()].some((q) => !!(q.sids && q.sids.has(sid)) || stoodThen(q, sid));
+  const waitsForLift = (sid) => [...lifting, ...armedHeld.values()].some((q) => !!(q.sids && q.sids.has(sid)) || stoodThen(q, sid)) || [...leftTo.values()].some((set) => [...set].some((e) => e.sid === sid && SA.filedForHold(e)));   // (…or past the frame of a hold's end, and on its way in the next)
   function liftOver(cid, q) {
     const left = closed ? [] : noticesOf(cid).filter((e) => owes(q, e) && !waitsForLift(e.sid));
     if (left.length) try { const ch = getChannels(); if (ch && typeof ch.noteLiftOver === 'function') ch.noteLiftOver(left); } catch (e) { log.warn?.(`[stash] ${cid}: the channels rows could not hear that their wait is over — ${(e && (e.code || e.name)) || 'error'}`); }
@@ -547,7 +553,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
   { const d0 = getDeliver(); if (d0 && typeof d0.onPacket === 'function') offCap.push(d0.onPacket(capWaits)); if (d0 && typeof d0.onLiftOwed === 'function') d0.onLiftOwed(liftOwed); if (d0 && typeof d0.keepsLifts === 'function') d0.keepsLifts(waitsForLift); }
   /** …and what an earlier hub filed for the end of a hold (`owes`, on the entry): the hold may stand for days, so a start of the hub waits for that end anew. Asked behind the start's first minute, when the holds are read and the
    *  conversations stand again: one that ended meanwhile is over at that question (spend-guard waitsFor), and they go in then. A reason that is in memory alone has no such mark, and its notices wait for a prompt, as before */
-  const filedForHold = () => { const d = closed ? null : getDeliver(); return d && typeof d.stashCids === 'function' && typeof d.stashEntries === 'function' ? [...d.stashCids()].flatMap((cid) => d.stashEntries(cid, { filed: true }).filter((e) => e && e.owes && SA.isHoldWhy(e.owes.why)).map((e) => [cid, e])) : []; };
+  const filedForHold = () => { const d = closed ? null : getDeliver(); return d && typeof d.stashCids === 'function' && typeof d.stashEntries === 'function' ? [...d.stashCids()].flatMap((cid) => d.stashEntries(cid, { filed: true }).filter(SA.filedForHold).map((e) => [cid, e])) : []; };
   const owedFromDisk = () => { if (filedForHold().length) schedule(() => { for (const [cid, e] of filedForHold()) liftOwed(cid, { why: e.owes.why, places: e.owes.places || null, sid: e.sid }); }, BOOT_GRACE_MS); };
   let offGateLift = null;
   // …but a conversation its own WAKE resumed is owed its words by that wake until the wake ends (r10846: the park's entry, its session on
@@ -590,6 +596,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
     if (!q) return;
     const ends = !!r && (r.ok || r.cameBack || r.unanswered === true || r.threw), left = ends ? passed.filter((e) => owes(q, e)) : [];
     if (left.length) comeBack(cid, left);
+    if (r && r.ok && SA.isHoldWhy(q.held)) comeBack(cid, pastFrame(cid));
     const later = ends && q.sids ? [...q.sids].filter(([sid, at]) => at > since && noticesOf(cid).some((e) => e.sid === sid)) : [];   // filed for a lift while that one was on its way: no part of it
     if (later.length) Object.assign(q, { why: LIFTED, upTo: -1, sids: new Map(later) });
     else if (ends) armedHeld.delete(cid);
@@ -1075,7 +1082,7 @@ function create({ activeSessions, buffersDir = null, getDeliver = () => null, ge
       if (claimed) return Object.defineProperty({ ok: false, code: 'in_flight', claimed, error: `what waits for this conversation (${claimed}) is in an answer already on its way to it — it waits again if nobody confirms that answer` }, 'passed', { value: passed });   // for the road that asked: in no copy of this answer, and none that goes to the page
     }
     if (!msg.length && !jobs.length) return { ok: false, code: 'nothing_waiting', error: 'nothing is waiting for this conversation', kept: d && typeof d.stashKeptCount === 'function' ? d.stashKeptCount(cid, { lifts: true }) : 0 };   // B-f276 1a: entries KEPT (their reach cannot be judged now) are not nothing — the wake's line waits for them
-    const pm = msg.length ? renderMsgStash(msg, { maxEntries: HANDOVER_MAX_ENTRIES, maxBytes: HANDOVER_MAX_BYTES }) : { text: '', shown: [], rest: [] };
+    const pm = msg.length ? renderMsgStash(msg, roomOf(msg)) : { text: '', shown: [], rest: [] };
     const shownParked = pm.shown.filter((e) => e && e._retry);
     const shownStashed = pm.shown.filter((e) => e && !e._retry);
     // WHY THEY WAITED (R4): the held kinds of everything this frame carries, ONE sentence on the card's head
