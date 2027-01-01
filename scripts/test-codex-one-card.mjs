@@ -174,4 +174,18 @@ console.log('⑥ what stood on a card that goes');
   ok(same(its(NOW), ['15', '15', '30']) && same(its(First), ['15', '30', '30']), 'each command of a script has the usage of the answer that wrote it. RED (the first alone): the second is counted with the next answer', [its(NOW), its(First)]);
   const over = history(w.file); ok(over._scripts.list.length === 0 && over._scripts.byCall.size === 0, 'between two turns nothing of a script is kept');
 }
+
+console.log('⑦ nothing is known by the length of the list');
+{
+  const POLL = 'text(await tools.write_stdin({session_id: 9}));', says = (a, text, ms) => a.put('response_item', { type: 'agent_message', author: '/root/quay', recipient: '/root', content: [{ type: 'input_text', text: `Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/quay\nPayload:\n${text}` }] }, ms);
+  const w = talk((a) => { a.begins(); a.script('call_R', 'text(await tools.exec_command({cmd:"make all"}));', 1000); a.command('r1', 'make all', "/usr/bin/zsh -lc 'make all'", 'done\n', 1050, 1200, { proc: '9' }); a.printed('call_R', [J({ exit_code: 0, output: 'done\n' })], 1210); a.script('call_L', POLL, 1300); says(a, 'first', 1310); a.printed('call_L', [J({ exit_code: 0, output: '' })], 1400); says(a, 'second', 1500); a.ends(2000); });
+  const rows = (K) => history(w.file, K).messages.filter((m) => /^collab:/.test(m.toolCallId || '')).map((m) => m.toolCallId), Length = byDrawer("const toolCallId = `collab:${row.agentPath || 'agent'}:${this._drawn}`;", "const toolCallId = `collab:${row.agentPath || 'agent'}:${this.messages.length}`;", 'named-by-the-length'), red = rows(Length);
+  ok(rows(NOW).length === 2 && new Set(rows(NOW)).size === 2 && red.length === 2 && new Set(red).size === 1, 'two reports of one helper, a card gone between them, have two names. RED (named by the length of the list): one', [rows(NOW), red]);
+  const fell = talk((a) => { a.begins(); a.script('call_A', LS, 1000); a.command('a1', 'ls quay', LS_SAID, 'north\n', 1050, 1100); a.both('event_msg', { type: 'error', message: 'You have hit your usage limit.' }, 1200); a.ends(1300); }), why = (K) => history(mergeCodexRecords(structuredClone(fell.file), structuredClone(fell.ring)), K).messages.filter((m) => m.role === 'system' && m.status === 'error').map((m) => m.content[0].text), ByList = M.load(DRAWER, anchored(anchored(read(DRAWER), 'this._errorLine = { error: event, n: this._drawn };', 'this._errorLine = { error: event, n: this.total };', 'by-the-list'), '(line && line.n === this._drawn ? line.error : null)', '(line && line.n === this.total ? line.error : null)', 'by-the-list'), 'by-the-list').CodexMessageManager;
+  ok(same(why(NOW), ['Error: You have hit your usage limit.']) && same(why(ByList), []), 'a turn that failed while a script was open says why. RED (known by the length of the list): its card goes with the turn, and so does the reason', [why(NOW), why(ByList)]);
+}
+{
+  const line = one.file.find((r) => r.payload.type === 'item_completed'), late = { ...structuredClone(line), payload: { ...structuredClone(line.payload), started_at_ms: T0 - 1200000 } }, time = (K) => { const mm = new K('s', { threadId: 'thr' }); mm._drawInner = () => { throw new Error('a line that cannot be drawn'); }; try { mm._processRecord(late, false); } catch { /* it costs itself */ } return mm._currentTs - T0; };
+  const Stays = byDrawer('finally { this._currentTs = now; }', 'catch (e) { throw e; } this._currentTs = now;', 'the-time-stays'); ok(time(NOW) === 1100 && time(Stays) === -1200000, 'a line that cannot be drawn leaves the time as it was. RED (set back behind it alone): what comes behind has the time at which that command began', [time(NOW), time(Stays)]);
+}
 report();

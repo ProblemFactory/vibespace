@@ -472,7 +472,7 @@ class CodexMessageManager extends MessageWindow {
   /** …and how many helpers of its own work, by their own turns (the wrapper's whole list) → a number | null: nothing was said */
   helpersNow() { return typeof this._helpersOn === 'number' ? this._helpersOn : null; }
   _create(fields) {
-    const msg = super._create(fields);
+    const msg = super._create(fields); this._drawn++;
     if (msg.role === 'user') this._refusedTurn = null;   // 主开发 r13556: the person's own message is a new attempt — a refusal after it is its own card
     if (msg.role === 'user') {
       if (!this._turnRunning) { msg.turnStart = true; this._openerSeen = true; }
@@ -512,6 +512,7 @@ class CodexMessageManager extends MessageWindow {
     // queue/steer release must not wear a permanent, dead 'Queued' badge.
     this._queuePublished = false;
     this._queueVerbs = null;              // the verb list that publication named (null = a pre-verb-table wrapper)
+    this._drawn = 0;                      // how many cards it drew, and never fewer: the list's own length goes back where a script's card goes (_scriptsGo), and would name two rows alike
     this.pendingToolCalls = new Map();
     this._cmdOpen = new Set();            // r14303: this turn's command calls with no output yet (a command still running at a Stop)
     this._scripts = new CODE.Scripts();   // the scripts of the turn that is read, and what each did (src/codex-code-mode.js); empty between two turns
@@ -1315,7 +1316,7 @@ class CodexMessageManager extends MessageWindow {
    */
   _createCollabReport(row, body, emit) {
     this._stampRowTime(row);
-    const toolCallId = `collab:${row.agentPath || 'agent'}:${this.messages.length}`;
+    const toolCallId = `collab:${row.agentPath || 'agent'}:${this._drawn}`;
     const msg = this._create({
       role: 'tool',
       status: 'complete',
@@ -1363,7 +1364,7 @@ class CodexMessageManager extends MessageWindow {
       if (emit) this._emit({ op: 'edit', id: last.id, fields: { status: 'complete', content: last.content, collab: last.collab } });
       return last;
     }
-    const toolCallId = `collab:${row.agentPath || row.target || 'agent'}:${this.messages.length}`;
+    const toolCallId = `collab:${row.agentPath || row.target || 'agent'}:${this._drawn}`;
     const msg = this._create({
       role: 'tool',
       status: 'complete',
@@ -2116,8 +2117,7 @@ class CodexMessageManager extends MessageWindow {
     if (!it) return;
     const known = emit || !CODE.isInner(it.id) ? null : this.toolCallMessageIds.has(it.id);   // null: none of a script's
     const now = this._currentTs; if (known === false) this._currentTs = Number(event.started_at_ms) || now;   // (its card has the time at which it began, as the chat was told it; the line is that of its end)
-    if (known === null || !this._drawInner(it, known)) this._routeItemCompleted(event, it, emit);
-    this._currentTs = now;
+    try { if (known === null || !this._drawInner(it, known)) this._routeItemCompleted(event, it, emit); } finally { this._currentTs = now; }   // (a line that cannot be drawn costs itself: the lines behind it that say no time have this one's, never that of its begin)
     if (known !== null) this._scriptDid(it.id, { at: Number(event.started_at_ms) || this._currentTs, proc: it.process_id, words: Array.isArray(it.command) ? String(it.command[it.command.length - 1] || '') : '', fresh: !known });
     if (this._unknownCarded === event) return; // an unknown item type/kind is the fall-back card by name — the whole event is on it (the event hook clears the mark)
     this._noteShapeDrift(it, 'item', emit); // AFTER routing (§3): the item judged as item/<type>
@@ -2855,7 +2855,7 @@ class CodexMessageManager extends MessageWindow {
       return;
     }
 
-    if (type === 'error') this._errorLine = { error: event, n: this.total };
+    if (type === 'error') this._errorLine = { error: event, n: this._drawn };
     if (SKIPPED_EVENT_TYPES.has(type)) return;
     this._noteUnknown('event_msg', type, event, emit);
   }
@@ -2865,7 +2865,7 @@ class CodexMessageManager extends MessageWindow {
    *  line of its own behind which nothing was drawn before that end. An end without a last word says nothing by itself: a turn may end so
    *  → the same as the wrapper's record of it | null */
   _failureOnEnd(event) {
-    const line = this._errorLine, e = event.error || (line && line.n === this.total ? line.error : null); this._errorLine = null; if (!e) return null;
+    const line = this._errorLine, e = event.error || (line && line.n === this._drawn ? line.error : null); this._errorLine = null; if (!e) return null;
     const text = typeof e === 'string' ? e : typeof e.message === 'string' ? e.message : '';
     return { type: 'task_failed', turn_id: event.turn_id, error: text, codexErrorInfo: (typeof e === 'object' && (e.codex_error_info ?? e.codexErrorInfo)) || null };
   }
