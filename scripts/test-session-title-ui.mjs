@@ -199,7 +199,8 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
     return until(() => ev(`return !!bySid(${S(sess.sid)});`), 10000);
   };
   /** what the page draws for a session: its sidebar card names, the window title, its taskbar item, any unknown card */
-  const view = (sess) => ev(`const w = bySid(${S(sess.sid)}); const tb = w ? [...document.querySelectorAll('.taskbar-item')].find((i) => i.title === w.title) : null; const txt = document.body.innerText;
+  const view = (sess) => ev(`const w = bySid(${S(sess.sid)}); const tb = w ? [...document.querySelectorAll('.taskbar-item')].find((i) => i.dataset.winId === w.id) : null;   // by its window: under the name its words say what the conversation does
+    const txt = document.body.innerText;
     return { cards: cardNames(), win: w ? w.title : null, taskbar: tb ? tb.title : null, liveTitle: live(${S(sess.sid)})?.cliTitle ?? null, unknown: /unknown event|session_title_changed/i.test(txt), marker: window.__stMarker || null };`);
   if (!ok(verdictOf(await boot()), 'the app booted in headless chrome (desktop, 1280×900)')) return;
   await sleep(1500);
