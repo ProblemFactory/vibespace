@@ -532,7 +532,7 @@ side.push((async () => {
   const ends = {};
   const sig = (name) => [name, LONG, (h) => h.end(name)];   // LONG: a signal does not wait for the hold
   await Promise.all([['the hub gone', OPT, (h) => h.closed()], sig('SIGTERM'), sig('SIGINT'), sig('SIGHUP'), ['a silent hub', { ...OPT, guard: 1000 }, () => { }]].map(async ([name, opt, stop]) => {
-    const X = freshX(), h = drive(X, { opt }); await h.next(); await h.ask({ text: '中é', secret: true }); const stood = changed(X) !== '', t = now();
+    const X = freshX(), h = drive(X, { opt }); await h.next(); await h.ask({ text: '中é', secret: true }); const stood = name === 'a silent hub' ? readX(X).log.some(([, , k]) => k !== 0) : changed(X) !== '', t = now();   // (that one's second may be over before this side looks, on a machine at its limit: what the keyboard was told says it)
     stop(h); const out = await h.ended; ends[name] = { stood, out, s: now() - t, left: changed(X), prop: readX(X).prop };
   }));
   ok(Object.keys(ends).length === 5 && Object.values(ends).every((e) => e.stood && e.out.code === 0 && e.left === '' && e.prop === null && e.s < LONG.hold / 1000), 'the hub gone, SIGTERM, SIGINT, SIGHUP (none of them waits for a hold), a hub that says nothing: each time every key is given back', ends);
