@@ -12,7 +12,7 @@
  * A file that cannot be read says nothing: then a start draws what was said meanwhile and hears it not, as it did before there was this file.
  */
 const path = require('path');
-const fs = require('fs'), SH = require('../store-hold.js'), H = require('../heard-marks.js'), L = require('../turn-lines.js'), RL = require('../record-lateness.js'), { noteRequestHeard } = require('../turn-state.js'), { readExactSync } = require('../read-exact.js');
+const fs = require('fs'), SH = require('../store-hold.js'), H = require('../heard-marks.js'), L = require('../turn-lines.js'), RL = require('../record-lateness.js'), { noteRequestHeard } = require('../turn-state.js'), { readExactSync } = require('../read-exact.js'), { shownNow } = require('../shown-clock.js');
 
 const SOON_MS = 10000, GONE_MS = 48 * 3600e3;
 const valid = (v) => !!v && typeof v === 'object' && v.v === 1 && !!v.marks && typeof v.marks === 'object' && !Array.isArray(v.marks);
@@ -66,10 +66,17 @@ const goesOn = new WeakSet();
 /** whose last turn, of those that ended while nobody listened, is being heard this moment: its end is how the conversation stands, however old (./usage-pool-engine.js) */
 const standing = new WeakSet();
 /** whose lines are read out to its reader from the file this moment: each was said while nobody listened, at its own time */
-const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(session); try { return run(); } finally { meanwhile.delete(session); } };
+const meanwhile = new WeakSet(), fromFile = (session, run) => { meanwhile.add(session); reading++; try { return run(); } finally { reading--; heardAt = performance.now(); meanwhile.delete(session); } };
+/** A START HEARS MANY CHATS, AND THE HUB ONE PIECE A TURN OF THE LOOP, whoever it is for: `inTurn(piece, session)`, `piece()` → true where it has more. They go round, so who has little to hear waits for no long one; a chat that somebody looks at goes first. What many were told by a start at one moment goes in the same line */
+const waits = []; let going = false, reading = 0, heardAt = -Infinity;
+const next = () => { const [one] = waits.splice(Math.max(0, waits.findIndex((w) => shownNow(w.session))), 1); let more = false; reading++; try { more = one.piece() === true; } catch (e) { console.warn(`[heard] a piece was not heard to its end (${(e && (e.code || e.message)) || 'an error'})`); } finally { reading--; heardAt = performance.now(); } if (more) waits.push(one); if (waits.length) setImmediate(next); else going = false; };
+const inTurn = (piece, session = null) => { waits.push({ piece, session }); if (!going) { going = true; setImmediate(next); } };
+/** …AND THE LIST OF THE CONVERSATIONS IS TOLD ONCE FOR ALL THAT MOVED MEANWHILE, and not at each line: it is counted anew whole each time, for every chat there is. What follows from it comes a moment behind it (./window-standing.js, a second) and is told the same way. Asked at its one notify point (server.js broadcastActiveSessions) → true: `tell` runs in TELL_MS, for whatever moves till then */
+const TELL_MS = 250, BEHIND_MS = 2000; let owed = false, telling = false;
+const toldLater = (tell) => { if (telling || !(reading || going || performance.now() - heardAt < BEHIND_MS)) return false; if (!owed) { owed = true; setTimeout(() => { owed = false; telling = true; try { tell(); } finally { telling = false; } }, TELL_MS).unref?.(); } return true; };
 /** …and one of them that sends a request, a helper's too (`sub`): that request went out as the line says, by this machine's clock; a line with no time of its own: nobody knows when */
 function requestHeard(session, msg, { sub = false, now = Date.now() } = {}) { if (meanwhile.has(session)) noteRequestHeard(session, RL.stampOf(msg) ? now - RL.lateBy(session.host ? session._recordClock || null : null, msg, now) : null, { sub }); }
 /** whose stretch is heard in pieces, and not to its end yet: `onceHeard(session, run)` runs at its end, at once where nothing waits. What became of it meanwhile is known then */
 const pieces = new WeakMap(), inPieces = (session) => { if (!pieces.has(session)) pieces.set(session, []); }, allHeard = (session) => { const l = pieces.get(session) || []; pieces.delete(session); for (const f of l) f(); };
 const onceHeard = (session, run) => new Promise((res, rej) => { const f = () => { try { res(run()); } catch (e) { rej(e); } }, l = pieces.get(session); if (l) l.push(f); else f(); });
-module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, requestHeard, inPieces, allHeard, onceHeard, SOON_MS };
+module.exports = { create, configure: (o) => (shared = create(o)), current: () => shared, lost, goesOn, standing, meanwhile, fromFile, inTurn, toldLater, requestHeard, inPieces, allHeard, onceHeard, SOON_MS, TELL_MS };
