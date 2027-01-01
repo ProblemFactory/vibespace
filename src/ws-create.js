@@ -45,7 +45,7 @@ const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848
 /** …what it lays goes through this create's own door for a frame's: a model that is no model's id is dropped, and the default spawns */
 const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
-const { handedName, goesOnGiven } = require('./session-name.js');   // PURE: the ladder of names
+const NAMES = require('./server/name-ask.js'), { handedName, goesOnGiven } = require('./session-name.js');   // PURE: the ladder of names
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
 const THIRD = require('./server/interactive-start.js'), INTERACTIVE = require('./server/interactive-road.js');   // row B-1c52: the third mode, Chat (interactive)
@@ -1863,6 +1863,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           if (ticks.rows) session._ticked = TICKS.askedBy({ rows: ticks.rows }, asker);   // row B-604a: owed to the conversation this start begins (src/server/start-ticks.js pays it)
           { const c0 = session.clients.get(ws); if (c0) c0.caps = clientCaps(data); }   // C3 (r8894): the creating page's entry keeps its create's caps words (history-let-go: its window may be let go)
           if ((carry && carry.nameExplicit === false) || keptGiven === false) session._nameExplicit = false;   // r15027: a carried «Session N» stays nobody's word
+          session._nameAsk = NAMES.atStart({ adapter, mode: sessionMode, old: !!(data.resume && data.resumeId) || !!data.fork || !!data.keeperSid, owed: carry && carry.nameAsk });   // row B-333c: its program is asked once what to call it
           if (convIdField) session[convIdField] = data.resumeId || null;
           if (codexThreadBaseline) session._codexThreadBaseline = codexThreadBaseline;
           if (sessionMode === 'chat') {
@@ -2742,6 +2743,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           function recordOf({ pipe = false } = {}) { return {
             name: session.name,
             nameExplicit: session._nameExplicit || undefined, // lane peer-card-sender: restored by boot-restore
+            nameAsk: NAMES.kept(session._nameAsk) || undefined,
             form: session.form || undefined,   // row B-1c52: which of the forms of its mode it runs in
             purpose: session._purpose || undefined, // lane door-day-one-landing: a sign-in terminal stays one after a restart
             cwd,

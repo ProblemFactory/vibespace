@@ -320,6 +320,7 @@ const SESSION_NO_CARD = [
   ["_cliSaidId", "the conversation own id the CLI reported"],
   ["_lockSaidId", "the conversation id its lock file named"],
   ["_cliTitle", "a title text"],
+  ["_nameAsk", "what a new chat is still to be asked for its name by: a count, a person's first words, the number of a request and its moment"],
   ["_cmdYes", "the commands that run now, their folders and whether a person said yes to each or for the whole conversation"],
   ["_codexCaptureEnded", "a flag: the codex picker's tries ended with no match (the refusal's true way out, B-7e2d)"],
   ["_codexLastLane", "a codex limit id"],

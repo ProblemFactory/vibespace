@@ -63,7 +63,7 @@ const FIELDS = {
     _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _nowKept _takenSends
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _teamTold _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _compactionHeard _marksRestored _seenMarksKey
     _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _unsaid _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
-    _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _todoSig _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
+    _goal _goalStatus _goalElapsed _goalTokensUsed _prevGoal _lastGoalStatusUuid _goalJsonlFetchAt _vcs _prLinks _cliTitle _nameAsk _todoSig _todos _resumedBy _moveHold _draftEditAt _lastStopNudge _bookkeptAt
     _savedAtStart _openedMode _poolPin _poolMark _browserKeyOwed
   `),
   history: words(`
@@ -95,6 +95,7 @@ const NEXT = {
   _ticked: ['owed-again', 'what a person ticked at the start, kept in `_ticksHere`, less what was taken back since (src/start-ticks.js nextOf)'],
   _begunId: ['anew', 'the new id: proven begun here. ONE writer assigns it (src/server/conversation-ops.js)'],
   _begunNot: ['empty', 'it was said of the conversation that was left'],
+  _nameAsk: ['anew', 'its program is asked once for a name of the next one too (src/server/name-ask.js anew)'],
   _openedThere: ['empty', 'it was said of the conversation that was left'],
   _copyOwn: ['empty', 'it was said of the conversation that was left'],
   _letGoThreads: ['anew', 'the id that was left, the newest last'],
@@ -166,7 +167,7 @@ const RECORD = {
   authAtSpawn: '_authAtSpawn', createdAt: 'createdAt', webuiSessionId: '_webuiId', mode: 'mode', letGoThreads: '_letGoThreads', letGoAt: '_letGoAt', letGoOlder: '_letGoOlder', home: '_home', fronts: '_fronts', hintsSeen: '_hintsSeen',
   nobody: '_nobody', startGave: '_startGave', nextWaits: '_nextWaits', startAs: '_startAs', outOwed: '_outOwed', outDone: '_outDone', msgReachability: '_msgReachability', pendingEditor: '_pendingEditor', artifacts: '_artifacts', channelTouches: '_channelTouches', groupCards: '_groupCards', taskRecords: '_taskRecords',
   helperAskedAt: '_helperAskedAt', apiKeySource: '_apiKeySource', pickedModel: '_pickedModel', pickedModelAt: '_pickedModelAt', modelSeq: '_modelSeq', servedViaFallback: '_servedViaFallback',
-  prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
+  prevGoal: '_prevGoal', stoppedBy: '_stoppedBy', vcs: '_vcs', prLinks: '_prLinks', cliTitle: '_cliTitle', nameAsk: '_nameAsk', cacheFact: '_cacheFact', compactedAt: '_compactedAt', lastRequestAt: '_lastRequestAt',
   lastRequestMember: '_lastRequestMember', waitedBack: '_waitedBefore', wentOn: '_wentOn', forkedFrom: 'forkedFrom', copiedFrom: 'copiedFrom', askSeq: '_askSeq', askRefused: '_askRefused', askReport: '_askReport', reportSeq: '_reportSeq',
   echoModel: '_echoModel', echoSeq: '_echoSeq', cliModel: '_cliModel', factServedSeq: '_servedSeq', factServedModel: '_servedFactModel',
 };
@@ -203,7 +204,7 @@ const OLDER = {
   _picks: ['anew', 'nothing is owed: what it has is saved'], _birthBind: ['none', "its groups are its own: this window's start owes it none"], _initialGroupId: ['none', "the groups the window was opened into are not its own, nor its next one's"],
   _initialGroupIds: ['none', "the groups the window was opened into are not its own, nor its next one's"], _startGave: ['none', 'the name stated for the start was for another one'], _ticked: ['none', 'what a person ticked at the start was for another one'],
   _ticksHere: ['none', 'what a person ticked at the start was for another one'], _begunId: ['none', 'it did not begin here'], _bornHere: ['none', 'it did not begin here'], _forkSourceId: ['none', 'whose branch it is says its own file'], forkedFrom: ['none', 'whose branch it is says its own file'],
-  _nextWaits: ['none', 'somebody has spoken to it'], _beforePlan: ['none', 'what the run was in before a plan of the one before it'],
+  _nextWaits: ['none', 'somebody has spoken to it'], _nameAsk: ['none', 'an older one is asked for no name'], _beforePlan: ['none', 'what the run was in before a plan of the one before it'],
   // the window's
   _letGoThreads: ['stays', 'as the let-go of the one before it left them, less this one itself'], _letGoAt: ['stays', 'the moment that one was left: what is made under the window\'s name from then on is this one\'s'], _letGoOlder: ['stays', 'was that one older than the window'],
   _browserWent: ['stays', 'no browser goes along with it: its own is found at its first use, by its id'], _startAs: ['stays', 'how the window was opened: what a Restart of a window that is nobody begins anew'],

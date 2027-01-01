@@ -777,6 +777,13 @@ class ClaudeCodeAdapter extends BackendAdapter {
     });
   }
 
+  // WHAT THIS CONVERSATION MAY BE CALLED, ASKED OF CLAUDE ITSELF (row B-333c; src/server/name-ask.js says when). Measured on the real 2.1.358, fenced: one request of ~4 KB on the
+  // conversation's own model, no tool; the answer is {title}, in the language of the words; `persist` has it written into the transcript too (`ai-title`).
+  formatAskName(words, prefix = 'vsn-') {
+    const requestId = prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    return { requestId, line: JSON.stringify({ type: 'control_request', request_id: requestId, request: { subtype: 'generate_session_title', description: String(words || ''), persist: true } }) };
+  }
+
   // QUEUE OPS (2.369.354, lane claude-wrapper-queue): the mid-turn queue is the WRAPPER's (data/bin/chat-wrapper.js
   // holds a frame that arrives while a turn runs), so a queue op is a frame for the wrapper — the acp/agy shape verbatim:
   // remove / reorder (afterId null = the front) / edit, and since 2.369.361 (lane claude-steer-inject) steer / steer-all

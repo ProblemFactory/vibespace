@@ -1104,6 +1104,7 @@ function create({ activeSessions, engine, CLAUDE_STREAM_TYPES, _seenStreamTypes,
               pend.resolve(parsed);
             }
           }
+          if (msg.type === 'control_response') { try { require('../name-ask.js').current()?.answered(session, msg.response); } catch (e) { console.warn('[name] the answer was not taken:', (e && (e.code || e.name)) || 'an error'); } }   // what it calls a new chat, asked of it once (row B-333c)
           // Served-model truth for the lock re-pin (assistant records carry
           // the model that actually answered; '<synthetic>' rows excluded).
           // MAIN THREAD ONLY (review-caught): subagents/sidechains run their

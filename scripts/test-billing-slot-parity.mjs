@@ -379,6 +379,7 @@ export const ROWS = Object.freeze([
   ['wallKeyFor', 'src/server/usage-pool-engine.js', 'notePriorField', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'dispatcher', 'spend', 1],
   ['spendGuard.authorize', 'src/agent-routes.js', 'askSpend', 'spend', 1],   // B-574d: the stop nudge's one ask, asked again by the spend ledger's landing
+  ['spendGuard.authorize', 'src/server/name-ask.js', 'askSpend', 'spend', 1],   // row B-333c: Claude is asked once for the name of a new chat
   ['spendGuard.authorize', 'src/server/conversation-ops.js', 'askSpend', 'spend', 1],   // B-574d: an automation key's open, the same
   ['spendGuard.authorize', 'src/server/stash-handover.js', 'handOverGroups', 'spend', 1],
   ['spendGuard.authorize', 'src/server/usage-pool-engine.js', 'writeResetCredit', 'pile', 1],
@@ -698,6 +699,7 @@ export const CONSUMERS = Object.freeze({
   // now) and returns which road each restart took — no account leaves it; its line and the hub's road only NAME the members in words
   // B-574d (主开发 r15568 (1)): a turn held for the spend ledger's own write is asked again by that landing — the ask is a closure of its own
   "askSpend@src/agent-routes.js": {"file": "src/agent-routes.js", "fields": ["identity"], "why": "the stop-nudge route's one ask of the guard before it nudges (asked again at the landing): the verdict, which echoes the identity the charge hands back"},
+  "askSpend@src/server/name-ask.js": {"file": "src/server/name-ask.js", "fields": ["identity"], "why": "the one ask of the guard before Claude is asked for a new chat's name (asked again at the landing): the verdict, which echoes the identity the charge hands back"},
   "askSpend@src/server/conversation-ops.js": {"file": "src/server/conversation-ops.js", "fields": ["identity"], "why": "an automation's open asks the guard (asked again at the landing): the verdict, which echoes its identity to the opener's words"},
   "claimColdRestarts": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: the conversations a person's page restarts itself, marked and handed back as they came — the pool's default only names, in a line, where such a restart was to land"},
   "thereAlready": {"file": "src/server/usage-pool-engine.js", "fields": [], "why": "B-4b27: a yes or a no — is the process of a plain restart that waits with the member it is to land on already (its line says so, and nobody asks again)"},

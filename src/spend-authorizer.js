@@ -69,6 +69,9 @@ const SPEND_REASONS = Object.freeze({
   // wake that follows it (the lane's r0 probe was hold-free: the compaction spent tokens the census never saw)
   'peer-compact': { turn: true, what: "a worker's compaction asked for by another session" },
   'codex-reset-credit': { turn: false, what: 'a stored Codex rate-limit reset credit' },
+  // row B-333c (主开发 r20089, the person's word of 2027-01-01): ONE small request by which Claude is asked what to call a new chat, at the end of its first good turn
+  // (src/server/name-ask.js). `quiet`: a refusal is journaled and counted as any other and puts nothing into For you: the chat keeps its first words as its name, and nobody was promised more
+  'conversation-name': { turn: false, quiet: true, what: 'the name Claude is asked for, once, for a new conversation' },
   // B-87fd, THE SERVER-SIDE RESTART (the owner's «可以», 2026-11-28; 主开发 r5804 law 3): a pool's restart of a LIVE conversation onto another
   // member (its CLI cannot re-read its credentials) — on a page's road or the hub's. The restart starts nothing and sends nothing, but
   // what the person left running there (a goal, a queued message, a CLI timer) goes on after it, on the member it lands on: so EACH
@@ -822,7 +825,7 @@ const PAYER_WAITS = Object.freeze({
   'job-notification': 'turn', 'peer-message': 'turn', 'channel-message': 'turn', 'channel-receipt': 'turn', 'browser-handback-idle': 'turn', 'connection-approved-auto': 'turn', 'team-room': 'turn', 'team-handed': 'turn', 'team-goes-on': 'turn',
   'connection-approved': 'turn', 'outbox-wake-now': 'turn', 'owner-group-wake': 'turn', 'browser-handback': 'turn', 'window-share-request': 'turn', 'held-deliver': 'turn',   // a press whose words are kept for the next turn: pressed again, it would send them twice
   'pool-restart-press': 'press', 'owner-channel-send': 'press', 'stash-handover': 'press', 'group-handover': 'press', 'bulk-resume': 'press',
-  'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped',
+  'stop-nudge': 'skipped', 'codex-reset-credit': 'skipped', 'automation-open': 'skipped', 'conversation-name': 'skipped',
 });
 /** PURE. → 'lift' | 'live' | 'turn' | 'press' | 'skipped' (a reason with no row: 'turn', which promises no start). `cause` 'held': nobody can say which account its running
  *  program holds, and only its next process ends that. A timed continue is kept for the conversation that hit the limit and ends with that process: it is done again, not promised (主开发 r18241) */

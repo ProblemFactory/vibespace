@@ -93,6 +93,7 @@ console.log('\n③ EVERY PLACE THAT ASKS THE SPEND GUARD');
     'src/agent-routes.js': [2, 'the rows «' + G + 'stop-nudge» and, through conversation-deliver, «' + G + 'peer-message»'],
     'src/server/auto-resume.js': [5, 'one by itself: the row «the continue is sent»; four of a batch: the rows «the stopped ones are planned» and «the stopped ones are continued together»'],
     'src/server/conversation-deliver.js': [3, 'the rows «' + G + 'peer-message», «' + G + 'job-notification», «' + G + 'urgent», «' + G + 'channel-message» (the reason is the frame\'s; the third asks only whether a listed wake\'s turn has come)'],
+    'src/server/name-ask.js': [1, 'none of its own: once in the life of a new chat, at the end of a turn, as «' + G + 'stop-nudge» asks it at each'],
     'src/server/conversation-ops.js': [1, 'the row «' + G + 'automation-open» (its account is named, no conversation yet)'],
     'src/server/delivery-wake.js': [1, 'the row «an owed wake is judged»'],
     'src/server/stash-handover.js': [1, 'the rows «' + G + 'stash-handover», «' + G + 'stash-retry», «' + G + 'stash-reachable», «' + G + 'group-handover»'],

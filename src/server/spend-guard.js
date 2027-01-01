@@ -1148,7 +1148,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
   const linesUp = (session) => { if (!unproven.size || !session) return false; const identity = identityFor(session, null); return !!(identity && identity.key) && laterOf([{ identity, session }]).length > 0; };
   /** THE PERSON'S WORD for that whole line («Let them go on now», 主开发 r18702): the account goes at the common pace from here on, though nobody knows of it what its program has not said → was it held */
   const letGoOn = (key) => overageStated(lineOf(String(key)));
-  const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit';
+  const goesInLine = (reason) => waitsAsked(reason) && reason !== 'codex-reset-credit' && reason !== 'conversation-name';   // (a name is asked for behind a turn that went well there: it proves no account, and nothing waits behind it)
   const NO_ACCOUNT = /^(?:automation:|team:|host:|__unattributed__$|__no-identity__$)/;   // the key an automation is billed under, the team a member is opened for (row B-5418), the buckets of a conversation another machine runs
   const lastYes = new Map();    // account → [{ mark: when, on two clocks (src/kept-age.js), hold, who: its conversation's names, turn: false = this yes starts none, spoke, brief: a minute is all it counts, minted: a press's, whose turn is not sent yet }], the newest last: a conversation may have two out (its next message, a retry), and one of them given back says nothing for the other
   const isOut = (y, key) => !y.spoke && AGE.ageOf(y.mark) < (y.brief ? FIRST_WORD_MS : wordMs(key));   // the turn of that yes has not said its word yet, and its time is not over
@@ -1454,7 +1454,7 @@ function create({ dataDir, serverSetting = () => undefined, ceilingOf = null, id
 
   /** A refusal's side effects, ONCE: the journal line (deduped), the telemetry event and the "For you" notice (one per
    *  identity per why per 6 h). Shared by the single gate and the batch gate so a batch refusal reads like any other. */
-  function sayRefusal({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity = null, key = null, v, now = Date.now(), inbox = true }) {
+  function sayRefusal({ reason, session = null, sessionId = null, sessionName = null, cid = null, identity = null, key = null, v, now = Date.now(), inbox = !(A.SPEND_REASONS[reason] && A.SPEND_REASONS[reason].quiet) }) {
     const place = v.why === 'payer-unknown' ? v.place || null : null;   // B-b189: a refusal with no identity, said by whose link it is
     const old = A.isPictureWhy(v.why);   // B-54e3 c3a: its notice is its watch's (sayPicture): a wait of a second is said to nobody
     const sig = `${reason}|${((old || A.isHoldWhy(v.why)) && v.place) || key || place || '?'}|${v.why}`;

@@ -9,6 +9,7 @@
 // when the suite drops a file for it), a fake `codex` on CODEX_CMD, a desktop page 1280×900.
 //   a  the fake emits the title ⇒ the sidebar row renames LIVE from its first-message name (the page never reloads),
 //      the window title and its taskbar item follow, and the page draws no "Unknown event" card
+//   g  a new chat in which a person said something is asked for its name once, and the row, the window and the ledger say so; with the switch off it is not (row B-333c)
 //   d  a codex session on the same server (its fake prints the same title record on stdout) never carries the rung:
 //      no `cliTitle` on its live row, its window never reads a title (backend-caps titleRecord null)
 //   c  reload ⇒ the title stays (the live fact); a server restart ⇒ it stays (session-meta `cliTitle` → boot-restore,
@@ -73,7 +74,7 @@ process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanup(); process.exit(1); });
 
 const TITLE = 'Aria 3 发布博客', TITLE2 = 'Aria 3 launch blog, second pass', TITLE3 = 'Control run title', TITLE_B = 'Bravo quarterly numbers', RENAME = 'My launch notes';
-const FIRST = (folder) => 'Draft the launch post for ' + folder;
+const FIRST = (folder) => 'Draft the launch post for ' + folder, SAID = '帮我看看港口的潮汐表，哪一天可以出海', ASKED = '潮汐表与出海日';
 // discovery refuses a /tmp/vs-* project dir and the e2e00000 id family (src/fixture-guard.js — a suite's throwaway
 // conversation is not one), and THIS suite must be discovered: the fake files its transcript as a conversation of
 // CONV/<folder> (a path that never exists — the test-record-clear-ui precedent) under its own non-fixture id, inside
@@ -98,7 +99,7 @@ if (!CHROME) skip('no chrome/chromium on this box — every leg needs one');
 else if (!dtachOk) skip('dtach is not installed — a local session cannot be created here');
 else await (async () => {
   const wt = path.join(ROOT, 'wt'), REG = path.join(ROOT, 'reg'), EMIT = path.join(ROOT, 'emit');
-  for (const d of [BIN, REG, EMIT, path.join(ROOT, 'aria'), path.join(ROOT, 'bravo'), path.join(ROOT, 'codex-room'), path.join(ROOT, 'control')]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [BIN, REG, EMIT, path.join(ROOT, 'aria'), path.join(ROOT, 'bravo'), path.join(ROOT, 'codex-room'), path.join(ROOT, 'control'), path.join(ROOT, 'asked'), path.join(ROOT, 'asked-off')]) fs.mkdirSync(d, { recursive: true });
   const hookLine = JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: '%s', hook_name: 'SessionStart' });
   const initLine = JSON.stringify({ type: 'system', subtype: 'init', session_id: '%s', cwd: '%s', model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] });
   const userLine = JSON.stringify({ type: 'user', cwd: '%s', sessionId: '%s', uuid: 'u0000000-0000-4000-8000-000000000001', timestamp: '2026-10-05T12:00:00.000Z', message: { role: 'user', content: 'Draft the launch post for %s' } });
@@ -108,12 +109,23 @@ else await (async () => {
   fs.writeFileSync(path.join(BIN, 'claude'), `#!/bin/sh
 SID="5e551000-0000-4000-8000-$(printf '%012d' $$)"
 case " $* " in *" --output-format "*) ;; *) exec sleep 600;; esac
+case "$PWD" in */asked*) exec '${process.execPath}' '${path.join(BIN, 'listens.cjs')}' "$SID";; esac
 F="$(basename "$PWD")"; P="$HOME/.claude/projects/$(printf '%s' "${CONV}/$F" | sed 's#[/._]#-#g')"; mkdir -p "$P"; T="$P/$SID.jsonl"
 printf '${userLine}\\n' "${CONV}/$F" "$SID" "$F" >> "$T"
 : > "${REG}/$SID"
 sleep 1; printf '${hookLine}\\n${initLine}\\n' "$SID" "$SID" "$PWD"
 while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"; cat "$f" >> "$T"; rm -f "$f"; done; sleep 0.2; done
 `, { mode: 0o755 });
+  // …in a room whose name begins with «asked» it listens: it answers what a person types, and what it is asked for a title, as the real 2.1.358 was measured to (each such ask is noted)
+  const ASKS = path.join(ROOT, 'asks'); fs.writeFileSync(ASKS, '');
+  fs.writeFileSync(path.join(BIN, 'listens.cjs'), `const fs = require('fs'), path = require('path'), SID = process.argv[2], F = path.basename(process.cwd()), CWD = ${JSON.stringify(CONV)} + '/' + F, dir = path.join(process.env.HOME, '.claude/projects', CWD.replace(/[/._]/g, '-')), T = path.join(dir, SID + '.jsonl');
+fs.mkdirSync(dir, { recursive: true }); const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n'), keep = (o) => fs.appendFileSync(T, JSON.stringify(o) + '\\n'), at = () => new Date().toISOString(); let b = '', n = 0;
+fs.writeFileSync(path.join(${JSON.stringify(REG)}, SID), ''); setTimeout(() => { out({ type: 'system', subtype: 'hook_started', session_id: SID, hook_name: 'SessionStart' }); out({ type: 'system', subtype: 'init', session_id: SID, cwd: process.cwd(), model: 'claude-fable-5', apiKeySource: 'none', tools: [], mcp_servers: [] }); }, 500);
+process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >= 0) { let m = null; try { m = JSON.parse(b.slice(0, i)); } catch { } b = b.slice(i + 1); if (!m) continue;
+  if (m.type === 'user') { n++; keep({ type: 'user', cwd: CWD, sessionId: SID, uuid: m.uuid || 'u' + n, timestamp: at(), message: m.message }); const a = { role: 'assistant', id: 'msg_' + n, model: 'claude-fable-5', content: [{ type: 'text', text: 'Here it is, ' + n + '.' }] }; out({ type: 'assistant', session_id: SID, message: a }); keep({ type: 'assistant', cwd: CWD, sessionId: SID, uuid: 'a' + n, timestamp: at(), message: a }); out({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: SID, uuid: 'r' + n }); out({ type: 'system', subtype: 'session_state_changed', state: 'idle', session_id: SID }); }
+  else if (m.type === 'control_request') { const q = m.request || {}; if (q.subtype !== 'generate_session_title') { out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } }); continue; }
+    fs.appendFileSync(${JSON.stringify(ASKS)}, JSON.stringify({ room: F, description: q.description, persist: q.persist }) + '\\n'); setTimeout(() => { out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { title: ${JSON.stringify(ASKED)} } } }); keep({ type: 'ai-title', aiTitle: ${JSON.stringify(ASKED)}, sessionId: SID }); }, 300); } } });
+`);
   // the fake codex: prints the very record a claude would (a harness without the record must never take it) and idles
   fs.writeFileSync(path.join(BIN, 'codex'), `#!/bin/sh\ncase " $* " in *" --version "*) echo 'codex-cli 0.0.0-fake'; exit 0;; esac\nprintf '%s\\n' '${JSON.stringify({ type: 'system', subtype: 'session_title_changed', title: TITLE, session_id: 'c0dex000-0000-4000-8000-000000000001' })}'\nexec sleep 600\n`, { mode: 0o755 });
   const emitTitle = (cliSid, title, n) => {
@@ -234,6 +246,19 @@ while :; do for f in "${EMIT}/$SID".*.json; do [ -f "$f" ] || continue; cat "$f"
   ok(!!cRow && cRow.v === null, 'its live row carries no cliTitle (its fake printed the record on stdout)', S(cRow));
   ok(cv.win !== null && !String(cv.win).startsWith(TITLE) && !String(cv.win).startsWith(TITLE2), 'its window title never reads a title', S(cv.win));
   ok(cv.cards.filter((n) => n === TITLE).length === 1, 'no other sidebar row reads the title (the codex row has none)', S(cv.cards));
+
+  console.log('\ng — a new chat is asked for its name, once (row B-333c)');
+  {
+    const asks = () => fs.readFileSync(ASKS, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), type = (sid, text) => ws.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text, msgId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }));
+    const book = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(wt, 'data', 'spend-budget.json'), 'utf8')).identities || {}).flat().filter((x) => x && x.reason === 'conversation-name').length; } catch { return null; } };
+    const D = await create('g', 'claude', path.join(ROOT, 'asked')); await open(D, 'claude', path.join(ROOT, 'asked')); await sleep(1500); type(D.sid, SAID);
+    const named = verdictOf(await until(async () => (await view(D)).cards.includes(ASKED), 20000)), g = await view(D); await until(async () => String((await view(D)).win || '').startsWith(ASKED), 8000); const g2 = await view(D);
+    ok(named && g.liveTitle === ASKED && String(g2.win || '').startsWith(ASKED), 'after its first answer the row and the window say the name that Claude gave it, in the person\'s own language', S([g, g2.win]));
+    ok(S(asks()) === S([{ room: 'asked', description: SAID, persist: true }]) && !g2.unknown, 'it was asked once, by the person\'s first words; nothing of it stands in the chat', S(asks()));
+    type(D.sid, 'and the day after?'); await until(() => ev(`return (bySid(${S(D.sid)})?.content?.innerText || '').includes('Here it is, 2.');`), 15000); await sleep(800); ok(asks().length === 1 && verdictOf(await until(() => book() === 1, 8000)), 'the next answer asks for none, and the ledger of turns nobody typed has one', S([asks().length, book()]));
+    await fetch(`http://127.0.0.1:${PORT}/api/settings`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${PORT}` }, body: S({ 'chat.askClaudeForName': false }) }); const E = await create('h', 'claude', path.join(ROOT, 'asked-off')); await open(E, 'claude', path.join(ROOT, 'asked-off')); await sleep(1500); type(E.sid, SAID);
+    await until(() => ev(`return (bySid(${S(E.sid)})?.content?.innerText || '').includes('Here it is, 1.');`), 15000); await sleep(1200); ok(asks().length === 1 && (await view(E)).liveTitle === null, 'with the switch off none is asked for', S([asks().length, (await view(E)).liveTitle]));
+  }
 
   console.log('\nc — the title persists');
   if (!ok(verdictOf(await boot()), 'reload: the app booted again')) return;

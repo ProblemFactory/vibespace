@@ -318,9 +318,9 @@ function create({ activeSessions, buffersDir, ops, patchMeta, broadcast = () => 
     s._letGoThreads = require('./boot-restore.js').letGoThreadsOf(unspoken && list.length ? [...list.slice(0, -1), was, list[list.length - 1]] : [...list, was]);
     if (!unspoken || !list.length) { s._letGoAt = now(); s._letGoOlder = n.older; }
     s._begunId = null; s._nextWaits = false;
-    s.name = plainName(id); s._nameExplicit = false;
+    s.name = plainName(id); s._nameExplicit = false; const nameAsk = require('./name-ask.js').current()?.anew(s) || null;   // (row B-333c: a name of its own is asked for the next one too)
     n.left = true;
-    if (!ending) keepMeta(id, s, { claudeSessionId: null, backendSessionId: null, ...patch, ...(noted ? { startAs: noted } : {}), ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), ...(unspoken ? ops.ticksOf(s) : {}), name: s.name, nameExplicit: false, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
+    if (!ending) keepMeta(id, s, { claudeSessionId: null, backendSessionId: null, ...patch, ...(noted ? { startAs: noted } : {}), ...((unspoken && !paid) || !s._picks ? {} : { picks: s._picks, savedAtStart: s._savedAtStart || null }), ...(unspoken ? ops.ticksOf(s) : {}), name: s.name, nameExplicit: false, nameAsk, letGoThreads: s._letGoThreads, letGoAt: s._letGoAt, letGoOlder: s._letGoOlder, begunId: null, nextWaits: false, nobody: n });
     log.log(`[standing] ${id}: ${ending ? 'the window ends' : 'its program went on'}: conversation ${was} is let go`);
   }
   /** what a start call told on the two facts alone moved, taken back: that conversation is not this window's */

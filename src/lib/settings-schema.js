@@ -485,6 +485,13 @@ const SETTINGS_SCHEMA = {
     description: t('Claude\'s answers appear while they are written, no longer a paragraph at a time. Costs no usage. Holds from a chat\'s next start. Not for chats on a paired computer yet, nor with an earlier Claude Code that cannot do this.'),
     category: t('Chat'), liveApply: true,
   },
+  // row B-333c (主开发 r20089): read by the hub alone, live, at the moment it would ask (src/server/name-ask.js)
+  'chat.askClaudeForName': {
+    type: 'boolean', default: true,
+    label: t('Let Claude name new chats'),
+    description: t('After its first answer, Claude is asked once for a short name for the chat. This is one small request on the account the chat runs on. A name you give yourself always stands.'),
+    category: t('Chat'), liveApply: true,
+  },
   'chat.showHookCards': {
     type: 'boolean', default: true,
     label: t('Show hook cards in chat'),
