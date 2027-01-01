@@ -450,7 +450,7 @@ let cliBase = D.base;
   ok((routesText.match(/const e = exitCallerOr401\(req, res\); if \(!e\) return;/g) || []).length === 6 && /app\.get\('\/api\/agent\/remote\/audit', \(req, res\) => \{\n  const e = agentOr401\(req, res\);/.test(routesText),
     '⑨ the six exit verbs take the job caller; the remote audit read keeps the conversation-only door');
   const serverText = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8');
-  ok(serverText.includes('try { exitProxy.onJobEnd(job.id); } catch { }') && (serverText.match(/getJobs: \(\) => \{ try \{ return jobsWiring\.getJobs\(\); \} catch \{ return null; \} \}/g) || []).length === 1 && serverText.includes('jobs: () => { try { return jobsWiring.getJobs(); } catch { return null; } },'),
+  ok(serverText.includes('try { exitProxy.onJobEnd(job.id); } catch { }') && (serverText.match(/getJobs: \(\) => \{ try \{ return jobsWiring\.getJobs\(\); \} catch \{ return null; \} \}/g) || []).length === 2 /* the exit's door, and the channels' wiring for when a conversation goes on (row B-5418) */ && serverText.includes('jobs: () => { try { return jobsWiring.getJobs(); } catch { return null; } },'),
     '⑨ server.js wires the engine into the door and the manager, and a job run\'s end into onJobEnd');
 }
 {

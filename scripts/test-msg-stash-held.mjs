@@ -327,7 +327,7 @@ console.log('§6 the round wozyl97qk: the stop while held (the truth), the reser
   // THE PRODUCTION OBJECT (round wozyl97qk L3): server.js hands the ONE deliver to the channels wiring, which hands it to the engine and so to
   // channels-outbound (stashTornAt, onStashLift, stashPeek are asked of it) — a facade that dropped a name would go red here
   const sv = fs.readFileSync(path.join(REPO, 'server.js'), 'utf8'), cw = fs.readFileSync(path.join(REPO, 'src/server/channels-wiring.js'), 'utf8'), ce = fs.readFileSync(path.join(REPO, 'src/server/channels-engine.js'), 'utf8');
-  const wiringCall = sv.slice(sv.indexOf("require('./src/server/channels-wiring.js').create({"), sv.indexOf("require('./src/server/channels-wiring.js').create({") + 1200);
+  const wiringCall = sv.slice(sv.indexOf("require('./src/server/channels-wiring.js').create({"), sv.indexOf("require('./src/server/channels-wiring.js').create({") + 1400);
   ok(/\n\s*deliver, serverSetting,/.test(wiringCall) && /const channels = createEngine\(\{[^\n]*\bdeliver\b/.test(cw) && /Object\.assign\(engineCtx, ChannelsOutbound\.create\(engineCtx\)\)/.test(ce),
     'PRODUCTION: server.js passes the one deliver object to the channels wiring → the engine → channels-outbound (no facade picking names)');
 }

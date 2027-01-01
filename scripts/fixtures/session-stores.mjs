@@ -76,6 +76,8 @@ export const STORES = [
   ['src/server/codex-here.js', 'ROOTS FOLLOWED', 'window', "a Codex terminal of this computer: its wrapper as that noted itself, and the bells that ask which conversation its program has in front: they go with the window, whichever that is (row B-9a0f)"],
   ['src/server/team-said.js', 'folds', 'chat', "what was said in the chat, folded from its list: made anew where the list is another one, or holds another number of cards"],
   ['src/server/team-said.js', 'due', 'window', "a new word of the window's chat is told to the pages in a moment: which conversation it is of is asked as it is told"],
+  ['src/server/marked-midway.js', 'last', 'turn', "the newest text of the turn that runs in a chat, which may yet be its last: it names that turn, and is none of another"],
+  ['src/server/marked-midway.js', 'done spoke', 'window', "which cards of the window were said to the person for its agent, and when: no card is said twice, and not too many of them, whichever conversation it shows"],
   ['src/server/steps-behind.js', 'out', 'chat', "a chat's steps: the look through its file that its pages wait for; a clear is a newer word, and the look's is not told behind it"],
   ['src/server/short-load.js', 'whole', 'chat', "a chat's history: its newest part alone was no list, and its next load is a whole one, which ends that"],
   ['src/server/short-load.js', 'long', 'chat', "a chat's history: the helpers that ran above its newest part, and while one of them runs its next load is a whole one"],
