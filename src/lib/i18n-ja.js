@@ -5239,6 +5239,7 @@ export default {
   "Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again": "再送信しましたが、添付していた画像 {n} 枚は送られていません。画像はもう保存されていないので、もう一度添付してください",
   "No answer yet — nothing is known to have happened; press again": "まだ応答がありません — 実行されたかは不明です。もう一度押してください",
   "Only a press on this page can do that": "このページでの操作でのみ実行できます",
+  "That is longer than there is room for: at most {n} characters. Nothing was changed.": "長すぎます：{n} 文字までです。何も変更していません。",
   "Already on its way — wait for its answer": "処理中です — 結果をお待ちください",
   "The words already went — it was sent again": "文字はすでに送られています — 再送信済みです",
   "It was removed": "削除済みです",

@@ -340,6 +340,7 @@
   "/api/teams/:id/tasks/:task",
   "/api/teams/:id/picture",
   "/api/teams/:id/said",
+  "/api/teams/:id/intro",
   "/api/teams/:id/told",
   "/api/teams/:id/uses",
   "/api/teams/leaders",

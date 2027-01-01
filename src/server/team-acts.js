@@ -418,7 +418,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
   }
   const said1 = (keys, out, wake) => { const row = (k, r) => ({ key: k, name: belt(nameNow(k) || k, 80), ...(r.woke ? { woke: true } : {}), ...(r.untold ? { untold: r.untold } : {}) }), its = out.map((r, i) => row(keys[i], r)); return its.every((x) => x.untold) ? no('not_sent', its[0].untold) : { ok: true, to: its, ...(wake ? { wake: true } : {}) }; };
   /** A WORD FOR ONESELF (src/server/team-tasks.js note): `show` has it until it is done */
-  async function note({ text = '', done = null } = {}, caller) { const w = where(caller); if (!w.ok) return w; const T = work(); if (!T) return noTasks(); const r = await T.note(w.T, w.me, { text, done }); return r.ok ? { ...r, notes: notesSaid(r.notes), ...(text ? { kept: true } : done !== null ? { done: String(done) } : {}) } : r; }
+  async function noteDown({ text = '', done = null } = {}, caller) { const w = where(caller); if (!w.ok) return w; const T = work(); if (!T) return noTasks(); const r = await T.note(w.T, w.me, { text, done }); return r.ok ? { ...r, notes: notesSaid(r.notes), ...(text ? { kept: true } : done !== null ? { done: String(done) } : {}) } : r; }
   const notesSaid = (l) => l.map((x) => ({ n: x.n, text: block(x.text), at: new Date(x.at).toISOString() }));
   /** WHO MAY DO WHAT: to a member, under a label, or in the team as a whole → each act with who has it, and by what */
   function who({ on = '' } = {}, caller) {
@@ -647,7 +647,7 @@ function create({ tasks, verbs, sessions, keyOf, agentFacts, realpath, fence = a
     return { mode: to.mode, ...((toolAllowlistCaps(agent) || {}).kind === 'sandbox' ? { pick: to.pick || null } : {}) };
   }
 
-  return { nameOf: nameNow, say: say1, note, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
+  return { nameOf: nameNow, say: say1, note: noteDown, who, 'take-in': takeIn, label, move, labels, values, follow: (T = null) => values.follow(T), show, open, set, stop: byRight('end', stop), hold: byRight('end', held.hold, { why: false } /* (its `why` is a field of the hold itself) */), holdEnded: held.ended, holdRunsOn: held.runsOn, resume: byRight('end', resume), archive: byRight('end', archive), task, 'hand-in': handIn, why, report, answer, pass, allow, deny, history, uses, mayAsk, lets, room, spent: sums.spent, give, take, sharesFollow, told, atStart, narrowed, wider, beside, tighten, picked, stepsNow, taken: (T) => { const tk = tasks(), raw = tk.get(T); return taken({ T, raw, here: Array.isArray(raw.sessions) ? raw.sessions : [] }); } };
 }
 
 /** WHAT IS KNOWN OF AN AGENT PROGRAM, as the limits ask it → (agent) => { chat, model, rows, takesOf(model), fixedOf(model), accountId, accountType(id): awaited, isPool(id) } | null: no such program. `defaults(agent)`: what an opening

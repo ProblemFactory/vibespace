@@ -5239,6 +5239,7 @@ export default {
   "Sent again, but without {n} picture(s) it carried: they are no longer kept. Attach them again": "已重新发送，但它带的 {n} 张图片没有一起发送：已经不再保留，请重新附上",
   "No answer yet — nothing is known to have happened; press again": "还没有回应 —— 不知道是否已执行；请再按一次",
   "Only a press on this page can do that": "只有在这个页面上按下才能执行",
+  "That is longer than there is room for: at most {n} characters. Nothing was changed.": "太长了：最多 {n} 个字符。什么都没有改。",
   "Already on its way — wait for its answer": "已在处理中 —— 请等待结果",
   "The words already went — it was sent again": "文字已经发出 —— 它已被重新发送",
   "It was removed": "它已被移除",

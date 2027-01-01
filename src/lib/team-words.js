@@ -50,6 +50,7 @@ const NO = {
   not_shared: () => t('That lets many chats in at once. It is changed where you gave it.'),
   list_full: () => t('This team keeps as many things from its members as its record can hold. Let one of them have something again first.'),
   vault_locked: () => t('The vault is locked. Unlock it first.'),
+  text_too_long: (r) => t('That is longer than there is room for: at most {n} characters. Nothing was changed.', { n: r.most || '' }),
   not_written: () => t('It could not be saved, so nothing was changed. Try again.'),
   TASK_GROUPS_UNREAD: () => t('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.'),
   // its tasks (src/team-task-book.js, src/server/team-tasks.js): what the person's own presses can meet
