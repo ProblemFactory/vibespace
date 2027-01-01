@@ -1911,7 +1911,7 @@ class ChatView {
       if (backendSessionId) {
         const askedWith = this._residentMark || null, inList = host || askedWith ? null : this._inList || null, copies = this._copyRedraws || 0;   // E8 (b) (主开发 r12646 / r12649): the mark this ask goes out with — its answer is acted on only while the view still holds it (B-1309 step A: nor of a copy that moved since)
         fetch(`/api/session-messages?backend=${encodeURIComponent(backend)}&backendSessionId=${encodeURIComponent(backendSessionId)}&cwd=${encodeURIComponent(cwd)}${host || !this._readOnly ? `&webuiId=${encodeURIComponent(this.sessionId || '')}` : ''}&turnmap=1${host ? `&host=${encodeURIComponent(host)}` : ''}${!host && !this._readOnly ? `&historyFloor=${HISTORY_FLOOR}` : ''}${this._ofAgent ? '&by=agent' : ''}${askedWith ? this._gapSidQ() : inList ? `&in=${encodeURIComponent(inList)}` : ''}`, askInit({ byItself: asksByItself(this.winInfo, this.app) }))   // a view's one turn-map ask carries its list's mark, and its window's id
-          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved' && inList) { if (inList === this._inList) this._listChanged({ epoch: 'in', at: inList }); return; } if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
+          .then(r => r.json()).then(d => { if (askedWith !== (this._residentMark || null) || copies !== (this._copyRedraws || 0)) return; if (d && d.refused === 'resident-moved' && inList) { if (inList === this._inList) this._listChanged({ epoch: 'in', at: inList }); return; } if (d && d.refused === 'resident-moved') { this._residentMoved(askedWith); return; } if (askedWith && d && Array.isArray(d.turns) && !d.notLoaded) this._residentAnswered(); this._cutAtFork(backendSessionId, d); if (d.turns?.length && !d.notLoaded) this._chatMinimap.render(d.turns); }).catch(() => {});   // …no minimap drawn from another read: the view is drawn again from the read that stands   // row B-422c: never a minimap of a history the reader refused
       }
     }
     // Huge (elided) session? Switch the minimap to whole-conversation view up
@@ -3912,6 +3912,7 @@ class ChatView {
     // the bound): no page of another list is drawn here, the view is drawn again (the re-anchor), said once
     if (data && data.refused === 'resident-moved' && inList && !otherList) throw (inList === this._inList ? this._listChanged({ epoch: 'in', at: inList }) : Object.assign(new Error(t('Couldn\'t load that part of the conversation')), { code: 'resident-moved' }));   // another list answers for this conversation now (its program ended, another page loaded it): drawn anew at its place
     if (data && data.refused === 'resident-moved') { this._residentMoved(askedWith); throw Object.assign(new Error(t('This window lost its place in the history, so it is drawn again from the newest messages.')), { code: 'resident-moved' }); }
+    this._cutAtFork(backendSessionId, data, offset, totalAsked);
     const known = !otherList && !!data?.historyFloor && this._floorRaise(data.historyFloor, redraws0);
     if (data && data.refused === HISTORY_FLOOR) throw floorRefusal(data, known);   // by its name, never an empty page: that is «No earlier messages»
     if (floor0 && !otherList && !data?.historyFloor && floor0 === this._historyFloor) throw this._listChanged(floor0);   // it left under a floor, and this answer knows of none: another list's
@@ -3919,6 +3920,16 @@ class ChatView {
     // B-437e: a card counted while this page was on its way is past the total it was cut at: that total never takes it back (the window would pass for the end)
     if (applyTotal && gen === this._windowGen && typeof data.total === 'number') this._total = this._total > totalAsked ? Math.max(this._total, data.total) : data.total; // of the list its places were counted in (B-1309 step A: one drawn anew meanwhile has its own) (a tail fetch applies its own once its slab is the view — r4)
     return { ...data, messages: data.messages || [], at: Number.isInteger(data.first) ? data.first : offset };   // `first`: the hub says it where its list begins later than position 0 (src/transcript-service.js floorSaid)
+  }
+
+  /** A FORK FROM ONE MESSAGE SHOWS NOTHING BEHIND THAT MESSAGE. Until its first word gave it an id of its own, its older pages and its strip are read out of the conversation it was forked from, which goes on: with that one's length the window led down again into messages that the fork does not have. `_forkPoint` = { of: that conversation,
+   *  total: how many of its messages the fork has, line: the last line of its file that they come from (-1: not known), ts: the last one's time }, by the page that it was opened with (session-lifecycle.js). A page of that conversation ends there, and so does the strip; once the fork has its own id, nothing of this holds */
+  _cutAtFork(of, data, offset = 0, totalNow = 0) {
+    const point = this._forkPoint; if (!point || point.of !== of || !data) return;
+    if (Array.isArray(data.messages)) data.messages = data.messages.slice(0, Math.max(0, point.total - (Number.isInteger(data.first) ? data.first : Number(offset) || 0)));
+    if (typeof data.total === 'number') data.total = Math.max(point.total, totalNow);   // (never less than the window has: a word that was typed here is counted already)
+    if (Array.isArray(data.turns)) data.turns = data.turns.filter((x) => !(Number(x.startIdx) >= point.total));
+    if (Array.isArray(data.fullTurns) && point.line >= 0) { data.fullTurns = data.fullTurns.filter((x) => !(Number(x.line) > point.line)); if (point.ts) data.lastTs = Math.min(Number(data.lastTs) || Infinity, point.ts); }   // (the strip of a long one, by the lines of its file)
   }
 
   // ── History-load transition + failure surface ──
@@ -5560,7 +5571,7 @@ class ChatView {
       // A FAILED probe must not latch: _gapMinimapActive stays false, so the
       // next caller re-probes instead of leaving a huge session without its
       // whole-conversation minimap + seek sentinel forever.
-      const data = r.ok ? r.data : null;
+      const data = r.ok ? r.data : null; if (data && this._forkPoint) this._cutAtFork(this._getSessionIds().backendSessionId, data);
       // E1 (r7081): a FAILED probe latches its CAUSE (a code word) — the wheel at the top then draws the retry row with it, never
       // «No earlier messages»; an answered probe (a gap or none) clears it
       if (r.ok || !again) this._gapProbeFailed = r.ok ? null : { code: r.code || null };
