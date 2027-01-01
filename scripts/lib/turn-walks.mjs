@@ -14,7 +14,7 @@
 export const ACTS = Object.freeze({
   reads: 'the hub reads `records` of the program\'s stream',
   hubGoes: 'the hub goes; `stopped`: in order, else killed',
-  hubIsBack: 'another hub stands over the same folder and looks for the conversation: `program` is works · rests · gone · unasked (its machine does not answer), `missed` what the program wrote meanwhile',
+  hubIsBack: 'another hub stands over the same folder and looks for the conversation: `program` is works · rests · gone · unasked (its machine does not answer) · unsaid (it is there, and neither it nor its wrapper has said yet whether a turn runs), `missed` what the program wrote meanwhile',
   programGoes: 'the program ends by itself, and the hub sees it',
   linkBreaks: 'the bridge to the program breaks, the program lives on',
   linkIsBack: '…and is there again; `missed`: what it wrote meanwhile',
@@ -68,6 +68,9 @@ const gone = (name, stopped = false) => ['unknown', name, () => ['hubGoes', { st
 export const WAYS = Object.freeze([
   // the hub starts again while it works
   { id: 'hub-killed-works-on', name: 'the hub is killed, its program works on and ends its turn', left: false, steps: [...BEGUN, gone('the hub is killed'), back('step', 'another hub finds it at work', 'works'), ON, DONE, gone('…and is killed once more'), back('rests', 'the next one finds it at rest', 'rests')] },
+  // …and nobody can say at the next start whether it works: no turn of it is over by that
+  { id: 'hub-killed-unsaid', name: 'the hub is killed, and at the next start nobody says whether its turn runs; it works on and ends it', left: false, steps: [...BEGUN, gone('the hub is killed'), back('unknown', 'another hub finds it, and nobody says whether it works', 'unsaid'), ON, DONE, gone('…and is killed once more'), back('rests', 'the next one finds it at rest', 'rests')] },
+  { id: 'hub-killed-unsaid-then-killed', name: 'the same, and its program is killed before anybody has said it', left: false, steps: [...BEGUN, gone('the hub is killed'), back('unknown', 'another hub finds it, and nobody says whether it works', 'unsaid'), ['gone', 'its program is killed', () => ['programGoes', {}]]] },
   // …and its turn ends just then
   { id: 'hub-stopped-ends-meanwhile', name: 'the hub is stopped, and its turn ends before another one stands', left: false, steps: [...BEGUN, gone('the hub is stopped', true), back('rests', 'another hub finds it at rest', 'rests', (p) => [...p.stepEnds(), ...p.says('It is dry.'), ...p.ends()])] },
   { id: 'over-then-both-go', name: 'its turn is over, then the hub and the program go', left: false, steps: [...BEGUN, ON, DONE, gone('the hub is killed'), back('gone', 'another hub finds no program', 'gone')] },

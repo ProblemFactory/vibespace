@@ -30,6 +30,7 @@ const fs = require('fs');
 const path = require('path');
 const L = require('../turn-lines.js');
 const { turnOf, turnKnown } = require('./turn-facts.js');
+const { readWhole } = require('../read-exact.js');
 
 const CAUSES_MAX = 30, HELPERS_MAX = 300, PLACES_MAX = 60, CAUSE_KEEP_MS = 24 * 3600e3, HEAD = 160, LONG = 40, JOIN_MS = 10e3;   // JOIN_MS: a post that did not go is known by then
 const GOAL_DOOR = 'set-goal', REVIEW_DOOR = 'review-start';   // the ids of the two doors that ask for a turn and send no message (src/ws-handler.js)
@@ -47,6 +48,8 @@ const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const REMINDER = 'stop-nudge', RUNS_ALONE = /^\/(?:compact|review)\b/;   // VibeSpace's own reminder turn · the commands of a Codex chat that are a turn with no message in it
 /** does a goal run there, so that its program begins turns of its own? */
 const goalRuns = (s) => !!s._goal && /^(?:active)?$/i.test(s._goalStatus || '');
+/** has its program, or its wrapper, said since the hub began whether a turn runs there? A start puts «none» down before anybody has spoken, and that is no word of theirs */
+const spoke = (s) => s._turnStateSeen === true || s._turnTold === true, runsThere = (s) => turnOf(s) !== 'idle';
 const sidOf = (s) => (s && (s.claudeSessionId || s.backendSessionId)) || null;
 
 /**
@@ -265,6 +268,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
       if (!session) return; went.set(session, itself); if (takenUp.get(sidOf(session)) === session) takenUp.delete(sidOf(session));
       const m = mem.get(session); if (!m) return; const b = m.before; m.before = null;
       if (m.open) return close(session, m, 'cut', null, itself && !m.open.term);
+      if (b && !b.ran && !runsThere(session)) { m.before = b; return overUnseen(m); }   // (nobody ever said whether it still ran: that it was cut is not known)
       if (b) { put(L.endLine({ t: b.t, at: now(), end: 'cut', left: itself })); if (itself) note(b.sid, { at: b.at, till: now() }); }
     } catch (e) { fault(e); }
   }
@@ -283,7 +287,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
         try {
           let rest = Buffer.alloc(0);
           for (let at = (await fh.stat()).size; at > 0 && on;) {
-            const n = Math.min(TAIL, at), b = Buffer.allocUnsafe(n); at -= n; if ((await fh.read(b, 0, n, at)).bytesRead !== n) throw Object.assign(new Error('the turn log was not read whole'), { code: 'ESHORT' }); bytes += n;
+            const n = Math.min(TAIL, at), b = Buffer.allocUnsafe(n); at -= n; await readWhole(fh, b, 0, n, at, 'the turn log'); bytes += n;
             const all = rest.length ? Buffer.concat([b, rest]) : b, nl = at > 0 ? all.indexOf(10) : -1; if (at > 0 && nl < 0) { rest = all; continue; } rest = at > 0 ? Buffer.from(all.subarray(0, nl)) : Buffer.alloc(0);
             const lines = all.toString('utf8', nl + 1).split('\n'); for (let i = lines.length - 1; i >= 0 && on; i--) if (lines[i]) on = B.take(lines[i]);
           }
@@ -299,7 +303,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
     const x = r.open.get(String(sid)); if (!x || (!session && takenUp.has(String(sid)))) return; r.open.delete(String(sid)); const say = (more) => put(L.endLine({ t: x.t, at: now(), seen: Math.max(x.at, r.seen), ...more }));
     if (firstHere.has(x.sid)) return say({ end: 'done', unseen: true });
     if (session && went.has(session)) { if (!went.get(session)) return say({ end: 'cut' }); session = null; }   // (it went before this was asked)
-    if (session && turnOf(session) !== 'idle') { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one)
+    if (session && (runsThere(session) || !spoke(session))) { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen), ran: runsThere(session) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one. `ran`: that it runs is known; where nobody has said so yet it may, and its own end, or its next turn, tells)
     if (session) return say({ end: 'done', unseen: true });
     if (r.settles) { say({ end: 'cut', left: true }); note(x.sid, { at: x.at, till: now() }); }
   }).catch(fault); };
