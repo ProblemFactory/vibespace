@@ -250,7 +250,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
       const meanwhile = !!session && HEARD.meanwhile.has(session), m = session && (meanwhile ? memOf(session) : mem.get(session)), own = Number.isFinite(at) ? at : null; if (!m) return;
       if (m.open) { if (!turn || !m.open.turn || String(turn) === m.open.turn) close(session, m, end, own); return; }
       if (m.before) { put(L.endLine({ t: m.before.t, at: now(), end })); m.before = null; return; }   // (it ran on over a start of the hub. By the hub's clock: behind the gap, where no request is counted for it)
-      if (meanwhile && !m.last && !m.over) m.over = end;   // (the first end that is heard of what was said while no hub ran: that of the turn that ran as the hub before went, told by `settle`)
+      if (meanwhile && !m.last && !m.over) m.over = { end, at: own };   // (the first end that is heard of what was said while no hub ran: that of the turn that ran as the hub before went, told by `settle`)
       const t = own === null ? here(m) : own;
       if (m.last && m.last.term && m.last.said && t > m.last.at) { m.last.at = t; put(L.endLine({ t: m.last.t, at: t, end })); }   // a terminal's stop hook held it back once: it ended now
     } catch (e) { fault(e); }
@@ -305,7 +305,7 @@ function create({ dir, placeOf = PLACE_OF, taskOf = () => null, sameTeam = () =>
   const settle = (sid, session) => { if (sid) reading = looked().then((r) => (session ? HEARD.onceHeard(session, () => judge(r, sid, session)) : judge(r, sid, null))).catch(fault); };
   function judge(r, sid, session) {
     const x = r.open.get(String(sid)); if (!x || (!session && takenUp.has(String(sid)))) return; r.open.delete(String(sid)); const say = (more) => put(L.endLine({ t: x.t, at: now(), seen: Math.max(x.at, r.seen), ...more }));
-    if (session && memOf(session).over) return say({ end: memOf(session).over });   // (its program said how, and this hub has heard it)
+    const o = session && memOf(session).over; if (o) return say({ end: o.end, ...(o.at === null ? {} : { seen: Math.max(x.at, Math.min(o.at, now())) }) });   // (its program said how, and when: till then it ran, and this hub has heard it)
     if (firstHere.has(x.sid)) return say({ end: 'done', unseen: true });
     if (session && went.has(session)) { const other = [...(takenUp.get(String(sid)) || [])].at(-1); if (!other && !went.get(session)) return say({ end: 'cut' }); session = other || null; }   // (it went before this was asked)
     if (session && (runsThere(session) || !spoke(session))) { memOf(session).before = { t: x.t, sid: x.sid, at: x.at, seen: Math.max(x.at, r.seen), ran: runsThere(session) }; return put(x, '', now()); }   // (said anew: the next hub finds it among the lines of this one. `ran`: that it runs is known; where nobody has said so yet it may, and its own end, or its next turn, tells)
