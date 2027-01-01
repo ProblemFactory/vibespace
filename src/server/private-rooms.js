@@ -11,7 +11,7 @@
  * READ BY WHOM. The person, by its group (`read`). And the team's own conversations (`pageFor`): the lead each of them, a member its own, which is the message groups' word (src/server/groups-engine.js roomsFor), asked again when the page is read, for a chat's record takes a while.
  * WHAT CANNOT BE READ IS SAID (`unread`): 'machine' = the machine it is on does not answer, 'not-looked' = nobody pressed and that machine's Hub automation holds such looks back (row B-0577), 'no-file' = its record is not there any more, 'unreadable'. What else is at hand, a copy that may be old among it, is shown beside it.
  * WHAT THE PERSON WRITES THERE (`say`) IS TYPED IN THE CHAT ITSELF, so it is the same whether it was written here or there: the one way a person's words go in (src/server/user-input.js), by that chat's own Enter. Whoever is stopped is started first, by the road
- * of a reply in For you: what its team lets be started is asked there and nowhere else. Where nothing was typed it is said why, and the words stay with the page.
+ * of a reply in For you: what its team lets be started is asked there and nowhere else. Whoever is being stopped at that moment is waited for, and then started. Where nothing was typed it is said why, and the words stay with the page.
  */
 const ROOM = require('../private-room.js');
 const SAID = require('../talk-said.js');
@@ -32,16 +32,19 @@ const PIECE = 400;             // cards of a list asked for at a time
 const FOLD_PIECE = 4000;       // cards folded at a time for what stands above a chat's running fold: some ms, and the loop has its turn between two of them
 const PIECES_MAX = 8;          // …and as many times for one page: a chat in which the person typed nothing for long is no reason to read all of it at once. The page says that there is more
 
+const END_WAIT = 20_000;       // ms that a word waits for the end of the one it is for: a slow machine takes some seconds for it
+const AFTER_END = 250;         // …and then as long for what that end was for to be written down (an archive's mark, a start under another account)
+
 const i18nKey = (s) => s;      // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
 const NOT_STARTED = i18nKey('{name} was not started, so nothing was sent.'), NOT_STARTED_FOR = i18nKey('{name} was not started, so nothing was sent: {why}');
-const IN_TERMINAL = i18nKey('{name} runs in a terminal: write to it there. Nothing was sent.'), ON_ITS_WAY = i18nKey('This is being sent already.');
+const IN_TERMINAL = i18nKey('{name} runs in a terminal: write to it there. Nothing was sent.'), ON_ITS_WAY = i18nKey('This is being sent already.'), STILL_ENDS = i18nKey('{name} is still being stopped. Nothing was sent.');
 /** a read that brought nothing: did nobody look, or could it not be read? */
 const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_LOOKED || y.hostFetchCause === NOT_LOOKED)) ? NOT_LOOKED : 'unreadable');
 const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
 
 /** `aloneAt(ref)` → { id, backend, member, name, spans: [[from, to], …], archived, ended: the conversation is put away, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
  *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you · `seen(group)`: the person has seen what stands there: who writes there has */
-function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, seen = () => {}, leftOpen = (cid) => require('./turn-log.js').leftOpen(cid), textMax = 16 * 1024, warn = () => {}, now = () => Date.now() } = {}) {
+function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, seen = () => {}, leftOpen = (cid) => require('./turn-log.js').leftOpen(cid), textMax = 16 * 1024, warn = () => {}, now = () => Date.now(), sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }) } = {}) {
   // (by the id it may be called by: a copy that has no conversation of its own yet still shows its source's, and is not that one)
   const theirs = (backend, cid) => [...sessions()].filter(([, s]) => s && !s.isTmuxView && (s.backend || 'claude') === backend && addressableId(s) === cid), liveOf = (backend, cid) => (theirs(backend, cid)[0] || [])[1] || null;
   const failed = (cid, e) => { warn(`[private-room] what was said in ${String(cid).slice(0, 8)} could not be read (${(e && (e.code || e.name)) || 'an error'})`); return { turns: [], first: Infinity, floor: -Infinity, unread: 'unreadable' }; };
@@ -205,7 +208,14 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   async function say({ group, text, pictures = [], by = null, msgId = null } = {}) {
     const room = aloneAt(group), words = typeof text === 'string' ? text.trim() : '', it = room && `${room.id}|${words}|${pictures.length}`; if (!room) return null;
     if (!words && !pictures.length) return no('bad-request', 'there is nothing to send'); if (room.archived || room.ended) return no('archived', 'it is archived: nothing was sent'); if (going.has(it)) return no('on-its-way', 'this is being sent already', { key: ON_ITS_WAY });
-    going.add(it); try { return await typed(room, words, by, { pictures, msgId }); } finally { going.delete(it); }
+    going.add(it); try { const is = await ended(room, group); if (is === STILL_ENDS) return no('still-ending', 'it is still being stopped: nothing was sent', { key: STILL_ENDS, params: { name: room.name } }); return !is ? no('archived', 'it is archived: nothing was sent') : await typed(is, words, by, { pictures, msgId }); } finally { going.delete(it); }
+  }
+  /** IT IS BEING STOPPED AT THIS MOMENT (`_ending`, the promise of that end): a word for it waits until that is over and then starts it, as one written a second later does. What the end was for is asked again behind it: put away meanwhile, it is not started.
+   *  One that is being moved to another account is left to its own refusal. → the room as it is then | null: put away | STILL_ENDS: no end within END_WAIT */
+  async function ended(room, group) {
+    const ends = () => (theirs(room.backend, room.member).find(([, x]) => x._ending && !x._moveHold) || [])[1]; let s = ends(); if (!s) return room;
+    const most = sleep(END_WAIT).then(() => STILL_ENDS); for (; s; s = ends()) { if (await Promise.race([Promise.resolve(s._ending).then(() => null, () => null), most]) === STILL_ENDS) return STILL_ENDS; await sleep(AFTER_END); }
+    const is = aloneAt(group); return is && !is.archived && !is.ended ? is : null;
   }
   async function typed(room, words, by, { pictures = [], msgId: given = null } = {}) {
     const sendUserInput = typeIn(), its = theirs(room.backend, room.member); if (typeof sendUserInput !== 'function') return no('not-ready', 'this server is still starting: nothing was sent, try again in a moment');

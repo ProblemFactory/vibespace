@@ -20941,6 +20941,7 @@ export default {
   "{name} was not started, so nothing was sent: {why}": "{name} 没有启动，所以什么都没发出去：{why}",
   "{name} runs in a terminal: write to it there. Nothing was sent.": "{name} 开在终端里，要在那里跟它说。没有发送。",
   "This is being sent already.": "这条正在发送。",
+  "{name} is still being stopped. Nothing was sent.": "{name} 还在停止中，什么都没有发送。",
   "{name} runs again, but your message has not reached it: it reads it on its next turn.": "{name} 又跑起来了，但你的消息没有送到：它下一轮会读到。",
   "{name} runs again, but your message has not reached it ({why}): it reads it on its next turn.": "{name} 又跑起来了，但你的消息没有送到（{why}）：它下一轮会读到。",
   "What its lead may do without asking is not known now.": "它的组长现在不问就能做到哪一步，还不清楚。",

@@ -20940,6 +20940,7 @@ export default {
   "{name} was not started, so nothing was sent: {why}": "{name} は起動されなかったため、何も送信されていません：{why}",
   "{name} runs in a terminal: write to it there. Nothing was sent.": "{name} はターミナルで動いています。そちらで入力してください。何も送信されていません。",
   "This is being sent already.": "これは送信中です。",
+  "{name} is still being stopped. Nothing was sent.": "{name} はまだ停止処理中です。何も送信していません。",
   "{name} runs again, but your message has not reached it: it reads it on its next turn.": "{name} は再び動いていますが、メッセージは届いていません。次のターンで読みます。",
   "{name} runs again, but your message has not reached it ({why}): it reads it on its next turn.": "{name} は再び動いていますが、メッセージは届いていません（{why}）。次のターンで読みます。",
   "What its lead may do without asking is not known now.": "リーダーが確認なしで行える範囲が、今は分かりません。",
