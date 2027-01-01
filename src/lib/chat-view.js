@@ -10434,9 +10434,9 @@ class ChatView {
 
   /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · 'none': neither has it · false: its own history. Of none of them is a model, a mode or an outbox known */
   _ownCopyIs(v) {
-    const now = v || false; if (now === (this._ownCopy || false)) return; this._ownCopy = now; if (now !== 'none') { this._noneLine?.remove(); this._noneLine = null; }
+    const now = v || false, was = this._ownCopy || false; if (now === was) return; this._ownCopy = now; if (now !== 'none') { this._noneLine?.remove(); this._noneLine = null; }
     if (this._statusBar?.element) this._statusBar.element.style.display = now ? 'none' : '';
-    if (this._resumeBar && this._readOnly) { this._resumeBar.remove(); this._resumeBar = null; this._showResumeBar(); }
+    if (this._readOnly && (this._resumeBar || was === 'none')) { this._resumeBar?.remove(); this._resumeBar = null; this._showResumeBar(); }   // (of 'none' nothing stands under the window: what comes after it is drawn there again)
   }
 
   _showResumeBar() {
