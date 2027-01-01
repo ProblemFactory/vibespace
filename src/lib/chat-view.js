@@ -8621,7 +8621,7 @@ class ChatView {
   /** lane needs-card-tail (R5): a For-you door to this conversation lands `item` at the record that filed it — THE ONE
    *  LANDING (chat-needs-card.js land: its card opened there, the history read up to it; not found: nothing moves, but an open one proven to have
    *  no record ends at the newest message; either is said). */
-  async landOnItem(item, opts) { if (await this._talkAsk?.(typeof item === 'string' ? item : item?.id)) return 'record'; return this._needsCards ? this._needsCards.land(item, opts) : null; }
+  async landOnItem(item, opts) { if (this.talkIsSaid?.() && await this._talkAsk(typeof item === 'string' ? item : item?.id)) return 'record'; return this._needsCards ? this._needsCards.land(item, opts) : null; }
 
   /** THE LOADED RECORDS IN DISPLAY ORDER (lane needs-card-tail r2): the window's records first to last as the list draws them
    *  (a record drawn as nothing keeps its place) — the last one is the END. _extendTop keeps _messages in this order. */
@@ -8651,7 +8651,7 @@ class ChatView {
    *  first (`msgIndex`, the server's index). Returns whether it landed. */
   async jumpToPendingAsk(requestId = null) {
     this._letSlabIn?.('jumpToAsk');   // the question's card of the new list, never one of the old (src/lib/chat-picture.js)
-    if (await this._talkAsk?.(requestId == null ? this._pendingAsks?.[0]?.requestId ?? null : String(requestId))) return true;   // (its card stands in the talk: src/lib/chat-said.js)
+    if (this.talkIsSaid?.() && await this._talkAsk(requestId == null ? this._pendingAsks?.[0]?.requestId ?? null : String(requestId))) return true;   // (its card stands in the talk: src/lib/chat-said.js; elsewhere nothing is waited for, so the press is stamped as it starts)
     const asks = this._pendingAsks || [];
     const a = (requestId != null && asks.find((x) => String(x.requestId) === String(requestId))) || asks[0] || null;
     let el = this._askElement(a), paged = false, said = false;
