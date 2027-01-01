@@ -6563,8 +6563,8 @@ console.log('\n§13 the bulk resume: one authorization for N turns (all or nothi
   { // (21:55Z (1)) THE ROUTE: the presses of the day that THROW are said as null and journalled — never «no presses»; read ⇒ the list
     const R2 = require(path.join(REPO, 'src/server/bulk-resume-routes.js'));
     const logs2 = [], arP = { stoppedPlan: () => ({ eligible: [], skipped: [], total: 0, running: null }), bulkCounts: () => ({ total: 0, on: 0 }) };
-    const thrown = R2.create({ activeSessions: new Map(), getAutoResume: () => arP, pressesToday: () => { throw new Error('the record could not be read'); }, log: (l) => logs2.push(String(l)) }).stopped();
-    const fine = R2.create({ activeSessions: new Map(), getAutoResume: () => arP, pressesToday: () => [{ at: 1, press: 'rb-1', planned: 2, delivered: 2, byAccount: [] }] }).stopped();
+    const thrown = await R2.create({ activeSessions: new Map(), getAutoResume: () => arP, pressesToday: () => { throw new Error('the record could not be read'); }, log: (l) => logs2.push(String(l)) }).stopped();
+    const fine = await R2.create({ activeSessions: new Map(), getAutoResume: () => arP, pressesToday: () => [{ at: 1, press: 'rb-1', planned: 2, delivered: 2, byAccount: [] }] }).stopped();
     ok('§13 (21:55Z (1)) THE ROUTE: pressesToday throwing ⇒ `presses: null` and one journal line naming it; read ⇒ the list as it is', thrown.presses === null && gateOf(logs2.some((l) => /the presses of the day could not be read: the record could not be read/.test(l))) && gateOf(Array.isArray(fine.presses)) && fine.presses.length === 1, JSON.stringify({ thrown: thrown.presses, logs2, fine: fine.presses }));
   }
   { // THE REAL DOOR, driven (the read's should): a person's page reaches the batch WITH a press; every bearer is refused first; a header-less local request is not a press

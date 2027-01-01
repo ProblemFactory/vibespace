@@ -30,14 +30,24 @@ const LEDGER_LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;  // a conversation's last re
 const ESTIMATE_TTL_MS = 30 * 1000;                     // the Settings row and the dialog may ask in a burst
 
 
-function create({ activeSessions, pressesToday = null, getAutoResume = () => null, getUsageHistory = () => null, readCacheFor = () => null, sessionModelFor = () => null, paidByUse = () => false, log = () => { } }) {
+function create({ activeSessions, pressesToday = null, getAutoResume = () => null, getUsageHistory = () => null, readCacheFor = () => null, sessionModelFor = () => null, paidByUse = () => false, kindOf = async () => null, log = () => { } }) {
   let cache = { sig: null, at: 0, est: null };
+  const sigOf = (eligible) => eligible.map((e) => `${e.id}|${e.at}|${e.identity ? e.identity.key : ''}`).join(','), fresh = (sig, now) => cache.sig === sig && now - cache.at < ESTIMATE_TTL_MS;
+
+  /** WHO OF THESE ACCOUNTS IS PAID BY USE, beyond the store's own word (`paidByUse`): asked as the limits of a team ask it (`kindOf(id | null = the program's own sign-in here, program)` = src/server/team-acts.js accountType). The program's own sign-in on this computer may be a key,
+   *  and a key or a cloud in the person's settings of it pays for every start, whatever account it is given: no percent stands for either. Of a conversation on another machine only the store's word: that machine's files are not read here. What cannot be told counts as not → Set of account keys */
+  async function payersOf(eligible) {
+    const asks = new Map(), out = new Set();
+    for (const e of eligible || []) { const key = e.identity && e.identity.key, s = key && activeSessions.get(e.id), be = (s && s.backend) || 'claude'; if (s && !s.host && paidByUse(key) !== true) asks.set(`${key}|${be}`, { key, be }); }
+    await Promise.all([...asks.values()].map(async ({ key, be }) => { try { if (['billed', 'beside'].includes(await kindOf(key === globalUsageKeyOf(be) ? null : key, be))) out.add(key); } catch (err) { log(`[bulk-resume] how ${be} is paid could not be read: ${(err && err.code) || 'an error'}`); } }));
+    return out;
+  }
 
   /** The batch's expected cost for the plan's eligible rows (null = nothing to estimate). */
-  function estimateFor(eligible, now = Date.now()) {
+  function estimateFor(eligible, now = Date.now(), payers = new Set()) {
     if (!eligible || !eligible.length) return null;
-    const sig = eligible.map((e) => `${e.id}|${e.at}|${e.identity ? e.identity.key : ''}`).join(',');
-    if (cache.sig === sig && now - cache.at < ESTIMATE_TTL_MS) return cache.est;
+    const sig = sigOf(eligible);
+    if (fresh(sig, now)) return cache.est;
     const uh = getUsageHistory();
     const convOf = new Map();       // conversation id → webui id
     const members = {};             // key → {name, pctNow, windowStart, upTo, rows: []}
@@ -85,7 +95,7 @@ function create({ activeSessions, pressesToday = null, getAutoResume = () => nul
       return { id: e.id, name: e.name, at: e.at, model, contextTokens: ctx ? ctx.tokens : null, member: e.identity || null };
     });
     const memberFacts = {};
-    for (const [k, m] of Object.entries(members)) memberFacts[k] = { name: m.name, byUse: paidByUse(k) === true, pctNow: m.pctNow, ratio: BC.windowRatio({ rows: m.rows, pctNow: m.pctNow }) };
+    for (const [k, m] of Object.entries(members)) memberFacts[k] = { name: m.name, byUse: paidByUse(k) === true || payers.has(k), pctNow: m.pctNow, ratio: BC.windowRatio({ rows: m.rows, pctNow: m.pctNow }) };
     const est = BC.estimateBatch({
       items, members: memberFacts,
       priceOf: (model, it) => { try { return uh && typeof uh.priceRowFor === 'function' ? uh.priceRowFor(model, { acct: (it && it.member && it.member.key) || null, prompt: (it && Number(it.contextTokens)) || 0 }) : null; } catch { return null; } },
@@ -94,12 +104,12 @@ function create({ activeSessions, pressesToday = null, getAutoResume = () => nul
     return est;
   }
 
-  function stopped(now = Date.now()) {
+  async function stopped(now = Date.now()) {
     const ar = getAutoResume();
     if (!ar || typeof ar.stoppedPlan !== 'function') return { ok: false, error: 'auto-continue is not running', code: 'not_running' };
     const plan = ar.stoppedPlan(now);
     let estimate = null;
-    try { estimate = estimateFor(plan.eligible, now); } catch (e) { log('[bulk-resume] estimate failed: ' + e.message); }
+    try { estimate = estimateFor(plan.eligible, now, fresh(sigOf(plan.eligible), now) ? undefined : await payersOf(plan.eligible)); } catch (e) { log('[bulk-resume] estimate failed: ' + e.message); }
     const pub = (e) => ({ id: e.id, name: e.name, kind: e.kind, at: e.at, member: e.identity ? { key: e.identity.key, name: e.identity.name } : null });
     return { ok: true, counts: ar.bulkCounts(), eligible: plan.eligible.map(pub), skipped: plan.skipped, total: plan.total, running: plan.running || null, estimate, overage: plan.overage || null, inLine: plan.inLine || [], presses: (() => { try { return pressesToday ? pressesToday() : []; } catch (e) { log('[bulk-resume] the presses of the day could not be read: ' + ((e && e.message) || e)); return null; } })() };   // (a): the presses of the day, for the spending view — null = could not be read, never «none»
   }
@@ -119,8 +129,8 @@ function create({ activeSessions, pressesToday = null, getAutoResume = () => nul
       res.status(403).json({ error: 'the bulk acts are pressed on this instance’s own page', code: 'not_a_page' });
       return false;
     };
-    app.get('/api/sessions/stopped', (req, res) => {
-      try { if (!owner(req, res)) return; const r = stopped(); res.status(r.ok ? 200 : 503).json(r); }
+    app.get('/api/sessions/stopped', async (req, res) => {
+      try { if (!owner(req, res)) return; const r = await stopped(); res.status(r.ok ? 200 : 503).json(r); }
       catch (e) { res.status(500).json({ error: (e && e.message) || String(e) }); }
     });
     app.post('/api/sessions/auto-resume-all', (req, res) => {
