@@ -77,6 +77,7 @@ say('③ the places');
 await scene(async () => {
   shift = 0; const h = await hub(); await h.label('new', { name: 'Web' }); await h.move(['Ada'], 'Web'); for (let day = 0; day < 9; day++) { h.write(LEAD, KEYS[1]); h.write(LEAD, KEYS[2]); h.write(KEYS[0], KEYS[1]); shift += DAY; } const now = await h.chart(h.T, {}), day = now.days[2].day, was = await h.chart(h.T, { day }), asked = h.asked; h.off.add(KEYS[3]); const again = await h.chart(h.T, { day }), then = await h.chart(h.T, {});
   ok(same(Object.keys(now.at).sort(), Object.keys(was.at).sort()) && Object.keys(now.at).every((k) => Math.abs(now.at[k].x - was.at[k].x) < 2 && Math.abs(now.at[k].y - was.at[k].y) < 2) && was.day === day && was.stopped.length === 0, 'whoever stands there now stood there then', [now.at, was.at]); ok(same(again.at, was.at) && h.asked === asked && !(KEYS[3] in then.at), 'an evening is read once, and is another no more: one that is stopped since stands on it still', [h.asked, asked]);
+  const name = NAMES[KEYS[0]]; NAMES[KEYS[0]] = 'Ada of the north'; const other = await h.chart(h.T, { day }); NAMES[KEYS[0]] = name; ok(was.names[KEYS[0]] === name && other.names[KEYS[0]] === 'Ada of the north' && Object.values(other.under).flat().some((m) => m.name === 'Ada of the north') && same(other.at, was.at) && h.asked === asked, 'the places are kept, and what each is called is asked at every answer', [other.names, h.asked]);
 });
 
 say('④ what cannot be shown');

@@ -3,7 +3,7 @@
 //   ONE LINE OF THE BOOK IS ONE SAVE, and may be of several things: each has a row, with the line's number. What belongs to another one is told with it and has none: under which label one was opened, and what was picked for it then; that it stands under none as it goes.
 //   WHAT FELL WITH SOMETHING ELSE (a right over one that went) is one row, `fell`, with the list of it.
 //   A LABEL HAS THE NAME THAT IT HAD THEN: read from the newest line to the oldest, each new name on the way gives the one before.
-// ACTS: open (opened in the team), takein (it was there, and was put in), end (archived), out (taken out of the team) · label (made), rename, relabel (put below another one), away, unaway · lead · move (one goes under another label) · set (a value of a layer, or for one) · give, take (a right) · pay, unpay, nopay (it spends no more), asteam (…it does again, as the team may) ·
+// ACTS: open (opened in the team), takein (it was there, and was put in), end (archived), out (taken out of the team) · label (made), rename, relabel (put below another one), away, unaway · lead · move (one goes under another label) · set (a value of a layer, or for one) · give, take (a right) · pay, unpay, nopay (it spends nothing), asteam (the team's from now on: after an amount of its own, or after nothing), unnopay (it is kept from nothing any more, and the team has no right of which it could spend) ·
 //   limit, not, unnot, folder, settings, hold, unhold · fell.
 const TT = require('./trail-team.js');
 const { partsOf } = require('./trail.js');
@@ -13,12 +13,12 @@ const headsOf = (T) => [...new Set(['in', 'team-pay', ...TT.HEADS])].map((h) => 
 const MOST = 200;
 const one = (id) => ({ kind: 'one', id }), label = (id) => ({ kind: 'label', id }), TEAM = Object.freeze({ kind: 'team', id: '' });
 
-/** ONE SAVE → its rows. `l`: { line, sets: [{ k, from, to, fell }] } · `stood(cid, n)`: under which label one stood before the line n: whoever goes keeps its place in the record, and stands there again as it comes back, so no line says it */
-function actsOf({ line, sets }, stood = () => null) {
+/** ONE SAVE → its rows. `l`: { line, sets: [{ k, from, to, fell }] } · `stood(cid, n)`: under which label one stood before the line n: whoever goes keeps its place in the record, and stands there again as it comes back, so no line says it · `shared(n)`: might the whole team spend by use behind the line n: what becomes of one that has nothing of its own any more */
+function actsOf({ line, sets }, stood = () => null, shared = () => false) {
   const out = [], fell = [], left = new Set(sets), parts = (x) => String(x.k).split('|').slice(2), put = (act, on, more = {}) => out.push({ act, on, ...more }), its = (head) => [...left].filter((x) => partsOf(x.k).head === head), take = (x) => { left.delete(x); return x; };
   for (const x of its('in')) {
     take(x); const cid = parts(x).join('|'), under = its('under').find((y) => parts(y)[0] === cid);
-    if (x.to !== null) { const pick = {}; for (const v of its('team-value').filter((y) => parts(y)[0] === cid && y.to !== null)) pick[parts(take(v))[1]] = v.to; if (under) take(under); put(line.how === 'start' ? 'open' : 'takein', one(cid), { ...inIt(under ? under.to : stood(cid, line.n)), ...(Object.keys(pick).length ? { pick } : {}) }); } else { if (under) take(under); put(line.how === 'archived' ? 'end' : 'out', one(cid), inIt(under ? under.from : stood(cid, line.n))); }
+    if (x.to !== null) { const pick = {}; for (const v of its('team-value').filter((y) => parts(y)[0] === cid && y.to !== null)) pick[parts(take(v))[1]] = v.to; if (under) take(under); put(line.how === 'start' ? 'open' : 'takein', one(cid), { ...inIt(under ? under.to : stood(cid, line.n)), ...(Object.keys(pick).length ? { pick } : {}) }); } else { if (under) take(under); const own = its('team-pay').find((y) => parts(y)[0] === cid && y.to === null); if (own) take(own); put(line.how === 'archived' ? 'end' : 'out', one(cid), { ...inIt(under ? under.from : stood(cid, line.n)), ...(own ? { paid: own.from } : {}) }); }
   }
   for (const x of [...left].filter((y) => y.fell && y.to === null)) { const p = parts(take(x)), head = partsOf(x.k).head; fell.push({ what: head, ...(head === 'right' ? { k: p[0], on: one(p[2]), ...overOf([p[3]]) } : head === 'team-value' ? { k: p[1], on: placeOf(p[0]) } : head === 'label' || head === 'label-lead' ? { on: label(p[0]) } : head === 'lead' || head === 'under' || head === 'told' || head === 'hold' || head === 'not' ? { on: one(p[0]) } : { on: TEAM }) }); }
   for (const x of its('label')) {
@@ -32,9 +32,9 @@ function actsOf({ line, sets }, stood = () => null) {
   // (a right over several is one act, and so is what was given with one save for the same)
   const rights = new Map(); for (const x of its('right')) { const [act, giver, cid, over] = parts(take(x)), sign = x.to ? 'give' : 'take', k = [sign, act, giver, cid, !!(x.to || x.from).pass].join('|'), r = rights.get(k) || { sign, act, cid, pass: !!(x.to || x.from).pass, over: [] }; r.over.push(over); rights.set(k, r); }
   for (const r of rights.values()) put(r.sign, one(r.cid), { k: r.act, ...overOf(r.over), ...(r.pass ? { pass: true } : {}) });
-  for (const x of its('team-pay')) { const [to] = parts(take(x)); put(x.to && x.to.none ? 'nopay' : x.to ? 'pay' : x.from && x.from.none ? 'asteam' : 'unpay', to === 'team' ? TEAM : one(to), { from: x.from, to: x.to }); } for (const x of its('hold')) put(x.to ? 'hold' : 'unhold', one(parts(take(x))[0]), { from: x.from, to: x.to });
+  for (const x of its('team-pay')) { const [to] = parts(take(x)); put(x.to && x.to.none ? 'nopay' : x.to ? 'pay' : to !== 'team' && shared(line.n) ? 'asteam' : x.from && x.from.none ? 'unnopay' : 'unpay', to === 'team' ? TEAM : one(to), { from: x.from, to: x.to }); } for (const x of its('hold')) put(x.to ? 'hold' : 'unhold', one(parts(take(x))[0]), { from: x.from, to: x.to });
   for (const x of its('not')) { const [cid, ...what] = parts(take(x)); put(x.to ? 'not' : 'unnot', one(cid), { k: what.join('|') }); } for (const x of its('limit')) put('limit', TEAM, { k: parts(take(x)).join('|'), from: x.from, to: x.to });
-  for (const x of its('team-folder')) { const f = parts(take(x)).join('|'); put('folder', TEAM, { from: x.from ? f : null, to: x.to ? f : null }); } for (const x of its('team-settings')) { const [agent, ...f] = parts(take(x)); put('settings', TEAM, { k: agent, folder: f.join('|') }); }
+  for (const x of its('team-folder')) { const f = parts(take(x)).join('|'); put('folder', TEAM, { from: x.from ? f : null, to: x.to ? f : null }); } for (const x of its('team-settings')) { const [agent, ...f] = parts(take(x)); const at = f.join('|'); put('settings', TEAM, { k: agent, folder: at, from: x.from ? at : null, to: x.to ? at : null }); }
   if (fell.length) put('fell', TEAM, { list: fell }); return out;
 }
 const inIt = (lid) => (lid ? { lid } : {});
@@ -61,9 +61,11 @@ function isOf(r, { lid = null, cid = null }) {
 function changesOf({ lines, labels = new Map(), lid = null, cid = null, acts = null, before = Infinity, from = 0, till = Infinity, most = MOST }) {
   const by = new Map(); for (const x of lines) { if (!by.has(x.line.n)) by.set(x.line.n, { line: x.line, sets: [] }); by.get(x.line.n).sets.push({ k: x.k, ...x.set }); }
   const under = new Map(); for (const x of lines) if (partsOf(x.k).head === 'under') { const c = partsOf(x.k).rest; if (!under.has(c)) under.set(c, []); under.get(c).push([x.line.n, x.set.to]); } for (const l of under.values()) l.sort((a, b) => b[0] - a[0]); const stood = (c, n1) => ((under.get(c) || []).find(([at]) => at < n1) || [0, null])[1];
+  // (the team's right to spend by use, and what was said of a program before there was one: src/team-pay.js)
+  const open = new Map(); for (const x of lines) { const p = partsOf(x.k), rest = p.rest; if (!(p.head === 'team-pay' && rest === 'team') && !(p.head === 'limit' && rest.startsWith('agent:'))) continue; if (!open.has(x.k)) open.set(x.k, []); open.get(x.k).push([x.line.n, p.head === 'limit' ? !!x.set.to && x.set.to.accounts === 'billed' : x.set.to !== null]); } for (const l of open.values()) l.sort((a, b) => b[0] - a[0]); const shared = (n1) => [...open.values()].some((l) => (l.find(([at]) => at <= n1) || [0, false])[1]);
   const called = new Map(labels), n = {}, rows = []; let more = null, last = 0;
   for (const l of [...by.values()].sort((a, b) => b.line.n - a.line.n)) {
-    const its = actsOf(l, stood), back = []; for (const r of its) if (r.on.kind === 'label' && r.act === 'rename') { called.set(r.on.id, r.to); back.push(r); } else if (r.act === 'label') called.set(r.on.id, r.name);
+    const its = actsOf(l, stood, shared), back = []; for (const r of its) if (r.on.kind === 'label' && r.act === 'rename') { called.set(r.on.id, r.to); back.push(r); } else if (r.act === 'label') called.set(r.on.id, r.name);
     for (const r of its) {
       if (l.line.n >= before || l.line.at < from || l.line.at >= till || !isOf(r, { lid, cid })) continue; n[r.act] = (n[r.act] || 0) + 1; if (acts && !acts.includes(r.act)) continue; if (rows.length >= most && l.line.n !== last) { more = more || last; continue; } last = l.line.n;
       const ids = [r.lid, r.up, ...(['move', 'relabel'].includes(r.act) ? [r.from, r.to] : []), ...(r.list || []).filter((x) => x.on.kind === 'label').map((x) => x.on.id)].filter(Boolean);
