@@ -3533,7 +3533,8 @@ html[data-vc="regular"] .col-card { border: none !important; border-radius: 0; m
 html[data-vc="regular"] .col-card .session-side-controls, html[data-vc="regular"] .col-card .session-expand-btn,
 html[data-vc="regular"] .col-card .session-card-badge, html[data-vc="regular"] .col-card .session-todo-pill { display: none !important; }
 html[data-vc="regular"] .col-card .session-card-name { font-size: 15px; font-weight: 600; }
-html[data-vc="regular"] .col-card .sess-state-chip { border: none !important; background: none !important; padding: 0 !important; font-size: 13px; color: var(--chip-color); }
+html[data-vc="regular"] .col-card .sess-state-chip { border: none !important; background: none !important; padding: 0 !important; font-size: 13px; }
+html[data-vc="regular"] .col-card .sess-state-chip:not(.now-chip) { color: var(--chip-color); }
 html[data-vc="regular"] .col-card .sess-state-chip .chip-icon { display: none; }
 html[data-vc="regular"] .col-card .sess-state-chip .chip-text { display: inline !important; }
 html[data-vc="regular"] .col-card .col-card-path { font-size: 13px; color: var(--text-dim); padding: 2px 0 0; } /* the head ellipsizes, the tail stays (.wb-card-path-text) */

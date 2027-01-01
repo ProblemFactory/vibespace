@@ -21053,7 +21053,7 @@ export default {
   "Nothing else goes in until that is known, for half a minute at most.": "弄清楚之前不会再送入别的按键，最多等半分钟。",
   "Paste here. On a phone, press long and choose Paste.": "粘贴到这里。在手机上长按，然后选择粘贴。",
   "The program takes one line at a time right now.": "程序现在一次只接受一行。",
-  "waits for you": "等你操作",   // row B-1c52: what a terminal says of itself
+  "waits for you": "等你",   // row B-1c52: what a terminal says of itself
   "terminal-state::idle": "空闲",
   "terminal-state::running": "运行中",
   "its terminal asks for a permission": "它的终端里有一个权限要你决定",

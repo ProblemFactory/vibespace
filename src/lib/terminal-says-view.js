@@ -6,6 +6,7 @@
 import { t } from './i18n.js';
 import { shownOf } from '../terminal-says.js';
 import { valueWord } from './value-words.js';
+import { wordOf } from './conv-now.js';   // the one word of every place (row B-5418)
 
 const svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 /** the three states that only a terminal has: no agent sets them and no person picks them (sidebar-tasks SESSION_STATE_META holds those that can be set) */
@@ -42,10 +43,10 @@ export function activityOf(shown) {
   return null;
 }
 
-/** a terminal's own word → { word, color, more }: `more` = for what it waits, or null */
+/** a terminal's own word → { word, color, more }: the word its row has on the list (./conv-now.js), `more` = for what it waits, or null. A menu that the person opened there, and a wait of which nothing is known, wait for nobody: `word` is what is seen of it */
 export function sayingOf(says) {
-  const waits = says.is === 'waiting';
-  return { word: waits ? TERMINAL_STATE_META.waits.label : valueWord(says.is === 'idle' ? 'terminal-state' : 'session-state', says.is, t), color: COLOR[says.is] || 'var(--text-dim)', more: waits ? activityOf({ state: 'waits', kind: says.kind, derived: true }) : null };
+  const waits = says.is === 'waiting', more = waits ? activityOf({ state: 'waits', kind: says.kind, derived: true }) : null, theirs = !waits || saysNeeds({ says });
+  return { word: !theirs ? more : wordOf(waits ? 'you' : says.is === 'idle' ? 'rests' : 'on'), color: (theirs && COLOR[says.is]) || 'var(--text-dim)', more: theirs ? more : null };
 }
 
 /** One word of a terminal in its window's title bar, or its dot on a tab (style.css .win-says) */

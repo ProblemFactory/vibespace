@@ -158,7 +158,7 @@ else await (async () => {
     const winOf = (who) => `[...app.wm.windows.values()].find((w) => { const v = app.sessions.get(w.id); return v && v.sessionId === ${J(PEOPLE[who].sid)}; })`;
     const seen = (who) => `(() => { const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) } : null; };
       const c = ${cardOf(who)}, chip = c && c.querySelector('.session-card-row .sess-state-chip'), w = ${winOf(who)}, m = w && (w.titleBar.querySelector(':scope > .win-says') || document.querySelector('.tab-item[data-win-id="' + w.id + '"] > .win-says')), word = m && m.querySelector('.win-says-word');
-      return { chip: chip ? chip.textContent.trim() : null, tip: chip ? chip.dataset.tip || '' : '', chipAt: box(chip), cardAt: box(c), mark: m ? m.dataset.says : null, word: word && box(word) ? word.textContent : null, markAt: box(m), barAt: w ? box(w.titleBar) : null, row: w ? [...w.titleBar.children].map((e) => e.classList[0]).filter((x) => x === 'win-auth-badge' || x === 'win-says').join(' ') : null, title: m ? m.title : null, onTab: !!(m && m.closest('.tab-item')) }; })()`;
+      return { chip: chip ? (chip.querySelector('.chip-text') || chip).textContent.trim() : null, tip: chip ? chip.dataset.tip || '' : '', chipAt: box(chip), cardAt: box(c), mark: m ? m.dataset.says : null, word: word && box(word) ? word.textContent : null, markAt: box(m), barAt: w ? box(w.titleBar) : null, row: w ? [...w.titleBar.children].map((e) => e.classList[0]).filter((x) => x === 'win-auth-badge' || x === 'win-says').join(' ') : null, title: m ? m.title : null, onTab: !!(m && m.closest('.tab-item')) }; })()`;
     const shows = async (X, who, chip, mark, ms = 12000) => { let last = null; const at = await until(async () => { last = await X.ev(seen(who)); return last.chip === chip && last.mark === mark; }, ms); return { ok: !!at, last }; };
     const inside = (a, b) => !!a && !!b && a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1;
 
@@ -169,33 +169,33 @@ else await (async () => {
     await list(D);
 
     console.log('⓪ nothing is known yet');
-    const s0 = await shows(D, 'harbor', 'running', null);
-    ok(s0.ok && s0.last.tip.includes('VibeSpace cannot tell whether it works or waits'), 'a record without a word: the card says «running», its hover says that nothing tells, and the title bar has no mark', s0.last);
+    const s0 = await shows(D, 'harbor', 'Open in a terminal', null);
+    ok(s0.ok && s0.last.tip.includes('VibeSpace cannot tell whether it works or waits'), 'a record without a word: the card says that it is open in a terminal, its hover says that nothing tells, and the title bar has no mark', s0.last);
 
-    const q0 = await shows(D, 'quay', 'running', null); tell('state=idle:app=codex'); const q1 = await shows(D, 'quay', 'idle', 'idle'); tell('state=working:app=codex'); const q2 = await shows(D, 'quay', 'working', 'working');
-    ok(q0.ok && q1.ok && q2.ok && q2.last.word === 'working', 'the Codex terminal says nothing yet, then that it rests, then that it works: its card and its title bar say so', { q0: q0.last, q1: q1.last, q2: q2.last });
+    const q0 = await shows(D, 'quay', 'Open in a terminal', null); tell('state=idle:app=codex'); const q1 = await shows(D, 'quay', 'At rest', 'idle'); tell('state=working:app=codex'); const q2 = await shows(D, 'quay', 'Working', 'working');
+    ok(q0.ok && q1.ok && q2.ok && q2.last.word === 'Working', 'the Codex terminal says nothing yet, then that it rests, then that it works: its card and its title bar say so', { q0: q0.last, q1: q1.last, q2: q2.last });
 
     console.log('① idle, then working');
-    say('harbor', 'idle'); const s1 = await shows(D, 'harbor', 'idle', 'idle');
-    ok(s1.ok && inside(s1.last.chipAt, s1.last.cardAt) && inside(s1.last.markAt, s1.last.barAt) && s1.last.word === 'idle', 'idle: the chip of its card and the mark in its title bar, each inside its own frame', s1.last);
+    say('harbor', 'idle'); const s1 = await shows(D, 'harbor', 'At rest', 'idle');
+    ok(s1.ok && inside(s1.last.chipAt, s1.last.cardAt) && inside(s1.last.markAt, s1.last.barAt) && s1.last.word === 'At rest', 'idle: the chip of its card and the mark in its title bar, each inside its own frame', s1.last);
     // (a page that is new still learns this and that of its two rows: first the list stands still for longer than one look of the page, 5 s)
     const same = `window.__card === ${cardOf('harbor')} && window.__card.isConnected`;
     for (let i = 0; i < 6; i++) { await D.ev(`(window.__card = ${cardOf('harbor')}, window.__told = app.sidebar._sessionDigest, true)`); await sleep(6000); if (await D.ev(same)) break; }
-    say('harbor', 'busy'); const s2 = await shows(D, 'harbor', 'working', 'working');
-    ok(s2.ok && s2.last.word === 'working', 'working: both follow', s2.last);
-    say('harbor', 'idle'); const s2b = await shows(D, 'harbor', 'idle', 'idle'); say('harbor', 'busy'); const s2c = await shows(D, 'harbor', 'working', 'working');
+    say('harbor', 'busy'); const s2 = await shows(D, 'harbor', 'Working', 'working');
+    ok(s2.ok && s2.last.word === 'Working', 'working: both follow', s2.last);
+    say('harbor', 'idle'); const s2b = await shows(D, 'harbor', 'At rest', 'idle'); say('harbor', 'busy'); const s2c = await shows(D, 'harbor', 'Working', 'working');
     ok(s2b.ok && s2c.ok && await D.ev(same), '…and after three turns the card is the very element of before: a turn that begins or ends draws no list anew', await D.ev(`(() => { const a = JSON.parse(window.__told || '[]'), b = JSON.parse(app.sidebar._sessionDigest || '[]'); return { was: a.filter((x) => !b.includes(x)), is: b.filter((x) => !a.includes(x)) }; })()`));
 
     console.log('② it asks for a permission');
-    const at2 = say('harbor', 'waiting', { waitingFor: 'permission prompt' }); const s3 = await shows(D, 'harbor', 'waits for you', 'waiting');
-    ok(s3.ok && s3.last.word === 'waits for you' && s3.last.tip.includes('its terminal asks for a permission') && inside(s3.last.markAt, s3.last.barAt), 'both say «waits for you», and the hover says for what', s3.last);
+    const at2 = say('harbor', 'waiting', { waitingFor: 'permission prompt' }); const s3 = await shows(D, 'harbor', 'Waits for you', 'waiting');
+    ok(s3.ok && s3.last.word === 'Waits for you' && s3.last.tip.includes('its terminal asks for a permission') && inside(s3.last.markAt, s3.last.barAt), 'both say «Waits for you», and the hover says for what', s3.last);
     ok(Date.now() - at2 < 55000 && (await openItems()).length === 0, 'no item yet: its minute is not over');
     await D.shot('en-1280-waits');
-    { const R = await newPage({ plant: NO_WORD }); const up = await R.boot(); await list(R); const r = await shows(R, 'harbor', 'running', null);
-      ok(up && r.ok, 'RED CONTROL: a page whose live list lacks the word says «running» of the same terminal and marks nothing', r.last); await R.close(); await D.front(); }
+    { const R = await newPage({ plant: NO_WORD }); const up = await R.boot(); await list(R); const r = await shows(R, 'harbor', 'Open in a terminal', null);
+      ok(up && r.ok, 'RED CONTROL: a page whose live list lacks the word says of the same terminal only that it is open, and marks nothing', r.last); await R.close(); await D.front(); }
 
     console.log('③ the minute counts from the record, and one wait is told once');
-    say('harbor', 'busy'); await shows(D, 'harbor', 'working', 'working');
+    say('harbor', 'busy'); await shows(D, 'harbor', 'Working', 'working');
     const at3 = say('harbor', 'waiting', { waitingFor: 'permission prompt', ago: 50000 });
     const told = await until(async () => { const l = await openItems(); return l.length ? l : null; }, 30000, 250);
     ok(!!told && told.length === 1 && told[0].createdAt >= at3 + 60000 && told[0].createdAt < at3 + 85000, 'fifty seconds were over by the record: the item comes when the minute is, and there is one', told && told.map((i) => i.createdAt - at3));
@@ -203,10 +203,10 @@ else await (async () => {
     ok(item.text === 'Harbor notes is waiting for you: its terminal asks for a permission' && item.urgency === 'high' && item.action.sessionId === H.sid, 'it names the conversation and the kind of thing, nothing of the screen', { text: item.text, urgency: item.urgency, action: item.action });
     hub.stop({ hubOnly: true }); const hub1 = hub; hub = boot('hub-2');
     ok(!!(await ready(hub)) && !!(await until(() => D.ev('app.ws.connected === true'), 30000, 250)), 'the hub alone starts anew, the terminals run on, and the page is back on it', hub.log().slice(-600));
-    say('pier', 'busy'); const s4p = await shows(D, 'pier', 'working', 'working', 30000), s4 = await shows(D, 'harbor', 'waits for you', 'waiting', 30000); await sleep(4000);
+    say('pier', 'busy'); const s4p = await shows(D, 'pier', 'Working', 'working', 30000), s4 = await shows(D, 'harbor', 'Waits for you', 'waiting', 30000); await sleep(4000);
     ok(s4p.ok && s4.ok, 'the new hub reads both records: a word that the one writes now, and the wait of the other', { pier: s4p.last, harbor: s4.last });
     ok(s4.last.row === 'win-auth-badge win-says' && s4p.last.row === s4.last.row, 'in both title bars the word stands behind the billing chip, whichever of the two came first', [s4.last.row, s4p.last.row]);
-    const q3 = await shows(D, 'quay', 'working', 'working', 30000); ok(q3.ok, 'the Codex terminal said nothing again, and the new hub knows that it works: its wrapper kept the word', q3.last);
+    const q3 = await shows(D, 'quay', 'Working', 'working', 30000); ok(q3.ok, 'the Codex terminal said nothing again, and the new hub knows that it works: its wrapper kept the word', q3.last);
     const after = (await items()).filter((i) => i.createdAt >= at3 + 60000);   // (at3 lies fifty seconds back. The wait of ② may have had its own on a slow machine: before this one began)
     ok(after.length === 1 && after[0].id === item.id && after[0].status === 'open' && after[0].createdAt === item.createdAt && !after[0].resolvedAt, '…it finds the same wait again: the one item stands as it was filed, and nothing is told twice', after.map((i) => [i.id, i.status, i.resolvedBy, i.createdAt - item.createdAt]));
 
@@ -227,7 +227,7 @@ else await (async () => {
     const shown = await until(async () => { const f = await D.ev(face('harbor')); return f.face === 'terminal' && f.keys ? f : null; }, 5000) || await D.ev(face('harbor'));
     ok(shown.face === 'terminal' && !shown.covers && shown.keys && shown.kept, '…it shows the terminal, not its cards, the terminal has the keys, and the face that was chosen for it is kept', shown);
     ok((await openItems()).length === 1, '…and the item stands: it was opened, not answered');
-    for (const [lang, chip, text] of [['zh', '等你操作', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
+    for (const [lang, chip, text] of [['zh', '等你', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
       const M = await newPage({ phone: true, lang }); if (!ok(await M.boot(), `a phone, 390 wide (${lang})`)) continue;
       const home = !!(await until(() => M.ev(`!!document.querySelector(${J(rowSel('#phone-home'))})`), 15000)) || (await M.ev(`(app.phoneHome.show(), !!document.querySelector(${J(rowSel('#phone-home'))}))`));
       const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right }; })()`) : null;
@@ -254,15 +254,15 @@ else await (async () => {
     await D.front();
 
     console.log('⑤ it goes on');
-    say('harbor', 'busy'); const s5 = await shows(D, 'harbor', 'working', 'working');
+    say('harbor', 'busy'); const s5 = await shows(D, 'harbor', 'Working', 'working');
     const gone = await until(async () => { const i = (await items()).find((x) => x.id === item.id); return i && i.status !== 'open' ? i : null; }, 10000);
     ok(s5.ok && !!gone && gone.resolvedBy === 'wait-over' && (await openItems()).length === 0, 'the item goes by itself, and the list says that it works', { shown: s5.last, gone: gone && [gone.status, gone.resolvedBy] });
 
     console.log('⑥ a menu that the person opened, and a key typed into a terminal that waits');
-    say('harbor', 'waiting', { waitingFor: 'dialog open', ago: 300000 }); const s6 = await shows(D, 'harbor', 'waits for you', 'waiting');
-    ok(s6.ok && s6.last.tip.includes('a menu stands open in its terminal'), 'a menu: the list says it', s6.last);
+    say('harbor', 'waiting', { waitingFor: 'dialog open', ago: 300000 }); const s6 = await shows(D, 'harbor', 'Open in a terminal', 'waiting');
+    ok(s6.ok && s6.last.tip.includes('a menu stands open in its terminal'), 'a menu that the person opened there waits for nobody: the list says what is seen of it at the pointer, and not «waits for you»', s6.last);
     await D.ev(`(() => { const w = ${winOf('pier')}; app.wm.focusWindow(w.id); app.sessions.get(w.id).terminal.focus(); return true; })()`);
-    say('pier', 'waiting', { waitingFor: 'input needed', ago: 30000 }); const s7 = await shows(D, 'pier', 'waits for you', 'waiting');
+    say('pier', 'waiting', { waitingFor: 'input needed', ago: 30000 }); const s7 = await shows(D, 'pier', 'Waits for you', 'waiting');
     await D.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'j', code: 'KeyJ', text: 'j' }); await D.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'j', code: 'KeyJ' });
     const atQ = Date.now(); tell('state=blocked:app=codex:kind=permission'); await sleep(35000);
     ok(s7.ok && s7.last.tip.includes('its terminal needs an answer') && (await openItems()).length === 0, 'thirty-five seconds on, past the minute of its record, neither has an item: a menu is never told, and the key began the minute of the other anew', { shown: s7.last, items: await openItems() });
@@ -277,12 +277,12 @@ else await (async () => {
     await D.shot('en-1280-tabs');
     await D.ev(`(() => { const b = ${winOf('pier')}; app.wm._detachFromChain(b._tabChain, b.id); return true; })()`);
     const apart = await until(async () => { const v = [await D.ev(seen('pier')), await D.ev(seen('harbor'))]; return v.every((x) => !x.onTab && x.markAt && x.word) ? v : null; }, 5000);
-    ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'working'], ['waiting', 'waits for you']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
+    ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'Working'], ['waiting', 'Waits for you']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
 
     console.log('⑧ a Codex terminal waits');
-    const q4 = await shows(D, 'quay', 'waits for you', 'waiting'), ofQuay = async (open) => (await items()).find((i) => i.action.sessionId === Q.sid && (i.status === 'open') === open) || null, qi = await until(() => ofQuay(true), 60000, 250);
-    ok(q4.ok && q4.last.tip.includes('its terminal asks for a permission') && !!qi && qi.text === 'Quay notes is waiting for you: its terminal asks for a permission' && qi.createdAt >= atQ + 60000 && qi.createdAt < atQ + 85000, 'both say «waits for you», and after its minute it has its item, in the words of the others', { shown: q4.last, item: qi && [qi.text, qi.createdAt - atQ] });
-    await D.shot('en-1280-codex'); tell('state=working:app=codex'); const q5 = await shows(D, 'quay', 'working', 'working'), over = await until(() => ofQuay(false), 10000);
+    const q4 = await shows(D, 'quay', 'Waits for you', 'waiting'), ofQuay = async (open) => (await items()).find((i) => i.action.sessionId === Q.sid && (i.status === 'open') === open) || null, qi = await until(() => ofQuay(true), 60000, 250);
+    ok(q4.ok && q4.last.tip.includes('its terminal asks for a permission') && !!qi && qi.text === 'Quay notes is waiting for you: its terminal asks for a permission' && qi.createdAt >= atQ + 60000 && qi.createdAt < atQ + 85000, 'both say «Waits for you», and after its minute it has its item, in the words of the others', { shown: q4.last, item: qi && [qi.text, qi.createdAt - atQ] });
+    await D.shot('en-1280-codex'); tell('state=working:app=codex'); const q5 = await shows(D, 'quay', 'Working', 'working'), over = await until(() => ofQuay(false), 10000);
     ok(q5.ok && !!over && over.resolvedBy === 'wait-over', 'it goes on: the list says so, and the item goes by itself', { shown: q5.last, item: over && [over.status, over.resolvedBy] });
     ok(!/\[says\].*(not read|not filed|not taken back)/.test(hub1.log() + hub.log()), 'and nothing of it failed in either hub', (hub1.log() + '\n' + hub.log()).split('\n').filter((l) => l.includes('[says]')).slice(-6));
   } catch (e) {

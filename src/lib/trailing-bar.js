@@ -25,8 +25,7 @@ import { showWindowContextMenu, sessionForWin, windowMenuHolds } from './taskbar
 import { openChannelsWindow } from './channels-panel.js';
 import { openJobsWindow } from './jobs-panel.js';
 import { openFilesDoor } from './phone-files.js';
-import { SESSION_STATE_META } from './sidebar-tasks.js';
-import { shownStateOf, TERMINAL_STATE_META } from './terminal-says-view.js'; // row B-1c52: a terminal's own word at the head too
+import { busy, waits, wordOf } from './conv-now.js'; // row B-5418: what it does now, by the one word of every place
 import { uiScale } from './utils.js';
 import { registerMenuItem } from './contributions.js';
 import { columnShape, yieldShape, columnFit, COLUMN_YIELDS } from './side-column.js';
@@ -182,13 +181,11 @@ export function installTrailingBar(app) {
     fitColumn(nav);
     // the conversation's head = its name + its state word (SPEC-v3 §2.4): the title bar in landscape, the bar's title in portrait
     const s = conv ? sessionForWin(app, w) : null;
-    const st = s ? app.sidebar?.getSessionStatus?.(s) : null;
-    const state = (s && shownStateOf(s, { status: st })?.state) || '';
-    const meta = SESSION_STATE_META[state] || TERMINAL_STATE_META[state] || null;
-    if (w?.titleSpan) { w.titleSpan.dataset.state = meta ? meta.label : ''; w.titleSpan.style.setProperty('--state-color', meta?.color || 'var(--text-dim)'); }
+    const now = s ? app.sidebar?._nowOf?.(s) : null, label = now ? wordOf(now.does) : '', tint = !now ? 'var(--text-dim)' : waits(now) ? 'var(--yellow, #e5c07b)' : busy(now.does) ? 'var(--green)' : 'var(--text-dim)';
+    if (w?.titleSpan) { w.titleSpan.dataset.state = label; w.titleSpan.style.setProperty('--state-color', tint); }
     const had = !!stateEl.textContent.trim();
-    stateEl.textContent = meta ? meta.label : '';
-    stateEl.style.setProperty('--state-color', meta?.color || 'var(--text-dim)');
+    stateEl.textContent = label;
+    stateEl.style.setProperty('--state-color', tint);
     // a new word: whole, or its dot alone (主开发 r1344) — a word that appears or leaves moves the room the head's ladder
     // measured the name in (the dot's room held or not), so the head runs again; a word that only changes is re-decided
     if (moved || had !== !!stateEl.textContent.trim()) app._mobileNav?._paintHead?.(); else app._mobileNav?._paintState?.();
@@ -200,7 +197,7 @@ export function installTrailingBar(app) {
   let listSeen = '';
   function onList() {
     const w = activeWin(), s = sessionForWin(app, w);
-    const key = JSON.stringify([w?.id || null, regular(), s && [s.webuiId, s.sessionId, s.status, s.browserKey, s.host, s.browserProfileActive, !!s.browserInput, s.says?.is], s ? app.sidebar?.getSessionStatus?.(s)?.state || '' : '']);
+    const key = JSON.stringify([w?.id || null, regular(), s && [s.webuiId, s.sessionId, s.status, s.browserKey, s.host, s.browserProfileActive, !!s.browserInput, s.says?.is], s ? app.sidebar?._nowOf?.(s)?.does || '' : '']);
     if (key === listSeen) return;
     listSeen = key;
     update();

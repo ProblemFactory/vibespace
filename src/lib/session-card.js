@@ -9,6 +9,7 @@ import { agoText as agoWords } from './user-todos-row.js'; // the model menus' o
 import { valueWord, modelOptions, rowsElsewhere } from './value-words.js'; // lane ui-language: the board status's stored values in words (the walk's task-groups-19 / -23)
 import { registerCommand, registerMenuItem, menuItems } from './contributions.js';
 import { SESSION_STATE_META, SESSION_URGENCY_META } from './sidebar-tasks.js';
+import { activityOf } from './terminal-says-view.js';   // what is seen of a terminal's wait
 import { foldRung, paintNow, paintRemark, remarkOf, waits } from './conv-now.js';   // what a conversation does now: one word, one sign, in every place
 import { UI_ICONS } from './icons.js';
 import { muteBell, muteWords } from './mute-marks.js'; // 主开发 r19459: a muted conversation's struck bell
@@ -32,6 +33,7 @@ import { wakeGrantDoor, waitingWords } from './wake-grant-rows.js'; // the manag
 export function paintStateChip(card, s, state) {
   const main = card.querySelector('.session-card-main'), chip = main.querySelector('.sess-state-chip'), st = state.getSessionStatus?.(s) || null, n = state._nowOf(s), r = remarkOf(st && { ...st, reason: st.reason ? shownText(st, st.reason) : '' }, n);
   paintNow(chip, n, { press: waits(n) ? () => state._toWhatWaits(s) : null }); card.dataset.does = n.does;
+  const own = s.says && s.says.is === 'waiting' ? activityOf({ derived: true, state: 'waits', kind: s.says.kind }) : n.does === 'terminal' && s.status === 'live' && !s.says ? activityOf({ derived: true, state: 'running' }) : ''; if (own) chip.dataset.tip += ` · ${own}`;   // (of a terminal: for what it waits, a menu that stands open there, or that nobody can tell)
   let sign = main.querySelector('.now-remark'), words = main.querySelector('.now-words'); if (!sign) { sign = document.createElement('span'); chip.after(sign); words = document.createElement('span'); words.className = 'now-words'; chip.before(words); }
   paintRemark(sign, r); const said = r && r.words ? r.words : ''; if (words.textContent !== said) words.textContent = said; words.hidden = !said; words.dataset.tip = said ? [said, r.at ? clockOf(r.at) : ''].filter(Boolean).join(' · ') : '';
   const urg = waits(n) ? st?.urgency || 'normal' : r && r.sign === 'stuck' ? st.urgency || 'normal' : null; if (urg) card.dataset.urgency = urg; else delete card.dataset.urgency; chip.classList.toggle('sess-state-urgent', urg === 'urgent' && !card._muted);   // (a muted one: its colour, never the pulse)

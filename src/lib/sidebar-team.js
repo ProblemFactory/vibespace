@@ -59,7 +59,7 @@ export function installSidebarTeam(Sidebar) {
   /** …and what it waits for, which is one press away: its question in For you, else its own chat, where a step waits to be allowed */
   proto._toWhatWaits = function (s) { const team = this._teamOf(this._memberKey(s)); if (this.app.sessionAsks?.show?.(s)) return; if (team) this.app.openTeamTalk?.(team.id, { room: this._memberKey(s) }); else [...(this.listEl?.querySelectorAll('.session-item-card') || [])].find((c) => c._row === s)?.click(); };
   /** the states moved, or a while went by: every card that is drawn says its own anew, and the lines that count them */
-  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); };
+  proto._nowMoved = function () { if (document.hidden) return; for (const c of this.listEl?.querySelectorAll('.session-item-card') || []) if (c._row && c._stateNow) c._stateNow(); this._teamsNow(); this._busyNow(); this.app._mobileNav?.bar?.onList?.(); };   // (…and the head of a phone, which says it of the one on show)
   /** …asked of the hub from the first draw on */
   proto._nowHeard = function () { if (this._nowCtl || typeof this.app.ws?.onGlobal !== 'function') return; this._nowCtl = new AbortController(); convNow(this.app).on(() => this._nowMoved(), this._nowCtl.signal); };
   proto._teamLine = function (members) { const all = members.map((s) => this._nowOf(s)); return { n: all.length, busy: all.filter((n) => busy(n.does)).length, waits: all.filter(waits).length }; };
