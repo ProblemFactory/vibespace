@@ -210,6 +210,8 @@ async function newPage({ lang, phone, port }) {
 /** a REAL press through THE still door (scratch.mjs stillPresser): only on a target that holds still at its own point, then where
  *  it landed is checked (the pointerdown and the click on it) — the mouse; a touch tap on the phone → pressed? (a miss is said) */
 async function pressAt(pg, find, tag, what) {
+  // the target is the same one a quarter of a second later: Manage agents puts new cards in the place of the old in one step, and a press that fell in between was called a miss (it lands on the new button of the same name, and does what that says)
+  await until(async () => { await pg.ev(`(() => { window.__held = (${find})(); return 1; })()`); await sleep(250); return pg.ev(`!!window.__held && window.__held === (${find})() && !document.querySelector('.agents-strut')`); }, 20, 50);
   const pressed = await pg.press(`JS:(${find})()`, { touch: !!pg.phone, timeoutMs: 5000 });
   ok(pressed, `${tag}: «${what}» pressed through the still door — it held still and the press landed on it${pg.phone ? ' (a touch tap)' : ''}`, pressed ? undefined : pg.press.last);
   return pressed;
