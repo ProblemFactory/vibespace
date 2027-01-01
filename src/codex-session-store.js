@@ -765,6 +765,16 @@ async function parseCodexSessionJsonlAsync(threadId, { fp: known, cut = null, we
   return parseCodexSessionJsonl(threadId, { why, fp, cut });   // no rollout on disk: the thread/read copy (no file read), never a second walk; an op's own failure: the old road, said
 }
 
+/** A CONVERSATION THAT ITS PROGRAM FILED AWAY: none of the lookups here looks into that folder → one of its own files there (a picture or a shell's state that bears its id is no conversation) | null: none under any of these homes | undefined: a folder of them could not be read, or a home in which one stood (`also`: where; none known, or none of these any more: each of them) has no conversations at all: its drive is away */
+async function codexFiledAway(id, homes, also = []) {
+  const home = (p) => { const m = /^(.*)[\\/](?:archived_)?sessions[\\/]/.exec(String(p)); return m && m[1]; }, stood = [...new Set((also || []).map(home).filter((h) => h && homes.includes(h)))], called = new Set((also || []).map((p) => path.basename(String(p)).replace(/\.zst$/, ''))), holds = (h) => fs.promises.readdir(path.join(h, 'sessions')).then((l) => l.length > 0, () => false);
+  let unread = false; for (const d of homes.map((h) => path.join(h, 'archived_sessions'))) { const names = await fs.promises.readdir(d).catch((e) => { if (!e || !['ENOENT', 'ENOTDIR'].includes(e.code)) unread = true; return []; }), its = names.filter((x) => x.startsWith('rollout-') && (x.includes(`-${id}.`) || x.includes(`-${id}_`))), n = its.find((x) => called.has(x.replace(/\.zst$/, ''))) || its[its.length - 1]; if (n) return path.join(d, n); }
+  if (unread) return undefined; const there = await Promise.all((stood.length ? stood : homes).map(holds)); return (stood.length ? there.every(Boolean) : there.some(Boolean)) ? null : undefined;
+}
+/** the conversations whose lines a helper's file may begin with: who began it, and what that one came of, as far as their heads are at hand */
+function linesAbove(head) {
+  const out = []; let m = head; while (m && out.length < 16) { const up = m.parentThreadId || m.forkedFromId; if (!up || out.includes(String(up))) break; out.push(String(up)); const fp = codexRolloutPlaces(String(up))[0]; if (!fp || fileStorageHung(fp)) break; m = extractCodexThreadMeta(fp); } return out;
+}
 /** THE FILES OF WHICH A CONVERSATION's RECORD IS MADE (row B-333c; src/codex-record.js), as a whole reading of it names them, from the hub's memory and their heads: → { files: [{ fp, name: the file's own id, threadId, untilOrdinal, endOffset? }], the oldest first, gap?: the line that says why it begins after its beginning }
  *  | { no: 'storage' }: one of them is not known yet, or its storage gives no answer · { no: 'no-file' }: there is none, or only a paired machine's copy */
 const RECORD_FILES = new Map();   // conversation → { key, r }: the heads are read once for as long as the index has not moved, for this is asked behind every turn
@@ -774,7 +784,8 @@ async function codexRecordFiles(threadId, forkedFrom = []) {
   const partial = {}, chain = await resolveCodexForkAncestryAsync(threadId, forkedFrom, { partial }); if (partial.unknown || partial.headLate) return { no: 'storage' };
   const { files } = codexHistoryFiles(threadId, chain, partial.present); if (!files || !files.length || files.some((f) => f.fp.includes(`${path.sep}remote-jsonl${path.sep}`))) return { no: 'no-file' };
   if (files.some((f) => fileStorageHung(f.fp))) return { no: 'storage' };
-  const r = { files: files.map((f) => ({ ...f, name: codexFileIdOf(f.fp) || path.basename(f.fp) })), ...(partial.gap ? { gap: gapRecord(partial.gap) } : {}) };
+  const head = extractCodexThreadMeta(files[files.length - 1].fp); if (!head.threadId && head.failed && !NEVER_READ_HERE.has(head.failed.code)) return { no: 'storage' };   // (whose it is cannot be said now)
+  const above = head.agentKind === 'subagent' ? linesAbove(head) : [], r = { files: files.map((f) => ({ ...f, name: codexFileIdOf(f.fp) || path.basename(f.fp) })), ...(partial.gap ? { gap: gapRecord(partial.gap) } : {}), ...(above.length ? { helperOf: above } : {}) };   // (helperOf: its file begins with its parent's own lines, and that one's with its own parent's; no line says which)
   RECORD_FILES.delete(threadId); RECORD_FILES.set(threadId, { key, r }); if (RECORD_FILES.size > 500) RECORD_FILES.delete(RECORD_FILES.keys().next().value); return r;
 }
 
@@ -1362,7 +1373,7 @@ module.exports = {
   retractionIdOf,
   USER_RETRACTION_EVENT,
   parseCodexSessionJsonl,
-  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexGoesOnFrom, codexTakenBackSpans, codexHistoryFiles, codexRecordFiles, withHoles, withGap, gapSaid, lastTimeOf,
+  resolveCodexForkAncestry, resolveCodexForkAncestryAsync, codexEarlierFiles, codexGoesOnFrom, codexTakenBackSpans, codexHistoryFiles, codexRecordFiles, codexFiledAway, withHoles, withGap, gapSaid, lastTimeOf,
   cutRecordsAtOrdinal,
   tagRecordThread,
   recordThreadOf,

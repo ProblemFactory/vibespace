@@ -269,9 +269,11 @@ module.exports = {
       globs: (id) => ['sessions/*/*/*', 'archived_sessions'].flatMap((d) => [`${d}/rollout-*-${id}.*`, `${d}/rollout-*-${id}_*`]).concat(`shell_snapshots/${id}.*`, `generated_images/${id}`), shared: ['typed', 'title'],
       heads: { under: 'sessions archived_sessions', name: 'rollout-*.jsonl', marks: ['history_base', 'forked_from_ordinal_exclusive'] } },   // a branch of a newer Codex holds nothing of its parent's: it names the file and the place in it
     relatives: async (ids, dataDir) => codexStore.codexRelatives(ids, { homes: await codexHomes(dataDir) }),   // row B-333c: its helpers' threads, the earlier ids merged into it, the branches that read its files
-    recordFrom: 'file',   // row B-333c: a conversation's record is made of the program's own files (src/codex-record.js); made, and shown to nobody yet
+    recordFrom: 'file',   // row B-333c: a conversation's record is made of the program's own files (src/codex-record.js); made and checked, and shown once those files are gone
     recordBy: 'rollout',   // …read as those are (src/record-store.js)
     recordFiles: (id, forkedFrom) => codexStore.codexRecordFiles(id, forkedFrom),   // …a list of them: a fork's parent, each that a take-back began, the one that is written now
+    // …and where one stands now → its last file, or one that its program filed away, which the lookup does not look for · null: nowhere · undefined: not known, or the folder where it stood (`also`) is not there itself (src/server/conversation-record.js). A paired machine's copy is no file that stands here
+    standsAt: async (id, cwd, also, { dataDir } = {}) => { const r = await codexRolloutLookupAsync(id); return !r.known ? undefined : r.fp && !r.fp.includes(`${path.sep}remote-jsonl${path.sep}`) ? r.fp : codexHomes(dataDir).then((homes) => codexStore.codexFiledAway(id, homes, also)).catch(() => undefined); },
     discover: ({ activeSessions } = {}) => codexStore.listCodexThreadsAsync({ activeSessions }),
     locate: (id) => findCodexSessionJsonlPath(id),   // (threadId) → rollout path|null (cwd irrelevant) — on the hub's thread never a walk (B-a60e remainder: the rollout index; null = «none» or «not known yet»)
     locateAsync: (id) => findCodexSessionJsonlPathAsync(id),   // B-a60e remainder: the same, AWAITED in the rollout index (an asynchronous caller's road)

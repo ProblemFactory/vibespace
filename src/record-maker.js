@@ -53,8 +53,8 @@ function deliverables(mm, { artifactsOf, cwd = '' }, from, hold) {
   } };
 }
 /** THE RECORDS BEHIND A PLACE ARE LAID. `newReader(sessionId)` → an empty normalizer of the program's; `from`: one of `stopsOf`, null = from the beginning; `endsTurn(rec)`: may a place stand behind it; `placeOf(rec)`: how the source calls the place behind it;
- *  `whole(name, row)`: a card's own records again, where its row is cut (none: as it is kept); `ids`: does the reader stamp a record's id; `all`: nobody else has the conversation, and each card is kept whole; `makes`: { artifactsOf, cwd }, how its deliverables are read; `keep`: how many places to keep of these; `lost`: something in front of them all is in no file; `done(cards)`: in the same transaction. → { cards, laid, changed, stops } */
-function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = () => null, ids = false, src = null, all = false, ownFile = false, makes = null, keep = STOPS, lost = 0, done = null }) {
+ *  `whole(name, row)`: a card's own records again, where its row is cut (none: as it is kept); `ids`: does the reader stamp a record's id; `all`: nobody else has the conversation, and each card is kept whole; `makes`: { artifactsOf, cwd }, how its deliverables are read; `keep`: how many places to keep of these; `lost`: something in front of them all is in no file; `mine(rec)`: is a record of this very conversation's own, where others stand among them (a branch is read from its parent's file): the cards that came of those others are told, as stretches (`theirs`); `done(cards)`: in the same transaction. → { cards, laid, changed, stops } */
+function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = () => null, ids = false, src = null, all = false, ownFile = false, makes = null, keep = STOPS, lost = 0, mine = null, done = null }) {
   const mm = newReader(SID), base = from ? from.ord : 0, byName = db.prepare('SELECT ord FROM card WHERE name = ? AND ord <= ?'), byNative = db.prepare('SELECT * FROM card WHERE native = ? AND ord <= ? ORDER BY ord DESC LIMIT 1');
   const has = (name) => !!byName.get(name, base) || (ownFile && !!byNative.get(`own:${name}`, base));   // `ord` counts from 1: those above the place are 1 … base. (A call without a name takes a number of its record's too: src/codex-message-manager.js `_ownCall`)
   let at = new Map(), laid = 0, odd = 0, till = 0, holes = Number(lost) || 0;   // (`till`: when the last line of all was said, whether a card came of it or not; `holes`: how many lines are in no file; `odd`: lines at which the reader threw: each costs itself, as in a live list)
@@ -80,12 +80,14 @@ function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = (
   const named = db.prepare('SELECT * FROM card WHERE name = ? AND ord <= ?'), made = makes && typeof makes.artifactsOf === 'function' ? deliverables(mm, makes, left && left.made, (id) => { if (mm.messageIndex.has(id)) return; const r = named.get(FORM.nameOf(id, SID), base); if (r) bring(r); }) : null;
   let n = base; const place = () => { n = base; for (const c of mm.messages) if (!at.has(c) || at.get(c) > base) at.set(c, ++n); };
   const ends = []; for (let i = records.length - 1; i >= 0 && ends.length < 6 * keep; i--) if (endsTurn(records[i])) ends.push(i);
+  const theirs = new Set(), before = mine ? (metaOf(db).theirs || []).filter(([a]) => a <= base).map(([a, b]) => [a, Math.min(b, base)]) : []; let others = false;
+  if (mine) { const place = mm._place; Object.defineProperty(mm, '_place', { configurable: true, value(card, o) { if (others) theirs.add(card); return place.call(this, card, o); } }); }   // (noted as it is laid, for it may be moved, and another one taken out, by the same record)
   const last = new Set(ends), stops = [];   // (a state may be as large as its cards are: STOPS of them are held, the oldest goes as the next one comes)
   records.forEach((rec, i) => {
     for (const id of STATE.wants(mm, rec)) {
       const r = byNative.get(id, base); if (r) bring(r);
     }
-    const q = STATE.reach(mm, rec); if (q && base) reached(q);
+    const q = STATE.reach(mm, rec); if (q && base) reached(q); others = !!mine && !mine(rec);
     striking(q, () => { try { mm._feedRecord(rec, false); } catch { odd++; } }); if (made) made.behind(rec); { const t = Date.parse(rec.ts || rec.timestamp); if (t) till = t; if (rec.kind === 'lines_missing') holes += Number(rec.lines) || 0; }
     if (last.has(i) && STATE.mayStop(mm)) { place(); stops.push({ ord: n, places: placeOf(rec), state: JSON.stringify({ ...STATE.stateOf(mm, { ordOf: (c) => at.get(c), bare: ownFile }), till, holes, ...(made ? { made: made.rows() } : {}) }) }); if (stops.length > keep) stops.shift(); }
   });
@@ -106,7 +108,7 @@ function lay(db, records, { newReader, from = null, endsTurn, placeOf, whole = (
     db.prepare(`DELETE FROM stop WHERE ord NOT IN (SELECT ord FROM stop ORDER BY ord DESC LIMIT ${STOPS})`).run();
     const fact = db.prepare('INSERT INTO facts (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v'); for (const [k, v] of Object.entries({ status: mm.status(), todos: mm.taskState ? mm.taskState().todos : null, queue: mm.queueState ? mm.queueState() : [], till, holes })) fact.run(k, JSON.stringify(v ?? null));
     if (counted.length || strikes.length) { const spans = (cards) => { const out = []; for (const o of cards.map((c) => at.get(c)).sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === o - 1) l[1] = o; else out.push([o, o]); } return out; }; fact.run('counted', JSON.stringify([...counted.filter((x) => x.by <= base), ...strikes.map((x) => ({ by: at.get(x.by), its: spans(x.its) }))])); }
-    setMeta(db, 'cards', n); if (done) done(n);
+    setMeta(db, 'cards', n); if (mine) { const spans = before.map((x) => x.slice()); for (const o of [...theirs].map((c) => at.get(c)).filter((x) => x > base).sort((a, b) => a - b)) { const l = spans[spans.length - 1]; if (l && l[1] >= o - 1) l[1] = o; else spans.push([o, o]); } setMeta(db, 'theirs', spans); } if (done) done(n);
     db.exec('COMMIT');
   } catch (e) { try { db.exec('ROLLBACK'); } catch { /* the first word is the one that is told */ } throw e; }
   return { cards: n, laid, changed, odd, stops: stopsOf(db).length };

@@ -22288,7 +22288,7 @@ export default {
   "This conversation was deleted, so it is not started again.": "这个对话已被删除，不会再启动。",
   "This conversation is being deleted right now. Look at the list again in a moment.": "这个对话正在删除中。请稍后再看列表。",
   "Keep a copy of Claude and Codex conversations": "保留 Claude 和 Codex 对话的副本",
-  "After each turn VibeSpace writes its own copy of a Claude or Codex conversation on this machine. A Claude conversation can then still be read once Claude Code has removed its file. Off writes no more copies; the ones that are there stay.": "每一轮之后，VibeSpace 会为这台机器上的 Claude 或 Codex 对话写一份自己的副本。Claude Code 删掉某个对话的文件以后，那个对话仍然能读。关掉后不再写新的副本，已有的会留着。",
+  "After each turn VibeSpace writes its own copy of a Claude or Codex conversation on this machine. A conversation can then still be read once Claude Code or Codex has removed its file. Off writes no more copies; the ones that are there stay.": "每一轮之后，VibeSpace 会为这台机器上的 Claude 或 Codex 对话写一份自己的副本。Claude Code 或 Codex 删掉某个对话的文件以后，那个对话仍然能读。关掉后不再写新的副本，已有的会留着。",
   "Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.": "消息是完整的，过长的工具输出会截短。所有副本加起来最多占 1 GB。",
   "Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation.": "对话的文件不在了以后，它的副本会留在 VibeSpace 的数据文件夹里，不计入这个上限，直到你删除这个对话。",
   "Copies of conversations": "对话的副本",

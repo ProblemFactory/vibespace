@@ -22287,7 +22287,7 @@ export default {
   "This conversation was deleted, so it is not started again.": "この会話は削除されているため、再開しません。",
   "This conversation is being deleted right now. Look at the list again in a moment.": "この会話は今削除中です。しばらくしてから一覧を確認してください。",
   "Keep a copy of Claude and Codex conversations": "Claude と Codex の会話の控えを残す",
-  "After each turn VibeSpace writes its own copy of a Claude or Codex conversation on this machine. A Claude conversation can then still be read once Claude Code has removed its file. Off writes no more copies; the ones that are there stay.": "ターンが終わるたびに、VibeSpace はこのマシンの Claude または Codex の会話の控えを書き込みます。Claude の会話は、Claude Code がファイルを削除したあとも読めます。オフにすると新しい控えは書き込まれません。すでにある控えは残ります。",
+  "After each turn VibeSpace writes its own copy of a Claude or Codex conversation on this machine. A conversation can then still be read once Claude Code or Codex has removed its file. Off writes no more copies; the ones that are there stay.": "ターンが終わるたびに、VibeSpace はこのマシンの Claude または Codex の会話の控えを書き込みます。会話は、Claude Code または Codex がファイルを削除したあとも読めます。オフにすると新しい控えは書き込まれません。すでにある控えは残ります。",
   "Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.": "メッセージは全文、長いツール出力は途中までです。控えは全部で最大 1 GB です。",
   "Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation.": "会話のファイルがなくなると、その控えは VibeSpace のデータフォルダーに残ります。この上限には含まれず、会話を削除するまで保存されます。",
   "Copies of conversations": "会話の控え",

@@ -3,6 +3,7 @@
 // Conversations drawn by a seed: turns whose lines come late, twice or not at all, a clock that goes back, turns taken back by an older Codex's count and by a file of their own, branches of them, the last turns told again, a line that is broken. What is right is what a window draws of the same files today.
 //   ① one record goes on as its file grows, cut at any byte; another is made at once, a third a turn at a time: the same rows, and today's
 //   ② the file that a branch goes on from is cut, or goes: that record again
+//   ③ a branch's record says which of its cards are its own: none that its parent's files make, and every word that was said in the branch
 //   RED: each rule of the source that these conversations were the first to need, taken out, is met by a seed
 // `node scripts/test-codex-record-chance.mjs 1-400`: other seeds than its own, and each that is wrong in a line of its own.
 import { scratchDir } from './scratch.mjs';
@@ -17,7 +18,7 @@ import { codexWorlds, codexRecords } from './lib/codex-worlds.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, HOME = scratchDir('codex-record-chance');
 process.env.HOME = HOME; delete process.env.CODEX_HOME;   // BEFORE the product loads: its sessions are this scratch HOME's
-const { S, store, today } = codexWorlds({ REPO, HOME, require }), { DatabaseSync } = require('node:sqlite'), MC = mutantCopies('codex-record-chance', REPO), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF'); return db; }, { over, whole, record, parted } = codexRecords({ REPO, HOME, require, MC, open });
+const { S, store, today } = codexWorlds({ REPO, HOME, require }), { DatabaseSync } = require('node:sqlite'), MC = mutantCopies('codex-record-chance', REPO), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF'); return db; }, { over, whole, record, parted } = codexRecords({ REPO, HOME, require, MC, open }), COPY = require(path.join(REPO, 'src/record-copy.js'));
 const dice = (seed) => { let x = seed >>> 0; return (n) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return Math.floor((x / 4294967296) * n); }; };
 const later = (r, ms) => ({ ...r, timestamp: new Date(Date.parse(r.timestamp) + ms).toISOString() });
 
@@ -55,7 +56,7 @@ function chance(seed) {
     if (!d(3)) begins(Q, one(of(Q)));
   }
   const mine = all.at(-1), files = Object.fromEntries(all.map((f) => [f.name, textOf(f.recs)])); if (!d(5)) { const i = files[mine.name].indexOf('\n', d(files[mine.name].length)) + 1; if (i) files[mine.name] = `${files[mine.name].slice(0, i)}{"timestamp":"2027-01-02T09:\n\n${files[mine.name].slice(i)}`; }
-  return { d, who: mine.conv, more, mine: mine.name, files, above: all.filter((f) => f !== mine).map((f) => f.name) };
+  return { d, who: mine.conv, parent: forks && !more.forkedFrom ? P : null, more, mine: mine.name, files, above: all.filter((f) => f !== mine).map((f) => f.name) };
 }
 /** one making of the files as they stand, held against today's reading → null, or where they part. Where a file is missing in front, a window gives the line that says so the time of its reading. `gone`: one that an older wrapper names is gone: there is no record, and a window reads on its own road */
 async function holds(w, { who, more }, files, C, gone = false) {
@@ -63,6 +64,13 @@ async function holds(w, { who, more }, files, C, gone = false) {
   await w.make(r.files, { gap: r.gap || null, ...(C ? { C } : {}) }); const want = whole(today(who, more), who); if (w.last.no) return want.length ? { no: w.last.no, want: want.length } : null;
   const rows = w.rows(); if (r.gap && want.length && rows.length) want[0] = { ...want[0], name: rows[0].name, ts: rows[0].ts, rev: rows[0].rev }; return parted(rows, want);
 }
+/** a branch's record, as it was made of all its files: [the parent's cards among its own, the branch's words that are not] */
+async function whoseCards(X, C) {
+  const w = record(X.who); await store(X.files); const r = await S.codexRecordFiles(X.who, []); if (r.no || !r.files.some((f) => f.threadId !== X.who)) return null; await w.make(r.files, { gap: r.gap || null, ...(C ? { C } : {}) }); if (w.last.no) return null;
+  const times = (mine) => new Set(Object.entries(X.files).filter(([f]) => f.includes(X.who) === mine).flatMap(([, t]) => [...t.matchAll(/"timestamp":"([^"]+)"/g)].map((m) => Date.parse(m[1])))), its = times(true), theirs = times(false), spans = w.ask((db) => COPY.against(db, {}).own) || [[1, Infinity]], own = (c) => spans.some(([a, b]) => c.ord >= a && c.ord <= b), rows = w.rows();   // (when a card was said tells whose file it stands in)
+  const a = rows.filter((c) => own(c) && theirs.has(c.ts) && !its.has(c.ts)), b = rows.filter((c) => !own(c) && its.has(c.ts) && !theirs.has(c.ts)); n3.branches++; return a.length || b.length ? { taken: a.map((c) => [c.ord, c.role, c.body.slice(0, 80)]), missed: b.map((c) => [c.ord, c.role, c.body.slice(0, 80)]) } : null;
+}
+const n3 = { branches: 0 };
 /** (cut right in front of its end, a line is whole for a window and none yet for the record) */
 const cutTo = (text, to) => (text[to] === '\n' ? to + 1 : to);
 /** a seed → what parted, or null */
@@ -70,6 +78,7 @@ async function runs(seed, C, n = { makings: 0, on: 0, cut: 0, cards: 0 }) {
   const X = chance(seed), { d, who, mine, files } = X, text = files[mine], first = text.indexOf('\n') + 1, w = record(who), off = (when, x) => (x ? { seed, when, how: w.last && w.last.how, ...x } : null), cuts = Array.from({ length: 2 + d(5) }, () => first + d(text.length - first)).map((to) => cutTo(text, to)).sort((a, b) => a - b);
   for (const to of [...cuts, text.length]) { const x = await holds(w, X, { ...files, [mine]: text.slice(0, to) }, C); n.makings++; if (w.last && w.last.how === 'on') n.on++; if (x) return off(`grown to ${to} of ${text.length}`, x); }
   n.cards += w.last.cards || 0; for (const [word, how] of [['at once', {}], ['a turn at a time', { most: 1 }]]) { const x = await holds(record(who, how), X, files, C); if (x) return off(word, x); }
+  if (X.parent && who !== X.parent) { const x = await whoseCards(X, C); if (x) return off('whose cards', x); }
   const its = (await S.codexRecordFiles(who, X.more.forkedFrom || [])).files.map((f) => path.basename(f.fp)), up = X.above.filter((f) => its.includes(f)); if (!up.length || C) return null;
   const name = up[d(up.length)], { [name]: old, ...rest } = files, now = d(2) ? { ...rest, [name]: old.slice(0, cutTo(old, d(old.length))) } : rest; n.cut++; for (const [word, r] of [['its parent\'s file is cut, or gone', w], ['the same, made at once', record(who)]]) { const x = await holds(r, X, now, C, true); if (x) return off(word, x); } return null;
 }
@@ -81,6 +90,7 @@ ok(!bad.length && n.on > (to - from) && n.cut > (to - from) / 5, `seeds ${from} 
 // each of these rules, taken out: the seed that meets it
 const SRC = 'src/codex-record-source.js';
 if (!process.argv[2]) for (const [tag, seed, rel, a, b] of [
+  ['each card of a branch\'s record is its own', 90, 'src/record-maker.js', 'if (others) theirs.add(card);', ''],
   ['one walk less than a window makes', 25, SRC, 'Array.from({ length: files.length + 1 }', 'Array.from({ length: files.length }'],
   ['the number of a card that went keeps its key', 93, 'src/codex-message-manager.js', ' this._freeId(card.id);', ''],
   ['a turn told again behind the place is not seen', 132, SRC, 'if (rows.turns.some(([k, id]) => k >= led && told.has(id)))', 'if (false)'],

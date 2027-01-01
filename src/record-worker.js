@@ -7,7 +7,7 @@
  * Their owner is src/server/conversation-record.js, which starts them and hands each one act at a time. The hub's own thread never opens a record, nor reads a source for one.
  *   ask     { id, op: 'open', dir, of?, most? }                                                 the folder, held from then on (src/record-store.js); `of`: the data folder whose records are meant
  *           { id, op: 'make', program, host?, conv, who, where, makes, only? } · { id, op: 'drop', whose } · { id, op: 'find', program, host?, conv } · { id, op: 'sizes' }
- *           { id, op: 'whose' } · { id, op: 'drop-who', digests }: by the digests under which deleted ones are known
+ *           { id, op: 'whose' } · { id, op: 'drop-who', digests }: by the digests under which deleted ones are known · { id, op: 'branches', digests }: whose records have words of these
  *           { id, op: 'missing' } · { id, op: 'of-file', who } · { id, op: 'against', file, kept?, than? } · { id, op: 'moved', stem, src } · { id, op: 'drop-stem', stem }: of conversations whose program's own file is gone (src/record-copy.js)
  *           { id, op: 'newest' | 'page' | 'turns' | 'search' | 'places' | 'tail' | 'lines', file, … } (the answerer: src/record-reader.js) · { id, op: 'let-go', file }: it was made anew, or dropped
  *   answer  { id, ok: true, …what it says, ms } · { id, ok: false, code } · { id, moves: true }: a part of a long file was read, and the act goes on
@@ -52,6 +52,7 @@ const MAKER = {
   make: ({ id, program, host, conv, folder, who, whose, where, makes, only, easy, hung, mark: other }) => has().make({ program, host, conv, folder, who, whose, only, easy, hung, moves: () => parentPort.postMessage({ id, moves: true }), mark: other || mark(where.files ? where.by || 'transcript' : where.fill ? where.fill.by : 'lines'), where, newReader: readerOf(program), artifactsOf: makesOf(makes), all: true }),   // (an agent whose lines are ours alone: src/record-source.js)
   find: ({ program, host, conv, folder }) => ({ found: has().find({ program, host, conv, folder }) }),
   drop: ({ whose }) => ({ n: has().drop(whose) }), whose: () => ({ digests: has().whose(), its: has().ofFile() }), 'drop-who': ({ digests }) => { const went = has().dropWho(digests); return { n: went.length, went }; },
+  branches: ({ digests }) => ({ its: has().branches(digests) }),
   missing: ({ id }) => has().missing({ moves: () => parentPort.postMessage({ id, moves: true }) }), 'of-file': ({ who }) => ({ its: has().ofFile(who, true) }), moved: (m) => has().moved(m), against: ({ file, kept = [], than = [] }) => { const held = [], get = (f) => { const d = new DatabaseSync(f, { readOnly: true }); held.push(d); return d; }; try { return require('./record-copy.js').against(get(file), { kept, than: than.map(get) }); } finally { for (const d of held) d.close(); } }, 'drop-stem': ({ stem }) => ({ went: has().dropStem(stem) }),
   sizes: () => has().sizes(),
 };

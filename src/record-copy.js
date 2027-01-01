@@ -43,12 +43,17 @@ function* namesIn({ kept = null, than = null }) {
   if (than) { for (const r of than.prepare('SELECT name, body FROM card').iterate()) yield [r.name, waits(r.body)]; return; }
   const fd = FILE.open(kept); try { for (const ls of FILE.linesFrom(fd, { end: fs.fstatSync(fd).size })) for (const l of ls) { const m = NAME.exec(l.text || ''); if (m) yield [JSON.parse(m[1]), waits(l.text)]; } } finally { FILE.close(fd); }
 }
-/** A RECORD BESIDE WHAT THERE IS OF THE SAME CONVERSATION (`kept`: the files of its copies, `than`: other records), card by card → { less: of each of them, has it something that this one lacks; rest: the stretches of its cards that none of them has, [[from, to, the card in front, its turn]]; all: that is every one of its cards } */
+/** A BRANCH's RECORD HAS ITS PARENT'S WORDS AMONG ITS OWN (src/codex-record.js; `theirs`, by the maker). They are the parent's: a copy has none of them, nor a record made of this one, or they would stand where a deletion of the parent does not look → the stretches that are its own, [[from, to, the card in front, its turn]], or null: every card is */
+function ownOf(db) {
+  const theirs = MAKER.metaOf(db).theirs || [], out = []; if (!theirs.length) return null; const card = db.prepare('SELECT name, turn FROM card WHERE ord = ?'); let from = 1;
+  for (const [a, b] of [...theirs, [Number.MAX_SAFE_INTEGER, 0]]) { if (a > from) { const f = from > 1 ? card.get(from - 1) : null; out.push([from, a - 1, ...(f ? [f.name, Number(f.turn)] : ['', 0])]); } from = Number(b) + 1; } return out;
+}
+/** A RECORD BESIDE WHAT THERE IS OF THE SAME CONVERSATION (`kept`: the files of its copies, `than`: other records), card by card → { less: of each of them, has it something that this one lacks; rest: the stretches of its cards that none of them has, [[from, to, the card in front, its turn]]; all: that is every one of its cards; own: where others' stand among them, its own as such stretches }; where a page of it is broken, rest: null */
 function against(db, { kept = [], than = [] }) {
-  const its = new Map(), had = new Set(), less = [], rest = []; for (const r of db.prepare('SELECT name, body FROM card').iterate()) its.set(r.name, waits(r.body));
+  const own = ownOf(db), spans = own || [[1, Number.MAX_SAFE_INTEGER, '', 0]], its = new Map(), had = new Set(), less = [], rest = []; try { for (const [a, b] of spans) for (const r of db.prepare('SELECT name, body FROM card WHERE ord >= ? AND ord <= ?').iterate(a, b)) its.set(r.name, waits(r.body)); } catch (e) { if (!(e && TORN.has(e.errcode & 0xff))) throw e; return { less: [], rest: null, all: !own, ...(own ? { own } : {}) }; }
   for (const o of [...kept.map((f) => ({ kept: f })), ...than.map((d) => ({ than: d }))]) { let more = false; for (const [name, open] of namesIn(o)) { const mine = its.get(name); if (mine === undefined) more = true; else if (open && !mine) continue; else { had.add(name); if (mine && !open) more = true; } } less.push(more); }
-  let on = null, front = ['', 0]; for (const r of db.prepare('SELECT ord, name, turn FROM card ORDER BY ord').iterate()) { const ord = Number(r.ord); if (had.has(r.name)) { on = null; front = [r.name, Number(r.turn)]; } else { if (!on) rest.push(on = [ord, ord, ...front]); on[1] = ord; } }
-  return { less, rest, all: had.size === 0 };
+  for (const [a, b, ...first] of spans) { let on = null, front = first; for (const r of db.prepare('SELECT ord, name, turn FROM card WHERE ord >= ? AND ord <= ? ORDER BY ord').iterate(a, b)) { const ord = Number(r.ord); if (had.has(r.name)) { on = null; front = [r.name, Number(r.turn)]; } else { if (!on) rest.push(on = [ord, ord, ...front]); on[1] = ord; } } }
+  return { less, rest, all: had.size === 0, ...(own ? { own } : {}), ...(MAKER.metaOf(db).form !== FORM.FORM ? { old: true } : {}) };   // (old: of another form, which no window can read)
 }
 /** the order of cards that come from several tellings: each behind the one in front of it there; `ts`: what was said earlier stands in front; `step`: how many turns behind the one in front of it. → `rows()`: [ord as it was laid, place, turn] */
 class Order {
@@ -63,7 +68,7 @@ const GAP = '{"ts":"","type":"acp","kind":"lines_missing","lines":1}', isGap = (
 /** a source's cards, and its gap: a copy's lines, or those of a record that no copy has. A record of which a page is broken gives what stands in front of that, and then the gap */
 function* cardsIn(src, open) {
   if (!src.rec) { const fd = FILE.open(src.file); try { for (const ls of FILE.linesFrom(fd, { end: fs.fstatSync(fd).size })) for (const l of ls) { let r = null; try { r = JSON.parse(l.text); } catch { continue; } if (isCard(r) || isGap(r)) yield r; } } finally { FILE.close(fd); } return; }
-  let db = null; try { db = open(src.file); for (let from = 0; from !== null;) { const page = linesOf(db, { from }); for (const l of page.lines) yield JSON.parse(l); if (page.torn) yield JSON.parse(GAP); from = page.next; } } catch (e) { if (!(e && TORN.has(e.errcode & 0xff))) throw e; yield JSON.parse(GAP); } finally { if (db) db.close(); }
+  let db = null; try { db = open(src.file); const spans = ownOf(db); for (let from = 0; from !== null;) { const page = linesOf(db, { from, spans }); for (const l of page.lines) yield JSON.parse(l); if (page.torn) yield JSON.parse(GAP); from = page.next; } } catch (e) { if (!(e && TORN.has(e.errcode & 0xff))) throw e; yield JSON.parse(GAP); } finally { if (db) db.close(); }
 }
 /** the record of a conversation's copies, the older one in front; of `recs`, records that none of those has, the older one in front as well; and of `parts`, the copies that are a part of one of those, behind them all. Where nobody has the card that a part's stretch stood behind, something is missing in between (`holes`) → as record-maker.js `make` says it */
 function make({ open, dir, stem, made = 0, above = 0, files, recs = [], parts = [], mark }) {
