@@ -206,11 +206,23 @@ const between = async (W) => {
   const h = await hub({ W, restMs: 60 }), out = []; h.s(ONE).runs = h.s(TWO).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' });
   h.s(TWO).runs = false; h.w.turnsMoved(); await nap(45); h.s(ONE).runs = false; h.w.turnsMoved(); await nap(30); out.push(h.turns.length); h.s(ONE).runs = true; h.w.turnsMoved(); await nap(90); out.push(h.turns.length); h.s(ONE).runs = false; h.w.turnsMoved(); await nap(120); out.push(h.turns.length); return out;
 };
+/** the clock of the hour looks in the very second in which one ended and its next message begins: nobody was seen at rest yet → turns begun there, and once it rests */
+const unseen = async (W) => { const h = await hub({ W, restMs: 60 }), out = []; h.s(ONE).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '1', text: 'x' }); await nap(70); h.s(ONE).runs = false; await h.w.look(h.T); out.push(h.turns.length); h.s(ONE).runs = true; h.w.turnsMoved(); await nap(80); out.push(h.turns.length); h.s(ONE).runs = false; h.w.turnsMoved(); await nap(120); out.push(h.turns.length); return out; };
+/** two judge and both were refused, the other one first; then the limit of the lead lifts → who is asked */
+const overFirst = async (W) => {
+  const h = await hub({ W }), asked = []; let all = false; h.gate = (k) => { asked.push(k === LEAD ? 'lead' : 'other'); return all && k === LEAD ? { ok: true } : { ok: false, refused: 'spend', why: 'day-cap', places: [`cap:${k}`] }; };
+  h.tg.writeLed(h.T, 'who opened', (led) => ({ ...led, members: [...(led.members || []).filter((m) => m.key !== TWO), { key: TWO, by: ONE, at: 1 }] })); h.s(ONE).runs = true; await h.do(ONE, 'new', { text: 'b', to: TWO }); await h.do(TWO, 'in', { ids: '1', text: 'y' }); h.s(ONE).runs = false; await h.w.look(h.T);
+  h.s(ONE).runs = true; await h.do(LEAD, 'new', { text: 'a', to: ONE }); await h.do(ONE, 'in', { ids: '2', text: 'x' }); h.s(ONE).runs = false; h.clock.t += HOUR; await h.w.look(h.T); all = true; h.w.chance({ whys: ['day-cap'], places: [`cap:${LEAD}`] }); await nap(25); return asked;
+};
 await scene(async () => {
+  const wu = [0, 0, 1], gu = await unseen(WORK); ok(same(gu, wu), 'the hour is over in the second between two turns of a member, before anybody saw it at rest: no turn is begun there either', gu);
+  await red('not seen yet counts as rested', () => without(WF, 'if (!rested.has(T)) rested.set(T, steady())', 'if (!rested.has(T)) rested.set(T, -1e9)', 'unseen-rests'), unseen, wu);
+  const wo = ['other', 'lead', 'lead'], go = await overFirst(WORK); ok(same(go, wo), 'both were refused, and the later one\'s limit lifts: it is asked, not the one that was refused longer ago', go);
+  await red('the longest ago, whoever was let go', () => without(WF, '(lifted(y) - lifted(x)) || ', '', 'not-the-lifted'), overFirst, wo);
   const want = [0, 0, 1], got = await between(WORK); ok(same(got, want), 'nobody works: that is four seconds in a row, and not the second between two turns, whoever else moved before', got);
   await red('a clock that runs stands for the rest', () => without(WF, 'if (left > 0) {', 'if (0) {', 'no-rest'), between, want);
   const w2 = ['lead', 'other'], g2 = await inTurn(WORK); ok(same(g2, w2), 'two judge, and the first is at its limit: the next hour is the other one\'s', g2);
-  await red('the first one is asked each hour', () => without(WF, '.sort((x, y) => no1(x) - no1(y))', '', 'first-again'), inTurn, w2);
+  await red('the first one is asked each hour', () => without(WF, '.sort((x, y) => (lifted(y) - lifted(x)) || (no1(x) - no1(y)))', '', 'first-again'), inTurn, w2);
 });
 await scene(async () => {
   const want = ['waits', true, 1, false], got = await refused(WORK); ok(same(got, want), 'the gate said no: it is asked again an hour later by the same gate, and what was handed in is news till then', got);
