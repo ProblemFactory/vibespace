@@ -487,7 +487,7 @@ function setupSessionPty(session, id, ptyProcess, { cleanupOnExit = true, catchU
       gate.timer = setTimeout(() => { if (gate.open) return; if (left > 1) { waitTurn(left - 1); lookForAnswer(); } else openGate(`${notHad()} in ${Math.round(performance.now() - since)} ms`); }, FENCE_WAIT_MS / FENCE_WAIT_TURNS);
       if (gate.timer.unref) gate.timer.unref();
     };
-    gate.wait = () => waitTurn(FENCE_WAIT_TURNS); if (!caught || session.mode !== 'chat') gate.wait();   // (a chat's catch-up: counted from its end)
+    gate.wait = () => waitTurn(FENCE_WAIT_TURNS); if (!caught) gate.wait();   // (a catch-up: counted from its end)
     try { ptyProcess.onExit(() => openGate(null, { exit: true })); } catch { }   // r5852 (2): an exit before the fence reads the file once more
   }
   const halfLeaves = () => { if (gate && !gate.open && fence.answers && fence.rb.partial && session.buffer.endsWith(fence.rb.partial)) session.buffer = session.buffer.slice(0, session.buffer.length - fence.rb.partial.length); };   // (below; and once more where the catch-up waited for its turn)
