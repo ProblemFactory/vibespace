@@ -28,11 +28,11 @@ const pickOf = (c, m, k) => {
   return { v: now, by: 'you', at: 0, under: here ? own.under : own ? { v: own.v, by: own.by } : null, raw: true, hand: true };
 };
 /** a value of one conversation in words: of one it is that very effort, and no «at most»; `raw`: a permission mode by the word of its own program */
-const wordsOf = (c, m, k, v, raw = false) => (k === 'mode' && (raw || !MODES.includes(v)) ? permissionModeWords(m.backend, v, t) || String(v) : k === 'model' ? modelName(modelsOf(c, m.backend), v) || String(v) : k === 'effort' ? effortFace(v, tc) : valueWords(c, k, v));
+export const ownWords = (c, m, k, v, raw = false) => (k === 'mode' && (raw || !MODES.includes(v)) ? permissionModeWords(m.backend, v, t) || String(v) : k === 'model' ? modelName(modelsOf(c, m.backend), v) || String(v) : k === 'effort' ? effortFace(v, tc) : valueWords(c, k, v));
 /** …and what comes to it from where it stands, which for a model is the list of those it may run on */
 const layerWords = (c, m, k) => { const x = valueAt(c, layerKey(k), layerOf(c, m)); return x ? valueWords(c, layerKey(k), x.v) : bareWords(c, layerKey(k)); };
 /** WHAT HOLDS FOR ONE → { words, own: what was picked for it alone, where that is what holds | null, said: the tree's word of it } */
-export function oneAt(c, m, k) { const x = hasOf(treeIn(c), m.key, k), own = pickOf(c, m, k), its = !!own && (own.raw || (!!x && x.word.at0 === 'own')); return { words: its ? wordsOf(c, m, k, own.raw ? own.v : x.v, own.raw) : layerWords(c, m, k), own: its ? own : null, said: x }; }
+export function oneAt(c, m, k) { const x = hasOf(treeIn(c), m.key, k), own = pickOf(c, m, k), its = !!own && (own.raw || (!!x && x.word.at0 === 'own')); return { words: its ? ownWords(c, m, k, own.raw ? own.v : x.v, own.raw) : layerWords(c, m, k), own: its ? own : null, said: x }; }
 
 /** the code of a model that has no other name, at the pointer */
 const codeAt = (c, m, v) => { const x = codeOf(modelsOf(c, m.backend), v); return x ? ` title="${escHtml(x)}"` : ''; };
@@ -44,8 +44,8 @@ export const oneRows = (c, m) => ONE.map((k) => {
 /** THE CHOICES OF ITS SMALL BOX → [{ v, words, hint, on }]. The first (`v` null) is what holds without the person's own pick: whoever leads picked it, or its label, or the whole team says it. WHERE THE PERSON'S OWN HOLDS IT IS THE SAME PRESS AS BESIDE THE LINE, and called so, with what comes of it: three of three who looked once took «give back to the lead» and «the same as the whole team» for two things, and could not say what it would be */
 export function oneChoices(c, m, k) {
   const own = pickOf(c, m, k), mine = own && own.by === 'you', led = !own ? null : mine ? own.under : own, l = layerOf(c, m), all = k === 'mode' ? MODES.map((v) => [v, v === MODES[MODES.length - 1] ? t('What is dangerous is not held back either') : '']) : k === 'effort' ? EFFORTS.map((v) => [v, '']) : modelChoices(modelsOf(c, m.backend)).map((x) => [x.value, '']);
-  const as = led ? t('As {name} set it', { name: calledBy(c, led.by) }) : l ? t('The same as “{name}”', { name: l.name }) : t('The same as the whole team'), then1 = led ? wordsOf(c, m, k, led.v) : layerWords(c, m, k);
-  return [{ v: null, words: mine ? tc('team', 'Give back to the lead') : as, hint: mine ? `${as} · ${then1}` : then1, on: !mine }, ...all.map(([v, hint]) => ({ v, words: wordsOf(c, m, k, v), hint, on: !!mine && (own.set !== undefined ? own.set === v : wordsOf(c, m, k, own.v, own.raw) === wordsOf(c, m, k, v)) }))];
+  const as = led ? t('As {name} set it', { name: calledBy(c, led.by) }) : l ? t('The same as “{name}”', { name: l.name }) : t('The same as the whole team'), then1 = led ? ownWords(c, m, k, led.v) : layerWords(c, m, k);
+  return [{ v: null, words: mine ? tc('team', 'Give back to the lead') : as, hint: mine ? `${as} · ${then1}` : then1, on: !mine }, ...all.map(([v, hint]) => ({ v, words: ownWords(c, m, k, v), hint, on: !!mine && (own.set !== undefined ? own.set === v : ownWords(c, m, k, own.v, own.raw) === ownWords(c, m, k, v)) }))];
 }
 
 const send = (c, m, k, v) => fetchJson(`/api/teams/${encodeURIComponent(c.id)}/value`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ member: m.key, k, v }) });
@@ -55,7 +55,7 @@ export const sinceWhen = (c, m, r) => (r.runsIn ? t('now it still runs in “{mo
 /** it is set, or given back (`v` null), and said, with the press that makes it as it was */
 async function sets(c, m, k, v, then) {
   const own = pickOf(c, m, k), mine = !!own && own.by === 'you', was = !mine ? null : own.set !== undefined ? own.set : own.v, lost = k === 'mode' && mine && !!own.hand && (m.backend !== MODES_OF || !MODES.includes(was)), r = await send(c, m, k, v); if (!r || !r.ok) { showToast(v === null && r && r.code === 'mode_not_known' ? t('How far the lead may go is not known just now, so nothing was given back. Try again.') : teamNo(r), { type: 'error' }); return false; } then();
-  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = k === 'mode' && r.runsIn && r.mode ? `${m.name} · ${nameOf(k)}: ${t('“{to}” from its next start on, “{mode}” until then', { to: modeFace(m, r.mode), mode: modeFace(m, r.runsIn) })}` : `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? wordsOf(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : wordsOf(c, m, k, v)}${sinceWhen(c, m, r) ? ` · ${sinceWhen(c, m, r)}` : ''}`;
+  const back = async () => { const r2 = await send(c, m, k, was); if (!r2 || !r2.ok) showToast(teamNo(r2), { type: 'error' }); then(); }, said = k === 'mode' && r.runsIn && r.mode ? `${m.name} · ${nameOf(k)}: ${t('“{to}” from its next start on, “{mode}” until then', { to: modeFace(m, r.mode), mode: modeFace(m, r.runsIn) })}` : `${m.name} · ${nameOf(k)}: ${k === 'mode' && v === null && r.mode ? ownWords(c, m, k, r.mode, true) : v === null ? oneChoices(c, m, k)[0].hint : ownWords(c, m, k, v)}${sinceWhen(c, m, r) ? ` · ${sinceWhen(c, m, r)}` : ''}`;
   if (lost || (k === 'mode' && !m.runs)) showToast(said); else sayUndo(said, back); return true;   // (a mode of another program's own is picked in its window alone, and of one that does not run none is set here: no press could bring it back)
 }
 function oneBox(btn, c, m, k, then) {
@@ -66,6 +66,6 @@ function oneBox(btn, c, m, k, then) {
 /** a press in one of these lines: on the value (`p-own`), on «give it back» (`p-give`), on who set it (`p-why`) → was it one of them */
 export function oneAct(name, btn, c, m, then) {
   const k = btn.dataset.k; if (!['p-own', 'p-give', 'p-why'].includes(name) || !ONE.includes(k)) return false; if (name === 'p-own') oneBox(btn, c, m, k, then); else if (name === 'p-give') sets(c, m, k, null, then);
-  else { const { own } = oneAt(c, m, k); if (own) whyBox(btn, c, { v: own.set !== undefined ? own.set : own.v, by: own.by, at: own.at }, { covered: [own.hand ? t('Picked in its own window.') : '', own.by === 'you' && own.under ? t('{name} had set {value}. What you set holds.', { name: calledBy(c, own.under.by, true), value: wordsOf(c, m, k, own.under.v) }) : ''].filter(Boolean).join(' '), title: nameOf(k), said: (v) => wordsOf(c, m, k, v && typeof v === 'object' ? v.mode : v, !!own.hand), asks: { key: m.key, thing: own.hand ? 'mode' : `team:${k}` } }); }   // (one picked by hand is no value of the team: asked for that, the hub tells of whoever set it for the label or for all, and that one stood there in the place of the person)
+  else { const { own } = oneAt(c, m, k); if (own) whyBox(btn, c, { v: own.set !== undefined ? own.set : own.v, by: own.by, at: own.at }, { covered: [own.hand ? t('Picked in its own window.') : '', own.by === 'you' && own.under ? t('{name} had set {value}. What you set holds.', { name: calledBy(c, own.under.by, true), value: ownWords(c, m, k, own.under.v) }) : ''].filter(Boolean).join(' '), title: nameOf(k), said: (v) => ownWords(c, m, k, v && typeof v === 'object' ? v.mode : v, !!own.hand), asks: { key: m.key, thing: own.hand ? 'mode' : `team:${k}` } }); }   // (one picked by hand is no value of the team: asked for that, the hub tells of whoever set it for the label or for all, and that one stood there in the place of the person)
   return true;
 }

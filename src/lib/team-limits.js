@@ -5,6 +5,7 @@ import { escHtml } from './utils.js';
 import { t, tc } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { uiName } from './team-words.js';
+import { agentRow } from '../team-record.js';
 import { MOST, mostFrom, modelChoices, modelName, sumOf } from './team-model.js';
 
 const HERE_MS = 2400;
@@ -18,6 +19,12 @@ export function limitsLine(form, agents, modelsOf, accountOf = () => undefined) 
   const s = sumOf(form, agents), unpaid = agents.filter((a) => shut(form.agents[a], accountOf(a)));
   return [t('at most {n} members', { n: s.most }), ...(s.alone === 'ask' ? [t('every step asks you first')] : []), s.off.length ? t('without {agents}', { agents: names(s.off.map(uiName)) }) : t('every agent may be used'), ...(unpaid.length ? [t('no account allowed yet for {agents}', { agents: names(unpaid.map(uiName)) })] : []),
     ...(s.models.length ? s.models.map((m) => { const list = names(m.list.map((x) => modelName(modelsOf(m.agent), x))); return m.by === 'not' ? t('{agent} without {models}', { agent: uiName(m.agent), models: list }) : m.list.length ? t('{agent} only {models}', { agent: uiName(m.agent), models: list }) : t('{agent}: no model chosen yet', { agent: uiName(m.agent) }); }) : [t('any model')])].join(' · ');
+}
+
+/** ONE PROGRAM'S ROW IN THE WORDS OF ITS CONTROLS, for the book of who changed what (./team-book.js): what of it is another than in `other`, all of it where the two are the same or the other one is off. Null: as it is where nobody set anything */
+export function rowWords(row, other, rows = []) {
+  const r = row || agentRow(), o = other || agentRow(), says = (x) => [`${t('Model')}: ${x.by === 'not' && !x.not.length ? t('All may be used') : `${x.by === 'not' ? t('All but these') : tc('models', 'Only these')} (${names((x[x.by] || []).map((m) => modelName(rows, m))) || '—'})`}`, `${t('Effort')}: ${x.effort === 'high' ? t('Up to high') : x.effort === 'medium' ? t('Up to medium') : t('No bound')}`, `${t('Account')}: ${x.accounts === 'subscription' ? t('Subscriptions alone') : x.accounts === 'billed' ? t('Also the ones billed by use') : t('The one your settings give')}`];
+  if (!r.on) return t('not for this team'); const its = says(r), was = o.on ? says(o) : [], one = its.filter((w, i) => w !== was[i]); return (one.length ? one : its).join(' · ');
 }
 
 const option = (value, words, on) => `<option value="${escHtml(value)}"${on ? ' selected' : ''}>${escHtml(words)}</option>`;
@@ -73,9 +80,11 @@ export function limitsEditor({ form, agents, modelsOf, accountOf = () => undefin
     e.preventDefault(); changed();
   });
   draw();
+  /** where one of the choices stands now, and nothing else → its element | null */
+  const at = (row) => (row === 'most' || row === 'alone' ? el.querySelector(`[data-${row}]`)?.closest('.ns-row') : box(row)) || null;
   /** THE ONE CHOICE THAT A LINK NAMED (`most`, `alone`, a program), marked for a moment → its element, or null; who asked brings it into view */
-  function mark(row) { if (f.agents[row] && !opened.has(row)) { opened.add(row); redraw(row); } const b = row === 'most' || row === 'alone' ? el.querySelector(`[data-${row}]`).closest('.ns-row') : box(row); if (!b) return null; b.classList.remove('team-lim-here'); void b.offsetWidth; b.classList.add('team-lim-here'); setTimeout(() => b.classList.remove('team-lim-here'), HERE_MS); return b; }
+  function mark(row) { if (f.agents[row] && !opened.has(row)) { opened.add(row); redraw(row); } const b = at(row); if (!b) return null; b.classList.remove('team-lim-here'); void b.offsetWidth; b.classList.add('team-lim-here'); setTimeout(() => b.classList.remove('team-lim-here'), HERE_MS); return b; }
   /** is a number being written there: nothing is drawn over it, and what changed meanwhile comes as the hand leaves the box */
   const typing = () => { const b = el.querySelector('[data-most]'); return !!b && document.activeElement === b && b.value !== String(f.most); };
-  return { el, draw, typing, notes, mark, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
+  return { el, draw, typing, notes, mark, at, most: () => most, set(next) { f = next; most = String(f.most); draw(); } };
 }

@@ -28,11 +28,11 @@ export function drawChips(box, groups, sidebar) {
     const color = sidebar?.getTaskColor?.(g) || g.color || '';
     c.querySelector('.tvg-dot').style.setProperty('--g-color', color);
     c.title = calledNow(g) + ' · ' + g.id;
-    c.querySelector('.ns-tg-name').textContent = calledNow(g);
+    const name = c.querySelector('.ns-tg-name'); if (name.textContent !== calledNow(g)) name.textContent = calledNow(g);
     const x = c.querySelector('.ns-tg-x'); x.dataset.tgX = g.id; x.title = t('Leave this Task Group'); x.setAttribute('aria-label', t('Remove “{name}”', { name: groupName(g) }));
     if (box.children[i] !== c) box.insertBefore(c, box.children[i] || add);
   });
-  add.textContent = groups.length ? '+' : t('+ Pick Task Groups');
+  const words = groups.length ? '+' : t('+ Pick Task Groups'); if (add.textContent !== words) add.textContent = words;   // (the same words written once more are a change of the page, for whoever listens to one: ./team-bits.js markHere)
   add.setAttribute('aria-label', t('+ Pick Task Groups'));
   if (held >= 0) (chips()[held]?.querySelector('.ns-tg-x') || add).focus();
 }

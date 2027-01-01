@@ -24,6 +24,8 @@ export const sum = (v) => (v > 0 && v < 0.005 ? '<$0.01' : `$${num(v, Number.isI
 const mostWords = (v) => (v === NONE ? tc('team', 'no limit') : sum(v));
 /** until when, in words: a whole day by its name and that it is the last one (two of three asked which hour of it), anything else with its hour */
 export const tillWords = (ms) => (ms === NEVER ? tc('team', 'never expires') : endOfDay(dayOf(ms, zone())) === ms ? t('until the end of {day}', { day: dateOf(ms, { words: true }) }) : t('until {when}', { when: dayAndTime(ms) }));
+/** what was given, in words, wherever it is told of */
+export const givenWords = (p) => `${p.most === NONE ? mostWords(NONE) : t('limit {sum}', { sum: sum(p.most) })} · ${tillWords(p.till)}`;
 /** …what was paid where nobody has counted it: not yet, or nobody can for now */
 export const unread = (p) => (p.is === 'uncounted' ? tc('team', 'can’t be read right now') : tc('team', 'not counted yet'));
 /** HOW ONE STANDS, in words: what was paid, of how much, until when; used up and over say so first */

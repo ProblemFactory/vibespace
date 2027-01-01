@@ -16,6 +16,7 @@ import { lidIn, placeOf } from './team-labels-model.js';
 import { RARE, RULES, ruleAct, valuesHtml } from './team-values.js';
 import { oneAct, oneRows } from './team-own-values.js';
 import { usedRow } from './team-spent.js';
+import { bookBox } from './team-book.js';
 import { cutShort, onKey, payBox, payFor, payLine, payOf } from './team-pay-box.js';
 import { askMember } from './team-newcomer.js';
 import { askCharge, askIn, askMove, askUp, labelMenu } from './team-label-boxes.js';
@@ -41,10 +42,10 @@ function menuFor(m, at, { does, card = null, asks = () => false }) {
 
 /**
  * `cast()`: who is in the team now (./team-cast.js) | null; `does(m, name)`: what is done to one; `asks(m)`: is asked before it is archived; `open(m)`: its window; `card(m, at)`: the menu of its card; `uses`: what each may use (./team-uses.js); `says(m)`: what is to be said of it, drawn; `task(id)`: the page of a task; `its(key)`: all that one has; `changed()`: a label was changed, the page reads the team again; `moved()`: another one is shown, or nobody
- * `used`: what was used: `seen(path)`, `looks(path)` (./team-spent.js), `open(btn, path)`: its box at that place
+ * `to(way)`: to where a line of the book is set (./team-window.js goTo) · `used`: what was used: `seen(path)`, `looks(path)` (./team-spent.js), `open(btn, path)`: its box at that place
  * → { el, sel(): whose it is, or the place of a label | null, open(key), close(), draw(), finer(): the state said anew, used(): what may be used was read, act(name, el), menu(e), drop() }
  */
-export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, card, changed, moved, used }) {
+export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, card, changed, moved, used, to }) {
   const el = document.createElement('aside'); el.className = 'tw-panel'; el.tabIndex = -1; el.hidden = true; for (const k of PARTS) { const p = document.createElement('div'); p.className = `tw-p-${k}`; p.dataset.p = k; el.append(p); }
   const part = (k) => el.querySelector(`[data-p="${k}"]`); let sel = null, rest = false, box = null, soon = null, whole = false;   // `whole`: what comes to a label from above stands open; `soon`: a label that was made a moment ago, which this page's list has not yet; `rest`: what hardly anybody asks for stands open; `box`: what one may use, one thing a line
 
@@ -62,6 +63,8 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
   /** where what it used stands in the box (./team-spent.js): a member's, whoever leads, a label's | null: this hub does not count it, or one has no id of its own yet */
   const placeIn = (c) => { const lid = lidIn(sel), m = lid ? null : c.who(sel); return !c.sums ? null : lid ? [{ kind: 'label', id: lid, name: (c.of(lid) || {}).name }] : m && !m.key.startsWith('webui:') ? [{ kind: m.lead ? 'lead' : 'one', id: m.key, key: m.key, name: m.name }] : null; }, used1 = (c) => { const p = placeIn(c); return p ? [usedRow(used.seen(p))] : []; };
   /** the right to spend by use, at whoever leads and at whoever has one of its own: another one gets it there by the card that asks for it, or in the settings by the whole team's */
+  /** who changed what there, one alone (./team-book.js); one that has no id of its own yet has nothing in the book */
+  const bookRow = (c, key) => (c.book && !key.startsWith('webui:') ? [onward('p-book', t('Change history'), '')] : []), bookOf = (b, c, of, name) => bookBox(b, { teamId: c.id, cast, of, name, go: (act, x) => run(act, x), to });
   const pay1 = (c, m) => (c.pays && !m.away && (m.lead || payOf(c) || payFor(c, m).p || payFor(c, m).out || onKey(m)) ? [payLine(c, m, 'p-pay')] : []);
   const head = (html) => `<div class="tw-p-head"><h3>${html}</h3><button type="button" class="tw-x" data-act="p-shut"${tip(t('Close'))}>${UI_ICONS.close}</button></div>`, dots = () => `<button type="button" class="tw-x tw-dots" data-act="p-more"${named(t('More'))}>${UI_ICONS.more}</button>`;
   /** A LABEL: who stands under it, who is in charge of it, the labels below it, and how many tasks lie in it */
@@ -69,7 +72,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     top: head(tagHtml(l, { act: '' })), now: `<div class="tw-p-state">${underSlot(l.id, l)}</div>${l.for ? `<p class="tw-p-for">${escHtml(l.for)}</p>` : ''}`, press: `${go1('p-in', t('Put members under it…'), l.here.length ? '' : ' primary')}${dots()}`,
     may: table([...(l.here.length ? [picks('p-charge', tc('team', 'In charge'), l.lead && c.who(l.lead) ? convHtml(c.who(l.lead), { act: '' }) : escHtml(tc('team', 'nobody')))] : []), ...(l.up && c.of(l.up) ? [picks('p-up', tc('team', 'Stands below'), tagHtml(c.of(l.up), { act: '' }))] : []), ...(c.rules ? [valuesHtml(c, l, [...RULES, ...RARE], { whole })] : [])]),
     people: `${l.here.length ? `<ul class="tw-people">${l.here.map((m) => rowHtml(c, m, { charge: !!m.charge && m.charge.id === l.id })).join('')}</ul>` : ''}${l.kids.length ? `<h4>${escHtml(t('Labels below it'))}</h4>${l.kids.map((id) => c.of(id)).map((k) => `<div class="tw-p-kid">${tagHtml(k)}<span class="tw-dim">${underSlot(k.id, k)}</span></div>`).join('')}` : ''}`,
-    was: table([...tasksRow(c.lies(l.id)), ...used1(c)]),
+    was: table([...tasksRow(c.lies(l.id)), ...used1(c), ...bookRow(c, l.id)]),
   });
   /** who opened it, and when; one that the person put in has no such line */
   const byRow = (c, m) => { const by = m.by && c.who(m.by); return by ? [row(tc('team', 'Opened by'), `${convHtml(by, { act: '' })}${m.at ? `<span class="tw-dim">${escHtml(dateOf(m.at))}</span>` : ''}`)] : []; };
@@ -80,7 +83,7 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
       now: `${m.away ? `<span class="tw-dim">${escHtml(t('archived'))}</span>` : ''}<div class="tw-p-state">${nowSlot(m)}${nextSlot(m)}</div>${question ? `<button type="button" class="tw-row-asks" data-act="p-asks" data-key="${escHtml(m.key)}">${askedHtml(question)}</button>` : ''}${hand.task ? `<button type="button" class="tw-p-task" data-act="p-task" data-id="${escHtml(hand.task.id)}"><span><i>${escHtml(atIt(hand.task))}</i>${escHtml(plainName(hand.task))}</span>${UI_ICONS.chevronRight}</button>` : ''}${m.for ? `<p class="tw-p-for">${escHtml(m.for)}</p>` : ''}${notesOf(c, m)}`,
       press: `${m.s ? go1('p-open', tc('team', 'Open the conversation'), stopped ? '' : ' primary') : ''}${dots()}${stopped ? go1('p-resume', t('Resume'), ' primary') : ''}`,   // (what comes as it stops stands behind the others: where the dots had been it was pressed unasked. It is the first thing to do with one that is stopped, so it has the colour then: two of three who looked would have opened the chat and written)
       may: m.lead ? table([usesRow(m), ...pay1(c, m)]) : `${labelRow(c, m)}<div class="tw-may">${rightRows(m.facts, giverOf(c), m.charge ? [[t('Whoever stands under “{label}”', { label: m.charge.name }), tc('team', 'as whoever leads the team')]] : [])}</div>${toldWords(m.facts.told) ? `<p class="tw-note">${escHtml(toldWords(m.facts.told))}</p>` : ''}${table([usesRow(m), ...pay1(c, m)])}`,
-      was: `${table([...tasksRow(hand.n), ...used1(c), onward('p-rest', tc('team', 'Who opened it, its program, its folder'), '', rest)])}${rest ? `<div class="tw-p-in">${table([...byRow(c, m), row(tc('team', 'Agent program'), escHtml(getBackendMeta(m.backend).label)), ...(m.cwd ? [row(tc('team', 'Its folder'), escHtml(m.cwd))] : [])])}</div>` : ''}`,
+      was: `${table([...tasksRow(hand.n), ...used1(c), ...bookRow(c, m.key), onward('p-rest', tc('team', 'Who opened it, its program, its folder'), '', rest)])}${rest ? `<div class="tw-p-in">${table([...byRow(c, m), row(tc('team', 'Agent program'), escHtml(getBackendMeta(m.backend).label)), ...(m.cwd ? [row(tc('team', 'Its folder'), escHtml(m.cwd))] : [])])}</div>` : ''}`,
     };
   }
   function draw() {
@@ -91,17 +94,17 @@ export function panelOf({ cast, uses, says, task, its, does, asks, open: enter, 
     if (box && box.isConnected) { box.innerHTML = uses.html(m); const b = el.querySelector('[data-act="p-uses"]'); if (b && b !== box._anchor) { box._anchor = b; box._closeExclude?.push(b); } }   // (its line was written anew below it: a press on that shuts the box still)
   }
   const finer = () => { if (sel) fillNow(cast(), el, { brief: false }); };
-  function open(key, { hand = true, fresh = false } = {}) { if (sel !== key) { if (sel && !lidIn(sel)) uses.show(sel, false); rest = false; whole = false; sel = key; soon = fresh ? lidIn(key) : null; if (!lidIn(key)) uses.show(key, true); const c = cast(), p = c && placeIn(c); if (p) used.looks(p); } el.hidden = false; draw(); el.scrollTop = 0; moved(); if (hand && !el.hidden) el.focus({ preventScroll: true }); }
+  function open(key, { hand = true, fresh = false, all = false } = {}) { if (sel !== key) { if (sel && !lidIn(sel)) uses.show(sel, false); rest = false; whole = false; sel = key; soon = fresh ? lidIn(key) : null; if (!lidIn(key)) uses.show(key, true); const c = cast(), p = c && placeIn(c); if (p) used.looks(p); } whole ||= all; el.hidden = false; draw(); el.scrollTop = 0; moved(); if (hand && !el.hidden) el.focus({ preventScroll: true }); }
   function close() { if (!sel) return; if (!lidIn(sel)) uses.show(sel, false); sel = null; soon = null; box?.remove(); el.hidden = true; moved(); }
   /** one thing a line, with the press that takes it away (./team-uses.js) */
   function useBox(b, m) { box = createPopover(b, 'tw-pick tl-uses'); if (box._closedByAnchor) return; box.innerHTML = uses.html(m); box.addEventListener('click', (e) => { const x = e.target.closest('[data-act]'); if (x) uses.act(x.dataset.act, x); }); endAt(b, box); }
   function run(name, b) {
     const c = cast(), key = b.dataset.key || sel, m = c && key && !lidIn(key) && c.who(key); if (name === 'p-shut') return close(); if (!c) return undefined; if (name === 'p-label') return c.of(b.dataset.lid) ? open(placeOf(b.dataset.lid)) : undefined;
-    const l = !m && lidIn(sel) ? c.of(lidIn(sel)) : null; if (l && ruleAct(name, b, c, changed)) return undefined; if (l) switch (name) { case 'p-vals': whole = !whole; return draw(); case 'p-in': return askIn(b, c, l, changed); case 'p-charge': return askCharge(b, c, l, changed); case 'p-up': return askUp(b, c, l, changed); case 'p-its': return its(sel); case 'p-used': return used.open(b, placeIn(c)); case 'p-more': { const r = b.getBoundingClientRect(); return ofLabel(c, l, { x: r.left, y: r.bottom + 4 }, b); } default: return undefined; } if (!m) return undefined; if (oneAct(name, b, c, m, changed)) return undefined;
+    const l = !m && lidIn(sel) ? c.of(lidIn(sel)) : null; if (l && ruleAct(name, b, c, changed)) return undefined; if (l) switch (name) { case 'p-vals': whole = !whole; return draw(); case 'p-in': return askIn(b, c, l, changed); case 'p-charge': return askCharge(b, c, l, changed); case 'p-up': return askUp(b, c, l, changed); case 'p-its': return its(sel); case 'p-used': return used.open(b, placeIn(c)); case 'p-book': return bookOf(b, c, { lid: l.id }, l.name); case 'p-more': { const r = b.getBoundingClientRect(); return ofLabel(c, l, { x: r.left, y: r.bottom + 4 }, b); } default: return undefined; } if (!m) return undefined; if (oneAct(name, b, c, m, changed)) return undefined;
     switch (name) {
       case 'p-conv': return open(m.key); case 'p-asks': return m.s ? c.app.sidebar._toWhatWaits(m.s) : undefined; case 'p-open': return enter(m); case 'p-rest': rest = !rest; return draw(); case 'p-uses': return useBox(b, m); case 'p-move': return askMove(b, c, m, changed);
       case 'p-more': { const r = b.getBoundingClientRect(); return menuOf(m, { x: r.left, y: r.bottom + 4 }); }
-      case 'p-resume': return does(m, 'resume'); case 'p-restart': return does(m, 'restart'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); case 'p-pay': return payBox(b, c, m, { then: changed }); case 'p-account': return payerOf(c.app, m.s); default: return undefined;
+      case 'p-resume': return does(m, 'resume'); case 'p-restart': return does(m, 'restart'); case 'p-task': return task(b.dataset.id); case 'p-its': return its(m.key); case 'p-used': return used.open(b, placeIn(c)); case 'p-book': return bookOf(b, c, { key: m.key }, m.name); case 'p-pay': return payBox(b, c, m, { then: changed }); case 'p-account': return payerOf(c.app, m.s); default: return undefined;
     }
   }
   /** a label that was made here or below another one stands open at once: who is to stand under it is the next thing one asks for */

@@ -361,6 +361,7 @@ export const EXCUSES = {
   'menu:team-tasks:tasksView>more#2': 'the ⋯ of a task (row B-5418) — the seeded hub has no team; the one of utils.js, drawn at 390 px in the team\'s own pictures',
   'popover:team-label-boxes:box': 'the boxes in which a label of a team is made, named and filled, and its choices (row B-5418) — the seeded hub has no team; the one of utils.js, drawn at 390 px in the team\'s own pictures',
   'menu:team-label-boxes:labelMenu': 'the ⋯ of a label of a team (row B-5418) — the seeded hub has no team; the one menu of utils.js, drawn at 390 px in the team\'s own pictures',
+  'popover:team-book:bookBox': 'who changed what of one member or of one label (row B-5418) — the seeded hub has no team; the one of utils.js, drawn at 390 px in the team\'s own pictures',
   'popover:team-pay-box:payBox': 'how much of an account billed by use may be spent, and until when (row B-5418) — the seeded hub has no team; the one of utils.js, drawn at 390 px in the team\'s own pictures',
   'popover:team-room:roomBox': 'what the accounts of a team have left (row B-5418) — the seeded hub has no team; a box of utils.js, held to the window by its bounds, drawn at 390 px in the team\'s own pictures',
   'popover:team-values:valueBox': 'the choices of what holds in a team or under a label of it (row B-5418) — the seeded hub has no team; the one of utils.js, drawn at 390 px in the team\'s own pictures',
