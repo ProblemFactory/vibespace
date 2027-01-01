@@ -230,7 +230,7 @@ console.log('§5 Paste: disconnected says so; a refused / empty / unavailable cl
   FakeRFB.instances.length = 0; toasts.length = 0;
   const host = new El('div');
   const view = V.createVncView(host, { url: 'wss://vibe.example/api/vnc', loadRFB });
-  const [, pasteBtn] = view.bar.children;
+  const pasteBtn = [...view.bar.children].find((c) => /\bdesktop-paste\b/.test(c.className));   // by its name: what comes and goes stands left of it
   const toastText = () => toasts.map((x) => (x.children || []).map((c) => String(c.textContent || '')).join(' ')).join(' | ');
   await pasteBtn.onclick();
   ok(FakeRFB.instances.length === 0 && gateOf(/not connected/.test(toastText())) && !view.pasteOpen, 'Paste before any connection: a "not connected" toast, no paste box, nothing sent', toastText());
@@ -288,7 +288,7 @@ console.log('§6 app → browser on plain http: the chip holds the copy, a click
   const view = V.createVncView(host, { url: 'wss://vibe.example/api/vnc', loadRFB });
   const bar = host.children[0].children[0];
   const chip = view.copyChip;
-  ok(bar.children.indexOf(chip) === 3 && chip.style.display === 'none' && chip.textContent === 'Copied in the app — click to copy', 'the copy chip exists on the RFB view too, hidden, AFTER Reconnect (Paste keeps the second slot)');
+  ok(bar.children.indexOf(chip) === 2 && /\bdesktop-paste\b/.test(bar.children.at(-1).className) && chip.style.display === 'none' && chip.textContent === 'Copied in the app — click to copy', 'the copy chip exists on the RFB view too, hidden, right behind Reconnect (Paste stands last, whatever comes and goes)');
   await view.connect();
   const rfb = FakeRFB.instances[0];
   rfb.emit('connect');
