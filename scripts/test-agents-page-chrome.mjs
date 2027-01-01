@@ -11,15 +11,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { ONBOARDED_SOURCE } from './scratch.mjs';
+import { ONBOARDED_SOURCE, scratchDir } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { checker } from './lib/check.mjs';
 import { stand } from './lib/agents-page-world.mjs';
+import { standInsOnly } from './lib/standin-reach.mjs';
 
 void ONBOARDED_SOURCE;   // (the harness lays it before each page: test-architecture §47)
 armWatchdog({ capMs: 420e3, exit: (c) => process.exit(c) });
 const { ok, report, counts } = checker(), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const X = await stand('agents-page'), { ids, api } = X;
+// what the hub and the machines have behind their own folders: no agent program of this computer lies in it, asked before anything is started (the world asks it again over the whole path of each, and lays every program itself)
+const ENV = { PATH: '/usr/bin:/bin' };
+standInsOnly({ names: ['claude', 'codex', 'agy', 'opencode'], searchPath: ENV.PATH, roots: [scratchDir('agents-page-reach')] });
+const X = await stand('agents-page', { env: ENV }), { ids, api } = X;
 const stored = () => JSON.parse(fs.readFileSync(path.join(X.data, 'accounts.json'), 'utf8')), rec = (k) => stored().accounts.find((a) => a.id === (ids[k] || k)) || null, named = (n) => stored().accounts.find((a) => a.name === n) || null, listed = async (k) => (await api('GET', '/api/accounts')).accounts.find((a) => a.id === ids[k]);
 const reading = (k) => JSON.parse(fs.readFileSync(path.join(X.data, 'usage-cache', ids[k] + '.json'), 'utf8')), errors = [];
 /** the hub's own socket, as a page opens it → { say(message), got: every answer, close() } */
@@ -31,6 +35,7 @@ try {
   const mine = Object.keys(ids).filter((k) => !/^pv-/.test(k)), keys = Object.keys(ids).filter((k) => /^pv-/.test(k));
 
   await part('① the page', async () => {
+    { const at = ['.local/bin/claude', '.npm-global/bin/codex', '.local/bin/agy'].map((f) => path.join(X.hub.home, f)), own = at.map((f) => { try { return fs.realpathSync(f); } catch { return ''; } }); ok(own.every((f) => f.startsWith(fs.realpathSync(X.D)) || f.startsWith(fs.realpathSync(X.hub.home))) && !fs.existsSync(path.join(X.hub.npm, 'bin/opencode')), 'the three programs of the hub\'s computer are this suite\'s own files, and the fourth is not there yet', own.map((f) => path.basename(f))); }
     A = await X.hands(); await A.window(); const n = await A.ev(`(() => { const o = {}; for (const r of ${A.seen('.agents-dialog-body .acct-key-row[data-id]')}) o[r.dataset.id] = (o[r.dataset.id] || 0) + 1; return o; })()`), figs = await A.text(`${A.seen('.figs')}[0]`), soon = await A.ev(`${A.seen('.agents-dialog-body .acct-key-row')}.filter((r) => r.__soon && r.querySelector('.acct-key-name').title.includes(r.__soon)).map((r) => r.dataset.id)`);
     const money = await A.ev(`(() => [...document.querySelectorAll('.agents-dialog-body .acct-key-row')].filter((r) => r.getClientRects().length).map((r) => [r.dataset.id || r.dataset.provider || '', (r.querySelector('.acct-paid b') || {}).textContent || '', [...r.querySelectorAll(':scope > :not(.acct-key-main, .acct-words)')].some((x) => /\\$/.test(x.innerText + x.title)) || /\\$/.test(r.querySelector('.acct-key-name').title)]))()`), name = (id) => Object.keys(ids).find((k) => ids[k] === id) || id, bill = Object.fromEntries(money.filter(([, b]) => b).map(([id, b]) => [name(id), b])), dollars = money.filter(([, b, any]) => any && !b).map(([id]) => name(id));
     ok(mine.every((k) => n[ids[k]] === 1) && !!await A.ev(`${keys.map((k) => `!!(${A.ROW(k)})`).join(' && ')}`), 'every account, pool and key of the hub stands on the page, once', { missing: mine.filter((k) => n[ids[k]] !== 1) });

@@ -2,7 +2,7 @@
 // two that are played by this tree's device agent), each with a home, a login shell and stand-in programs of its own (scripts/fixtures/agents-page-programs.cjs, agents-page-chat.cjs). No agent program is started, no vendor is asked: a preload in
 // the hub, the machines' agents and every stand-in refuses each address that is not this computer's and writes it down (agents-page-fence.cjs; `beyond()`). THE HUB RUNS ON A NODE OF THE STAND'S OWN: it looks for copies of a program beside the node that
 // runs it, and beside the real one lies whatever this person has installed: that copy stood in the page's list, with its path, and one press would have taken it off. Used by scripts/test-agents-page-chrome.mjs.
-//   stand(name, { claude, flags, env, log }) → X: { W (scripts/pairing-ui-harness.mjs), D, P (the sample), ids (the sample's id → the hub's), api, until, data, knobs, ran, beyond, mini, gpu, converse, hands, end }
+//   stand(name, { claude, flags, env (its PATH: what lies behind the hub's own node), log }) → X: { W (scripts/pairing-ui-harness.mjs), D, P (the sample), ids (the sample's id → the hub's), api, until, data, knobs, ran, beyond, mini, gpu, converse, hands, end }
 //   X.hands({ width, height, theme, side, phone }) → a page and what a person does on it: rows, cards, menus, presses at their place, what stands written
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,14 +34,14 @@ export async function stand(name, { claude = '2.1.335', flags = [], env = {}, lo
   };
   const hub = stage(HOME, { claude: [claude], codex: '0.152.0', agy: '1.5.19', npmClaude: '2.1.358' });
   const mini = stage(path.join(D, 'mini/home'), { claude: ['2.1.358'], codex: '0.152.0' }), gpu = stage(path.join(D, 'gpu/home'), { claude: ['2.1.341'] });
-  const FENCE = path.join(D, 'fence.cjs'), LOG = path.join(D, 'beyond.txt'), HUBPATH = `${path.dirname(NODE)}:/usr/bin:/bin`, fence = { NODE_OPTIONS: `--require ${FENCE}`, VS_FENCE_LOG: LOG }; for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', ...NAMES.map((n) => n.toUpperCase() + '_CMD')]) delete process.env[k];
+  const FENCE = path.join(D, 'fence.cjs'), LOG = path.join(D, 'beyond.txt'), HUBPATH = `${path.dirname(NODE)}:${env.PATH || '/usr/bin:/bin'}`, fence = { NODE_OPTIONS: `--require ${FENCE}`, VS_FENCE_LOG: LOG }; for (const k of ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', ...NAMES.map((n) => n.toUpperCase() + '_CMD')]) delete process.env[k];
   fs.copyFileSync(path.join(FIX, 'agents-page-fence.cjs'), FENCE);
   standInsOnly({ names: NAMES, searchPath: [HUBPATH + ':/usr/local/bin:/snap/bin:/usr/local/sbin:/usr/sbin:/sbin', hub.path, mini.path, gpu.path], roots: [D, HOME] });
   // the end, armed before the first start: every agent of these machines by its own birth record, whatever became of the walk
   let W = null; const kids = [];
   process.on('exit', () => { for (const c of kids) { try { c.kill('SIGCONT'); } catch { } } try { if (W) endDaemonsAndWait(W.devDir); } catch { } });
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
-  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { node: NODE, flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, PATH: HUBPATH, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env }, before: (wt) => {
+  const P = sample(), now = Date.now(), H = 36e5, D1 = 864e5, ids = {}; W = await bootWorld(name, { node: NODE, flags: [MOUSE, ...flags], env: { ...fence, SHELL: hub.shell, PATH: HUBPATH, VS_NO_REAL_CLI: '1', NO_AUTO_UPDATE: '1', LANG: 'C.UTF-8', VIBESPACE_FORCE_AGENT_HOOKS: '1', VS_MADE_UP_NAME: '工作站', ...hub.cmds, ...env, PATH: HUBPATH }, before: (wt) => {
     require('esbuild').buildSync({ entryPoints: [path.join(REPO, 'src/agentd/attach-cli.js')], bundle: true, platform: 'node', outfile: path.join(wt, 'data/bin/vibespace-agentd-attach.js'), logLevel: 'error' });
     const c = path.join(wt, 'data/usage-cache'); fs.mkdirSync(c, { recursive: true }); const { name: _n, ...u } = P.usage.hosts['h-mini']; fs.writeFileSync(path.join(c, 'host-host-dial-mini.json'), J(u)); } });
   fs.copyFileSync(path.join(FIX, 'agents-page-chat.cjs'), path.join(D, 'chat'));   // the conversation's stand-in, for the program that an account's start finds
