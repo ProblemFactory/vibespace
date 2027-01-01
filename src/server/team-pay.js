@@ -11,49 +11,55 @@
 const PAY = require('../team-pay.js'), PEOPLE = require('../team-people.js'), TEAMS = require('../usage-teams.js');
 const { teamsNow } = require('./usage-teams.js'), { sameConversation } = require('../task-membership.js');
 
-const PLACE = 'pay:', ACT = 'what was stopped as the money for an account billed by use was over', LATE_MS = 10 * 60e3, WHOLE_MS = 30 * 60e3, WALK_MS = 10e3, AGAIN_CUT_MS = 10e3, SHOWN_MS = 60e3, HELPERS_MS = 30e3, CUTS_MAX = 3, WHOSE_MS = 20e3;
+const PLACE = 'pay:', ACT = 'what was stopped as the money for an account billed by use was over', LATE_MS = 10 * 60e3, WHOLE_MS = 30 * 60e3, WALK_MS = 10e3, AGAIN_CUT_MS = 10e3, SHOWN_MS = 60e3, HELPERS_MS = 30e3, CUTS_MAX = 3, CUTS_MS = 10 * 60e3, WHOSE_MS = 20e3, STALE_MS = 3 * 60e3;
+const STOPS = Object.freeze(['used', 'over', 'unpriced']), WHY_STOPPED = Object.freeze({ used: 'the money for an account billed by use is used up', over: 'the time for which you may use an account billed by use is over', unpriced: 'nobody knows a price of the model you run on, so what you spend cannot be held to the amount that the user gave' });
 const keyOfPlace = (p) => (String(p).startsWith(PLACE) ? String(p).slice(PLACE.length) : null);
 const no = (code, why) => ({ ok: false, code, why });
 
 /**
  * @param {object} o
  * @param {() => object|null} o.tasks      the Task Group store · `sessions()`: Map(id → live session) · `keyOf(s)`
- * @param {() => object|null} o.ledger     the usage ledger (src/usage-history.js): scan, scanSettled, eachRow, _priced, priceUnknown
+ * @param {() => object|null} o.ledger     the usage ledger (src/usage-history.js): scan, scanSettled, bookedUpTo, eachRow, _priced, priceUnknown
  * @param {(id: string) => boolean} o.byUse      is that account paid by use · `paysByUse(s)`: …and the one that the next request of this conversation is billed to
+ * @param {(s: object) => string|null} o.modelOf   on which model it runs · `savedModel(key)`: …and is to start, of one that does not run
  * @param {(s: object) => boolean} o.runs        does a turn run there, or may one · `typed(s)`: did the person type it → true | false | null: nobody has said yet who began it. Such a one is not stopped for some seconds, or the person's own turn would be as it begins
  * @param {(frame: object) => Promise<object>} o.press   the hub's own press (an interrupt) · `end(id)`: …and the end of a conversation
  * @param {object|null} o.roads            { waits(key, text|null), wakes(key, text) }: a line for the next turn of one, and the turn that says it goes on
  * @param {(T: string) => void} o.onState  something that is shown changed: the sums, who was stopped, who may go on
  */
-function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger = () => null, byUse = () => false, paysByUse = () => false, modelOf = (s) => s._model || null, runs = () => false, typed = () => false, press = async () => no('not_ready', ''), end = async () => no('not_ready', ''), roads = null, onState = () => { },
+function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger = () => null, byUse = () => false, paysByUse = () => false, modelOf = (s) => s._model || null, savedModel = () => null, runs = () => false, typed = () => false, press = async () => no('not_ready', ''), end = async () => no('not_ready', ''), roads = null, onState = () => { },
   now = () => Date.now(), pace = null, log = () => { }, gateFree = (places) => require('./spend-guard.js').noteGateFree(['team-pay'], Date.now(), places) }) {
   const sums = new Map(), waiting = new Set(), cuts = new Map(), whose = new Map(); let line = Promise.resolve(), closed = false;   // team → what was counted · who waits at the gate · key → { at, n } of a stop that was pressed · key → since when nobody can say who began its turn
   const clocks = new Map(), is = sameConversation;
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; }, names = (s, cid) => [cid, s && keyOf(s), s && s._webuiId ? `webui:${s._webuiId}` : null].filter(Boolean).map(String), agentOf = (key) => key.slice(0, key.indexOf(':'));
   const mine = (tk, T) => tk.ledOf(T) || { pays: [], limits: null }, any = (team) => !!team && ((team.pays || []).length > 0 || PAY.oldOf(team.limits).length > 0);
-  const counted = (T) => { const s = sums.get(T); return s && s.by ? s : null; }, spentOf = (T) => (r) => (r.old ? 0 : ((x) => (x ? x.by.get(PAY.idOf(r)) || 0 : null))(counted(T)));
+  const counted = (T) => { const s = sums.get(T); return s && s.by && !s.stale ? s : null; }, spentOf = (T) => (r) => (r.old ? 0 : ((x) => (x ? x.by.get(PAY.idOf(r)) || 0 : null))(counted(T)));
   const liveIn = (tk, T) => { const here = tk.get(T).sessions || [], out = []; for (const [id, s] of sessions()) { const k = s && !s.isTmuxView && keyOf(s), key = k && here.find((x) => is(x, k)); if (key) out.push({ key, id, s }); } return out; };
   /** which team, and who of it, is meant */
   function teamOf(all) { const tk = store(); if (!tk || !all.length) return null; for (const T of new Set(all.flatMap((k) => tk.teamsWith(k)))) { const team = mine(tk, T); if (!any(team)) continue; const key = (tk.get(T).sessions || []).find((x) => all.some((k) => is(x, k))); if (key) return { T, key, team }; } return null; }
   /** a model of which nobody knows a price cannot be held to an amount */
-  const unpriced = (r, s) => { const L = ledger(); if (!r || r.most === PAY.NONE || !s || !L || typeof L.priceUnknown !== 'function') return false; const model = modelOf(s) || ''; return !!model && L.priceUnknown(model, s._accountId || null) === true; };
-  const heldOf = (T, team, key, s = null) => { const o = { agent: agentOf(key), is }, h = PAY.heldBy(team, key, { ...o, spentOf: spentOf(T), now: now() }); if (h) return h; const r = PAY.coverOf(team, key, o); return unpriced(r, s) ? { row: r, is: 'unpriced' } : null; };
+  const unpriced = (r, s, key) => { const L = ledger(); if (!r || r.most === PAY.NONE || !L || typeof L.priceUnknown !== 'function') return false; const model = (s ? modelOf(s) : savedModel(key)) || ''; return !!model && L.priceUnknown(model, (s && s._accountId) || null) === true; };
+  const heldOf = (T, team, key, s = null) => { const o = { agent: agentOf(key), is }, h = PAY.heldBy(team, key, { ...o, spentOf: spentOf(T), now: now() }); if (h) return h; const r = PAY.coverOf(team, key, o); return unpriced(r, s, key) ? { row: r, is: 'unpriced' } : null; };
 
   /** MAY A TURN THAT NOBODY TYPED BEGIN THERE → null, or { place, is, most, spent, until } */
   function heldNow(session, cid, acct = null) {   // (`acct`: whom the gate would bill; one that does not run has no other word of it)
-    if (acct ? !byUse(acct) : !session || !paysByUse(session)) return null; const t = teamOf(names(session, cid)); if (!t) return null; const h = heldOf(t.T, t.team, t.key, session); if (!h) return null; if (h.is === 'unknown') soon(t.T, 0);
+    if (acct ? !byUse(acct) : !session || !paysByUse(session)) return null; const t = teamOf(names(session, cid)); if (!t) return null; const h = heldOf(t.T, t.team, t.key, session); if (!h) return null; if (h.is === 'unknown') soon(t.T, 0); told(t.T, h);
     return { place: `${PLACE}${t.key}`, is: h.is, most: h.row.most, all: h.row.to === PAY.TEAM, gone: !!h.row.off };
   }
+  /** THE PERSON HEARS OF IT as something is refused, also where nobody works and no clock runs: once for each state of a right */
+  const toldOf = new Map(); function told(T, h) { const k = `${T} ${PAY.idOf(h.row)}`, is1 = `${h.is} ${h.row.at}`; if (!['used', 'over', 'unpriced'].includes(h.is) || toldOf.get(k) === is1) return; toldOf.set(k, is1); setImmediate(() => { if (!closed && store()) onState(T); }); }
   function waits(places) { for (const p of [].concat(places || [])) { const k = keyOfPlace(p); if (k !== null && !closed) waiting.add(k); } look(); }
   const liveOf = (key) => { for (const [id, s] of sessions()) { const k = s && !s.isTmuxView && keyOf(s); if (k && is(k, key)) return { id, s }; } return null; };
   const free = (key) => { const t = teamOf([key]); if (!t) return true; const hit = liveOf(key); return hit && !paysByUse(hit.s) ? true : !heldOf(t.T, t.team, t.key, hit && hit.s); };
 
   /** WHOEVER IS HELD NO MORE GOES ON: what waited at the gate, and one whose turn was stopped is told that it may */
   function look() {
-    const tk = store(); if (closed || !tk) return; const go = []; for (const k of waiting) if (free(k)) { waiting.delete(k); go.push(`${PLACE}${k}`); }
-    for (const T of tk.teams()) { const team = mine(tk, T), on = (team.pays || []).flatMap((r) => r.cut || []).filter((k, i, l) => l.indexOf(k) === i && free(k)); if (on.length) goesOn(tk, T, on); }
+    const tk = store(); if (closed || !tk) return; const go = []; for (const k of waiting) if (!tk.teamsWith(k).length) waiting.delete(k); else if (free(k)) { waiting.delete(k); go.push(`${PLACE}${k}`); }
+    for (const T of tk.teams()) { const team = mine(tk, T), here = tk.get(T).sessions || [], all = [...new Set((team.pays || []).flatMap((r) => r.cut || []))], left = all.filter((k) => !here.some((x) => is(x, k))), on = all.filter((k) => !left.includes(k) && free(k)); if (left.length) leftIt(tk, T, left); if (on.length) goesOn(tk, T, on); }
     if (go.length) gateFree(go);
   }
+  /** (one that is of the team no more: nobody let it go on, so it is told nothing of the kind, and what waited there is not begun for that) */
+  function leftIt(tk, T, keys) { tk.writeLed(T, ACT, (led) => PAY.cutOff(led, keys, is)); for (const key of keys) { cuts.delete(key); if (roads) roads.waits(key, null); } onState(T); }
   function goesOn(tk, T, keys) {
     tk.writeLed(T, ACT, (led) => PAY.cutOff(led, keys, is)); for (const key of keys) { cuts.delete(key); if (!roads) continue; roads.waits(key, null); const words = 'You were stopped because the money for an account billed by use was over. The user lets you go on: go on where you stopped.';
       if (liveOf(key)) Promise.resolve(roads.wakes(key, words)).catch((e) => log(`${T}: that it goes on could not be told (${(e && (e.code || e.name)) || 'an error'})`)); else roads.waits(key, words); } onState(T);
@@ -66,14 +72,15 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     const tk = store(), L = ledger(); if (!tk || !tk.get(T)) { sums.delete(T); return; } let pays = mine(tk, T).pays || []; if (!pays.length) { sums.delete(T); return; } if (!L) { sums.set(T, { failed: true, at: now() }); return; }
     // (whoever left had a right of its own until then: the store has no clock, so its end is written down here)
     if (pays.some((r) => r.off === true)) { tk.writeLed(T, ACT, (led) => PAY.stamped(led, now())); pays = mine(tk, T).pays || []; }
-    if (every !== null) { L.scan(false, every); await L.scanSettled(WALK_MS); if (closed) return; }
-    const sign = JSON.stringify(pays.map((r) => [r.to, r.from, r.off || 0])), had = sums.get(T), goes = had && had.by && had.sign === sign && now() - had.whole < WHOLE_MS ? had : null, until = now(), cut = until - LATE_MS, since = goes ? goes.base.upTo : Math.min(...pays.map((r) => r.from)), at = whoseIn(tk, T); let old, fresh, last;
+    // (HOW OLD THE LEDGER IS, IT SAYS ITSELF: read long ago, or not once in this life of the hub, it is walked first; where that does not end well nobody can say what was spent, and the sum counts as not made)
+    const old1 = () => { const at1 = typeof L.bookedUpTo === 'function' ? L.bookedUpTo() : now(); return at1 === null || now() - at1 > STALE_MS; }; if (every !== null || old1()) { L.scan(false, every === null ? PAY.CLOSE_MS : every); await L.scanSettled(WALK_MS); if (closed) return; } const stale = old1();
+    const sign = JSON.stringify(pays.map((r) => [r.to, r.from, r.off || 0])), had = sums.get(T), goes = had && had.by && had.sign === sign && now() - had.whole < WHOLE_MS ? had : null, until = now(), cut = until - LATE_MS, since = goes ? goes.base.upTo : Math.min(...pays.map((r) => r.from)), at = whoseIn(tk, T), paidOn = new Set(pays.flatMap((r) => r.accts || [])), onRow = new Map(); let old, fresh, last;
     // (what came long ago is added once; a machine that was away hands over what is some minutes old, and every half hour all of it is added anew)
     await L.eachRow(since, until, { begin: () => { old = new Map(goes ? goes.base.by : []); fresh = new Map(); last = new Map(goes ? goes.last : []); }, row: (r) => {
-      if (!r.acct || !byUse(r.acct)) return; const ts = Number(r.ts) || 0, key = at(r.sid, ts), to = key && PAY.rowFor(pays, key, ts, is); if (!key) return; last.set(key, Math.max(last.get(key) || 0, ts)); if (!to) return; const usd = L._priced(r); if (!(usd > 0)) return; const m = ts < cut ? old : fresh, id = PAY.idOf(to); m.set(id, (m.get(id) || 0) + usd);
+      if (!r.acct || !(paidOn.has(r.acct) || byUse(r.acct))) return; const ts = Number(r.ts) || 0, key = at(r.sid, ts), to = key && PAY.rowFor(pays, key, ts, is); if (!key) return; last.set(key, Math.max(last.get(key) || 0, ts)); if (!to) return; const usd = L._priced(r); if (!(usd > 0)) return; const m = ts < cut ? old : fresh, id = PAY.idOf(to); m.set(id, (m.get(id) || 0) + usd); if (!(to.accts || []).includes(r.acct)) onRow.set(`${id} ${r.acct}`, [to, r.acct]);
     } });
-    if (closed || !store()) return; const by = new Map(old); for (const [id, usd] of fresh) by.set(id, (by.get(id) || 0) + usd); const steps = [...(goes ? goes.steps : []), { at: until, by }].filter((x) => until - x.at <= 3 * 60e3);
-    sums.set(T, { by, sign, last, steps, at: until, whole: goes ? goes.whole : until, base: { upTo: Math.max(since, cut), by: cut > since ? old : new Map(goes ? goes.base.by : []) } }); const is1 = JSON.stringify([...by].map(([k, v]) => [k, Math.round(v * 100)])); if (!goes || had.said !== is1) onState(T); sums.get(T).said = is1;   // (the pages hear of a sum that moved by a cent, and of no other)
+    if (closed || !store()) return; if (onRow.size) tk.writeLed(T, ACT, (led) => [...onRow.values()].reduce((l, [r, acct]) => PAY.onAcct(l, r, acct), led)); const by = new Map(old); for (const [id, usd] of fresh) by.set(id, (by.get(id) || 0) + usd); const steps = [...(goes ? goes.steps : []), { at: until, by }].filter((x) => until - x.at <= 3 * 60e3);
+    sums.set(T, { by, sign, last, steps, ...(stale ? { stale: true } : {}), at: until, whole: goes ? goes.whole : until, base: { upTo: Math.max(since, cut), by: cut > since ? old : new Map(goes ? goes.base.by : []) } }); const is1 = JSON.stringify([stale, ...[...by].map(([k, v]) => [k, Math.round(v * 100)])]); if (!goes || had.said !== is1) onState(T); sums.get(T).said = is1;   // (the pages hear of a sum that moved by a cent, and of no other)
   }
   /** dollars a minute, of the last minutes */
   const perMinute = (T, r) => { const s = counted(T), a = s && s.steps[0]; if (!a || s.at - a.at < 1000) return 0; const id = PAY.idOf(r); return (((s.by.get(id) || 0) - (a.by.get(id) || 0)) / (s.at - a.at)) * 60e3; };
@@ -94,21 +101,23 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   // ── the stop ──
   function enforce(T) {
     const tk = store(); if (closed || !tk || !tk.get(T)) return; const team = mine(tk, T); if (!any(team)) return;
-    for (const m of liveIn(tk, T)) { const h = paysByUse(m.s) ? heldOf(T, team, m.key, m.s) : null; if (!h || !['used', 'over'].includes(h.is)) { whose.delete(m.key); continue; } const c = cuts.get(m.key), run = runs(m.s), by = run ? typed(m.s) : false;
+    for (const m of liveIn(tk, T)) { const h = paysByUse(m.s) ? heldOf(T, team, m.key, m.s) : null; if (!h || !STOPS.includes(h.is)) { whose.delete(m.key); continue; } const c = cuts.get(m.key), run = runs(m.s), by = run ? typed(m.s) : false;
+      // (a turn that the person typed goes on behind a stop, and costs: that is nobody's spending on by itself, so the time of the stop goes along with it, up to its end)
+      if (c && (by === true || (!run && c.typed))) { c.at = now(); c.typed = by === true; }
       if (by !== null) whose.delete(m.key); else { if (!whose.has(m.key)) whose.set(m.key, now()); if (now() - whose.get(m.key) < WHOSE_MS) { soon(T, pace ? 8 : 2000); continue; } }
       if (run && by !== true) { if (!c || now() - c.at >= (pace ? 0 : AGAIN_CUT_MS)) stop(tk, T, m, h, c); } else if (c && !run && !c.ended && (counted(T) ? counted(T).last.get(m.key) || 0 : 0) > c.at + HELPERS_MS) over(T, m, c); }
   }
   /** the turn that runs there is stopped; one that begins again and again by itself, or spends on, is ended */
   function stop(tk, T, m, h, had) {
-    const c = { T, at: now(), n: (had ? had.n : 0) + 1 }; cuts.set(m.key, c); if (c.n > CUTS_MAX) { over(T, m, c); return; } const first = !(h.row.cut || []).some((k) => is(k, m.key));
+    const c = { T, at: now(), n: (had && now() - had.at < CUTS_MS ? had.n : 0) + 1 }; cuts.set(m.key, c); if (c.n > CUTS_MAX) { over(T, m, c); return; } const first = !(h.row.cut || []).some((k) => is(k, m.key));
     Promise.resolve(press({ type: 'interrupt', sessionId: m.id })).then((r) => { if (!r || !r.ok) log(`${T}: ${m.key} could not be stopped as its money was over (${(r && r.code) || 'no answer'})`); }).catch((e) => log(`${T}: ${m.key} could not be stopped as its money was over (${(e && (e.code || e.name)) || 'an error'})`));
-    if (first) { tk.writeLed(T, ACT, (led) => PAY.cutAt(led, h.row, m.key)); if (roads) roads.waits(m.key, `You were stopped: ${h.is === 'over' ? 'the time for which you may use an account billed by use is over' : 'the money for an account billed by use is used up'}. What you were at stands as it is. Nothing begins here by itself until the user gives more; the user has been told.`); log(`${T}: ${m.key} was stopped: its money for an account billed by use is ${h.is === 'over' ? 'over' : 'used up'}`); onState(T); }
+    if (first) { tk.writeLed(T, ACT, (led) => PAY.cutAt(led, h.row, m.key)); if (roads) roads.waits(m.key, `You were stopped: ${WHY_STOPPED[h.is]}. What you were at stands as it is. Nothing begins here by itself until the user ${h.is === 'unpriced' ? 'gives you another model, or sets no limit: tell whoever leads you' : 'gives more; the user has been told'}.`); log(`${T}: ${m.key} was stopped: its right to spend by use is «${h.is}»`); onState(T); }
   }
   function over(T, m, c) { c.ended = true; log(`${T}: ${m.key} spent on behind its stop, and is ended`); Promise.resolve(end(m.id, T)).then((r) => { if (!r || !r.ok) log(`${T}: ${m.key} could not be ended (${(r && r.code) || 'no answer'})`); }).catch((e) => log(`${T}: ${m.key} could not be ended (${(e && (e.code || e.name)) || 'an error'})`)); }
 
   // ── the person's press ──
-  /** who runs on such an account now and has no right of its own: whoever a taken back right of the team still holds */
-  const on = (tk, T, to) => { const team = mine(tk, T), own = (k) => (team.pays || []).some((r) => PAY.stands(r) && r.to !== PAY.TEAM && is(r.to, k)); return liveIn(tk, T).filter((m) => paysByUse(m.s) && (to === PAY.TEAM ? !own(m.key) : is(m.key, to))).map((m) => m.key); };
+  /** whom a right that is taken back goes on holding: that one; of the team's, everybody who has none of its own, whether it runs now or not. Whoever pays with a subscription is never asked, so one too many does no harm */
+  const on = (tk, T, to) => { const team = mine(tk, T), own = (k) => (team.pays || []).some((r) => PAY.stands(r) && r.to !== PAY.TEAM && is(r.to, k)); return (tk.get(T).sessions || []).filter((k) => (to === PAY.TEAM ? !own(k) : is(k, to))); };
   /** it gives it, another amount or end, or takes it back → { ok, pay } | a refusal */
   async function act(T, { to = null, most, till, why = '', off = false } = {}) {
     const tk = store(); if (!tk) return no('not_ready', 'the Task Groups are not read yet: nothing was changed'); const team = tk.ledOf(T); if (!team) return no('no_team', 'that Task Group is no team'); const here = tk.get(T).sessions || [], key = to === PAY.TEAM ? to : here.find((k) => is(k, to)) || null; if (!key) return no('no_member', 'that conversation is not in this team');
