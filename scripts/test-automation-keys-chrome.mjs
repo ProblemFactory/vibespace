@@ -950,7 +950,7 @@ try {
   // round 567 (1): a key that resumes and does not open is judged by its permission modes alone, so its row says them and nothing else of the limits
   const resumer = await api('POST', '/api/automation/keys', { name: 'Resumer', scopes: ['conversations.resume'], limits: { cwdRoots: [], accounts: [], permissionModes: ['default', 'plan'], models: 'any', modes: ['chat'] } });
   const resumerLine = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Resumer'); return r && r.querySelector('.vw-ak-limits-line') ? { fields: [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.dataset.field).join(), text: r.querySelector('.vw-ak-limits-line').textContent } : null; })()`, 10000);
-  check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: CLI 自己的设置, '), { status: resumer && resumer.status, resumerLine });
+  check('a key that only resumes: its row shows the permission modes it is judged by, alone', gateOf(resumer) && resumer.status < 300 && !!resumerLine && resumerLine.fields === 'permissionModes' && resumerLine.text.startsWith('权限模式: CLI 自己的设置 / '), { status: resumer && resumer.status, resumerLine });
 
   console.log('⑨e a form left open while its key is changed on another device (row B-acf4)');
   {
