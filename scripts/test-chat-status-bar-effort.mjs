@@ -501,7 +501,7 @@ console.log('— ⑥ MUTANTS: each restores the base shape in a copy ⇒ the leg
   ok(bsrc.split(NAMED).length === 2, 'setup: the named mode is read at ONE identifiable line in src/lib/chat-status-bar.js');
   const unnamedBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(bsrc, NAMED, "    const permNamed = '';\n", 'src/lib/chat-status-bar.js'), 'perm-named-unread', { esm: true })).href);
   const un = await namedFace(unnamedBar, 'always-proceed');
-  const UNREAD = "|| (permUnread ? '' : 'default');", FACE = "const permLabel = permUnread ? t('Not known') : ";
+  const UNREAD = "|| (permUnread || permOwn ? '' : 'default');", FACE = "const permLabel = permUnread ? t('Not known') : ";
   ok(bsrc.split(UNREAD).length === 2 && bsrc.split(FACE).length === 2, 'setup: the word for a mode nobody has read stands at ONE identifiable place each in src/lib/chat-status-bar.js');
   const defaultBar = await import(pathToFileURL(M.write('src/lib/chat-status-bar.js', editAnchor(editAnchor(bsrc, UNREAD, "|| 'default';", 'src/lib/chat-status-bar.js'), FACE, 'const permLabel = ', 'src/lib/chat-status-bar.js'), 'perm-unread-default', { esm: true })).href);
   const asDefault = [(await wentBack(defaultBar, 'claude')).face(), (await wentBack(defaultBar, 'codex')).face()].map((x) => `${x.label}/${x.raw}`);
