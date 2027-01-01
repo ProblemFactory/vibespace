@@ -418,7 +418,7 @@ try {
   await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const OPENER = `${ROW}:has(.vw-ak-limits-line)`;   // the one live key that opens (Lane dispatch was revoked in ⑨)
   const line = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); return r && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-  check('the row says what its conversations may use (one line per field): the folder, the CLI\'s own login, 照程序自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: CLI 自己的登录 · 权限模式: 照程序自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
+  check('the row says what its conversations may use (one line per field): the folder, the program\'s own sign-in, 照程序自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: 程序自己的登录 · 权限模式: 照程序自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
   const keysNow = async () => ((await api('GET', '/api/automation/keys')).json || {}).keys || [];
   const opener = (await keysNow()).find((k) => k.name === 'Opener');
   check('…and the hub\'s record holds exactly that pick', gateOf(opener) && JSON.stringify(opener.limits) === JSON.stringify({ cwdRoots: [CWD], accounts: ['subscription'], permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] }), opener && opener.limits);

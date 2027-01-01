@@ -3434,7 +3434,8 @@ console.log('\n⑭ the server belt under /older: one flight, the floor, the reme
   {
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? walk(path.join(d, x.name)) : (/\.(c|m)?js$/.test(x.name) ? [path.join(d, x.name)] : [])));
     const sites = [];
-    for (const f of walk(path.join(REPO, 'src'))) { const src = fs.readFileSync(f, 'utf-8'); let m; const re = /\.older\(/g; while ((m = re.exec(src))) sites.push(path.relative(REPO, f) + ':' + (src.slice(0, m.index).split('\n').length)); }
+    for (const f of walk(path.join(REPO, 'src'))) { const src = fs.readFileSync(f, 'utf-8'); let m; const re = /\.older\((?!versionHere\()/g; while ((m = re.exec(src))) sites.push(path.relative(REPO, f) + ':' + (src.slice(0, m.index).split('\n').length)); }
+    // (`PR.older(versionHere(…), …)` in permission-rules.js asks whether one version is before another: no vendor and no page of messages, so it is passed over by what it is handed)
     // B-5ab4 step 3A (lane lg-providers): loadOlder's vendor part is split out unchanged as olderFlight — the ONE call lives there, and
     // each of its two callers (olderPage, which loadOlder alone calls, and the earlier-messages walk's step) calls it textually after its OWN rule-19 verdict
     const at = ENGINE_SRC.indexOf('e.adapter.older(');
