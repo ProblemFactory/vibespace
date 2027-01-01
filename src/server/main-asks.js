@@ -25,6 +25,7 @@
 const M = require('../main-ask.js');
 const { pendingAsksOf, HELPER_ASK_ACTION } = require('../helper-ask.js');
 const { addAsksObserver } = require('../normalizers');
+const { inTurn } = require('./turn-facts.js');
 
 let deps = null;                   // { userTodos, sessionKeyFor, activeSessions, log, readAskedAt, persistAskedAt }
 const perSession = new WeakMap();  // session → Map<requestId, {timer, filed, at}>
@@ -94,9 +95,23 @@ function fileItem(session, ask) {
 /** BEHIND A START, BEFORE ITS LIST IS DRAWN (the twin of helper-asks' notReadYet): the questions that the record names are not known here yet, so nothing is said of them. A live one that comes meanwhile neither closes their items nor drops their clocks
  *  → Map(request id → it waits since) */
 function notReadYet(session, live) {
-  if (session._historyLoaded === true || session._historyNotLoaded === 'not_shown') return new Map();   // (drawn whole, or from its ring)
   if (!restored.has(session)) restored.set(session, new Map(Object.entries(readSaved(session))));
-  return new Map([...restored.get(session)].filter(([rid]) => !live.has(rid)));
+  const was = restored.get(session), drawn = session._historyLoaded === true || session._historyNotLoaded === 'not_shown';   // (whole, or from its ring)
+  if (drawn) { settledOf(session, was, live); lookAgain(session, was, sync); }
+  return new Map([...was].filter(([rid]) => !live.has(rid)));
+}
+/** A RING THAT WAS CUT says nothing of a question that went out of it: a wrapper keeps the last half million characters, and behind one helper that waits for a yes the others go on. Neither its asking nor its end stands there, its program waits still, and «not in the list» is no answer.
+ *  So it is over only where the ring has a word of it that the list has taken up, or where nothing is left that could stand still for it: no turn, and no helper at work. Whoever asks for a helper's says `helper` */
+const ringSays = (session, rid) => { const q = String(rid).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return new RegExp(`"(?:request_id|requestId|id)":(?:"${q}"|${q})(?=[,}])`).test(String(session.buffer || '')); };
+function settledOf(session, was, live, { helper = false } = {}) {
+  const mm = session._normalizer, mayWait = inTurn(session) || (helper && !!mm && typeof mm.helpersNow === 'function' && mm.helpersNow() > 0);
+  for (const rid of [...was.keys()]) if (live.has(rid) || !mayWait || ringSays(session, rid)) was.delete(rid);
+}
+/** …and the end of a turn is no change of that list: it is looked at again while one of those stands */
+const LOOK_MS = 20000, looks = new WeakMap();
+function lookAgain(session, was, run) {
+  let by = looks.get(session); if (!by) looks.set(session, by = new Map()); if (!was.size || by.has(run)) return;
+  const t = setTimeout(() => { by.delete(run); if (deps && !forgotten.has(session) && (!deps.activeSessions || deps.activeSessions.get(idOf(session)) === session)) run(session); }, LOOK_MS); t.unref?.(); by.set(run, t);
 }
 /** Every OPEN main-ask item of the session whose request no longer waits is resolved `done` (by `agent`). */
 function resolveItems(session, live, unread = new Map()) {
@@ -195,4 +210,4 @@ function sweep(gone) {
   return n;
 }
 
-module.exports = { install, sync, forget, reconcileAll, mainAsksOf, waited, sweep };
+module.exports = { install, sync, forget, reconcileAll, mainAsksOf, waited, sweep, settledOf, lookAgain, LOOK_MS };

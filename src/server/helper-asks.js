@@ -55,6 +55,7 @@ const { answerPermission } = require('./permission-answer'); // THE one permissi
 const { takeBack, nthAct, modeSwitched } = require('./input-road.js');   // an Allow that has not gone yet: a Deny on the same question takes its place (主开发 r15374)
 const { answerFromRecord } = require('../agent-tool-rules.js'); // verify r6 F6: the answer's input + updates derived from the server's own record
 const { PLAN_TOOLS } = require('../main-ask.js');
+const OVER = require('./main-asks.js');   // when a question of before a start is over (`settledOf`)
 
 let syncAtRead = new WeakSet();   // B-44f3: the sessions whose sync waits for For you's read (one waiter each; a new install starts empty)
 let deps = null;               // { userTodos, sessionKeyFor, activeSessions, log, persistAskedAt, road, broadcast }
@@ -129,8 +130,9 @@ function keepAnswered(session, requestId, known, approved) {
  *  open page, has its end: it is not unread. */
 function notReadYet(session, live) {
   const mm = session._normalizer;
-  if (!mm || mm._askedAt !== undefined) return new Map();
+  if (!mm) return new Map();
   if (!restored.has(session)) restored.set(session, new Map(Object.entries(savedOf(session))));
+  if (mm._askedAt !== undefined) { const was = restored.get(session); OVER.settledOf(session, was, live, { helper: true }); OVER.lookAgain(session, was, sync); }   // (drawn: but one that went out of a ring that was cut is not over by that, row B-5418)
   return new Map([...restored.get(session)].filter(([rid]) => !live.has(rid) && !endsOf(session).has(rid)));
 }
 

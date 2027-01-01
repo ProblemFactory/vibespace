@@ -643,7 +643,7 @@ const PRESS = require(path.join(REPO, 'src/write-origin.js')).pressOf({ headers:
   // (p) verify r1 N3 (reproduced): `target mid-turn` is the SERVER's turn state — a restored chat session carries the wiring
   // default `_isStreaming = false` before any record, and the journal said "no" where nothing was known; unknown is said
   const R = rig('busy-unknown');
-  R.session._isStreaming = false;   // a restore's default: no record, no turn state seen
+  R.session._isStreaming = false; R.session._turnUnread = true;   // a restore that found no word of a turn, in its ring or its wrapper's file (src/server/turn-facts.js unread)
   const r1 = await NOTIFY(R);
   ok(r1.busy === null && verdictOf(R.logs.some((l) => /target mid-turn: unknown/.test(l))), '(p) a restored session with no turn-state record: busy null, the journal says unknown', JSON.stringify({ busy: r1.busy, line: R.logs.find((l) => /mid-turn/.test(l)) }));
   const R2 = rig('busy-idle'); R2.session._isStreaming = false; R2.session._turnStateSeen = true;

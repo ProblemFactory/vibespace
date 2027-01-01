@@ -22,7 +22,9 @@ const unread = (s) => !!s && s._turnUnread === true && s.mode === 'chat' && s._i
 /** DOES A TURN RUN THERE, OR MAY ONE? What would cut a turn, begin a paid one, move, compact or free a conversation asks THIS, never `_isStreaming` by itself: not known is not at rest, and it waits (scripts/fixtures/turn-askers.json has every place that asks, and how it takes «not known») */
 const mayRun = (s) => !!s && (s._isStreaming === true || unread(s));
 /** …and its wrapper's file, read once more, says it after all (`runs`: sideTurn's word; null: still nobody) → whether that was news */
-function told(s, runs) { if (runs == null || !unread(s)) return false; s._isStreaming = runs === true; s._turnTold = true; return true; }
+function told(s, runs) { if (runs == null || !unread(s)) return false; s._isStreaming = runs === true; s._turnTold = true; if (runs !== true) for (const f of restHearers) try { f(s); } catch (e) { console.warn(`[turn] that it rests was not heard (${(e && (e.code || e.name)) || 'an error'})`); } return true; }
+/** that it runs none is the end that somebody waited for while nobody could say: no record of a turn's end comes for it. `f(session)` for whoever is owed something at such an end */
+const restHearers = new Set(), onRests = (f) => { restHearers.add(f); return () => { restHearers.delete(f); }; };
 /** …a turn that stands still for the person too */
 const inTurn = (s) => mayRun(s) || (!!s && (s._turnState === 'running' || s._turnState === 'requires_action'));
 
@@ -73,4 +75,4 @@ const BEGAN = Date.now();   // (read as the hub begins)
 /** a turn's beginning was read: is it one of before? `late`: it came out of a backlog, by its reader's own bound · `stamp`: the record's own time, where it has one. A machine that was away hands over what came meanwhile, and what began before this hub did was seen to begin by nobody here. A turn that begins as it is read leaves no mark */
 function opensLate(s, late, stamp = null, began = BEGAN) { const at = typeof stamp === 'string' ? Date.parse(stamp) : Number(stamp || NaN); if (late || at < began) s._turnOpenLate = true; else if (s._turnOpenLate) delete s._turnOpenLate; }
 
-module.exports = { unread, mayRun, inTurn, told, turnOf, turnKnown, turnDigest, endFacts, opensLate };
+module.exports = { unread, mayRun, inTurn, told, onRests, turnOf, turnKnown, turnDigest, endFacts, opensLate };

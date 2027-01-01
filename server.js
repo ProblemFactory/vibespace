@@ -347,6 +347,7 @@ const {
 // noteTurnEnd ALSO wakes the delivery ladder's retry park (lane notify-retry, 2026-10-01): a parked notification is posted the
 // moment the conversation's turn ends (claude `result` / codex `task_complete` / ACP) — the stdout consumers keep the ONE name
 const noteTurnEnd = (s, m) => { noteTurnEndEngine(s, m); try { deliver.noteTurnEnd(s, m); } catch (e) { console.warn('[deliver] turn-end hook failed:', e && e.message); } try { consumeKeptOf(s, m).catch((x) => console.warn('[kept] turn-end consume failed:', x && x.message)); } catch (e) { console.warn('[kept] turn-end consume failed:', e && e.message); } }; // B-a5a4 (2): a resume that RAN consumes its kept copy
+require('./src/server/turn-facts.js').onRests((s) => noteTurnStopped(s));   // row B-5418: nobody could say whether its turn ran, and it runs none: what waited for its end is decided now
 // ── Effective-size computation (min cols/rows across clients + PTY resize + broadcast) ──
 // Only clients that have sent a REAL `resize` (terminal fit) drive the PTY
 // size. Two classes of entries must NOT shrink it:

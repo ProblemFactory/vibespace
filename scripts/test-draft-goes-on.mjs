@@ -412,6 +412,6 @@ say('— ⑧ what is left behind in the store —');
   ok(now.belt === 1 && now.gone && now.box === WORDS + ', and more', 'a resumed run that has ended is let go: the note left in the store holds ids, text and numbers, and still says where a late save goes', now);
   ok(was.belt === 1 && !was.gone, `RED (the note holds the run): it stays in memory with its history — ${J(was)}`);
   const CALLS = [[PARTS.create, '.goesOn(id, last);'], ['src/server/boot-restore.js', '.goesOn(id, orphanIdOf(f, meta));', 'putback.goesOn(sid, id, { shown: true }); return;']];   // (the boot's second one: a second run of one conversation that is retired there, row B-b79a: test-boot-probes-pairs)
-  ok(CALLS.every(([f, call, ...more]) => read(f).split('create({ getSyncStore, activeSessions })' + call).length === 2 && more.every((m) => read(f).split(m).length === 2) && read(f).split('.goesOn(').length === 2 + more.length), 'the create and the boot hand over two ids and the live map, nothing made inside them', CALLS.map(([f]) => f));
+  ok(CALLS.every(([f, call, ...more]) => read(f).split('create({ getSyncStore, activeSessions })' + call).length === 2 && more.every((m) => read(f).split(m).length === 2) && read(f).replaceAll('HM.goesOn(', '').split('.goesOn(').length === 2 + more.length), 'the create and the boot hand over two ids and the live map, nothing made inside them', CALLS.map(([f]) => f));
 }
 report();

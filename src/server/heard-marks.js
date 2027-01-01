@@ -20,7 +20,7 @@ const LOOK_MOST = 8 * 1024 * 1024;
 function anotherSince(dir, at, began) {
   for (const file of new Set([at, began].map((t) => L.fileOf(L.monthOf(t))))) {
     let fd = null, text = '';
-    try { fd = fs.openSync(path.join(dir, file), 'r'); const { size } = fs.fstatSync(fd), n = Math.min(size, LOOK_MOST), b = Buffer.alloc(n); readExactSync(fd, b, 0, n, size - n); text = b.toString('utf8'); } catch (e) { if (e && e.code === 'ENOENT') continue; return true; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { } }
+    try { fd = fs.openSync(path.join(dir, file), 'r'); const { size } = fs.fstatSync(fd), n = Math.min(size, LOOK_MOST), b = Buffer.alloc(n); readExactSync(fd, b, 0, n, size - n); text = b.toString('utf8'); } catch (e) { if (e && e.code === 'ENOENT') continue; return true; } finally { if (fd !== null) try { fs.closeSync(fd); } catch (e) { console.warn(`[heard] the turn log could not be closed (${(e && e.code) || 'an error'})`); } }
     for (let i = text.lastIndexOf('{"hub":"up"'); i >= 0; i = i ? text.lastIndexOf('{"hub":"up"', i - 1) : -1) { let o = null; try { o = JSON.parse(text.slice(i, (text.indexOf('\n', i) + 1 || text.length + 1) - 1)); } catch { continue; } if (o.at <= at) break; if (o.at < began && !o.heard) return true; }
   }
   return false;

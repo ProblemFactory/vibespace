@@ -1191,6 +1191,9 @@ export class ChatStatusBar {
       if (heldAr) title = a.armed ? t('Usage limit hit — the record of waiting continues could not be read, so this session does not continue by itself until it reads; VibeSpace reads it again every few minutes.')
         : t('The record of waiting continues could not be read — nothing continues by itself until it reads; VibeSpace reads it again every few minutes.') + ' ' + title;
       else if (typeof a.lost === 'string' && a.lost) title = t('The record of waiting continues was damaged; its damaged bytes are kept beside it as {copy}. If this session was waiting to continue, it does not continue by itself: continue it yourself, or mend its file by hand and restart VibeSpace.', { copy: a.lost }) + ' ' + title;
+      // row B-5418: its time has come, and nobody can say whether a turn runs there (a start of VibeSpace, its wrapper's file gone): said, never «continues at»
+      const unsure = a.armed && !heldAr && a.unsure === true;
+      if (unsure) title = t('Usage limit hit — it is not known whether this conversation is working right now, so it does not continue by itself. Send a message to go on.');
       // B-87fd (1), 主开发 r5637 (2): THE POOL's OWN STOP is said HERE, where the open conversation says it waits — the card's own words
       // (stopped-by chipWords over the MARK the server hands: statusFor's `stopped`), on row 1; nothing is armed and no control is new
       const poolStop = !a.armed && a.stopped && a.stopped.kind === 'pool-waits' ? stoppedChipWords(a.stopped, t) : null;
@@ -1204,7 +1207,7 @@ export class ChatStatusBar {
       // THE STRIP'S ARRANGEMENT (lane mask-value-shape — the owner's angle on the strip, 2026-11-14): an auto-continue that is
       // OFF (or on, not armed) is a row of «对话设置», its words its present value there; ARMED, with its time, it is row 1's
       const offWords = ' ' + escHtml(t('Auto-continue: off'));
-      const arLabel = a.armed && heldAr ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch || atMove ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
+      const arLabel = a.armed && (heldAr || unsure) ? ' ' + escHtml(t('waiting')) : a.armed ? (ck ? ' ' + escHtml(t('checking…')) : a.watch || atMove ? ' ' + escHtml(t('waiting')) : ' ' + escHtml(t('continues at {t}', { t: resetAt }))) : (a.enabled ? ' ' + escHtml(t('auto')) : offWords);
       title = title.replace(CANCEL_TAIL, '');   // a press OPENS the panel now and cancelling is its own row: the old «Click to cancel.» is not said (the acceptance reader)
       this._autoResumeTitle = title;   // the panel's first line (the reset, whose account) — the same words as the tooltip
       (a.armed || poolStop ? chip : inDoor)('autoresume', `chat-status-autoresume chat-status-clickable${arState}`, title, `${UI_ICONS.autoContinue}<span class="chat-status-words">${poolStop ? ' ' + escHtml(poolStop.text) : arLabel}</span>`);   // ARMED: its time on row 1; else a row of «对话设置»

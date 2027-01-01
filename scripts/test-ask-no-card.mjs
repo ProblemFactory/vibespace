@@ -661,7 +661,7 @@ try {
     ['three', 'the answer\'s end not kept at the press', { [DOOR]: [['  keepAnswered(target.session, data.requestId, state, !!shaped.data.approved);', '  void keepAnswered;']] }, ['second', 'frames']],
     ['four', 'an open item is not the request\'s filing', { [DOOR]: [['    if (open.some(mine)) return true;', '']] }, ['oneItem']],
     ['four', 'the restored clock not read', { [MANAGER]: [['((this._askedAt && Number(this._askedAt[ask.requestId])) || this._replayAt || 0)', '0']] }, ['listed', 'item']],
-    ['five', 'nothing held back for a history not read', { [DOOR]: [['if (!mm || mm._askedAt !== undefined) return new Map();', 'return new Map();']] }, ['stands', 'clock']],
+    ['five', 'nothing held back for a history not read', { [DOOR]: [["  if (!mm) return new Map();\n  if (!restored.has(session))", "  return new Map();\n  if (!restored.has(session))"]] }, ['stands', 'clock']],
     ['five', 'an unread question not known to wait', { [DOOR]: [['  for (const rid of notReadYet(session, now).keys()) now.set(rid, true);', '  ']] }, ['twice', 'frames']],
     ['six', 'what became of a question saved over the restart, and believed', { [DOOR]: [["  for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;", "  for (const [rid, e] of st) if (e && Number.isFinite(e.at) && e.at > 0) map[rid] = e.at;\n  for (const [rid, k] of endsOf(session)) map[rid] = k;"]], [MANAGER]: [['resolved: null, at:', "resolved: ((this._askedAt || {})[ask.requestId] || {}).state || null, at:"]] }, ['saved', 'listed', 'items', 'again']],
     ['six', 'an answer in the ring settles no question held with no card', { [MANAGER]: [['    const a = this.heldAskById(rid);', '    const a = null;']] }, ['listed', 'second', 'view', 'frames']],

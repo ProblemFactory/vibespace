@@ -38,7 +38,7 @@
 // `capsOf(backend).autoResume` is DERIVED from those two (src/backend-caps.js
 // deriveAutoResume, written by the registry at load), and every surface that
 // OFFERS or ACTS on auto-resume reads that row — never a backend id.
-const { mayRun } = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
+const { mayRun, unread } = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
 const fs = require('fs');
 const { GENERIC_LEGACY_KEYS } = require('../harness-settings'); // PURE: the legacy spelling of the generic auto-resume default
 const path = require('path');
@@ -848,6 +848,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       explicit: session && session._autoResume !== undefined ? !!session._autoResume : null,
       globalDefault: globalDefault(),
       armed: !!a && !a.fired,
+      ...(a && !a.fired && session && unsure.has(id) && unread(session) ? { unsure: true } : {}),   // it is due, and not known to be at rest
       resetsAt: a ? a.resetsAt : null,
       reason: a ? a.reason : null,
       // THE HARNESS FACTS the client chip gates on, so no surface has to know
@@ -866,6 +867,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       cause: a ? liveCause(a.cause || null) : null,
     };
   }
+  const unsure = new Set();   // whose continue is due where nobody can say whether a turn runs
   const _refuseNotified = new Map(); // id → last far-refusal notice ts (1/h floor)
   const _armNotifyTimers = new Map(); // id → pending delayed-announcement timer
   const _cancelArmNotify = (id) => { const t = _armNotifyTimers.get(id); if (t) { clearTimeout(t); _armNotifyTimers.delete(id); } };
@@ -2341,6 +2343,7 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
       // breaker (worked:false) — nothing was produced, and a toggle off/on
       // must not hand the loop a fresh budget any more than a deploy may
       if (!mayGoOn(id, session)) { noteRecovered(id, 'disabled', { worked: false }); continue; }
+      if (unread(session) !== unsure.has(id)) { if (unsure.has(id)) unsure.delete(id); else { unsure.add(id); log(`[auto-resume] ${id}: its continue is due, and nobody can say whether a turn runs there: it waits until that is known`); } emit(id); }   // row B-5418: said where it waits
       if (mayRun(session)) { continue; }                        // it is already working — try next tick
       if (owedToLanding(id)) continue; ledgerWaits.delete(id);   // B-574d: owed to the spend ledger's landing, never asked by the clock
       if (attemptFire(id, session, a, 'timed', null, null, null, { tick: tickCtx })) fired++;
