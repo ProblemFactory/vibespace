@@ -5773,6 +5773,7 @@ export default {
   "Where it went": "何に使ったか見る",
   "Who of the team used it, and for what": "チームの誰が何に使ったか",
   "more was given": "追加されました",
+  "nothing stands in its way any more": "また使えるようになりました",
   "it was taken back": "取り消されました",
   "Its team has used what it may use a day: it begins with the next day, or as you write to it.": "チームが一日に使える分を使い切りました：次の日になると始まります。あなたがメッセージを送ればすぐに始まります。",
   "Put off for now: {names}": "いまは後回し：{names}",

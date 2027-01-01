@@ -32,7 +32,7 @@ function create({ tasks, pays, userTodos, nameOf = (k) => k, now = () => Date.no
     try {
       const over = led ? P.shown(T).map((r) => (r.is === 'open' && r.unpriced ? { ...r, is: 'unpriced', cut: r.unpriced } : r)).filter((r) => !r.ended && !r.old && ['used', 'over', 'uncounted', 'unpriced'].includes(r.is)) : [], ids = new Set(over.map((r) => idOf(T, r)));
       for (const it of its) if (it.status === 'open' && !ids.has(it.action.pay)) { const r = led && P.shown(T).find((x) => idOf(T, x) === it.action.pay); if (r && r.is === 'unknown') continue;   // (not counted yet, as a hub begins: it stands)
-        u.resolveAnswered([it.id], r && !r.ended && !['uncounted', 'unpriced'].includes(it.action.is) ? 'given' : 'over'); }
+        u.resolveAnswered([it.id], !r || r.ended ? 'over' : ['uncounted', 'unpriced'].includes(it.action.is) ? 'goes' : 'given'); }
       for (const r of over) {
         const id = idOf(T, r), mine = its.filter((it) => it.action.pay === id), open = mine.find((it) => it.status === 'open'), last = open || mine.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null, list = r.cut.map((key) => ({ id: key, key, name: String(nameOf(key) || key).slice(0, 80) }));
         const knew = new Set(eachOf('m', last && last.action).map((m) => m.id)); if (!open && last && last.action.is === r.is && last.action.most === String(r.most) && last.action.till === String(r.till) && list.slice(0, NAMED).every((m) => knew.has(m.id))) continue;

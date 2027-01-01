@@ -43,6 +43,7 @@ const standsAt = (r, spent, now) => (!stands(r) || (r.till !== NEVER && now >= r
  */
 function heldBy(team, key, { agent = null, spentOf = () => null, now = 0, is = (a, b) => a === b } = {}) {
   const r = coverOf(team, key, { agent, is }); if (r) { if (isOut(r, key, is) || (r.off && r.shut === 'none')) return { row: r, is: 'none' }; const how = standsAt(r, spentOf(r), now); return how === 'open' ? null : { row: r, is: how }; }
+  const last = (team.pays || []).filter((x) => x.to === TEAM).pop(); if (last && isOut(last, key, is)) return { row: last, is: 'none' };   // (the team's was taken back, and whom it left out is still one that the person lets spend nothing)
   const gone = (team.pays || []).filter((x) => x.off && !(x.free > 0 && x.from === x.off) && x.held.some((k) => is(k, key))).pop(); return gone ? { row: gone, is: 'over' } : null;
 }
 /** …and the right by which whoever opens one puts it on such an account: the team's alone, for one that is opened has none of its own → null, nobody gave it | { is: as `standsAt`, most, old? } */

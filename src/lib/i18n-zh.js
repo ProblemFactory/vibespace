@@ -5774,6 +5774,7 @@ export default {
   "Where it went": "看看都花在哪",
   "Who of the team used it, and for what": "小组里谁花的，花在什么上",
   "more was given": "又给了",
+  "nothing stands in its way any more": "已经可以接着用了",
   "it was taken back": "收回了",
   "Its team has used what it may use a day: it begins with the next day, or as you write to it.": "它的小组今天能用的已经用完：到明天它就开始，你给它发消息也会马上开始。",
   "Put off for now: {names}": "先放下的：{names}",

@@ -174,7 +174,7 @@ const ROWS = Object.freeze([
       Object.freeze({ answer: 'enough', label: i18nKey('That is all'), title: i18nKey('It is taken back, and nothing goes on there by itself'), door: 'team-pay' }),
       Object.freeze({ answer: 'spent', label: i18nKey('Where it went'), title: i18nKey('Who of the team used it, and for what'), door: 'team-pay' }),
     ]),
-    endWords: Object.freeze({ given: i18nKey('more was given'), over: i18nKey('it was taken back') }) },
+    endWords: Object.freeze({ given: i18nKey('more was given'), goes: i18nKey('nothing stands in its way any more'), over: i18nKey('it was taken back') }) },
   { type: 'exit-run-ask', identity: 'askId', producer: 'src/exit-proxy.js', waits: true, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', cli: C('vibespace-exit', 'run / push / pull', 'wait'), scope: 'conversation' },
   { type: 'hub-act-ask', identity: 'askId', producer: 'src/server/hub-act-ask.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'about', decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'ask-expired', 'ask-over'], stamp: 'allow' },   // r3: `about` = the asking conversation (an agent's act) — its chat draws the card
   { type: 'sign-in-ask', identity: 'askId', producer: 'src/server/sign-in-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'approval', scope: 'conversation', localizeDetail: true, decide: 'person', ends: ['allowed', 'always', 'denied', 'expired', 'restarted'], stamp: 'allow', answers: '/api/sign-in-notices/asks/',
