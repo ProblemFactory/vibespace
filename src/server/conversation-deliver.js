@@ -104,6 +104,7 @@ const RETRY_FRAME_HEADING = '### Notices VibeSpace could not deliver at once (th
 const REPEAT_TAIL = 'VibeSpace sent this before and no answer came back, so it may have reached you already (if so, it is a repeat).';
 const REPEAT_TAIL_PARTLY = 'VibeSpace tried to send this before and no answer came back, so part of it may have reached you already.';   // a wake the pace held: its words are read anew at each try, and what came since is news
 const RETRY_FRAME_HEADING_REPEAT = '### Notices VibeSpace could not deliver at once';
+const HEARD = require('./heard-marks.js');   // `meanwhile`: whose lines are being read out that were said while nobody listened
 const TURNS = require('./turn-log.js'), { starterOfSend, sender } = require('../turn-lines.js');   // the turn log: each post says who it is from, before its program's record tells it by a name alone
 /** who a delivery is from · of a frame of several, the oldest one's sender */
 const starterOf = (opts, reason) => starterOfSend({ starter: opts.starter, by: opts.by, reason, attended: isAttended(reason), fromName: opts.fromName || null, channel: opts.channel || null });
@@ -3468,6 +3469,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
   // entry and charge it, and the notification's own answer would then find an
   // empty queue.
   const unsettled = new Map();   // cid -> [{withheld, at, qid, notice}]
+  const SETTLED = { carried: 'charged', queued: 'queued', back: 'undelivered' };   // what the ledger made of an answer, in settleRpcDelivery's words
   // THE QUEUED WAKE (lane queued-is-not-woke, law 1): a frame written to a wrapper whose conversation is IN A TURN waits in
   // that wrapper's queue — it is not «woke», not «read», not charged until a turn carries it (src/server/queued-wakes.js)
   // reservationState: the guard's word before any marked copy; stashHas: a handed-back frame's words still wait (round 4)
@@ -3618,7 +3620,9 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
    *  lesson). Unknown cid = no-op. */
   function settleRpcDelivery(cid, { ok = true, mode = null, did = null, text = null, maybe = false, now = Date.now() } = {}) {
     if (!mode) return 'not-ours';
-    const q = unsettled.get(cid);
+    const q = unsettled.get(cid), its = localSessionFor(cid);
+    // ROW B-5418: THE HUB BEFORE THIS ONE WROTE IT, and who waited for the answer went with that hub. The ledger still has the frame: an answer that was said while nobody listened, or that comes where nothing of this hub is out, is the oldest of those's. (One that it did not take has its words with it, and is found by them: noteHandedBack)
+    if (ok !== false && (!q || !q.length || (its && HEARD.meanwhile.has(its)))) { const [was] = queued.unansweredBefore(cid); if (was) return SETTLED[queued.answer(was, { ok, mode, did })] || null; }
     if (!q || !q.length) return null;
     // a STRANDED frame (older than one wrapper round-trip by a wide margin) may
     // not absorb this answer — drop it and keep looking
@@ -3630,7 +3634,7 @@ function create({ dataDir, peerMsg, getHosts, getConvIndex, serverSetting, activ
     if (!e && late.length) e = late.shift();
     for (const c of late) noAnswer(cid, c);
     if (!e) return null;
-    if (e.qid) { const v = queued.answer(e.qid, { ok, mode, did }); return v === 'carried' ? 'charged' : v === 'queued' ? 'queued' : v === 'back' ? 'undelivered' : null; }
+    if (e.qid) return SETTLED[queued.answer(e.qid, { ok, mode, did })] || null;
     if (e.notice && ok !== false && mode === 'queued') { queued.answer(waitsAfterAll(cid, e), { ok, mode }); return e.withheld ? 'charged' : 'already-charged'; }
     if (!e.withheld) return 'already-charged';
     if ((ok === false ? maybe : mode !== 'steered') && noteSpend) {

@@ -566,6 +566,8 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
     carry(e, mode || 'turn');   // 'turn' (or a mode this module does not know): a turn took it now — the reservation is its unit
     return 'carried';
   }
+  /** The frames that the hub before this one wrote and that it heard no answer to, the oldest first (row B-5418): a wrapper answers in the order they were written */
+  const unansweredBefore = (cid) => entries.filter((x) => x.rebooted && x.cid === cid && x.state === 'pending').map((x) => x.id);
   /** No answer within the settle window: the entry stays (reserved, waiting — law 2's bound speaks for it), unbound. */
   function unanswered(id) {
     const e = entries.find((x) => x.id === id);
@@ -775,7 +777,7 @@ function create({ rename = null, dataDir, noteSpend = null, releaseSpend = null,
 
   reconcile();   // B-0a33 round 1: at load — a ledger's waiting stamps no entry on disk holds end now
   return {
-    noteWritten, idsNow, digestOf, clearFrame, redact, answer, unanswered, noteQueue, noteTurnStarted, noteTurnEnded, noteHandedBack, handBackGone, handOut, noteStashDrained, noteHolder, bootSettle, noteStashEvicted, dropConversation, full,
+    noteWritten, idsNow, digestOf, clearFrame, redact, answer, unanswered, unansweredBefore, noteQueue, noteTurnStarted, noteTurnEnded, noteHandedBack, handBackGone, handOut, noteStashDrained, noteHolder, bootSettle, noteStashEvicted, dropConversation, full,
     onDropped: (fn) => { listeners.dropped.add(fn); for (const e of droppedAtLoad.splice(0)) { try { fn(e.cid, publicOf(e), { why: 'aged out' }); } catch (err) { log('[queued] listener failed:', err.message); } } return () => listeners.dropped.delete(fn); },
     knownNotRun: (id) => { const e = entries.find((x) => x.id === id); return !!e && knownNotRun(e); },
     takeBack, noteQueueOp, takenLanded, onTaken: (fn) => { listeners.taken.add(fn); takenAtLoad(); return () => listeners.taken.delete(fn); },   // B-0ec4

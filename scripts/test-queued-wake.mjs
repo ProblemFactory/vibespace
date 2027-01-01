@@ -317,6 +317,24 @@ console.log('⑫ AFTER A RESTART THE HUB ASKS (round 2, moderate 1) — an idle 
   ok('⑫ …its answer settles the entry: carried, read, no second unit — never «waiting» for hours behind an idle wrapper', W2.row(gid, s.message).state === 'handed' && W2.deliver.queuedEntries(X).length === 0 && W2.money.notes.filter((n) => !n.carried).length === 0);
 }
 
+console.log('⑫b THE HUB WENT BETWEEN A MESSAGE AND ITS ANSWER (row B-5418) — the answer, heard by the next one, is that message\'s');
+{
+  // two frames written, answered by nobody before the hub went; `mine`: the next hub wrote one itself before it heard what was said meanwhile
+  const HEARD = require(path.join(REPO, 'src/server/heard-marks.js')), after = async (answers, { mod = DELIVER, mine = false, live = false } = {}) => {
+    const W = world('antigravity'), gid = (await W.eng.sendToAgent({ from: A, to: X, text: 'hello', wake: false })).group.id, s = [];
+    for (const text of ['the first', 'the second']) s.push(await W.eng.post({ group: gid, from: A, text, wake: true })); await settleTick(); SW.storeWriter().flushSync();
+    const W2 = world('antigravity', { dataDir: W.dir, store: W.store, mod }), out = W2.deliver.queuedEntries(X).length; if (mine) s.push(await W2.eng.post({ group: gid, from: A, text: 'the third', wake: true }));
+    const hear = () => answers.map(([mode, ok]) => W2.settle(mode, ok)), r = live ? hear() : HEARD.fromFile(W2.S, hear); W2.deliver.noteQueueItems(X, [], { fresh: true }); await settleTick();
+    const c = (id) => W2.money.notes.filter((n) => n.carried && n.reservation === id).length; return { out, r, rows: s.map((x) => W2.row(gid, x.message).state), left: W2.deliver.queuedEntries(X).length, twice: W2.money.notes.some((n) => n.reservation && c(n.reservation) > 1) };
+  };
+  const both = await after([['turn'], ['turn']]), one = await after([['turn']]), live = await after([['turn'], ['turn']], { live: true }), mine = await after([['turn'], ['turn']], { mine: true }), back = await after([['undelivered', false]]);
+  ok('⑫b both were taken while no hub ran: both are read, each counted once; of one answer the older one is', verdictOf(both.out === 2 && both.left === 0 && both.rows.join() === 'handed,handed' && !both.twice && one.left === 1 && one.rows[0] === 'handed' && one.rows[1] !== 'handed'), JSON.stringify({ both, one }));
+  ok('⑫b …the same for an answer that comes live, and where the new hub had written one of its own before: that one still waits for its own answer', verdictOf(live.left === 0 && mine.left === 1 && mine.rows.slice(0, 2).join() === 'handed,handed' && mine.rows[2] !== 'handed'), JSON.stringify({ live, mine }));
+  ok('⑫b …one that says «not taken» moves none by its place: that one is found by its words', back.left === 2, JSON.stringify(back));
+  const CD = 'src/server/conversation-deliver.js', NO = mutantCopies('queued-wake-before', REPO).load(CD, editAnchor(read(CD), 'const [was] = queued.unansweredBefore(cid); if (was) return', 'const [was] = []; if (was) return', CD), 'nobody-waits'), red = await after([['turn'], ['turn']], { mod: NO });
+  ok('⑫b RED CONTROL (who waited went with the hub): both stand as on their way, read by nobody', red.left === 2 && red.rows.every((x) => x !== 'handed'), JSON.stringify(red));
+}
+
 console.log('⑬ THE WRAPPER IS GONE (round 2, moderate 2) — the HUB hands its frames back to the next-turn road, once');
 {
   const W = world('antigravity');
