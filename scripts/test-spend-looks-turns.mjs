@@ -175,7 +175,8 @@ console.log('⑤ one at a time on one account: the next yes needs that account r
     if (!soon) { await H.land('link'); await anew(sc, H); } await until(() => T.sent.length > 0, ARm ? 60 : 400); await sleep(10); if (typeof T.ar.stop === 'function') T.ar.stop(); return { first, sent: T.sent.length, paid: paidOn(H.g, sc) };
   };
   const AT = "if (notNow === 'payer-not-known' && !pressed) askAnew(", x = await landed(MU.load(AR_REL, anchored(read(AR_REL), AT, 'if (false) askAnew(', 'a wait put back for no lift'), 'continue-put-back'));
-  const g = await landed(), s = await landed(null, true), sx = await landed(MU.load(AR_REL, anchored(read(AR_REL), 'setImmediate(() => { if (ledgerWaits.get(id) === mine) askHeld([[id, mine]]); });', '', 'known again and not asked'), 'continue-known-again'), true);
+  const g = await landed(), s = await landed(null, true), sx = await landed(MU.load(AR_REL, anchored(anchored(read(AR_REL), 'setImmediate(() => { if (ledgerWaits.get(id) === mine) askHeld([[id, mine]]); });', '', 'known again and not asked'),
+    "lift: 'picture-old', places: null };", "lift: 'picture-old', places: [`look:${id}`] };", 'its own place'), 'continue-known-again'), true);   // (that wait stands for one turn of the loop and says no place, so any lift covers it; in the copy it stands on, and an earlier scene's guard, whose own clock looks every five seconds, would let it go)
   ok(g.first === '0 picture-old 0' && g.sent === 1 && g.paid === 'B 1', 'a continue whose record landed when its link was not known any more: nothing is sent or counted, it waits for that link, then for its account read anew (a yes was given on that picture), and goes at that lift', g);
   ok(s.sent === 1 && s.paid === 'B 1', '…and where it is known again by then it is asked again at once', s);
   ok(x.sent === 0 && sx.sent === 0, 'RED (put back and asked by nobody): it never goes', { x, sx });
