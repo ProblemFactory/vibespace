@@ -3310,8 +3310,10 @@ export function clearDraft(type, id) {
     if (tr.right > window.innerWidth - 6) tip.style.left = (Math.max(6, window.innerWidth - 6 - tr.width) / Z) + 'px';
     if (tr.bottom > window.innerHeight - 6) tip.style.top = ((r.top - 5 - tr.height) / Z) + 'px';
   };
-  const hide = () => { if (tip) tip.style.display = 'none'; };
-  document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) show(el); });
+  // Hidden is EMPTY: what the box said last is often a name out of a conversation, and a box nobody sees still stands in the page after the record it named was cleared (the rule of window.js _titleMark)
+  const hide = () => { if (tip && tip.style.display !== 'none') { tip.style.display = 'none'; tip.textContent = ''; } };
+  // …and an element that is taken out of the page under the pointer says no «mouseout»: the next thing the pointer comes to ends its tip
+  document.addEventListener('mouseover', (e) => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el) show(el); else hide(); });
   document.addEventListener('mouseout', (e) => { if (e.target.closest && e.target.closest('[data-tip]')) hide(); });
   // any press hides it — `pointerdown` in the capture phase: a press into an app's picture cancels its pointerdown and
   // so never produces a mousedown (lane M, the onOutsidePress note above)
