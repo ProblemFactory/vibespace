@@ -129,10 +129,11 @@ function whyOf(book, { keys = [], near = [], me = '', at = {}, group = null, sai
 
 /** EVERY LINE ABOUT THE KEYS THAT BEGIN SO (`heads`), from `since` on, and of one conversation alone (`only`, by what it is called now) → { lines: [{ k: that key as its conversation is called now, line: what of it is asked for, set }] }, at most so many, the newest of them */
 const SINCE_MAX = 5000;
-function sinceOf(book, { heads = [], since = 0, only = null }) {
-  const out = []; for (const k of book.keys()) { if (!heads.some((h) => k.startsWith(h))) continue; for (const l of book.of(k)) { if (l.at < since) continue; const set = l.sets.find((s) => s.k === k), is = T.nowKey(book, k, l.n); if (set && (!only || T.idsIn(is).includes(only))) out.push({ k: is, line: { n: l.n, at: l.at, by: l.by, ...(l.why ? { why: l.why } : {}), ...(l.how ? { how: l.how } : {}) }, set: { from: set.from, to: set.to } }); } }
-  return { lines: out.sort((a, b) => b.line.n - a.line.n).slice(0, SINCE_MAX) };
-}
+const aboutOf = (book, { heads = [], since = 0, only = null }) => {
+  const out = []; for (const k of book.keys()) { if (!heads.some((h) => k.startsWith(h))) continue; for (const l of book.of(k)) { if (l.at < since) continue; const set = l.sets.find((s) => s.k === k), is = T.nowKey(book, k, l.n); if (set && (!only || T.idsIn(is).includes(only))) out.push({ k: is, line: { n: l.n, at: l.at, by: l.by, ...(l.why ? { why: l.why } : {}), ...(l.how ? { how: l.how } : {}) }, set: { from: set.from, to: set.to, ...(set.fell ? { fell: true } : {}) } }); } }
+  return out.sort((a, b) => b.line.n - a.line.n);
+};
+const sinceOf = (book, p) => ({ lines: aboutOf(book, p).slice(0, SINCE_MAX) });
 
 function runOp(op, p = {}) {
   const asked = (fn) => reading(p.path, (file) => fn(both(file, T.bookOf(linesOf(p.waiting || [])))));
@@ -141,6 +142,7 @@ function runOp(op, p = {}) {
     case 'walk': return asked((book) => ({ steps: T.walk(book, p.key, { ...(p.below ? { below: p.below } : {}), ...(p.max ? { max: p.max } : {}) }) }));
     case 'why': return asked((book) => whyOf(book, p));
     case 'since': return asked((book) => sinceOf(book, p));
+    case 'changes': return asked((book) => { const C = require('../team-changes.js'); return C.changesOf({ ...p.of, lines: aboutOf(book, { heads: p.heads }), labels: new Map(p.labels || []) }); });   // (what was changed in a team, a page of it: all of its lines are read, for a name goes back from the newest one)
     case 'size': try { return { size: fs.statSync(p.path).size }; } catch (e) { if (e && e.code === 'ENOENT') return { size: 0 }; throw e; }
     default: throw Object.assign(new Error('unknown op of the book: ' + op), { code: 'EBADOP' });
   }

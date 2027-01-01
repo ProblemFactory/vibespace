@@ -24,6 +24,7 @@
  *   POST   /api/teams/:id/told     { member, choice, base } → { ok, rows, choice, stamp }; another stamp stands = `list_changed`
  *   GET    /api/teams/:id/answers?member=<session key>   what its lead answered when a member's program asked whether it may (src/server/team-approvals.js) → { answers: [{ id, key, rid, call, by, name, yes, kind: 'step' | 'words', what, text, at }] }, the newest first
  *   POST   /api/teams/:id/open     { label: a label's id | null, text } → { ok, key, name, task }: the person opens one in the team, and `text` is its first task, typed in its chat · POST …/takein { member, label } → { ok, key, name }: one that is there comes into it
+ *   GET    /api/teams/:id/book?label=&member=&day=&tz=&acts=&before=   who changed what in the team (src/server/team-changes.js) → { n, days, more? }, the newest first
  *   GET    /api/teams/:id/ended?label=&member=&days=   who was in the team, or under that label, and went (src/server/team-went.js) → { n, ended }, the newest first
  *   GET    /api/teams/:id/spent?by=label|one|task&days=1|7|30&path=   who used what, one layer at a time (src/server/team-used.js) → { share, paid, accounts, rows, turns }
  *   POST   /api/teams/:id/pay      { to: 'team' | a member, most: dollars | 'none', till: ms | 'never', why? } | { to, off: true } | { to: a member, none: true } → { ok, pays }: who may spend on accounts billed by use (src/server/team-pay.js)
@@ -39,7 +40,7 @@ const { lookVerdict, pressOfReq } = require('./vault.js');   // …and its secon
 
 const STATUS = Object.freeze({ bad_args: 400, amount_missing: 400, bad_amount: 400, end_missing: 400, bad_end: 400, title_missing: 400, bad_parents: 400, bad_answer: 400, bad_model: 400, no_team: 404, no_member: 404, not_sent: 409, no_such_thing: 404, no_task: 404, no_label: 404, label_missing: 400, name_missing: 400, name_too_long: 400, task_missing: 400, text_missing: 400, text_too_long: 400, nothing_to_take: 404, what_missing: 400, over_missing: 400, over_itself: 400, no_such_right: 400, unknown_parent: 404, ask_unknown: 404, not_ready: 503, TASK_GROUPS_UNREAD: 503, failed: 500 });
 
-function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current(), labels = () => null, values = () => null, acts = () => null, went = () => null, used = () => null, pay = () => null, accounts = () => null }) {
+function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () => require('../server/team-said.js').current(), tasks = () => require('../server/team-tasks.js').current(), labels = () => null, values = () => null, acts = () => null, went = () => null, changes = () => null, used = () => null, pay = () => null, accounts = () => null }) {
   const ONLY = 'only the person makes or sets a team, on this instance\'s own page';
   const does = async (act, req, res) => {
     const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
@@ -102,6 +103,7 @@ function registerTeamRoutes(app, { teams, asks, holds = () => null, said = () =>
   app.post('/api/teams/:id/open', person(async (id, b, req) => { const A = acts(); return A ? A.openByYou(id, { label: lidIn(b), text: text1(b.text) }, { by: pressOfReq(req) || 'human:local', says: typed(id, req) }) : starting; }));
   app.post('/api/teams/:id/takein', person(async (id, b) => { const A = acts(); return A ? A.takeInByYou(id, { member: text1(b.member), label: lidIn(b), why: text1(b.why) }) : starting; }));
   app.get('/api/teams/:id/ended', look(async (id, _, req) => { const W = went(); return W ? W.ended(id, { label: text1(req.query.label), member: text1(req.query.member), days: req.query.days }) : starting; }));
+  app.get('/api/teams/:id/book', look(async (id, _, req) => { const C = changes(), q = req.query; return C ? C.list(id, { label: text1(q.label), member: text1(q.member), day: text1(q.day), tz: text1(q.tz), acts: text1(q.acts), before: text1(q.before) }) : starting; }));   // (who changed what, day by day)
   app.post('/api/teams/:id/pay', person(async (id, b) => { const P = pay(); return P ? P.act(id, { to: text1(b.to) || null, off: b.off === true, none: b.none === true, most: b.most, till: b.till, why: text1(b.why) }) : starting; }));   // (who may spend by use, how much and till when: the person's word alone)
   app.get('/api/teams/:id/spent', look(async (id, _, req) => { const U = used(); return U ? U.used(id, { by: text1(req.query.by), days: req.query.days === undefined ? 7 : req.query.days, path: text1(req.query.path) }) : starting; }));
   app.get('/api/teams/:id/uses', look((id, _, req) => teams.uses(id, { member: req.query.member })));
