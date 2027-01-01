@@ -6,7 +6,7 @@ import { clockOf, stampAt } from './page-time.js';
 import { busy, doesOf, remarkOf, waits } from '../conv-now.js';
 export { busy, doesOf, remarkOf, waits };
 
-const MIN = 60e3, TICK_MS = 20e3, svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const MIN = 60e3, TICK_MS = 20e3, NAME_MIN = 44, svg = (d) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 /** the states: the word, the sign. The same in all places; the narrow ones keep the sign and say the word at the pointer */
 const NOW = {
   writes: [() => tc('does', 'Writing'), svg('<path d="M3 13l.7-2.8 7-7 2.1 2.1-7 7L3 13zM9.4 4.5l2.1 2.1"/>')], thinks: [() => tc('does', 'Thinking'), svg('<circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/>')],
@@ -21,12 +21,9 @@ const SIGN = { stuck: [() => tc('remark', 'It says it is stuck'), svg('<path d="
 export const wordOf = (does) => (NOW[does] ? NOW[does][0]() : ''), signOf = (does) => (NOW[does] ? NOW[does][1] : '');
 /** how long, from a minute on: «3 min», «2 h 5 min», «4 d» */
 export function sinceWords(ms) { const m = Math.floor(ms / MIN); return !(m >= 1) ? '' : m < 60 ? t('{n} min', { n: m }) : m < 48 * 60 ? (m % 60 && m < 600 ? t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 }) : t('{n} h', { n: Math.floor(m / 60) })) : t('{n} d', { n: Math.floor(m / 1440) }); }
-/** WHAT A ROW FOLDS AS ITS NAME LACKS ROOM: 0 nothing (the name is whole), 1 the words of its agent, 2 how long as well, 3 the word of the state too (its sign stays). `whole`, `shown`: the name's width and what of it is seen; `tags`: all beside it that stays, `words` and `long` what may go.
- * A cut name takes room back only from tags that are as wide as what is shown of it. More room never shows less */
-export function foldRung({ whole, shown, tags, words = 0, long = 0 }) {
-  const crowds = (gone) => whole > shown + gone && tags - (gone - words) >= shown + gone; if (whole <= shown) return 0; if (!(shown > 0)) return 3;   // (none of it is seen: how much is lacking nobody can tell)
-  return !crowds(words) ? 1 : long && !crowds(words + long) ? 2 : 3;
-}
+/** WHAT A ROW FOLDS AS ITS NAME LACKS ROOM: 0 nothing (the name is whole), 1 the words of its agent, 2 how long as well, 3 the word of the state too (its sign stays). The word goes before a long name: what one does is told wherever
+ * there is room beside the name's beginning, and a name may end in «…». `whole`, `shown`: the name's width and what of it is seen with nothing folded; `words`, `long`: how wide that is which may go. More room never shows less */
+export function foldRung({ whole, shown, words = 0, long = 0 }) { return whole <= shown ? 0 : whole <= shown + words ? 1 : shown + words + long >= Math.min(whole, NAME_MIN) ? 2 : 3; }
 /** an hour of today by its clock, any other with its day */
 const hourOf = (at, clock = Date.now()) => (new Date(at).toDateString() === new Date(clock).toDateString() ? clockOf(at) : stampAt(at, { now: clock }));
 /** …the whole of it, in words: «Running a command · 3 min» */

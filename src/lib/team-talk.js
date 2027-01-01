@@ -20,7 +20,8 @@ import { stands, nameOf, openChatOf, openTeam, rowOf, goesFar, waitsFar } from '
 import { teamFeed } from './team-feed.js';
 import { AMONG, callsFor, chatInstead, oneTalk, roomBy, roomsOf, withTyped, writing } from './team-rooms.js';
 import { saidOf, sayTo } from './team-said.js';
-import { doesWords, showTalk, talkShows } from './chat-said.js';
+import { showTalk, talkShows } from './chat-said.js';
+import { convNow, nowWords, wordOf } from './conv-now.js';
 import { reachOf } from './team-at.js';
 import { amongOf } from './team-among.js';
 import { clockOf } from './page-time.js';
@@ -78,20 +79,22 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const withHelpers = (r) => { const key = keyFor(r.cid), own = r.lead ? [] : (team()?.led.members || []).filter((m) => m.by === key && list.rooms.some((x) => x.kind === 'one' && !x.away && keyFor(x.cid) === m.key)); return own.length ? { together: { name: t('{name} and its {n} helpers', { name: named(r.group.members[0]), n: own.length }), keys: [key, ...own.map((m) => m.key)] } } : {}; };
   /** is it on hold now, by the word of its lead (the team's own record, which every page has) */
   const holds = (key) => { const g = team(); return !!g && !!heldOf(g.led, g.sessions, [key], Date.now()); };
-  const people = () => list.rooms.filter((r) => r.kind === 'one' && !r.away).map((r) => { const s = seenAs(r.cid), n = store.now(keyFor(r.cid)); return { key: keyFor(r.cid), name: named(r.group.members[0]), lead: r.lead, ...withHelpers(r), held: holds(keyFor(r.cid)), off: !s.does || s.at === 'stopped', starts: s.at === 'stopped', dot: s.does || 'off', for: forOf(r.cid), does: s.asks ? t('waits for you') : holds(keyFor(r.cid)) ? tc('team', 'On hold') : s.at === 'stopped' ? t('Stopped') : n && n.now ? doesWords(n.now) : '' }; });
+  /** …and what one does now, in the words of every place (sidebar `_nowOf`): what was read of its talk may be a moment older, or know nothing of a hold, and two words for one member in one window were the fault that this cures */
+  const nowSaid = (s) => (s && s.now ? nowWords(s.now) : '');
+  const people = () => list.rooms.filter((r) => r.kind === 'one' && !r.away).map((r) => { const s = seenAs(r.cid); return { key: keyFor(r.cid), name: named(r.group.members[0]), lead: r.lead, ...withHelpers(r), held: holds(keyFor(r.cid)), off: !s.does || s.at === 'stopped', starts: s.at === 'stopped', dot: s.does || 'off', for: forOf(r.cid), does: nowSaid(s) }; });
   const nameByKey = (k) => { const r = list.rooms.find((x) => x.kind === 'one' && keyFor(x.cid) === k); return r ? named(r.group.members[0]) : nameOf(app, { key: k }); };
 
   // ── the rooms ──
   function rowOf(r) {
     const g = r.group, one = r.kind === 'one' ? seenAs(r.cid) : null, b = el('button', `team-t-room${r.id === at ? ' on' : ''}${r.news && !r.out ? ' new' : ''}`), first = el('span', 'team-t-l1'); b.type = 'button'; b.dataset.room = r.id; if (r.id === at) b.setAttribute('aria-current', 'true');
     if (one && !r.lead) { const d = el('span', 'team-dot'); d.dataset.does = one.does || 'off'; d.setAttribute('aria-hidden', 'true'); first.appendChild(d); } else first.appendChild(icon(r.lead ? 'chat' : 'users', 13)); first.appendChild(el('span', 'team-t-name', nameOfRoom(r)));
-    if (one && one.asks) first.appendChild(chip('badge-team-waits', t('waits for you'))); else if (r.away) first.appendChild(el('span', 'team-t-said', t('archived'))); else if (r.news && !r.out) { const n = chip('badge-team-news', String(r.news)); n.title = t('New lines: {n}', { n: r.news }); first.appendChild(n); }
+    if (one && one.asks) first.appendChild(chip('badge-team-waits', wordOf('you'))); else if (r.away) first.appendChild(el('span', 'team-t-said', t('archived'))); else if (r.news && !r.out) { const n = chip('badge-team-news', String(r.news)); n.title = t('New lines: {n}', { n: r.news }); first.appendChild(n); }
     b.append(first, el('span', 'team-t-l2', underName(r, g, one))); return b;
   }
   /** the line under a name: the newest words of the one talk, what a member does now and what it is here for */
   function underName(r, g, one) {
     if (r.kind === 'among') return t('What they say to each other'); if (!one) return (g.lastCleared ? '' : groupLastLine(g)).split('\n')[0]; const p = store.now(keyFor(r.cid)), u = p && p.turns[p.turns.length - 1];
-    if (r.lead) return u && u.said ? firstLine(u.said.text) : ''; return [p && p.now && one.does ? doesWords(p.now) : '', forOf(r.cid)].filter(Boolean).join(' · ');
+    if (r.lead) return u && u.said ? firstLine(u.said.text) : ''; return [one.asks ? '' : nowSaid(one), forOf(r.cid)].filter(Boolean).join(' · ');
   }
   function drawRooms() {
     const sig = JSON.stringify([at, unfolded, ...[list.rooms, list.others].map((l) => l.map((r) => [r.id, nameOfRoom(r), r.news, r.away, r.out, r.lead, r.group.lastText, r.group.lastRaw, r.cid && [seenAs(r.cid), underName(r, r.group, seenAs(r.cid))]]))]); if (sig === drawn) return; drawn = sig;
@@ -159,7 +162,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   /** WHOEVER SITS HERE SHOWS THE TALK: the lead's chat everybody's words with the person, a member's the words of that one; its own box writes to whoever is named in it */
   function talks(w, r) {
     const v = app.sessions.get(w.id), sits1 = r && `${r.id} ${leadCid()}`; if (!r || !v?.talkOf || v._talkRoom === sits1) return; v._talkRoom = sits1; const key = keyFor(r.cid), ctl = new AbortController(); v._talkSits?.abort(); v._talkSits = ctl; signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal }); w._listenerCtl?.signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal });
-    v.talkOf({ store, who: r.lead ? null : key, lead: keyFor(leadCid()), nameOf: nameByKey, stop: (k) => { const wid = seenAs(cidOf(k)).webuiId; if (wid) app.ws.send({ type: 'interrupt', sessionId: wid }); }, sidOf: (k) => seenAs(cidOf(k)).webuiId || null, changed: () => { if (sits === w.id) { const x = roomNow(at); if (x) headOf(own.bar, x.id); } }, elsewhere: (turn) => (turn.who === key ? false : (go(cidOf(turn.who), { hand: true }), setTimeout(() => { const x = sits && app.sessions.get(sits); if (x && x !== v) x.talkWhole?.(turn); }, 400), true)) });
+    v.talkOf({ store, who: r.lead ? null : key, lead: keyFor(leadCid()), nameOf: nameByKey, stop: (k) => { const wid = seenAs(cidOf(k)).webuiId; if (wid) app.ws.send({ type: 'interrupt', sessionId: wid }); }, sidOf: (k) => seenAs(cidOf(k)).webuiId || null, doesOf: (k) => seenAs(cidOf(k)).now, changed: () => { if (sits === w.id) { const x = roomNow(at); if (x) headOf(own.bar, x.id); } }, elsewhere: (turn) => (turn.who === key ? false : (go(cidOf(turn.who), { hand: true }), setTimeout(() => { const x = sits && app.sessions.get(sits); if (x && x !== v) x.talkWhole?.(turn); }, 400), true)) });
     if (v._chatInput) { v._reach = reachOf(v._chatInput, { people, self: () => key, signal: ctl.signal, send: async (m) => { if (!r.lead && !m.to.includes(key)) go(leadId(), { hand: true }); else v._talk?.end(); const x = await sayTo(id, { to: m.to, named: m.named, text: m.text, pictures: m.attachments.map((a) => ({ mediaType: a.mediaType, data: a.base64 })) }), not = (x && x.not) || [];
       if (!x || !x.ok) { m.back(); showToast(x && x.not && x.not[0] ? groupErrorText(x.not[0]) : (x && x.error) || t('server unreachable'), { type: 'error' }); } else if (not.length) showToast(t('It did not reach {names}', { names: not.map((y) => nameByKey(y.key)).join(t(', ')) }), { type: 'warn' }); } }); v._chatInput._textarea.placeholder = r.lead ? t('Say something…') : t('Write to {name}…', { name: named(r.group.members[0]) }); }
   }
@@ -229,7 +232,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const unhear = sidebar.hearList(look);   // (whoever stopped is on the list as that with a later poll, and no message says so)
   const narrow = () => { if (!root.clientWidth) return; const was = root.classList.contains('narrow'), is = root.clientWidth <= NARROW; root.classList.toggle('narrow', is); if (was && !is && on) seatAgain(); }, ro = typeof ResizeObserver === 'function' ? new ResizeObserver(narrow) : null; ro?.observe(root);   // (no container of the stylesheet's: what stands fixed in a chat would be held to it)
   own.element.addEventListener('pointerdown', () => { const r = at && roomNow(at); if (r && (r.news || r.has)) readIt(r); }, { signal, capture: true });
-  app.ws.onGlobal(heard); feed.on(draw, signal); store.on(() => look(), signal, win);
+  app.ws.onGlobal(heard); feed.on(draw, signal); store.on(() => look(), signal, win); convNow(app).on(() => { if (begun && !signal.aborted) drawRooms(); }, signal);
   signal.addEventListener('abort', () => { clearTimeout(timer); ro?.disconnect(); app.ws.offGlobal(heard); unhear(); for (const p of panes.values()) p._listenerCtl.abort(); });
   return {
     el: root, follow: draw, take,

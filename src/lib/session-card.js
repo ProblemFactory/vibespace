@@ -1296,8 +1296,8 @@ export function renderSessionCard(s, { state, app, settings, expandedCardId, onE
   const fitTags = () => {
     const name = card.querySelector('.session-card-name'), main = card.querySelector('.session-card-main'); if (!name || !main || !name.isConnected || name.offsetParent === null) return; // hidden/detached
     card.classList.remove('tags-bare', 'tags-short', 'tags-icon'); const width = (sel) => { const e = main.querySelector(sel); return e ? e.offsetWidth : 0; };
-    let tags = 0; for (const el of main.children) if (el !== name && !el.classList.contains('session-conn-dot') && !el.classList.contains('session-expand-btn') && !el.classList.contains('now-words')) tags += el.offsetWidth; const said = width('.now-said'); tags -= said;
-    const rung = foldRung({ whole: name.scrollWidth, shown: name.clientWidth, tags, words: width('.now-words') + said, long: width('.now-chip .now-long') }); for (const [at, cls] of [[1, 'tags-bare'], [2, 'tags-short'], [3, 'tags-icon']]) card.classList.toggle(cls, rung >= at);
+    const over = Math.max(0, main.scrollWidth - main.clientWidth);   // (what stands beside the name runs out of the row: so much less than nothing is left for it)
+    const rung = foldRung({ whole: name.scrollWidth, shown: name.clientWidth - over, words: width('.now-words') + width('.now-said'), long: width('.now-chip .now-long') }); for (const [at, cls] of [[1, 'tags-bare'], [2, 'tags-short'], [3, 'tags-icon']]) card.classList.toggle(cls, rung >= at);
   };
   card._fitTags = fitTags;
   requestAnimationFrame(fitTags);

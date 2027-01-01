@@ -216,8 +216,8 @@ html, body {
    below ~160px drop the lowest-value badges so the TITLE keeps priority */
 .session-item-card { container-type: inline-size; }
 @container (max-width: 190px) {
-  .sess-state-chip .chip-text { display: none; }
-  .sess-state-chip .chip-icon { display: inline-flex; }
+  .sess-state-chip:not(.now-chip) .chip-text { display: none; }
+  .sess-state-chip:not(.now-chip) .chip-icon { display: inline-flex; }
   .session-host-badge { max-width: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @container (max-width: 160px) {
@@ -5870,8 +5870,8 @@ label.mounts-conf-row { display: flex; flex-direction: row; align-items: center;
 @keyframes now-breathes { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .now-chip.is-busy .now-sign { animation: none; } }
 @container (max-width: 420px) { .now-words, .now-remark:not([data-sign="stuck"]):not([data-sign="asks"]) { display: none; } }   /* (a tick or an eye alone says too little of who says it, and of what) */
-@container (max-width: 190px) { .now-chip .now-long { display: none; } }
-@container (max-width: 160px) { .session-card-main { flex-wrap: wrap; row-gap: 0; } .session-card-main > .session-card-name { flex: 1 0 100%; } }   /* (so narrow, the name has a line of its own: it was pushed out by the signs beside it) */
+@container (max-width: 190px) { .now-chip .now-long { display: none; } .session-card-main { flex-wrap: wrap; row-gap: 0; position: relative; padding-right: 18px; } .session-card-main > .session-card-name { flex: 0 1 auto; max-width: 100%; } .session-card-main > .now-chip { margin-left: auto; } .session-card-main > .session-expand-btn { position: absolute; right: 0; top: -2px; } }   /* (so narrow, what it does stands beside a short name and below a long one, in words as long as there is room) */
+@container (max-width: 120px) { .now-chip .chip-text { display: none; } .session-card-main { padding-right: 0; } .session-card-main > .session-card-name { flex: 1 0 100%; } .session-card-main > .now-chip { margin-left: 0; margin-right: auto; } .session-card-main > .session-expand-btn { position: static; } }
 .session-item-card[hidden] { display: none; } .team-kids > .team-rest { align-self: flex-start; margin: 2px 0 2px 8px; }
 .now-said { margin-left: 4px; font-size: calc(10px * var(--ui-font-scale, 1)); white-space: nowrap; }
 .team-busy { color: color-mix(in srgb, var(--green) 58%, var(--text)); } .team-busy[aria-pressed="true"] { padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--green) 16%, transparent); }

@@ -21810,7 +21810,6 @@ export default {
   "On hold in a team, and told once that ends: {n}.": "在小组里暂停着、等暂停结束才告诉的：{n} 个。",
   "on hold in its team: a message to it ends that": "在小组里暂停着：给它发消息就会解除",
   "It is on hold: what goes to everybody does not end that": "它暂停着：发给所有人的话不会解除暂停",
-  "team::On hold": "暂停着",
   "Somebody": "某个对话",
   "Say a word on this": "就这条说一句",
   "{who} opened {name}": "{who} 开了 {name}",

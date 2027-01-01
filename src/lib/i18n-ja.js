@@ -21809,7 +21809,6 @@ export default {
   "On hold in a team, and told once that ends: {n}.": "チームで一時停止中、解除されてから伝えるもの: {n} 件。",
   "on hold in its team: a message to it ends that": "チームで一時停止中です。メッセージを送ると解除されます",
   "It is on hold: what goes to everybody does not end that": "一時停止中です: 全員宛ての言葉では解除されません",
-  "team::On hold": "一時停止中",
   "Somebody": "ある会話",
   "Say a word on this": "これについてひと言",
   "{who} opened {name}": "{who} が {name} を開きました",
