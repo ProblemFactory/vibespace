@@ -152,7 +152,9 @@ window.H = { createPasskeysSection, isPhoneWidth, renderProposalCard, patchPropo
   await clickSel('.bprof-pk-switch-box');
   await until(() => storeOf().agentsOff === true, 3000);
   ok(since(n0).length === 1 && since(n0)[0].m === 'PUT' && since(n0)[0].u === `/api/browser/passkeys/${PID}/switch` && since(n0)[0].b.agentsOff === true && storeOf().agentsOff === true, 'the switch ⇒ ONE PUT {agentsOff: true}; the store agrees', since(n0));
-  await clickSel('.bprof-pk-switch-box'); await until(() => storeOf().agentsOff === false, 3000);
+  // pressed again only when it may be: the switch is disabled until the hub's answer is on the page, which comes behind the store's write read above. A press in between is lost, agents stay off, and the next scene's card never comes
+  const free = await until(() => ev(`!document.querySelector('.bprof-pk-switch-box').disabled`), 5000); await clickSel('.bprof-pk-switch-box');
+  ok(gateOf(free) && verdictOf(await until(() => storeOf().agentsOff === false, 3000)), 'its answer here, the switch may be pressed again: pressed back, the store agrees');
   await shot('table.png');
   n0 = reqs.length;
   await ev(`[...document.querySelectorAll('.bprof-pk-row[data-pk]')][1].querySelector('.bprof-pk-more').click(); true`);
@@ -175,7 +177,7 @@ window.H = { createPasskeysSection, isPhoneWidth, renderProposalCard, patchPropo
   const it1 = items[items.length - 1];
   const UT = require('../src/user-todos.js');
   let normOk = true; try { UT.normalizeAction(it1.action); } catch (e) { normOk = String(e.message); }
-  ok(gateOf(g.ok) && gateOf(it1) && it1.action.id === g.proposal.id && normOk === true && gateOf(it1.i18n) && verdictOf(Array.isArray(it1.i18n.detail)), 'the agent\'s `passkey register` ⇒ ONE card whose For-you item the tray store accepts (choices as one string, detail lines)', normOk);
+  ok(gateOf(g.ok) && gateOf(it1) && it1.action.id === g.proposal.id && normOk === true && gateOf(it1.i18n) && verdictOf(Array.isArray(it1.i18n.detail)), 'the agent\'s `passkey register` ⇒ ONE card whose For-you item the tray store accepts (choices as one string, detail lines)', g.ok ? normOk : g);
   const trayErr = await ev(`try { window.IT1 = ${JSON.stringify({ ...it1, id: 'ut-1', status: 'open', createdAt: Date.now(), sessionKey: 's1' })};
     window.CTX = { t: H.t, wordsOf: (i) => i.text, detailOf: (i) => i.detail, nameFor: () => 'Chat', lang: 'en', replyState: () => ({ show: false }) };
     window.M = H.inboxModel({ ws: { onGlobal: () => {}, offGlobal: () => {}, send: () => {} } });
