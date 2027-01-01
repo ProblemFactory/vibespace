@@ -628,6 +628,7 @@ const HOLD = (() => { const rows = rd('src/lib/may-use-rows.js'), at = rows.inde
   const SETUP = between(app, '  _setupCwdAutocomplete() {\n', '\n  }\n').split('\n').slice(1, -2).join('\n'), LETTER = between(form, "    $('input-session-name')?.addEventListener('input'", '\n');
   const OWN = between(form, '  App.prototype._nsCwdState = function (v) {\n', '\n  };\n') + between(form, '  App.prototype._nsRefusal = function () {\n', '\n  };\n'), say = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
   const was = Object.fromEntries(['document', 'window', 'fetch', 'setTimeout', 'clearTimeout'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)])), clock = Date.now;
+  require(path.join(REPO, 'src/store-writer.js')).storeWriter().stop();   // ②'s store is done: its next look stands a second away, and one that fell into the page below, whose clock rings at once, would ask for itself again and again
   const acts = async (mod) => {
     const due = [], els = Object.fromEntries(['input-cwd', 'input-session-name'].map((id) => [id, new El('input')])), $ = (id) => els[id] || null, body = new El('body'), out = {}; let read = 0; const T = clock();
     const rows = () => [{ sessionKey: 'claude:loose', cwd: `${HOME}/notes`, status: 'stopped', get startedAt() { read++; return T; } }], sb = board(mod, rows()); sb.waiting.add('claude:s-7-0');
