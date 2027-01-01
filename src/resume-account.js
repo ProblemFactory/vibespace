@@ -165,14 +165,15 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   else if (byDefault) {
     const d = defaultOnHost(row, { verdict: (facts.verdicts && facts.verdicts[id]) || null, ships: !!defaults.ships, paired: !!defaults.paired, logins: facts.logins, login: defaults.hostLogin || null });
     unheard = !!(d.there && defaults.unheard);
-    if (d.on === 'itself' && !unheard) return d.there ? { ok: true, there: true } : { ok: true };
+    const billed = d.on === 'itself' && !d.there && row && row.type === 'api';   // (an API key goes to any machine, and nothing that exists goes there by itself: asked, as here)
+    if (d.on === 'itself' && !unheard && !billed) return d.there ? { ok: true, there: true } : { ok: true };
     if (!d.on) return { ok: true, unjudged: true };
     // a sign-in that WOULD go there keeps its own reason (log it in again); one that never does is «not used there», whatever its state
     const goes = !!row && row.type === 'subscription' && !row.hereOnly && !row.localOnly && !!defaults.ships && !defaults.paired;
-    judged = { why: !row ? 'missing-account' : !goes ? 'default-not-there' : d.why === 'held' ? 'remote-cannot-ship' : d.why, since: d.since ?? null };
+    judged = { why: billed ? 'default-by-use' : !row ? 'missing-account' : !goes ? 'default-not-there' : d.why === 'held' ? 'remote-cannot-ship' : d.why, since: d.since ?? null };
   } else {
-    // THE DEFAULT IS A KEY PAID BY USE (row B-6631, the owner 2026-12-30: nothing ever moves there by itself): new conversations start on it; one that exists, and of which nobody can say who paid for it, asks once. The hub refuses it too (src/ws-create.js `byUse`)
-    judged = viaDefault && !gone && row && row.type === 'provider' ? { ok: false, why: 'default-by-use', since: null } : rowServes(row, facts);
+    // THE DEFAULT IS PAID BY USE, a third party's key or an API key of the list (row B-6631, the owner 2026-12-30: nothing ever moves there by itself): new conversations start on it; one that exists, and of which nobody can say who paid for it, asks once. The hub refuses it too (src/ws-create.js `paid`)
+    judged = viaDefault && !gone && row && (row.type === 'provider' || row.type === 'api') ? { ok: false, why: 'default-by-use', since: null } : rowServes(row, facts);
     if (judged.ok) return judged.unjudged ? { ok: true, unjudged: true } : { ok: true };
   }
   const byUse = judged.why === 'default-by-use';
@@ -203,11 +204,11 @@ function resumeAccountVerdict({ pinned = {}, accounts = [], loginStates = null, 
   const out = !!defaults.machineLogin && defaults.machineLogin.loggedIn === false, mine = { id: MACHINE_LOGIN, name: null, kind: 'machine', ...(gone && out ? { out } : {}) };
   if (gone && id) { if (row && !isKey(row) && rowServes(row, facts).ok && (pools || !isPool(row))) to.push({ id: row.id, name: row.name || row.id, kind: 'default', ...bills(row) }); } else if (gone && !out) to.push(mine);
   for (const a of rows.filter(isPool).sort(byRoster)) add(a, 'pool');
-  if (!isKey(dflt)) add(dflt, 'default');
-  for (const a of rows.filter((x) => !isPool(x) && !isKey(x)).sort(byRoster)) add(a, 'account');
-  if (unseen) to.push(own);
+  if (!isKey(dflt) && !byUse) add(dflt, 'default');
+  for (const a of rows.filter((x) => !isPool(x) && !isKey(x) && !(byUse && x === row)).sort(byRoster)) add(a, 'account');   // (the one that is asked about stands last: below)
   if (!host && ((defaults.machineLogin && defaults.machineLogin.loggedIn) || (gone && (!id || isKey(row)))) && (!heldBy || heldBy === MACHINE_LOGIN) && !to.some((x) => x.id === MACHINE_LOGIN)) to.push(mine);
   if (byUse && canTake(row)) to.push({ id: row.id, name: row.name || row.id, kind: 'default', ...bills(row) }); else if (isKey(dflt)) add(dflt, 'default');   // (it may be picked, like any other)
+  if (unseen) to.push(own);
   for (const a of rows.filter(isKey).sort(byRoster)) add(a, 'account');
   // an account that never leaves this machine: the one that runs THERE is that machine's own login (nothing in Manage agents would help, so no such door)
   const away = !!(host && !byDefault && row && row.hereOnly);

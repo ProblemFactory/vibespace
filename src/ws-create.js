@@ -1172,9 +1172,10 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           // every door alike (New Session, the phone, an agent or an automation that opens one, a member of a team: all of them come through here). NOTHING THAT EXISTS MOVES THERE BY ITSELF: a conversation that is resumed or forked while nobody can say
           // who paid for it is refused by name, and the page asks; New Session's form beside a typed one names who pays before the press (`formPays`)
           // …ONE READING OF THE DEFAULT SETTLES IT (`dflt`): the choice of the account below waits for the disk, and goes by this one, whatever star is pressed meanwhile
-          const dflt = accounts ? OPS.defaultIdOf(backend, accounts) : null, byUse = !data.accountId && !data.heldSid && require('./provider-ids.js').isThirdPartyAccount(dflt) ? dflt : null, payer = data.accountId || (data.hostId ? '' : byUse) || '';
-          if (byUse && !data.hostId && data.resumeId && !data.keeperSid && !formPays) {
-            const params = { name: (() => { try { return accounts.providerRecordOf(byUse)?.label || byUse; } catch { return byUse; } })() };
+          const dflt = accounts ? OPS.defaultIdOf(backend, accounts) : null, byUse = !data.accountId && !data.heldSid && require('./provider-ids.js').isThirdPartyAccount(dflt) ? dflt : null, paid = !data.accountId && !data.heldSid && OPS.paidByUse(dflt, accounts) ? dflt : null, payer = data.accountId || (data.hostId ? '' : byUse) || '';
+          // (`paid`: an API key of the list too. That one goes to another machine as well, so there the same question is asked; a third party's key has its own answer there, below)
+          if (paid && !(byUse && data.hostId) && data.resumeId && !data.keeperSid && !formPays) {
+            const params = { name: OPS.paidName(paid, accounts) };
             ws.send(JSON.stringify({ type: 'error', reqId: data.reqId, code: 'default_by_use', resumeId: data.resumeId, i18n: { key: BY_USE_ASKS, params }, message: BY_USE_ASKS.replace('{name}', () => params.name) })); break;
           }
           const pvModel = pvModelHere(payer);   // (the same rule for a pooled create the store places on a provider member: pool unit (d), below)
@@ -1284,7 +1285,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               };
               // (row B-6631) that key runs on this machine alone. On another one a start goes on that machine's own login where the page named it before the press (`named`, and it is still that one: below), as a pool's does; every other start says why not
               if (byUse && data.hostId) {
-                if (!named && !data.keeperSid) { let h = null; try { h = hosts?.get(data.hostId) || null; } catch { } ws.send(JSON.stringify(defaultThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, account: { name: accounts.providerRecordOf(byUse)?.label || byUse }, resumeId: data.resumeId }))); return; }
+                if (!named && !data.keeperSid) { let h = null; try { h = hosts?.get(data.hostId) || null; } catch { } ws.send(JSON.stringify(defaultThereCard({ reqId: data.reqId, h: h || { name: String(data.hostId) }, account: { name: OPS.paidName(byUse, accounts) }, resumeId: data.resumeId }))); return; }
                 spawnAccount = { id: byUse, notThere: true };   // (which account the page named is compared first; then it is that machine's own login)
               } else
               // row B-04b2 (主开发 r18354): the choice reads its files, and lays the conversation's link, beside the loop; the start waits for both, and says so after 3 s. Not there in 30 s:

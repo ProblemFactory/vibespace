@@ -2,7 +2,7 @@
 // The hub's own ledger answers, in one ask (GET /api/usage-stats/spans): no vendor is asked. PURE but for the `ask` handed in; drawn by src/lib/account-money-view.js.
 //
 //   OF A SUBSCRIPTION NO DOLLAR STANDS HERE, nor of a pool, a program or all together: what its use would have cost at list prices is no money that anybody paid. Those sums are the Usage window's, which says what they are.
-//   A KEY'S is its tokens at the price that its vendor asks for them, which is what it is billed. WHERE THAT IS NOT KNOWN WHOLE there is no figure: a model without a price, prices that cannot be read, usage that is missing or still
+//   A KEY'S is its tokens at the price that its vendor asks for them, which is what it is billed. WHERE THAT IS NOT KNOWN WHOLE there is no figure: a model without a price, prices that cannot be read (the line says so in a word), usage that is missing or still
 //   being read while nothing of that day is here.
 //   THE PAGE NAMES THE SPANS and computes no midnight: the hub cuts the days by the instance's own clock (src/zone-days.js), and says when its today is over. A page that stood over midnight names the day it was counted.
 import { t } from './i18n.js';
@@ -38,7 +38,7 @@ export async function readMoney({ ask, at = Date.now(), alive = () => true, step
   step(st); return st;
 }
 /** does an answer leave something out → null · 'reading': it is on its way · 'unread': a disk does not answer, or reading it failed */
-const lackOf = (a) => (!isEarlyPartial(a) ? null : a.walk && !a.walk.failed && !a.walk.stands ? 'reading' : 'unread');
+export const lackOf = (a) => (!isEarlyPartial(a) ? null : a.walk && !a.walk.failed && !a.walk.stands ? 'reading' : 'unread');
 /** may it hold less than was used (also: rows of a missing file, a machine whose usage waits)? Then no zero is said of it */
 const short = (a) => !!lackOf(a) || !!(a.partial && a.partial.missingRows > 0) || [a.ingestPaused, a.ingestWaiting].some((x) => (x || []).length > 0);
 
@@ -55,11 +55,13 @@ export function moneyOf(got, id) {
 }
 /** the day these figures call today: null, or its date once it is over */
 export const dayGone = (st, now) => (now < st.clock.today.until ? null : dateOf(st.clock.today.from, { words: true, now }));
-/** THE TWO FIGURES OF A KEY («$14.70», «$1.30»): seven days and today; `today` null: not known, `day`: the date it was, once it is over; the words are the title's → { week, today, day, title }, or null: nothing was billed in the seven days, or nobody knows how much */
+/** THE TWO FIGURES OF A KEY («$14.70», «$1.30»): seven days and today; `today` null: not known, `day`: the date it was, once it is over; the words are the title's → { week, today, day, title }, or null: it was not used in the seven days. Where a part of it has no price the word stands for the sum («at least $14.70», «cost unknown»): an empty place reads as «nothing spent» */
 export function rowFigures(m, st, now = Date.now()) {
-  const week = m.week.requests ? billed(m.week, st.got.week) : null; if (!week) return null;
+  if (!m.week.requests) return null; const week = billed(m.week, st.got.week);
+  if (!week) { const some = !held(st.got.week) && Number(m.week.cost) > 0 ? usd(m.week.cost) : '', why = held(st.got.week) ? t('the prices cannot be read now') : t('VibeSpace knows no price of a model that it used');
+    return { week: some ? t('at least {usd}', { usd: some }) : t('cost unknown'), today: null, day: null, title: `${some ? t('paid by use: at least {usd} in the last 7 days', { usd: some }) : t('paid by use: used in the last 7 days, and how much it came to is not known')} · ${why}` }; }
   const today = m.today.requests ? billed(m.today, st.got.today) : short(st.got.today) ? null : '$0', day = dayGone(st, now), said = [day ? t('7 days until {day}: {usd}', { day, usd: week }) : t('Last 7 days: {usd}', { usd: week }), today ? t('{day}: {usd}', { day: day || t('Today'), usd: today }) : ''].filter(Boolean).join(' · ');
-  return { week, today, day, title: t('paid by use: {figures}', { figures: said }) };
+  return { week, today, day, title: t('paid by use: {figures}', { figures: said }) + ' · ' + t('counted here at the published price; what the provider bills counts') };
 }
 
 /** WHAT EACH PROGRAM USED OF EACH KEY in one span (its cross of program and account) → { [program]: { [ledger key]: row } }, or null: the answer has none */

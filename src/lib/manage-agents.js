@@ -2072,11 +2072,11 @@ export function installManageAgents(App, ctx = {}) {
     catch (err) { showToast(t('Could not save the note — {reason}', { reason: err?.message || t('server unreachable') }), { type: 'error' }); return false; }
     const a = (this._accounts?.accounts || []).find((x) => x.id === id); if (a) a.note = note || null; return true;   // (the other pages hear of it by the hub's own word, accounts-updated)
   },
-  /** A THIRD PARTY'S KEY AS WHAT NEW CONVERSATIONS START ON (row B-6631, the owner 2026-12-30: by the person's own press alone, and the page says at that press that it costs by use) */
+  /** WHAT IS PAID BY USE, a third party's key or an API key of the list, AS WHAT NEW CONVERSATIONS START ON (row B-6631, the owner 2026-12-30: by the person's own press alone, and the page says at that press that it costs by use) */
   async _startOnKey(be, p, refresh, opts = {}) {
     const program = getBackendMeta(be).label;
     if (!(await showConfirmDialog({ title: t('Start new conversations of {program} on “{name}”?', { program, name: p.label }), confirmText: t('Start them there'),
-      message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press the star again to take it back.', { program, name: p.label }) }))) return;
+      message: t('“{name}” is paid by use: each new conversation of {program} costs money from now on, those that an agent, an automation or the phone opens too. Conversations that exist stay on the account they have, and no pool ever goes there by itself. Press “Default” there to take it back.', { program, name: p.label }) }))) return;
     await this._setDefaultRow(be, p.id, refresh, opts);
   },
   /** the programs whose new conversations start on `id` now → [{ key, label }] */
@@ -2094,6 +2094,7 @@ export function installManageAgents(App, ctx = {}) {
   },
   /** ONE WAY TO CHOOSE WHAT NEW CONVERSATIONS START ON. One touch on a star does it, so what holds now is said, with the way back · `ctx`: the page it was pressed on · `undoes`: the choice that this press takes back. Where another one was made since, on another
    *  device, nothing is taken back (the hub judges it, in one step), and what holds is said */
+  async _pressDefault(be, a, isDef, refresh, opts = {}) { if (!isDef && a && a.type === 'api') return this._startOnKey(be, { id: a.id, label: a.name || '' }, refresh, opts); return this._setDefaultRow(be, isDef ? null : a.id, refresh, opts); },
   async _setDefaultRow(be, id, refresh, { ctx = null, undoes } = {}) {
     const field = billingRow(be).defaultIdField, was = (this._accounts || {})[field] || null, program = getBackendMeta(be).label;
     try { await api('/api/accounts/default', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, backend: be, ...(undoes !== undefined ? { ifNow: undoes } : {}) }) }); }
@@ -3145,7 +3146,7 @@ export function installManageAgents(App, ctx = {}) {
           showToast(t('The default is global, and “{name}” can’t run on {host} — new sessions there keep using its own login.', { name: a?.name, host: escHtml(hostLabel) }) + ' ' + t('Already logged in as this account ON {host}? Then pick “CLI login @ {host}” when switching the session’s billing — that uses the host’s own login.', { host: escHtml(hostLabel) }), { type: 'error', duration: 8000 });
           return;
         }
-        await this._setDefaultRow('codex', isDef ? null : id, refresh, { ctx });
+        await this._pressDefault('codex', a || { id }, isDef, refresh, { ctx });
       } else if (e.target.closest('.acct-menu')) {
         const r = e.target.closest('.acct-menu').getBoundingClientRect();
         const items = [
@@ -3218,7 +3219,7 @@ export function installManageAgents(App, ctx = {}) {
       const id = keyRow.dataset.id;
       if (id === '__home_global__') { this._ownPress(e, ctx, be, keyRow); return; }
       const a = list.find((x) => x.id === id);
-      if (e.target.closest('.acct-def')) { await this._setDefaultRow(be, defId === id ? null : id, refresh, { ctx }); return; }
+      if (e.target.closest('.acct-def')) { await this._pressDefault(be, a || { id }, defId === id, refresh, { ctx }); return; }
       if (!e.target.closest('.acct-menu')) return;
       const doRecheck = async () => {
         let r = null, u = null;
@@ -4361,7 +4362,7 @@ export function installManageAgents(App, ctx = {}) {
           showToast(t('The default is global, and “{name}” can’t run on {host} — new sessions there keep using its own login.', { name: a?.name, host: escHtml(hostLabel) }) + ' ' + t('Already logged in as this account ON {host}? Then pick “CLI login @ {host}” when switching the session’s billing — that uses the host’s own login.', { host: escHtml(hostLabel) }), { type: 'error', duration: 8000 });
           return;
         }
-        await this._setDefaultRow('claude', isDef ? null : id, refresh, { ctx });
+        await this._pressDefault('claude', a || { id }, isDef, refresh, { ctx });
       } else if (e.target.closest('.acct-menu')) {
         // Redesign (2.178.0): Test/Rename/email/Remove live behind ⋯
         const r = e.target.closest('.acct-menu').getBoundingClientRect();

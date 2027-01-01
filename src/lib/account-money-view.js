@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { escHtml, fetchJson } from './utils.js';
 import { UI_ICONS } from './icons.js';
 import { canServe } from './account-lines.js';
-import { figure, moneyOf, readMoney, rowFigures, spansOf, spansUrl, splitOf, sumSplit } from './account-money.js';
+import { figure, lackOf, moneyOf, readMoney, rowFigures, spansOf, spansUrl, splitOf, sumSplit } from './account-money.js';
 
 const KEEP_MS = 60e3;
 const accountsOf = (app) => ((app._accounts || {}).accounts) || [];
@@ -31,7 +31,8 @@ const machineKey = (machine) => (machine === null ? 'all' : machine || 'local');
 export function askSplit(app, { machine = null, alive = () => true, draw = () => { }, ask = fetchJson } = {}) {
   const st = (app._acctMoney || {}).st, all = app._acctSplit || (app._acctSplit = {}), k = machineKey(machine), d = all[k] || {}; if (!st || !st.clock || d.of === st.at || d.busy === st.at) return;
   all[k] = { ...d, busy: st.at };
-  ask(spansUrl({ host: machine === null ? null : k, split: true }) + '&early=1').catch(() => null).then((a) => { if (!alive()) return; const two = spansOf(a); all[k] = { of: st.at, ...(two || {}), week: two && splitOf(two.got.week), today: two && splitOf(two.got.today) }; draw(); });
+  const url = spansUrl({ host: machine === null ? null : k, split: true }), take = (a) => { const two = spansOf(a); all[k] = { of: st.at, ...(two || {}), week: two && splitOf(two.got.week), today: two && splitOf(two.got.today) }; draw(); };
+  ask(url + '&early=1').catch(() => null).then(async (a) => { if (!alive()) return; take(a); if (!a || !lackOf(a)) return; const b = await ask(url).catch(() => null); if (alive() && spansOf(b)) take(b); });   // (what the hub holds first; where that left something out, once more and whole, as the figures of all machines are asked)
 }
 
 /** THE STRIP. `lines`: the facts of the subscriptions on this page · `asks`: how many lines its words lead to, `out` of them those that cannot serve now: then they are a press that goes to them, one after the other (`data-need`) · `name`: the machine that is chosen */
@@ -53,7 +54,7 @@ export function drawMoney(box, app, { now = Date.now(), rows = [], lines = [], m
   const keyOf = (row) => { const a = byId.get(row.dataset.id); return row.dataset.provider || (row.dataset.machine === undefined && a && a.type === 'api' && !a.pooled ? a.id : null); };
   for (const row of rows) {
     const at = row.querySelector('.acct-paid'), id = keyOf(row); if (!at) continue;
-    const m = !id || !st || !st.clock ? null : machine === null ? moneyOf(st.got, id) : d.week && d.today ? { week: sumSplit(d.week, id), today: sumSplit(d.today, id) } : null, v = m && rowFigures(m, st, now); row.__money = v ? v.title : '';
+    const m = !id || !st || !st.clock ? null : machine === null ? moneyOf(st.got, id) : d.week && d.today ? { week: sumSplit(d.week, id), today: sumSplit(d.today, id) } : null, v = m && rowFigures(m, machine === null ? st : { ...st, clock: d.clock || st.clock, got: d.got || st.got }, now); row.__money = v ? v.title : '';
     const who = row.querySelector('.acct-key-name'); if (who) { who.__words ??= who.title; name(who, [who.__words, row.__money, row.__soon].filter(Boolean).join(' · ')); }   // (a folded line has room for one of the two: its name tells both, under a pointer)
     put(at, v ? `<span><b>${escHtml(v.week)}</b><i>${escHtml(t('7 days'))}</i></span>${v.today ? `<span><b>${escHtml(v.today)}</b><i>${escHtml(v.day || t('Today'))}</i></span>` : ''}` : ''); name(at, row.__money);
     for (const x of row.querySelectorAll('[data-shared-on]')) { const r = ((d.week || {})[x.dataset.sharedOn] || {})[x.dataset.sharedOf], w = r && st ? figure(r, d.got.week) : ''; x.dataset.usd = w; name(x, [x.dataset.words, w ? t('7 days {usd}', { usd: w }) : ''].filter(Boolean).join(' · ')); }   // (a key that several programs share: what each of them spent)

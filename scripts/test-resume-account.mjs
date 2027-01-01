@@ -130,7 +130,7 @@ for (const [label, id, o, want] of TABLE) {
 }
 ok('oat expired: since = the token\'s own end (mint + 365 days)', verdictOf((() => { const v = verdict(T); return typeof v.since === 'number' && Math.abs(v.since - (NOW - 35 * DAY)) < DAY; })()), verdict(T));
 const OKS = [['healthy subscription', C], ['API key', K], ['a live long-lived token, no login', O], ['a pool that can serve', P],
-  ['the machine\'s own login', 'subscription'], ['the default account (pin empty → K)', ''], ['a host whose verdict says usable', C, { host: HOST, hostVerdicts: { [C]: { usable: true, how: 'host-held' } } }],
+  ['the machine\'s own login', 'subscription'], ['the default account (pin empty → C)', '', { defaultAccountId: C }], ['a host whose verdict says usable', C, { host: HOST, hostVerdicts: { [C]: { usable: true, how: 'host-held' } } }],
   ['a host not answered yet: no claim', C, { host: HOST, hostVerdicts: null }]];
 for (const [label, id, o] of OKS) { const v = verdict(id, o || {}); ok(`ok: ${label}`, v.ok === true, v); }
 ok('a stale default id (the pin empty): refused as missing — the create throws unknown account too', verdictOf((() => { const v = verdict('', { defaultAccountId: GONE }); return !v.ok && v.why === 'missing-account' && v.viaDefault === true; })()), verdict('', { defaultAccountId: GONE }));
@@ -298,7 +298,7 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
     for (const [w, o0] of WAYS) for (const [there, extra] of THERE4) for (const [be, ids] of IDS) for (const id of ids) for (const as of ['pick', 'default']) {
       const o = { ...o0, ...extra }, how = { be, dflt: as === 'default' ? id : be === 'codex' ? X : K, resume: true }, v = pageSays(as === 'pick' ? id : '', o, { ...how, ...opts });
       const s = await startOnce(as === 'pick' ? id : '', o, how), at = [w, there, as, named(id)].join(' · '); n++;
-      if (v.ok !== (as === 'pick' ? s !== 'refused' : itself(id, s, o))) apart.push([at, v.ok ? 'offered' : v.why, s].join(' · '));
+      if (v.ok !== (as === 'pick' ? s !== 'refused' : itself(id, s, o) && id !== K)) apart.push([at, v.ok ? 'offered' : v.why, s].join(' · '));
       // …and nothing picked, not used there: that machine's own login first, then the accounts — each press starts on the login its words name
       if (as === 'default' && !v.ok) {
         const to = v.doors.find((d) => d.kind === 'switch').to; pressed += to.length;
@@ -309,11 +309,11 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
     return { n, apart, ways, pressed };
   };
   const both = await every();
-  ok(`a Resume on another machine: a pick is refused exactly where the create's own lines (from the pool on) refuse it; with nothing picked it goes on its own only where the start runs on the default itself: ${both.n} cases (twelve accounts, each picked and as the default)`, both.n === 768 && both.apart.length === 0, both.apart.slice(0, 12));
+  ok(`a Resume on another machine: a pick is refused exactly where the create's own lines (from the pool on) refuse it; with nothing picked it goes on its own only where the start runs on the default itself, and that is not paid by use (row B-6631: an API key goes there, and nothing that exists goes onto it by itself): ${both.n} cases (twelve accounts, each picked and as the default)`, both.n === 768 && both.apart.length === 0, both.apart.slice(0, 12));
   ok(`…everywhere else the bar asks, that machine's own login first (last where no login was found there), and every way on it offers starts, on the login it names (${both.pressed} presses)`, both.pressed > 288 && both.ways.length === 0, both.ways.slice(0, 12));
   const RASRC = textOf('src/resume-account.js').replace("require('./login-expiry.js')", `require(${J(path.join(REPO, 'src/login-expiry.js'))})`);
   const copyOf = (from, to, tag) => { const f = path.join(tmp, `ra-away-${tag}.cjs`); fs.writeFileSync(f, editAnchor(RASRC, from, to, 'src/resume-account.js')); return require(f).resumeAccountVerdict; };
-  const silent = await every({ fn: copyOf("    if (d.on === 'itself' && !unheard) return ", "    if ((d.on === 'itself' && !unheard) || d.on === 'machine') return ", 'silent') });
+  const silent = await every({ fn: copyOf("    if (d.on === 'itself' && !unheard && !billed) return ", "    if ((d.on === 'itself' && !unheard && !billed) || d.on === 'machine') return ", 'silent') });
   ok('RED (that machine\'s own login taken for an answer): the Resume goes to another login with nothing said — pools and sign-ins that are not sent', silent.apart.length > 0 && silent.apart.every((x) => / · default · .* · offered · (own login|refused)$/.test(x)) && WAYS.every(([w]) => silent.apart.includes(`${w} · nothing · default · Pool P · offered · own login`)) && silent.apart.includes('ssh, shipping off · nothing · default · Account C · offered · own login'), silent.apart.slice(0, 12));
   const asPicked = await every({ fn: copyOf('  const byDefault = viaDefault && !!host;', '  const byDefault = false;', 'as-picked') });
   ok('RED (the release: the default judged as if it had been picked): one kept in its own folder there was let through, and the start ran on that machine\'s own login; the machine\'s own login was no way on', asPicked.apart.includes('ssh, shipping off · its own · default · Account F · offered · own login') && asPicked.ways.some((x) => /not that machine first$/.test(x)), [asPicked.apart.slice(0, 12), asPicked.ways.slice(0, 3)]);
@@ -348,15 +348,15 @@ console.log('── ③b on ANOTHER machine: the page\'s verdict and the create\
     J(kept) === J([J({ model: 'm', account: 'subscription' }), J({ model: 'm', account: F }), J({ model: 'm' })]) && after[0].ok && after[1].ok && [C, P].every((id, i) => !after[i + 2].ok && after[i + 2].why === 'remote-cannot-ship' && after[i + 2].account.id === id && !after[i + 2].viaDefault), { kept, after });
   // (5) THE PRESS ASKS THAT MACHINE TOO, bounded, only where the bar would ask the person: its answer may be that its own login IS the default
   let pressed1 = null;
-  const press = async (dflt, { answer = true, stale = false, text = CHECK, anew = ANEW } = {}) => {
-    const o = { own: 'f@example.invalid' }, app = Object.assign(pageOf('', o, { dflt }), methods(anew, PAYS)), full = app._hostVerdicts, asked = [];
+  const press = async (dflt, { answer = true, stale = false, ships = false, text = CHECK, anew = ANEW } = {}) => {
+    const o = { own: 'f@example.invalid', ...(ships ? { ships } : {}) }, app = Object.assign(pageOf('', o, { dflt }), methods(anew, PAYS)), full = app._hostVerdicts, asked = [];
     if (!stale) app._hostVerdicts = {}; app._hostAcctWarmAt = { [HOST]: 5 }; app.refreshAccounts = async () => { asked.push('accounts'); };
     app._hostAcctWarmErrAt = { [HOST]: 7 }; app._warmHostAccountCache = async (h) => { asked.push(app._hostAcctWarmAt[h] || app._hostAcctWarmErrAt[h] ? 'kept word' : 'machine'); if (answer) app._hostAcctWarmAt[h] = 9; if (answer) app._hostVerdicts = stale ? { [HOST]: verdictsOn({}) } : full; };
     const v = await new Function(`return { ${text}\n} };`)().resumeAccountCheck.call(app, app.ids); pressed1 = { v, app }; return [v.ok ? 'goes' : v.why, ...asked].join();
   };
-  const presses = [await press(F), await press(F, { answer: false }), await press(P), await press(K)], hasty = await press(F, { text: editAnchor(CHECK, '    if (!(v.ok ? v.there : v.viaDefault) || !ids.hostId) return v;\n', '    return v;\n', 'src/lib/session-lifecycle.js') });
-  ok('the Resume press on another machine, nothing picked: that machine is asked anew before the bar asks the person, and where its own login is the default the Resume goes; a default that goes there asks nothing; RED (not asked): the person is asked',
-    J(presses) === J(['goes,accounts,machine', 'default-not-there,accounts,machine', 'default-not-there,accounts,machine', 'goes,accounts']) && hasty === 'default-not-there,accounts', { presses, hasty });
+  const presses = [await press(F), await press(F, { answer: false }), await press(P), await press(K), await press(F, { ships: true })], hasty = await press(F, { text: editAnchor(CHECK, '    if (!(v.ok ? v.there : v.viaDefault) || !ids.hostId) return v;\n', '    return v;\n', 'src/lib/session-lifecycle.js') });
+  ok('the Resume press on another machine, nothing picked: that machine is asked anew before the bar asks the person, and where its own login is the default the Resume goes; a default that goes there asks nothing, but for one that is paid by use; RED (not asked): the person is asked',
+    J(presses) === J(['goes,accounts,machine', 'default-not-there,accounts,machine', 'default-not-there,accounts,machine', 'default-by-use,accounts,machine', 'goes,accounts']) && hasty === 'default-not-there,accounts', { presses, hasty });
   const JUDGE = '    if (!(v.ok ? v.there : v.viaDefault) ||', moved = await press(F, { stale: true }), trusting = await press(F, { stale: true, text: editAnchor(CHECK, JUDGE, '    if (v.ok || !v.viaDefault ||', 'src/lib/session-lifecycle.js') });
   ok('that machine said a while ago that its own login is the default, and somebody else is signed in there now: it is asked before the start goes, and the person is asked; RED (that old word believed): the Resume went to the other login', moved === 'default-not-there,accounts,machine' && trusting === 'goes,accounts', { moved, trusting });
   // …and where it does not answer in that time, its word from before names nobody: the person is asked, in words that say so; its answer, late, gives the Resume back

@@ -210,6 +210,9 @@ function defaultIdOf(backend, accounts, h = harnessRow(backend)) {
   if (accounts && typeof accounts.defaultOf === 'function') return accounts.defaultOf(backend);
   const id = accounts && accounts._state && h && h.creds && h.creds.defaultIdField ? accounts._state[h.creds.defaultIdField] : null; return typeof id === 'string' && id ? id : null;
 }
+/** …IS THAT PAID BY USE, and by which name does a person know it (src/accounts.js paidByUse, paidName; a stand-in store: a third party's key alone) */
+const paidByUse = (id, accounts) => (accounts && typeof accounts.paidByUse === 'function' ? accounts.paidByUse(id) : require('../provider-ids.js').isThirdPartyAccount(id));
+const paidName = (id, accounts) => { try { return accounts && typeof accounts.paidName === 'function' ? accounts.paidName(id) : String((accounts.providerRecordOf(id) || {}).label || id); } catch { return String(id); } };
 /** LANE AUTOMATION-OPEN-LIMITS (the q-048 verify's M2) — what an open that names NONE would use, so a key's limits judge
  *  the EFFECTIVE open (src/server/automation-engine.js `openFacts.defaults`): the default account THIS backend bills (the
  *  store's `creds.defaultIdField`, as src/ws-create.js resolves an open with no account) and the instance's default model
@@ -2153,5 +2156,5 @@ function keyOpened(id, conversationId) {
 
 module.exports = {
   OPEN_REASON, OPEN_TIMEOUT_MS, catalogRows, typedRun, noteRun, noteOwed, noteTicks, ticksLeft, ticksMoved, ticksKept, oldForm, oldPageGives, stillOwed, ticksAsked, leadsAsked, leadBegins, lastRunOf, heard, unsaidIn, refusedAnew, beginsAgain, teamTold, teamResumes, giveBack, runOf, runPays, startLeft, lastChatOf, keptChatOf, endedPlaceOf, takesOf, startAsOf, marksUnread, outAlong, nameEnds, keyOpened,
-  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, defaultIdOf, limitChoices, catalogLevels, ...sharedOps,
+  OPEN_ID_WAIT_MS, provide, callOp, renameSession, automationVerbs, forDeps, opsOver, specTables, tablesFor, openDefaults, defaultIdOf, paidByUse, paidName, limitChoices, catalogLevels, ...sharedOps,
 };

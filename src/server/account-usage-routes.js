@@ -516,8 +516,8 @@ const whoSets = (req) => require('./who-set.js').ofReq(req, { sessions: activeSe
 app.post('/api/accounts/default', (req, res) => {
   // backend needed only when CLEARING (id null) — otherwise it's derived from
   // the account. Each backend (claude/codex) keeps its own default.
-  // (row B-6631, the owner 2026-12-30) A THIRD PARTY'S KEY, paid by use, becomes the default by a PERSON's press on this page alone (the page says what it costs before it asks): never an agent's, a job's, a key's or a script's
-  if (/^pv-/.test(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
+  // (row B-6631, the owner 2026-12-30) WHAT IS PAID BY USE, a third party's key or an API key of the list, becomes the default by a PERSON's press on this page alone (the page says what it costs before it asks): never an agent's, a job's, a key's or a script's
+  if (accounts.paidByUse(String(req.body?.id || ''))) { const who = require('../routes/vault.js').personVerdict(req); if (!who.ok) return res.status(403).json({ code: who.code || 'human_only', error: 'only a person on this page starts new conversations on a key that is paid by use' }); }
   // `ifNow` (the «Undo» of a press): it takes back that press alone. Another choice made since, on another device, stands
   const be = req.body?.backend || 'claude'; if (req.body?.ifNow !== undefined && !accounts.held?.() && (req.body.ifNow || null) !== accounts.defaultOf(be)) return res.status(409).json({ code: 'default_moved', error: 'another choice was made since: nothing was changed' });
   try { accounts.setDefault(req.body?.id || null, be, { by: whoSets(req), undo: req.body?.ifNow !== undefined }); res.json({ success: true }); }

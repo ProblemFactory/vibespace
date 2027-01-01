@@ -2740,15 +2740,19 @@ class AccountManager {
     this._notify();
   }
 
-  /** the default of `backend` where it is a third party's key, paid by use → its id, or null: none, or an account */
-  defaultByUse(backend) { const id = this.defaultOf(backend); return isThirdParty(id) ? id : null; }
+  /** IS IT PAID BY USE: a third party's key, or an API key of the list. THE ONE ANSWER for everybody who must not send there what nobody pressed (the default's door, a start that names nobody, a wake, a conversation that ran on this machine's own sign-in) */
+  paidByUse(id) { if (!id || typeof id !== 'string') return false; if (isThirdParty(id)) return true; const a = this.get(id); return !!a && this._acctType(a) === 'api'; }
+  /** …by the name that a person knows it by */
+  paidName(id) { try { const r = isThirdParty(id) ? this.providerRecordOf(id) : this.get(id); return String((r && (r.label || r.name)) || id); } catch { return String(id); } }
+  /** the default of `backend` where it is paid by use → its id, or null: none, or a subscription, or a pool */
+  defaultByUse(backend) { const id = this.defaultOf(backend); return this.paidByUse(id) ? id : null; }
   /** …AND IT ENDS WITH THE KEY: one that was removed, or that this program may use no longer (the person's choice, or another interface), is no default any more, in the same act → [{ backend, id }]. Never while the list of
    *  providers cannot be read: then a start is refused by name, and nothing is taken for removed */
   dropByUseDefaults() {
     if (!this._providerLookup || (typeof this._providerStoreClean === 'function' && this._providerStoreClean() === false)) return [];
     const out = [];
     for (const h of listHarnesses()) {
-      const id = h.creds && h.creds.defaultIdField ? this.defaultByUse(h.id) : null; if (!id) continue;
+      const id = h.creds && h.creds.defaultIdField ? this.defaultOf(h.id) : null; if (!isThirdParty(id)) continue;   // (an account of the list ends its own default as it is removed)
       const p = this.providerRecordOf(id); if (p && p.known !== false && providerServesHarness(p, h.id)) continue;
       this._setDefaultOf(h.id, null, this._state, SET.hub('key-gone')); out.push({ backend: h.id, id });
     }
@@ -3376,7 +3380,7 @@ class AccountManager {
     return wanted.filter(loggedIn).map((x) => ({ id: x.id, name: x.name, provider: this._providerBrief(this.memberProviderOf(x.id)) }));
   }
   /** The provider store's lookup (P0a): `(account) → record | null`. Unset ⇒ every account answers its harness's own subscription. */
-  setProviderLookup(fn, { clean = true, unread = null, damaged = null } = {}) { this._providerLookup = typeof fn === 'function' ? fn : null; this._providerStoreClean = typeof clean === 'function' ? clean : () => clean !== false; this._providerUnread = typeof unread === 'function' ? unread : null; this._providerDamaged = typeof damaged === 'function' ? damaged : null; if (this._providerLookup) { try { this.pruneFallbackProviders(); } catch { } } }   // (B-d578 F2, round wokm0ktwv) ONE prune at a start: a removal's two files with a crash between them still end in the same act
+  setProviderLookup(fn, { clean = true, unread = null, damaged = null } = {}) { this._providerLookup = typeof fn === 'function' ? fn : null; this._providerStoreClean = typeof clean === 'function' ? clean : () => clean !== false; this._providerUnread = typeof unread === 'function' ? unread : null; this._providerDamaged = typeof damaged === 'function' ? damaged : null; if (this._providerLookup) { try { this.pruneFallbackProviders(); } catch { } try { this.dropByUseDefaults(); } catch { } } }   // (B-d578 F2, round wokm0ktwv) ONE prune at a start: a removal's two files with a crash between them still end in the same act
   /** (lane lg-providers) a third-party provider was added / changed / removed: every page re-reads the account lists */
   providersChanged() { this.pruneFallbackProviders(); const off = this.dropByUseDefaults(); this._notify(); return { defaultsOff: off }; }
   /** THE POOL'S FALLBACK PROVIDERS (row B-d578, the fallback member — ruling r1516 / the scene page r2733): third-party providers
