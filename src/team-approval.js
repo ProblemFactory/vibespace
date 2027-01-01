@@ -37,6 +37,11 @@ const PLAIN_WHY = Object.freeze(['other', 'mode']), JOINED = 'subcommandResults'
 const EVERY_TIME = Object.freeze(['matched_ask_rule', 'decision_reason_rule_source', 'hook_asked', 'requires_user_interaction', 'server_policy_ask_only', 'default_to_no']), EVERY_WHY = Object.freeze(['rule', 'hook']);
 /** files that say what runs or what is allowed: a yes to one of them is leave for everything */
 const GUARDED = Object.freeze(['.git', '.claude', '.claude.json', '.codex', '.gemini', '.opencode', '.agents', '.mcp.json', '.vscode', '.idea', '.husky', '.envrc', '.ssh', '.gitconfig', '.gitmodules', '.npmrc', '.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', '.zshrc', '.zshenv', '.zprofile', '.zlogin', '.zlogout', '.ripgreprc']);
+/** …and the places that do, which no name tells: what starts by itself, the programs that a name finds first, the settings that an administrator laid down. `home`: under the home folder; `root`: as they stand. VibeSpace's own folder is one too, where the rights and the limits of every team are written (src/server/team-line-read.js `house`) */
+const PLACES = Object.freeze({
+  home: Object.freeze(['.config/systemd', '.config/autostart', '.config/fish', '.config/git', '.config/opencode', '.local/bin', 'bin', '.vibespace', 'Library/LaunchAgents']),
+  root: Object.freeze(['/etc/systemd', '/etc/crontab', '/etc/cron.d', '/etc/cron.daily', '/etc/profile', '/etc/profile.d', '/etc/bash.bashrc', '/etc/zsh', '/etc/sudoers', '/etc/sudoers.d', '/etc/ssh', '/etc/gitconfig', '/etc/claude-code', '/etc/codex', '/var/spool/cron', '/usr/local/bin', '/Library/LaunchAgents', '/Library/LaunchDaemons', '/Library/Application Support/ClaudeCode']),
+});
 
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 /** what this ask needs, by the list → one of its words | null: not on it */
@@ -67,7 +72,7 @@ const runs = (bounds, free) => (!Array.isArray(bounds) || !bounds.length || boun
  *   `team`, `here`   the record and the list of the team that the member is of; null: of none        `asker`   its key        `program`   which one runs there
  *   `permission`     what its program asks, as the hub has it        `whole`   that request in words, as the lead would read it        `own`   is a tool of VibeSpace's own in it, wherever in the line
  *   `files`          of a step that changes files: all of them (filesOf). The hub hands in none yet, so every such step is the person's by its own name, `changes_files`        `mine`   the member's own steps (stepsOfSession)        `away`   is one of the two on another machine        `saidNo`   did the person say no to this member in this turn, or ever to this very step (`matterOf`)        `held`   did the person put this member on hold        `secret`   is something in that request masked where another conversation reads it: then the lead would judge what it does not see
- *   `paths`          of a step that runs: what its program stopped for, and what else its line names, looked up (src/server/team-line-read.js touches) → { guarded: its line names one of GUARDED, or a path of it is or lies in one; null: not all of it could be looked up, known: where its program stopped, or what it reads outside, is a path that can be told }. That last one is asked for where its program stopped for a path or for the folder (`OUTSIDE`) alone; a line that names no path has nothing to tell
+ *   `paths`          of a step that runs: what its program stopped for, and what else its line names, looked up (src/server/team-line-read.js touches) → { guarded: its line names one of GUARDED, or a path of it is or lies in one, or in one of PLACES; null: not all of it could be looked up, known: where its program stopped, or what it reads outside, is a path that can be told }. That last one is asked for where its program stopped for a path or for the folder (`OUTSIDE`) alone; a line that names no path has nothing to tell
  *   `ruled`          does a rule «ask me first» of the person's, in any file of settings that counts there, speak of any part of this step        `plans`   is the member in a plan
  *   `lead`           { runs, limited, terminal, plans: it is in a plan now, lacks: it was refused that tool, or its program has none such, bounds } of whoever leads
  * → null: it is the person's as ever, of no team · { with: 'lead', lead } · { with: 'person', lead, why }
@@ -106,4 +111,4 @@ function mayAnswer({ lies, by, now = null, mark = null, same = (a, b) => a === b
   if (lies.with !== 'lead') return no('with_the_user'); return yes && now.with !== 'lead' ? no(now.why) : { ok: true };
 }
 
-module.exports = { WHYS, WHOLE_MAX, WAIT_MS, LIST, GUARDED, guarded, goesTo, matterOf, movesOn, mayAnswer };
+module.exports = { WHYS, WHOLE_MAX, WAIT_MS, LIST, GUARDED, PLACES, READS, guarded, goesTo, matterOf, movesOn, mayAnswer };

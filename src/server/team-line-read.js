@@ -80,9 +80,10 @@ const digest = (text) => crypto.createHash('sha256').update(String(text)).digest
  * @param {() => string} [o.configDir]   the config folder a start of Claude Code will use: the hub's own CLAUDE_CONFIG_DIR, which every start inherits; '' = ~/.claude
  * @param {() => string} [o.codexHome]   the folder Codex keeps its own files in: CODEX_HOME as the hub has it; '' = ~/.codex
  * @param {string} [o.codexSystem]       where an administrator's stand
+ * @param {() => {root?: string, data?: string}} [o.house]   VibeSpace's own folder, and the one in it that it keeps everything in
  * @param {() => string} [o.cliVersion]  the version of Claude Code that runs here, '' where nobody knows it
  */
-function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_CONFIG_DIR || '', codexHome = () => process.env.CODEX_HOME || '', codexSystem = '/etc/codex', cliVersion = () => '', now = Date.now, boundMs = BOUND_MS } = {}) {
+function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_CONFIG_DIR || '', codexHome = () => process.env.CODEX_HOME || '', codexSystem = '/etc/codex', cliVersion = () => '', house = () => ({}), now = Date.now, boundMs = BOUND_MS } = {}) {
   /** the reader's questions, asked of the pool until `until` */
   const filesUntil = (until) => {
     let bytes = 0;
@@ -290,30 +291,34 @@ function create({ call, home = os.homedir, configDir = () => process.env.CLAUDE_
       return said !== false ? said : layers.some((l) => l.error || l.unread || l.dropInsUnread || l.dropInsLeft) ? null : false;
     } catch { return null; }
   }
-  /** …AND WHAT DOES THAT STEP TOUCH (row B-5418, 主开发 r19983 and r19988; the words of its line: src/step-paths.js) → { guarded: it names, or one of its paths is or lies in, something that says what runs or what is allowed (src/team-approval.js GUARDED) · null: not all of it could be looked up, known: where its program stopped is a path that can be looked up at all }. `named`: the paths that its program says it stopped for.
-   *  A path is what the disk says it is: links are followed, «..» goes up from where a link leads, and what is not there yet ends where its folder does. Within the folder the names from there on count: a folder of one's own may lie under a `.claude`. One that is such a thing itself, or lies in a .git or a .ssh, is guarded as a whole.
-   *  A path that its program stopped for is a whole one (a pattern it hands on as it is written, and says that it cannot tell). One that holds something of the kind, or all of the folder, is taken for it.
+  /** …AND WHAT DOES THAT STEP TOUCH (row B-5418, 主开发 r19983 and r19988; the words of its line: src/step-paths.js) → { guarded: it names, or one of its paths is or lies in, something that says what runs or what is allowed (src/team-approval.js GUARDED, PLACES, and VibeSpace's own folder) · null: not all of it could be looked up, known: where its program stopped is a path that can be looked up at all }. `named`: the paths that its program says it stopped for.
+   *  A path is what the disk says it is: links are followed, «..» goes up from where a link leads, and what is not there yet ends where its folder does. Each step of the way counts, also the one that a link leads away from. Within the folder the names from there on count: a folder of one's own may lie under a `.claude`. One that is such a thing itself, lies in a .git or a .ssh, or in one of those places, is guarded as a whole.
+   *  A path that its program stopped for is a whole one; a pattern it hands on as it is written, and says that it cannot tell: that is known only where something bears that very name. One that holds something of the kind, or all of the folder, is taken for it. A tool that only reads takes nothing away and writes nothing: for it the names count, and what VibeSpace keeps.
    *  `MOST` looks at the most. Of a longer line, a message or a text that is written into a file, the words go first that begin with nothing that lies in the folder: no link stands there, and the text was read for its names. Never throws */
   async function touches(folder, step, { named = [] } = {}) {
-    const files = filesUntil(now() + boundMs), line = SP.ofStep(step), names = (...own) => TA.guarded(SP.namesIn(own.filter(Boolean).reduce((t, f) => t.split(f).join(' '), line.text)));
-    const partsOf = (p) => String(p || '').split('/').filter((x) => x && x !== '.'), stands = (f) => TA.guarded(partsOf(f).slice(-1)) || partsOf(f).some((x) => ['.git', '.ssh'].includes(x.toLowerCase()));
-    let base, mine; try { base = await files.real(folder); mine = await files.real(home()).catch(() => home()); } catch { return { guarded: names(folder) || stands(folder) ? true : null, known: false }; }
+    const files = filesUntil(now() + boundMs), line = SP.ofStep(step), reads = TA.READS.includes(step && step.tool), under = (top, p) => !!top && `${p}/`.toLowerCase().startsWith(`${top === '/' ? '' : top}/`.toLowerCase());
+    const partsOf = (p) => String(p || '').split('/').filter((x) => x && x !== '.'), names = (...own) => TA.guarded(SP.namesIn(own.filter(Boolean).reduce((t, f) => t.split(f).join(' '), line.text))) || line.patterns.some((re) => TA.GUARDED.some((g) => re.test(g)));
+    const places = [...TA.PLACES.home.map((x) => path.join(home(), x)), ...TA.PLACES.root], ours = { root: house().root ? [house().root] : [], data: house().data ? [house().data] : [] };
+    const stands = (f) => TA.guarded(partsOf(f).slice(-1)) || partsOf(f).some((x) => ['.git', '.ssh'].includes(x.toLowerCase())) || [...places, ...ours.data].some((x) => under(x, f));
+    let base, mine; try { base = await files.real(folder); mine = await files.real(home()).catch(() => home()); for (const l of Object.values(ours)) for (const d of [...l]) l.push(await files.real(d).catch(() => d)); } catch { return { guarded: names(folder) || stands(String(folder || '')) ? true : null, known: false }; }
+    if (mine !== home()) places.push(...TA.PLACES.home.map((x) => path.join(mine, x)));
     named = [...new Set([...named, ...line.whole.map((w) => (w.startsWith('~') ? w : path.resolve(base, w)))])];   // (a tool that reads is handed its path itself)
-    const whole = (w) => w.startsWith('/') || w === '~' || w.startsWith('~/'), from = new Set([base]), known = named.every((n) => whole(n) && !/[*?[\]]/.test(n));
+    const whole = (w) => w.startsWith('/') || w === '~' || w.startsWith('~/'), from = new Set([base]); let known = named.every(whole);
     if (stands(folder) || stands(base) || names(folder, base) || line.words.some((w) => !whole(w) && TA.guarded(partsOf(w)))) return { guarded: true, known };
     for (const n of named) { const to = path.resolve(n), w = line.words.map((x) => path.normalize(x).replace(/\/+$/, '')).find((x) => x && !whole(x) && !x.startsWith('.') && to.endsWith(`/${x}`)); if (w) from.add(to.slice(0, -w.length - 1)); }   // (its shell may stand in another folder than the one it began in: the word that the path was made of says where)
     const none = (e) => absent(e) || (!!e && e.code === 'ENAMETOOLONG'), there = async (d) => { try { return await files.names(d); } catch (e) { if (none(e)) return []; throw e; } };   // (a message is one word of its line: nothing bears a name of that length)
+    /** is `at` such a thing. What the folder itself lies in says nothing of a path that only passes there: of one that ends there it does */
+    const kept = (at, end = false) => (end || !(under(at, base) || under(at, String(folder)))) && (TA.guarded((under(base, at) ? path.relative(base, at) : at).split('/')) || ours.data.some((d) => under(d, at)) || (!reads && (places.some((x) => under(x, at)) || ours.root.some((d) => under(d, at) && !under(d, base)))));
     const real = async (p, start) => {
       let at = whole(p) ? '/' : start, is = true;
-      for (const c of partsOf(p === '~' || p.startsWith('~/') ? path.join(mine, p.slice(1)) : p)) { if (c === '..') { at = path.dirname(at); is = true; continue; } at = path.join(at, c); if (is) try { at = await files.real(at); } catch (e) { if (!none(e)) throw e; is = false; } }
-      return { at, is };
+      for (const c of partsOf(p === '~' || p.startsWith('~/') ? path.join(mine, p.slice(1)) : p)) { if (c === '..') { at = path.dirname(at); is = true; continue; } at = path.join(at, c); if (kept(at)) return { at, kept: true }; if (is) try { at = await files.real(at); } catch (e) { if (!none(e)) throw e; is = false; } if (kept(at)) return { at, kept: true }; }
+      return { at, is, kept: kept(at, true) };
     };
     let words = line.words.filter((w) => !named.includes(w)), missed = false;
     if (words.length > MOST) { const lies = new Set(); try { for (const d of from) for (const n of await there(d)) lies.add(n.toLowerCase()); } catch { return { guarded: null, known }; } words = words.filter((w) => whole(w) || partsOf(w).includes('..') || lies.has(String(partsOf(w)[0]).toLowerCase())); if (words.length > MOST) return { guarded: null, known }; }
     for (const p of [...named, ...words]) for (const start of whole(p) ? [base] : from) try {
-      const { at, is } = await real(p, start), rel = path.relative(base, at), inside = rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`));
-      if (TA.guarded((inside ? rel : at).split(path.sep))) return { guarded: true, known }; if (!named.includes(p)) continue;
-      if (`${base}${path.sep}`.startsWith(at === path.sep ? at : `${at}${path.sep}`) || (is && TA.guarded(await there(at)))) return { guarded: true, known };
+      const to = await real(p, start); if (to.kept) return { guarded: true, known }; if (!named.includes(p)) continue; if (!to.is && /[*?[\]]/.test(p)) known = false;
+      if (ours.data.some((x) => under(to.at, x)) || (!reads && (under(to.at, base) || [...places, ...ours.root].some((x) => under(to.at, x)) || (to.is && TA.guarded(await there(to.at)))))) return { guarded: true, known };
     } catch { missed = true; }
     return { guarded: missed ? null : false, known };
   }
