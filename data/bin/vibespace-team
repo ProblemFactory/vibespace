@@ -224,7 +224,7 @@ const beganBy = (x) => (x.you ? 'you' : { user: 'the user', member: `"${x.name}"
 /** what `spent` answers. Dollars are the list price of the tokens, which are exact */
 function spentWords(r) {
   const usd = (x) => (x > 0 && x < 0.01 ? 'under $0.01' : `$${x < 10 ? x.toFixed(2) : Math.round(x).toLocaleString('en-US')}`), tok = (x) => (x >= 1e9 ? `${(x / 1e9).toFixed(1)} B` : x >= 1e6 ? `${(x / 1e6).toFixed(x >= 1e7 ? 0 : 1)} M` : x >= 1e3 ? `${Math.round(x / 1e3)} K` : String(x)), count = (k, one, many) => `${k.toLocaleString('en-US')} ${k === 1 ? one : many}`;
-  const T = r.total || {}, all = T.usd > 0 ? (b) => b.usd / T.usd : (b) => (T.tokens ? b.tokens / T.tokens : 0), part = (b) => { const p = 100 * all(b); return p > 0 && p < 1 ? 'under 1 %' : `${Math.round(p)} %`; }, money = (b) => `${usd(b.usd)} · ${tok(b.tokens)} tokens${b.unpriced ? `, ${tok(b.unpriced.tokens)} of them of a model without a known price` : ''}`, called = (x) => (x.you ? 'you' : `"${x.name}"`);
+  const T = r.total || {}, all = T.usd > 0 ? (b) => b.usd / T.usd : (b) => (T.tokens ? b.tokens / T.tokens : 0), part = (b) => { const p = 100 * all(b); return p > 0 && p < 1 ? 'under 1 %' : `${Math.round(p)} %`; }, money = (b) => `${usd(b.usd)} · ${tok(b.tokens)} tokens${b.unpriced ? `, ${tok(b.unpriced.tokens)} of them of a model without a known price` : ''}`, called = (x) => (x.you ? 'you' : `"${x.name}"${x.left ? ' (in the team no more)' : ''}`);
   const out = [`${r.member ? `${called(r.member)}: ` : ''}at list price ${money(T)} · ${count(T.turns, 'turn', 'turns')}, since ${r.since.said}${r.booked ? ` · counted up to ${r.booked.said}` : ' · HOW MUCH OF IT WAS COUNTED YET IS NOT KNOWN'}`];
   if (!T.requests) out.push('  nothing was used here since then, as far as it is counted');
   if (!r.member && list(r.members).length) for (const m of r.members) out.push(`  ${called(m)}: ${money(m)} · ${part(m)}`);
@@ -235,7 +235,7 @@ function spentWords(r) {
   if (kinds.length) out.push(`begun by: ${kinds.map((k) => `${k.word} ${part(k)}`).join(' · ')}${r.afterLimit && r.afterLimit.requests ? ` (${part(r.afterLimit)} of it went on behind a limit)` : ''}`);
   for (const [k, b] of Object.entries(r.notKnown || {})) out.push(`  not known, ${NOT_SEEN[k] || k}: ${money(b)}`);
   if (r.starters) out.push('what began it:', ...list(r.started).map((x) => `  ${beganBy(x)}: ${money(x)} · ${count(x.turns, 'turn', 'turns')} · ${part(x)}`));
-  const HEAD = { task: 'by task:', account: 'by account:', model: 'by model:', day: 'by day (UTC):' }, word = { task: (x) => (x.none ? 'no task claimed' : x.several ? 'several tasks at once' : `${x.name ? `"${x.name}" ` : ''}(${x.id})`), model: (x) => x.model || 'not known', day: (x) => x.day,
+  const HEAD = { task: 'by task:', account: 'by account:', model: 'by model:', day: 'by day:' }, word = { task: (x) => (x.none ? 'no task claimed' : x.several ? 'several tasks at once' : `${x.name ? `"${x.name}" ` : ''}(${x.id})`), model: (x) => x.model || 'not known', day: (x) => x.day,
     account: (x) => (x.hidden ? 'an account, whose name is for whoever leads the team' : x.none ? 'not known' : x.name ? `"${x.name}" (${x.id})` : x.unknown ? `an account that VibeSpace has no record of (${x.id})` : x.program ? `${[x.program, x.plan].filter(Boolean).join(' ')}${x.on ? `, the sign-in of "${x.on}" itself` : x.own ? ', this computer\'s own sign-in' : ''} (${x.id})` : x.id) };
   for (const [k, t] of Object.entries(r.by || {})) out.push(HEAD[k] || `by ${k}:`, ...list(t.rows).map((x) => `  ${word[k] ? word[k](x) : JSON.stringify(x)}: ${money(x)} · ${part(x)}`), ...(t.more ? [`  and ${t.more} more, the smallest`] : []));
   if (Array.isArray(r.turns)) {
@@ -248,6 +248,7 @@ function spentWords(r) {
     if (r.moreTurns) out.push(`  and ${count(r.moreTurns, 'older one', 'older ones')}: --limit, or a later --since`);
   }
   for (const x of list(r.later)) out.push(`${called(x)}: counted from ${x.from.said}, when ${x.made ? 'the team was made: when it came in is not known' : 'it came into the team'}`);
+  if (list(r.leftAt).length) out.push(`NOT COUNTED, for when they left the team is not known: ${r.leftAt.map(quoted).join(', ')}`);
   if (list(r.quiet).length) out.push(`NOT COUNTED, for no tokens came of their turns: ${r.quiet.map(quoted).join(', ')}. Its program tells none, or they are on their way`);
   return out.join('\n');
 }

@@ -324,7 +324,8 @@ begun by: the user 65 % · you 23 % · jobs 3 % (8 % of it went on behind a limi
 - **Begun by** goes to the first cause: a turn that a helper's end, a limit's end or a goal brought on is of whoever began the first one.
   Whoever wrote into a turn that ran stands under that turn; the turn stays with whoever began it.
 - **Whoever leads reads all of it**, a member itself and whom it opened. The names of the accounts are the lead's to read.
-- What a member did before it came into the team is not in it. What nobody saw begin, and a member whose program tells no tokens, is named.
+- What a member did before it came into the team is not in it. One that you archived, or that was taken out, counts up to then and is told
+  as `in the team no more`. What nobody saw begin, and a member whose program tells no tokens, is named.
 
 ## Opening a member
 

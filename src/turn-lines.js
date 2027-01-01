@@ -235,12 +235,12 @@ const CUTS = Object.freeze({
   starter: (row, p) => ({ key: p.by.kind === 'unknown' ? `unknown:${p.why}` : p.by.id ? `${p.by.kind}:${p.by.id}` : p.by.kind, name: p.by.name, kind: p.by.kind, id: p.by.id, ...(p.why ? { why: p.why } : {}) }),
   kind: (row, p) => ({ key: p.by.kind, name: null }),
   pay: (row, p) => ({ key: idOf(p.pay), name: null }),
-  day: (row) => ({ key: new Date(Number(row.ts) || 0).toISOString().slice(0, 10), name: null }),
+  day: (row, p, book, zoneMin) => ({ key: new Date((Number(row.ts) || 0) + zoneMin * 60e3).toISOString().slice(0, 10), name: null }),   // (a day of whoever reads it, by how far their clock is east of UTC now)
   turn: (row, p) => ({ key: p.turn ? p.turn.t : null, name: null, ...(p.turn ? { sid: p.turn.sid, at: p.turn.at, till: p.turn.seen || p.turn.till, end: p.turn.end, by: p.turn.by, first: p.by, of: p.turn.of, w: p.turn.w, task: p.task, label: p.label, ...(p.turn.joined ? { joined: p.turn.joined } : {}) } : {}) }),
 });
 /** THE SUMS. `take(row)` a request (in the order of time), `answer()` → { total, afterLimit, notKnown: { before, gap, unsaid, elsewhere }, by: { <cut>: [row…] } }.
- *  `price(row)` → its list price, or null where nobody knows one. `only(row, place)` → does it count at all? */
-function sums(book, { by = ['starter'], price = () => null, only = null, first = null } = {}) {
+ *  `zoneMin`: how far east of UTC the clock is whose days are meant. `price(row)` → its list price, or null where nobody knows one. `only(row, place)` → does it count at all? */
+function sums(book, { by = ['starter'], price = () => null, only = null, first = null, zoneMin = 0 } = {}) {
   const cuts = by.filter((c) => Object.prototype.hasOwnProperty.call(CUTS, c)), total = bucket(), afterLimit = bucket(), notKnown = Object.fromEntries(NOT_KNOWN.map((k) => [k, bucket()])), rows = Object.fromEntries(cuts.map((c) => [c, new Map()]));
   const firsts = first || new Map();
   return {
@@ -254,7 +254,7 @@ function sums(book, { by = ['starter'], price = () => null, only = null, first =
       if (p.limit) addTo(afterLimit, row, usd, p.turn);
       if (p.why) addTo(notKnown[p.why], row, usd, p.turn);
       for (const c of cuts) {
-        const { key, ...words } = CUTS[c](row, p, book), k = key === null ? '' : key, m = rows[c];
+        const { key, ...words } = CUTS[c](row, p, book, zoneMin), k = key === null ? '' : key, m = rows[c];
         let r = m.get(k); if (!r) m.set(k, r = { key, words, b: bucket() });
         else for (const [w, v] of Object.entries(words)) if (v && !r.words[w]) r.words[w] = v;
         addTo(r.b, row, usd, p.turn);
