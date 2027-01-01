@@ -7522,7 +7522,7 @@ export default {
   "Ask only after an error": "失敗したときだけ聞く",
   "Allow everything, never ask": "すべて許可、聞かない",
   "Build — make changes": "ビルド — 変更できる",
-  "Plan only — proposes before it edits; a command can still change files": "計画だけ、まだ編集しない。実行するコマンドはファイルを変えうる",
+  "Plan only (a command can still change files)": "計画だけ（実行するコマンドはファイルを変えうる）",
   "Claude Code’s own setting": "Claude Code 自体の設定に従う",
   "{program}’s own setting (now: {mode})": "{program} 自体の設定に従う（現在：{mode}）",
   "{program}’s own setting (none is picked there)": "{program} 自体の設定に従う（そちらでは未選択）",

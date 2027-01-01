@@ -164,7 +164,7 @@ console.log('⑤ the refusal\'s words');
   const { HARNESS_SETTINGS, rowOf } = require(path.join(REPO, 'src/harness-settings.js')), agy = rowOf(HSW.withWords(HARNESS_SETTINGS.antigravity), 'defaultPermissionMode').options.find((o) => o.value === 'plan').label;
   const { capsOf } = require(path.join(REPO, CAPS)), have = require(path.join(REPO, 'src/harnesses/index.js')).list().map((h) => h.id).filter((id) => /(^| )plan( |$)/.test(capsOf(id).modeOrder || ''));   // (each program whose modes hold a plan, a new one too)
   const says = have.map((b) => L.permissionModeWords(b, 'plan', (k) => k)), all = [...says, agy].flatMap((k) => [k, zh[k], ja[k]]);
-  const untrue = (w) => !w || /change nothing|changes nothing|不做修改|何も変更しない/.test(w), can = (w) => /command can still change files|命令仍可能改动文件|コマンドはファイルを変えうる/.test(w);
+  const untrue = (w) => !w || /change nothing|changes nothing|不做修改|何も変更しない/.test(w), can = (w) => /command can still change files|命令仍可能改文件|コマンドはファイルを変えうる/.test(w);
   ok(have.length >= 3 && all.length === 3 * (have.length + 1) && !all.some(untrue) && all.every(can) && untrue('Plan only — read and propose, change nothing') && L.permissionModeWords('codex', 'plan', (k) => k) === null, 'what a person reads of a Plan says that a command can still change files, for each program that has one, in the list, the settings and three languages; Codex has none here (its «Read only» is a sandbox)', { have, all });
 }
 

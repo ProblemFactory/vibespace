@@ -7523,7 +7523,7 @@ export default {
   "Ask only after an error": "出错了才问",
   "Allow everything, never ask": "全部放行，不问",
   "Build — make changes": "构建——可以改动",
-  "Plan only — proposes before it edits; a command can still change files": "只做计划，先不动手；它跑的命令仍可能改动文件",
+  "Plan only (a command can still change files)": "只做计划（它跑的命令仍可能改文件）",
   "Claude Code’s own setting": "照 Claude Code 自己的设置",
   "{program}’s own setting (now: {mode})": "照 {program} 自己的设置（现在是：{mode}）",
   "{program}’s own setting (none is picked there)": "照 {program} 自己的设置（那里没选过）",

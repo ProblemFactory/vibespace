@@ -18,8 +18,8 @@ export function ownModeWords(backend, now, tr = t) {
   if (now === undefined) return { text: permissionModeWords(backend, '', tr), title: '' };
   if (now === null) return { text: tr(W.unread, { program }), title: '' };
   if (now === '') return { text: tr(W.none, { program }), title: tr(W.noneWhy, { program, auto: tr(W.auto) }) };
-  const said = own(row.says, now);
-  return { text: tr(W.now, { program, mode: said ? tr(said) : permissionModeWords(backend, now, tr) || String(now).slice(0, 40) }), title: '' };
+  const said = own(row.says, now), mode = said ? tr(said) : permissionModeWords(backend, now, tr) || String(now).slice(0, 40);
+  return { text: tr(W.now, { program, mode: mode.replace(/\s*[(（][^()（）]*[)）]$/, '') }), title: '' };   // (it stands in brackets itself: a sentence that ends in some leaves them to the list below)
 }
 
 /** ONE PLACE'S ASKS: the newest wins, and an answer to an older question is dropped */

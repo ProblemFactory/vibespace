@@ -25,7 +25,7 @@ const t = (s) => s;
 // OpenCode's plan edits no project file, and its commands go by their own rules; Antigravity's is an instruction put before the message, and the rules of its tools stay as they are. None of them «changes nothing». Codex has no such mode
 // here: «Read only» is a sandbox, which does
 const EDITS = [t("Ask before a command, not before an edit"), 'Ask before a command'], AUTO = [t("Never ask, stop what is risky"), 'Stop what is risky'];
-const ASK = [t("Ask every time"), 'Ask every time'], PLAN = [t("Plan only — proposes before it edits; a command can still change files"), 'Plan only'];
+const ASK = [t("Ask every time"), 'Ask every time'], PLAN = [t("Plan only (a command can still change files)"), 'Plan only'];
 const ALL = [t("Allow everything, never ask"), 'All allowed'];   // (the one badge that is no piece of its sentence word for word: «Allow all» on the bar was read as a press, so it says a state)
 const BEFOREHAND = [t("Only what was allowed beforehand, never ask"), 'Allowed beforehand'];   // (never «refuses everything»: what was allowed beforehand runs as ever)
 const PERMISSION_MODE_WORDS = {
