@@ -77,8 +77,8 @@ function estimateBatch({ items = [], priceOf = () => null, members = {}, outputA
     const pm = perModel.get(mk) || { model: mk, unitPerM: row ? unit : null, unitKind: row ? unitKind : null, tokens: 0, usd: 0, n: 0 };
     pm.tokens += tokens; pm.usd += cost; pm.n++; perModel.set(mk, pm);
     const key = it.member && it.member.key ? String(it.member.key) : '__unknown__';
-    const m = perMember.get(key) || { key, name: (it.member && it.member.name) || (members[key] && members[key].name) || key, n: 0, coldTokens: 0, usd: 0 };
-    m.n++; m.coldTokens += tokens; m.usd += cost; perMember.set(key, m);
+    const m = perMember.get(key) || { key, name: (it.member && it.member.name) || (members[key] && members[key].name) || key, n: 0, coldTokens: 0, usd: 0, unread: 0, unpriced: 0 };
+    m.n++; if (ctx === null) m.unread++; if (!row) m.unpriced++; m.coldTokens += tokens; m.usd += cost; perMember.set(key, m);
     return { ...it, key, tokens, cost };
   });
   const memberRows = [...perMember.values()].map((m) => {
@@ -86,7 +86,7 @@ function estimateBatch({ items = [], priceOf = () => null, members = {}, outputA
     const pctNow = facts.pctNow === null || facts.pctNow === undefined ? null : num(facts.pctNow);
     const ratio = facts.ratio && facts.ratio.tokensPerPct > 0 ? facts.ratio : null;
     const addPct = ratio ? m.coldTokens / ratio.tokensPerPct : null;
-    return { ...m, pctNow, basis: ratio ? { tokensPerPct: ratio.tokensPerPct } : null, addPct, afterPct: addPct !== null && pctNow !== null ? pctNow + addPct : null };
+    return { ...m, byUse: facts.byUse === true, pctNow, basis: ratio ? { tokensPerPct: ratio.tokensPerPct } : null, addPct, afterPct: addPct !== null && pctNow !== null ? pctNow + addPct : null };
   });
   const measured = memberRows.filter((m) => m.basis);
   return {
@@ -103,53 +103,32 @@ function estimateBatch({ items = [], priceOf = () => null, members = {}, outputA
 const plain = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== undefined ? String(p[k]) : m));
 const tOf = (tIn) => (typeof tIn === 'function' ? (s, p) => tIn(s, p) : plain);
 const money = (x) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
-const tok = (x) => (x >= 1e6 ? (x / 1e6).toFixed(2) + ' M' : x >= 1e3 ? Math.round(x / 1e3) + ' k' : String(Math.round(x)));
 const pctText = (x) => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
 
-/** {dollars, allowance, members:[{line, basis}], passive, allButton, unknown|null, unpriced|null} — an item
- *  with no price row is SAID («n not priced»; the dollars are the priced ones'), never added as if it cost nothing (U2 cure) */
+/** WHAT IT COSTS, one line an account, in the one measure that the account has (the person's word of 2026-12-31): a subscription has percents, and no dollar stands for it, for nobody pays one; of an account that is paid by use the dollars. Nine who were
+ *  asked what a price of cache writes, cold tokens, a nominal output and a measured ratio were had to guess all four, and whether the sum was really paid: the reckoning stays here, its steps are told nobody. What is not known is said, never a figure for it.
+ *  → {members: [line], passive: the Settings row's one line | null, allButton, unknown|null} */
 function costWords(est, tIn) {
   const t = tOf(tIn);
   if (!est || !est.n) return null;
-  const top = est.perModel.slice().sort((a, b) => b.usd - a.usd)[0];
-  // the price table's own fallback row has a NAME in the person's words, never its key
-  const modelName = (m) => (m === '_default' ? t('an unknown model (the default price)') : m);
-  // ONE model priced ⇒ its price is named; several ⇒ the sum alone (one model's price over a mixed sum would mislead)
-  const one = est.perModel.length === 1 && top && top.unitPerM !== null ? top : null;
-  const dollars = one
-    ? (one.unitKind === 'cache-write'
-      ? t('≈ ${usd} at {model} cache-write ${price}/M, {tokens} cold tokens', { usd: money(est.usd), model: modelName(one.model), price: one.unitPerM, tokens: tok(est.coldTokens) })
-      : t('≈ ${usd} at {model} input ${price}/M, {tokens} cold tokens', { usd: money(est.usd), model: modelName(one.model), price: one.unitPerM, tokens: tok(est.coldTokens) }))
-    : t('≈ ${usd} for {tokens} cold tokens', { usd: money(est.usd), tokens: tok(est.coldTokens) });
-  const allowance = t('includes a nominal {n} output tokens per session', { n: est.outputAllowance });
   // the machine's own login has a NAME in the person's words, never its ledger key (`__global__`, `__global_codex__`)
-  const who = (m) => (/^__global/.test(String(m.key)) ? t('This machine’s own login') : m.name);
-  const members = est.perMember.map((m) => m.basis
-    ? {
-      line: m.pctNow !== null
-        ? t('≈ {add} % of the 5 h window of {member}; it is at {now} % now ⇒ ~{after} % after', { add: pctText(m.addPct), member: who(m), now: pctText(m.pctNow), after: pctText(m.afterPct) })
-        : t('≈ {add} % of the 5 h window of {member}', { add: pctText(m.addPct), member: who(m) }),
-      basis: t('measured in this window: 1 % ≈ {tokens} tokens', { tokens: tok(m.basis.tokensPerPct) }),
-    }
-    : { line: t('{member}: cannot estimate — this window has no measured ratio yet', { member: who(m) }), basis: null });
-  const notPriced = est.unpriced ? ' · ' + t('{n} not priced', { n: est.unpriced }) : '';
-  const passive = (est.topAddPct !== null
-    ? t('If you resumed them all now: ≈ ${usd} · ≈ {pct} % of the 5 h window', { usd: money(est.usd), pct: pctText(est.topAddPct) })
-    : t('If you resumed them all now: ≈ ${usd} · the 5 h share cannot be estimated yet', { usd: money(est.usd) })) + notPriced;
-  const unknown = est.unknownContext ? t('{n} sessions have no known context size — not counted', { n: est.unknownContext }) : null;
-  const unpriced = est.unpriced ? t('{n} sessions have no price for their model — not counted', { n: est.unpriced }) : null;
-  return { dollars, allowance, members, passive, allButton: t('Resume these ({n})', { n: est.n }), unknown, unpriced };
+  const who = (m) => (/^__global/.test(String(m.key)) ? t('This machine’s own login') : m.key === '__unknown__' ? t('this account') : m.name);
+  const whole = (m) => !m.unread && !m.unpriced, pct = (x) => pctText(Math.min(100, x));
+  const members = est.perMember.map((m) => {
+    const member = who(m);
+    if (m.byUse) return whole(m) ? t('{member}: about ${usd}', { member, usd: money(m.usd) }) : t('{member}: paid by use; how much is not known yet', { member });
+    if (m.basis && m.pctNow !== null) return t('{member}: {now}% of its 5-hour usage is used, about {after}% after this', { member, now: pct(m.pctNow), after: pct(m.afterPct) });
+    return m.pctNow !== null ? t('{member}: {now}% of its 5-hour usage is used; how much this adds is not known yet', { member, now: pct(m.pctNow) }) : t('{member}: how much of its usage this takes is not known yet', { member });
+  });
+  const keys = est.perMember.filter((m) => m.byUse), usd = keys.length && keys.every(whole) ? money(keys.reduce((n, m) => n + m.usd, 0)) : null, share = est.topAddPct !== null ? pct(est.topAddPct) : null;
+  const passive = share !== null && usd !== null ? t('If you resumed them all now: about {pct}% of the 5-hour usage and ${usd}', { pct: share, usd }) : share !== null ? t('If you resumed them all now: about {pct}% of the 5-hour usage', { pct: share }) : usd !== null ? t('If you resumed them all now: about ${usd}', { usd }) : null;
+  return { members, passive, allButton: t('Resume these ({n})', { n: est.n }), unknown: est.unknownContext ? t('How much {n} of them need is not known, so they are not in this', { n: est.unknownContext }) : null };
 }
 
 const WORD_KEYS = Object.freeze([
-  '≈ ${usd} at {model} input ${price}/M, {tokens} cold tokens', '≈ ${usd} at {model} cache-write ${price}/M, {tokens} cold tokens', '≈ ${usd} for {tokens} cold tokens',
-  'includes a nominal {n} output tokens per session',
-  '≈ {add} % of the 5 h window of {member}; it is at {now} % now ⇒ ~{after} % after', '≈ {add} % of the 5 h window of {member}',
-  'measured in this window: 1 % ≈ {tokens} tokens', '{member}: cannot estimate — this window has no measured ratio yet',
-  'If you resumed them all now: ≈ ${usd} · ≈ {pct} % of the 5 h window', 'If you resumed them all now: ≈ ${usd} · the 5 h share cannot be estimated yet',
-  '{n} sessions have no known context size — not counted', 'Resume these ({n})',
-  'This machine’s own login', 'an unknown model (the default price)',
-  '{n} sessions have no price for their model — not counted', '{n} not priced',
+  '{member}: about ${usd}', '{member}: paid by use; how much is not known yet', '{member}: {now}% of its 5-hour usage is used, about {after}% after this', '{member}: {now}% of its 5-hour usage is used; how much this adds is not known yet',
+  '{member}: how much of its usage this takes is not known yet', 'If you resumed them all now: about {pct}% of the 5-hour usage and ${usd}', 'If you resumed them all now: about {pct}% of the 5-hour usage', 'If you resumed them all now: about ${usd}',
+  'How much {n} of them need is not known, so they are not in this', 'Resume these ({n})', 'This machine’s own login', 'this account',
 ]);
 
 module.exports = { OUTPUT_ALLOWANCE, MIN_PCT, FIVE_HOUR_MS, WORD_KEYS, windowRatio, contextOf, estimateBatch, costWords };

@@ -10,8 +10,8 @@
 //      a member with no basis says so (never a made-up percent) while the dollars still show; no K cut (the owner's ruling
 //      2026-11-18). CONTROL: the price read off the wrong field — a patched copy that turns a leg red
 //   §4 the price ROW is the live table's (src/usage-history.js priceRowFor over DEFAULT_PRICING — no second table)
-//   §5 the words, en + zh through the real dictionary («按本窗口实测 1 % ≈ 36 k tokens», «无法估算：本窗口还没有实测比例»,
-//      «若现在全部恢复：≈ $… · ≈ 34 % 的 5 h 窗口», «恢复这 n 个» — no «only the first K»: the owner's ruling 2026-11-18) + the zh/ja census
+//   §5 the words, en + zh through the real dictionary: a subscription in percents («5 小时用量已用 61%，恢复后大约 94%»), an account paid by use in
+//      dollars, what is not known said so; «恢复这 n 个» — no «only the first K»: the owner's ruling 2026-11-18) + the zh/ja census
 //   §6 the ORCH gather (src/server/bulk-resume-routes.js estimateFor) over a fake ledger / cache / sessions: a
 //      conversation's context from ITS sid, a member's window from ITS acct since resetsAt − 5 h up to the reading,
 //      an unresolved host bucket left out
@@ -120,18 +120,18 @@ const fill = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] !== 
 const tZh = (s, p) => fill(zh[s] !== undefined ? zh[s] : s, p);
 {
   const w = BC.costWords(est, null), z = BC.costWords(est, tZh);
-  const usdW = est.usd >= 10 ? est.usd.toFixed(1) : est.usd.toFixed(2);
-  ok('en dollars: «≈ $… at opus cache-write $6.25/M, 1.50 M cold tokens» (1.5 M × $6.25/M + 4 × 2000 × $25/M)', w.dollars === `≈ $${usdW} at opus cache-write $6.25/M, 1.50 M cold tokens`, w.dollars);
-  ok('zh dollars name the cache-write price and the cold tokens', z.dollars === `≈ $${usdW}（按 opus 缓存写入价 $6.25/M，冷读 1.50 M tokens）`, z.dollars);
-  ok('SEVERAL models ⇒ the sum alone (one model\'s price over a mixed sum is never named)', (() => { const mixed = BC.estimateBatch({ items: items.slice(0, 2), priceOf: (m, it) => (it.id === 'a' ? OPUS : { ...OPUS, label: 'sonnet' }), members }); return /^≈ \$[\d.]+ for 1\.20 M cold tokens$/.test(BC.costWords(mixed, null).dollars); })());
-  ok('zh member line + its basis: «… 61 % ⇒ 之后约 94 %» / «按本窗口实测 1 % ≈ 36 k tokens»', /现在 61 % ⇒ 之后约 94 %/.test(z.members[0].line) && z.members[0].basis === '按本窗口实测 1 % ≈ 36 k tokens', z.members[0]);
-  ok('zh no basis: «Max C：无法估算：本窗口还没有实测比例» — and no percent anywhere on that line', z.members[2].line === 'Max C：无法估算：本窗口还没有实测比例' && z.members[2].basis === null, z.members[2]);
-  ok('zh passive line: «若现在全部恢复：≈ $… · ≈ 33 % 的 5 h 窗口» (the cache-write dollars, the largest member share)', z.passive === `若现在全部恢复：≈ $${usdW} · ≈ 33 % 的 5 h 窗口`, z.passive);
+  // the person's word of 2026-12-31: a subscription has percents, and dollars are those that are truly paid; the steps of the reckoning are told nobody
+  ok('a subscription is told in percents, now and after this; where nothing was measured the line says so; no dollar stands on any of them', z.members[0] === 'Max A：5 小时用量已用 61%，恢复后大约 94%' && /^Max C：.*还估不出来$/.test(z.members[2]) && [...w.members, ...z.members, w.passive, z.passive].every((x) => !/[$]|token|cache|缓存|实测/.test(x)), { en: w.members, zh: z.members, passive: [w.passive, z.passive] });
+  ok('zh, the Settings row: «现在全部恢复：大约用掉 5 小时用量的 33%» (the largest share of one account)', z.passive === '现在全部恢复：大约用掉 5 小时用量的 33%', z.passive);
   ok('zh button: «恢复这 4 个» — and no «only the first K» (the owner\'s ruling 2026-11-18: one press starts all N)', z.allButton === '恢复这 4 个' && !('kButton' in z) && !('k' in est) && !('softBandPct' in est), z);
-  ok('the machine\'s own login is NAMED in the person\'s words, never by its ledger key', BC.costWords(BC.estimateBatch({ items: [{ id: 'g', at: 1, model: 'opus', contextTokens: 1, member: { key: '__global__', name: '__global__' } }], priceOf: () => OPUS, members: {} }), tZh).members[0].line === '本机自己的登录：无法估算：本窗口还没有实测比例');
-  ok('with no basis anywhere the passive line keeps the dollars and SAYS the share cannot be estimated', /cannot be estimated yet/.test(BC.costWords(BC.estimateBatch({ items: items.slice(3), priceOf: () => OPUS, members }), null).passive));
-  ok('U2 cure: an item with no price is SAID («1 个会话的模型没有价格，未计入», the passive line «… · 1 个未定价») — never added as if it cost nothing in silence', (() => { const e = BC.estimateBatch({ items: items.slice(0, 2), priceOf: (m, it) => (it.id === 'a' ? OPUS : null), members }); const w = BC.costWords(e, tZh); return e.unpriced === 1 && w.unpriced === '1 个会话的模型没有价格，未计入' && / · 1 个未定价$/.test(w.passive); })(), JSON.stringify(BC.costWords(BC.estimateBatch({ items: items.slice(0, 2), priceOf: (m, it) => (it.id === 'a' ? OPUS : null), members }), tZh)));
-  ok('U2 cure: every item priced ⇒ no such line', BC.costWords(BC.estimateBatch({ items: items.slice(0, 2), priceOf: () => OPUS, members }), null).unpriced === null);
+  const paid = Object.fromEntries(Object.entries(members).map(([k, m]) => [k, k === 'm1' ? { ...m, byUse: true, pctNow: null, ratio: null } : m])), two = items.slice(0, 2), p2 = BC.estimateBatch({ items: two, priceOf: () => OPUS, members: paid }), usdP = (two.reduce((n, x) => n + (x.contextTokens || 0), 0) * OPUS.cacheWrite5m + two.length * BC.OUTPUT_ALLOWANCE * OPUS.output) / 1e6, pz = BC.costWords(p2, tZh);
+  ok('an account that is paid by use is told in the dollars of its own conversations, and the Settings row sums those alone', JSON.stringify(pz.members) === JSON.stringify([`Max A：大约花 $${usdP.toFixed(2)}`]) && pz.passive === `现在全部恢复：大约花 $${usdP.toFixed(2)}`, { pz, usdP });
+  ok('…and where one of them has no price, or nobody knows how much it holds, no sum is said: «要花多少还估不出来»', [BC.estimateBatch({ items: two, priceOf: (m, it) => (it.id === two[0].id ? OPUS : null), members: paid }), BC.estimateBatch({ items: [two[0], { ...two[1], contextTokens: null }], priceOf: () => OPUS, members: paid })].map((e) => BC.costWords(e, tZh)).every((x) => x.members[0] === 'Max A：按用量付费，要花多少还估不出来' && x.passive === null));
+  { const m2 = mutant([['if (m.byUse) return whole(m)', 'if (m) return whole(m)']]); ok('RED (every account in dollars, as it was): a subscription is told a sum that nobody pays', !m2.err && m2.mod.costWords(est, tZh).members.some((x) => /[$]/.test(x)), m2.err); }
+  const own = (key) => BC.costWords(BC.estimateBatch({ items: [{ id: 'g', at: 1, model: 'opus', contextTokens: 1, member: key ? { key, name: key } : null }], priceOf: () => OPUS, members: {} }), tZh).members[0];
+  ok('the machine\'s own login, and an account that nobody can name, are said in the person\'s words, never by a key', own('__global__') === '本机自己的登录：要用掉多少还估不出来' && !/__/.test(own(null)), [own('__global__'), own(null)]);
+  ok('with nothing measured anywhere the Settings row says nothing of a cost', BC.costWords(BC.estimateBatch({ items: items.slice(3), priceOf: () => OPUS, members }), null).passive === null);
+  ok('how many of them have no known size is said; where all have one, nothing', /^有 1 个要用多少不清楚/.test(BC.costWords(BC.estimateBatch({ items: [{ ...items[0], contextTokens: null }], priceOf: () => OPUS, members }), tZh).unknown) && BC.costWords(BC.estimateBatch({ items: items.slice(0, 2), priceOf: () => OPUS, members }), null).unknown === null);
   const miss = BC.WORD_KEYS.filter((k) => zh[k] === undefined || ja[k] === undefined);
   ok(`every word key (${BC.WORD_KEYS.length}) is in zh AND ja`, !miss.length, miss);
 }
@@ -154,6 +154,7 @@ console.log('§6 the gather (bulk-resume-routes estimateFor over a fake ledger /
   const rt = R.create({ activeSessions: sessions, getUsageHistory: () => uh, readCacheFor: (k) => (k === 'm1' ? { fiveHour: { utilization: 0.1, resetsAt: resetSec }, fetchedAt: now } : null), sessionModelFor: () => null });
   const e = rt.estimateFor([{ id: 'w-a', name: 'A', at: 1, identity: { key: 'm1', name: 'Max A' } }], now);
   ok('the conversation\'s context = ITS newest main request (400 k), its model the ledger\'s', e && e.coldTokens === 400000 && e.perModel[0].model === 'opus', e && { cold: e.coldTokens, m: e.perModel });
+  ok('whether an account is paid by use is asked of the store of accounts, by its key', e && e.perMember[0].byUse === false && R.create({ activeSessions: sessions, getUsageHistory: () => uh, readCacheFor: () => null, paidByUse: (k) => k === 'm1' }).estimateFor([{ id: 'w-a', name: 'A', at: 1, identity: { key: 'm1', name: 'Max A' } }], now).perMember[0].byUse === true && /paidByUse: \(k\) => accounts\.paidByUse\(k\)/.test(read('server.js')));
   ok('the member\'s ratio = ITS window rows only (after resetsAt − 5 h, no host bucket, no other member — its own conversations\' requests, subagents too, ARE in it): (360 000 + 1 000 + 5) / 10 %', e && e.perMember[0].basis && e.perMember[0].basis.tokensPerPct === 36100.5 && e.perMember[0].pctNow === 10, e && e.perMember[0]);
 }
 

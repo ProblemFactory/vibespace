@@ -2235,8 +2235,7 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
 .auto-resume-bulk-buttons button { font-size: 11px; padding: 3px 8px; }
 .auto-resume-bulk-passive { color: var(--text); }
 .resume-stopped-dialog { max-width: 560px; }
-.resume-stopped-cost { margin: 8px 0; padding: 6px 10px; border-left: 2px solid var(--yellow); font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
-.resume-stopped-dollars { font-weight: 600; color: var(--text); }
+.resume-stopped-cost { margin: 8px 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
 .resume-stopped-member { color: var(--text); }
 .resume-stopped-basis { color: var(--text-secondary); font-size: 11px; }
 .resume-stopped-sub { font-size: 12px; font-weight: 600; color: var(--text); margin-top: 8px; }   /* who goes on, and below it who does not */

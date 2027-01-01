@@ -19,9 +19,9 @@
 //     to them and back; a press on one toggle ⇒ «自动继续：开 · 这次上限不等待» (its stated reset has passed: on, and waiting
 //     for nothing — the server + the resume carrier agree); Settings → the auto-resume row: «将开启 3 个会话；已开启 1 个» ⇒
 //     «对所有会话开启自动继续» ⇒ «将开启 0 个会话；已开启 4 个» (every walled card's toggle on, every carrier written) ⇒
-//     «全部关闭»; the passive cost line; «恢复所有因用量上限/过载停止的会话 (3)» ⇒ the confirm says the cost FIRST
-//     («≈ $6.12（按 opus-5-5 缓存写入价 $5/M，冷读 1.20 M tokens）» — a cold read is priced as cache WRITES, U2's cost cure, «本机自己的登录：无法估算：本窗口还没有实测比例» —
-//     never a made-up percent) beside «恢复这 3 个», and BEFORE the cost who goes on, by name («会恢复（3 个）»)
+//     «全部关闭»; no cost line where nothing was measured; «恢复所有因用量上限/过载停止的会话 (3)» ⇒ the confirm says FIRST who goes on, by
+//     name («会恢复（3 个）»), then what it takes, a line an account, in words («本机自己的登录：…还估不出来»: never a made-up percent, no list
+//     price of a subscription), beside «恢复这 3 个»; whoever stays stopped comes last
 //   desk 1100 (en) · the same confirm in English, from the session list's ⋯
 //   phone 390 (zh) · the marks + the filter pill in the drawer; the confirm inside the viewport
 //   desk (zh) · «恢复这 3 个» ⇒ «恢复了 3 个 · 跳过 0 个 · 拒绝 0»: the fake CLI received each continue (the overload with
@@ -211,7 +211,7 @@ try {
   const dialogFacts = `(() => { const o = document.getElementById('resume-stopped-dialog'); if (!o) return null; const d = o.querySelector('.dialog').getBoundingClientRect();
     const t = (s) => [...o.querySelectorAll(s)].map((n) => n.textContent);
     const btns = [...o.querySelectorAll('.dialog-footer button')].map((b) => { const r = b.getBoundingClientRect(); return { text: b.textContent, h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), b: Math.round(r.bottom) }; });
-    return { title: (o.querySelector('.dialog-header h3') || {}).textContent, lead: t('.resume-stopped-lead')[0] || '', goes: [t('.resume-stopped-goes .resume-stopped-sub')[0] || '', ...t('.resume-stopped-goes .resume-stopped-names > li')], order: [...o.querySelectorAll('.resume-stopped-goes, .resume-stopped-lead, .resume-stopped-cost, .resume-stopped-skipped')].map((n) => n.className), dollars: t('.resume-stopped-dollars')[0] || '', basis: t('.resume-stopped-basis'), member: t('.resume-stopped-member'), status: t('.resume-stopped-status')[0] || '', empty: t('.resume-stopped-empty')[0] || '', btns, vw: innerWidth, vh: innerHeight, rect: { l: Math.round(d.left), r: Math.round(d.right), t: Math.round(d.top), b: Math.round(d.bottom) } }; })()`;
+    return { title: (o.querySelector('.dialog-header h3') || {}).textContent, lead: t('.resume-stopped-lead')[0] || '', goes: [t('.resume-stopped-goes .resume-stopped-sub')[0] || '', ...t('.resume-stopped-goes .resume-stopped-names > li')], order: [...o.querySelectorAll('.resume-stopped-goes, .resume-stopped-lead, .resume-stopped-cost, .resume-stopped-skipped')].map((n) => n.className), all: o.textContent, basis: t('.resume-stopped-basis'), member: t('.resume-stopped-member'), status: t('.resume-stopped-status')[0] || '', empty: t('.resume-stopped-empty')[0] || '', btns, vw: innerWidth, vh: innerHeight, rect: { l: Math.round(d.left), r: Math.round(d.right), t: Math.round(d.top), b: Math.round(d.bottom) } }; })()`;
 
   // ════ desk 1100 (zh) ════
   WD.section('desk 1100 (zh)'); console.log(`── desk 1100 (zh) ── ${tPlus()}`);
@@ -266,7 +266,7 @@ try {
   await D.ev(`(app._settingsUI.open({ category: 'Spending' }), true)`);
   const row = await until(() => D.ev(`(() => { const b = document.querySelector('.auto-resume-bulk'); if (!b) return null; const btn = [...b.querySelectorAll('button')].map((x) => x.textContent); const counts = (b.querySelector('.auto-resume-bulk-counts') || {}).textContent || ''; if (!btn.length) return null; b.scrollIntoView({ block: 'center' }); return { counts, btn, passive: (b.querySelector('.auto-resume-bulk-passive') || {}).textContent || '', note: (b.querySelector('.auto-resume-bulk-note') || {}).textContent || '' }; })()`), 15000, 250);
   check(`desk: Settings — the auto-resume row says «${row?.counts}» with its three buttons`, !!row && row.counts === '将开启 3 个会话；已开启 1 个' && row.btn.join('|') === '对所有会话开启自动继续|全部关闭|恢复所有因用量上限/过载停止的会话 (3)', row);
-  check(`desk: …the passive cost line «${row?.passive}» (the dollars; the share SAID to be unknown — no measured ratio)`, !!row && row.passive === '若现在全部恢复：≈ $6.12 · 5 h 窗口占比暂无法估算', row);
+  check(`desk: …no cost stands where nothing was measured: no line, and never a list price («${row?.passive}»)`, !!row && !row.passive, row);
   check('desk: …and it says the default above still decides for NEW sessions', !!row && /新会话仍按上面的默认值/.test(row.note), row);
   const pSettings = await shot(D.S, 'desk-settings.png');
   await press(D.S, D.ev, '.auto-resume-bulk .auto-resume-all-on');
@@ -282,12 +282,10 @@ try {
   // the confirm, opened from the row: the cost FIRST
   await press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open');
   const dlg = await until(() => D.ev(dialogFacts), 8000, 150);
-  check(`desk: the confirm — «${dlg?.lead?.slice(0, 40)}…»`, !!dlg && dlg.title === '恢复因用量上限/过载停止的会话' && /^每个都从停下的地方接着做，先停下的先来，各跑一轮、照常计费。/.test(dlg.lead), dlg);
+  check(`desk: the confirm — «${dlg?.lead?.slice(0, 40)}…»`, !!dlg && dlg.title === '恢复停下的会话' && dlg.lead === '从停下的地方接着做，一个接一个开始，用各自的账号。', dlg);
   const planned = await D.ev(`fetch('/api/sessions/stopped').then((r) => r.json()).then((p) => p.eligible.map((e) => e.name))`);
   check('desk: …FIRST who goes on, how many and by name, in the order of the plan (whoever stopped first before the others); the cost after it', !!dlg && planned.slice().sort().join() === NAMES.slice(0, 3).sort().join() && JSON.stringify(dlg.goes) === JSON.stringify(['会恢复（3 个）', ...planned]) && dlg.order.join() === 'resume-stopped-goes,resume-stopped-lead,resume-stopped-cost', dlg);
-  if (!dlg || !/6\.12/.test(dlg.dollars)) console.error('    (the plan the server answered:', JSON.stringify(await D.ev(`fetch('/api/sessions/stopped').then((r) => r.json())`)).slice(0, 1500) + ')');
-  check(`desk: …the cost said BEFORE anything runs: «${dlg?.dollars}»`, !!dlg && dlg.dollars === '≈ $6.12（按 opus-5-5 缓存写入价 $5/M，冷读 1.20 M tokens）' && dlg.basis.includes('含每个会话名义上 2000 个输出 tokens'), dlg);
-  check(`desk: …the login's share is NOT made up — «${dlg?.member?.[0]}» (named in the person's words, never its ledger key)`, !!dlg && dlg.member.length === 1 && dlg.member[0] === '本机自己的登录：无法估算：本窗口还没有实测比例' && !dlg.basis.some((b) => /未知/.test(b)), dlg && { member: dlg.member, basis: dlg.basis });
+  check(`desk: …what it takes said BEFORE anything runs, a line an account, in words: «${dlg?.member?.[0]}» (the login by its name, never its ledger key; nothing measured here, so no figure is made up, and no list price of a subscription stands)`, !!dlg && dlg.member.length === 1 && /^本机自己的登录：.*还估不出来$/.test(dlg.member[0]) && !/[$]|token/.test(dlg.all), dlg);
   check('desk: …«恢复这 3 个» + 关闭 (one press for all — no «first K», the owner\'s ruling 2026-11-18)', !!dlg && dlg.btns.map((b) => b.text).join('|') === '恢复这 3 个|关闭', dlg && dlg.btns);
   const pDialog = await shot(D.S, 'desk-dialog.png');
   await press(D.S, D.ev, '#resume-stopped-dialog .btn-cancel');
@@ -304,7 +302,7 @@ try {
   check('en: the session list\'s ⋯ holds the two bulk acts (with SVG icons) beside its refresh entry', !!emenu && emenu.map((x) => x.text).join('|') === 'Refresh all live sessions…|Turn auto-continue on for every session|Turn auto-continue off for every session|Resume every session a usage limit or overload stopped (3)…' && emenu.every((x) => x.svg), emenu);
   await press(E.S, E.ev, "JS:[...document.querySelectorAll('.context-menu-item')].find((n) => /Resume every session/.test(n.textContent))");
   const edlg = await until(() => E.ev(dialogFacts), 8000, 150);
-  check(`en: the confirm's numbers — «${edlg?.dollars}» / «${edlg?.member?.[0]}»`, !!edlg && edlg.dollars === '≈ $6.12 at opus-5-5 cache-write $5/M, 1.20 M cold tokens' && edlg.member[0] === 'This machine’s own login: cannot estimate — this window has no measured ratio yet' && edlg.btns.map((b) => b.text).join('|') === 'Resume these (3)|Close' && edlg.goes[0] === 'Will be resumed (3)', edlg);
+  check(`en: the confirm's line — «${edlg?.member?.[0]}»`, !!edlg && /^This machine’s own login: .*not known yet$/.test(edlg.member[0]) && edlg.btns.map((b) => b.text).join('|') === 'Resume these (3)|Close' && edlg.goes[0] === 'Will be resumed (3)', edlg);
   const pEn = await shot(E.S, 'en-dialog.png');
   await press(E.S, E.ev, '#resume-stopped-dialog .btn-cancel');
 
@@ -369,7 +367,7 @@ try {
     const planted = await D.ev(plantSrc(PLAN));   // the page's own answer: true only when the plant compiled and ran
     await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`);
     await press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open');
-    const r = await until(() => D.ev(`(() => { const o = document.getElementById('resume-stopped-dialog'); const l = o && o.querySelector('.resume-stopped-lead'); return l ? { reads: window.__arbPlanReads, lead: l.textContent, members: [...o.querySelectorAll('.resume-stopped-member')].map((x) => x.textContent), dollars: !!o.querySelector('.resume-stopped-dollars'), all: (o.querySelector('.resume-stopped-all') || {}).textContent || '' } : null; })()`), 8000, 150);
+    const r = await until(() => D.ev(`(() => { const o = document.getElementById('resume-stopped-dialog'); const l = o && o.querySelector('.resume-stopped-lead'); return l ? { reads: window.__arbPlanReads, lead: l.textContent, members: [...o.querySelectorAll('.resume-stopped-member')].map((x) => x.textContent), dollars: /[$]/.test(o.textContent), all: (o.querySelector('.resume-stopped-all') || {}).textContent || '' } : null; })()`), 8000, 150);
     check(`desk: ${tag} RENDERED — CONTROL FIRST: the plant ran in the page and the dialog drew the CRAFTED plan (its one session: «恢复这 1 个»)`, planted === true && !!r && r.reads >= 1 && r.all === '恢复这 1 个', { planted, r });
     if (tag === '(c)') check('desk: (c) RENDERED — no quiet preview read ⇒ «现在读不到正在使用付费超额的账号是否会被拒绝», never «仍会被拒绝»', !!r && /现在读不到正在使用付费超额的账号是否会被拒绝/.test(r.lead) && !/仍会被拒绝/.test(r.lead), r);
     else check('desk: (d) RENDERED — paid overage ALLOWED and NO estimate ⇒ the account billed is still named («B：其中 1 个继续按付费超额计费»), no dollars drawn', !!r && /本实例允许在付费超额时运行/.test(r.lead) && r.members.some((x) => x === 'B：其中 1 个继续按付费超额计费') && r.dollars === false, r);
@@ -397,13 +395,13 @@ try {
   {
     const now = Date.now(), T = ['对账脚本', '发票核对', '支付接口', '订单导入', '更新说明'], go = (i, name) => ({ id: `who-${i}`, name, kind: 'quota', at: now - 9e6 + i * 6e4, member: { key: 'made-up-b', name: '工作账号' } }), no = (i, name, why, h) => ({ id: `who-${i}`, name, kind: 'quota', at: now - 8e6, why, until: h ? now + h * 36e5 : null });
     const PLAN = { ok: true, counts: { total: 12, on: 0, off: 12, globalDefault: false }, eligible: [go(1, '网站改版'), go(2, T[0]), go(3, T[1]), go(4, T[2]), go(5, '周报')], skipped: [no(6, '翻译手册', 'walled', 3), no(7, '图片整理', 'walled', 3), no(8, T[3], 'walled', 3), no(9, T[4], 'walled', 3), no(10, '旧的试验', 'gone')], total: 10, running: null,
-      estimate: { n: 5, usd: 4.2, coldTokens: 820000, outputAllowance: 2000, perModel: [{ model: 'opus-5-6', usd: 4.2, unitPerM: 5, unitKind: 'cache-write' }], perMember: [{ key: 'made-up-b', name: '工作账号', basis: { tokensPerPct: 90000 }, pctNow: 12, addPct: 9, afterPct: 21 }], topAddPct: 9, unpriced: 0, unknownContext: 0 }, overage: { allowed: false, billed: [] }, presses: [] };
+      estimate: { n: 5, usd: 4.2, coldTokens: 820000, outputAllowance: 2000, perModel: [], perMember: [{ key: 'made-up-b', name: '工作账号', n: 5, usd: 4.2, byUse: false, unread: 0, unpriced: 0, basis: { tokensPerPct: 90000 }, pctNow: 12, addPct: 9, afterPct: 21 }], topAddPct: 9, unpriced: 0, unknownContext: 0 }, overage: { allowed: false, billed: [] }, presses: [] };
     const team = `(() => { const sb = app.sidebar, ids = new Set(${JSON.stringify([2, 3, 4, 8, 9].map((i) => `who-${i}`))}), rows = [...ids].map((id) => ({ webuiId: id })); sb.__who = { all: sb._allSessions, of: sb._teamOf, key: sb._memberKey }; sb._allSessions = (sb._allSessions || []).concat(rows); sb._memberKey = function (x) { return x && ids.has(x.webuiId) ? x.webuiId : sb.__who.key.call(sb, x); }; sb._teamOf = function (k) { return ids.has(k) ? { id: 'T-who', title: '结算' } : sb.__who.of.call(sb, k); }; return true; })()`, untold = `(() => { const sb = app.sidebar, w = sb.__who; if (w) { sb._allSessions = w.all; sb._teamOf = w.of; sb._memberKey = w.key; delete sb.__who; } window.fetch = window.__arbOrigFetch || window.fetch; document.getElementById('resume-stopped-dialog')?.remove(); return true; })()`;
     const WHO = `(() => { const o = document.getElementById('resume-stopped-dialog'); if (!o || !o.querySelector('.resume-stopped-skipped')) return null; const d = o.querySelector('.dialog').getBoundingClientRect(), b = [...o.querySelectorAll('.dialog-footer button')]; const text = (q) => [...o.querySelectorAll(q)].map((n) => n.textContent); return { heads: text('.resume-stopped-sub'), goes: text('.resume-stopped-goes .dialog-list > li > button, .resume-stopped-goes .dialog-list > li:not(.resume-stopped-team)'), order: [...o.querySelectorAll('.resume-stopped-goes, .resume-stopped-lead, .resume-stopped-cost, .resume-stopped-skipped')].map((n) => n.className.replace('resume-stopped-', '')).join(), says: (o.querySelector('.dialog-body') || o).textContent, btns: b.map((x) => x.textContent), fits: d.top >= 0 && d.bottom <= innerHeight && d.left >= 0 && d.right <= innerWidth && b.every((x) => x.getBoundingClientRect().bottom <= innerHeight) }; })()`;
     for (const [who, P, door, file] of [['desk', D, () => press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open'), 'desk-who.png'], ['phone', Ph, async () => { await tap(Ph.S, Ph.ev, '#session-list-menu'); await until(() => Ph.ev("document.querySelectorAll('.context-menu-item').length >= 4 || null"), 5000, 100); await tap(Ph.S, Ph.ev, "JS:[...document.querySelectorAll('.context-menu-item')].find((n) => /恢复所有因用量/.test(n.textContent))"); }, 'phone-who.png']]) {
       const planted = await P.ev(plantSrc(PLAN)) === true && await P.ev(team) === true; await P.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`); await door();
-      const w = await until(() => P.ev(WHO), 8000, 150); await shot(P.S, file);
-      check(`${who}: WHO — the first list says who goes on and how many, a team as one line with how many of it; whoever does not stands last, by reason`, planted && !!w && JSON.stringify(w.heads) === JSON.stringify(['会恢复（5 个）', '不会恢复（5 个）']) && JSON.stringify(w.goes) === JSON.stringify(['网站改版', '小组：结算 · 3 个会话', '周报']) && w.order === 'goes,lead,cost,skipped' && w.btns[0] === '恢复这 5 个' && w.fits, { planted, w });
+      const w = await until(() => P.ev(WHO), 8000, 150); await P.ev(`(document.querySelectorAll('#global-toasts .global-toast').forEach((e) => e.remove()), true)`); await shot(P.S, file);
+      check(`${who}: WHO — the first list says who goes on and how many, a team as one line with how many of it; whoever does not stands last, by reason`, planted && !!w && JSON.stringify(w.heads) === JSON.stringify(['会恢复（5 个）', '不会恢复（5 个）']) && JSON.stringify(w.goes) === JSON.stringify(['网站改版', '小组：结算 · 3 个会话', '周报']) && w.order === 'goes,lead,cost,skipped' && w.btns[0] === '恢复这 5 个' && /工作账号：5 小时用量已用 12%，恢复后大约 21%/.test(w.says) && !/[$]/.test(w.says) && w.fits, { planted, w });
       const red = await P.ev(`(() => { const g = document.querySelector('#resume-stopped-dialog .resume-stopped-goes'); if (!g) return null; g.remove(); return (${WHO}).says; })()`); check(`${who}: WHO, red — without that list no name of whoever goes on is said anywhere`, !!w && /网站改版/.test(w.says) && /周报/.test(w.says) && typeof red === 'string' && !/网站改版|周报/.test(red), red);
       await P.ev(untold);
     }

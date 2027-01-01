@@ -30,7 +30,7 @@ const LEDGER_LOOKBACK_MS = 3 * 24 * 60 * 60 * 1000;  // a conversation's last re
 const ESTIMATE_TTL_MS = 30 * 1000;                     // the Settings row and the dialog may ask in a burst
 
 
-function create({ activeSessions, pressesToday = null, getAutoResume = () => null, getUsageHistory = () => null, readCacheFor = () => null, sessionModelFor = () => null, log = () => { } }) {
+function create({ activeSessions, pressesToday = null, getAutoResume = () => null, getUsageHistory = () => null, readCacheFor = () => null, sessionModelFor = () => null, paidByUse = () => false, log = () => { } }) {
   let cache = { sig: null, at: 0, est: null };
 
   /** The batch's expected cost for the plan's eligible rows (null = nothing to estimate). */
@@ -85,7 +85,7 @@ function create({ activeSessions, pressesToday = null, getAutoResume = () => nul
       return { id: e.id, name: e.name, at: e.at, model, contextTokens: ctx ? ctx.tokens : null, member: e.identity || null };
     });
     const memberFacts = {};
-    for (const [k, m] of Object.entries(members)) memberFacts[k] = { name: m.name, pctNow: m.pctNow, ratio: BC.windowRatio({ rows: m.rows, pctNow: m.pctNow }) };
+    for (const [k, m] of Object.entries(members)) memberFacts[k] = { name: m.name, byUse: paidByUse(k) === true, pctNow: m.pctNow, ratio: BC.windowRatio({ rows: m.rows, pctNow: m.pctNow }) };
     const est = BC.estimateBatch({
       items, members: memberFacts,
       priceOf: (model, it) => { try { return uh && typeof uh.priceRowFor === 'function' ? uh.priceRowFor(model, { acct: (it && it.member && it.member.key) || null, prompt: (it && Number(it.contextTokens)) || 0 }) : null; } catch { return null; } },

@@ -6,7 +6,7 @@
 //                                 in ONE push, so a later resume keeps the choice. The instance default for NEW sessions
 //                                 (Settings → `claude.autoResumeOnLimit`) is never changed by it.
 //   openResumeStoppedDialog(app)  «恢复所有因用量/过载停止的会话 (N)» — the confirm says the batch's expected COST before
-//                                 anything runs (src/bulk-resume-cost.js: dollars + the 5 h window share per member),
+//                                 anything runs (src/bulk-resume-cost.js: a line an account: percents of a subscription, dollars where it is paid by use),
 //                                 then ONE POST (the person's own press — attended, the owner's ruling 2026-11-18) and the paced
 //                                 continues' progress until the outcome line («恢复了 29 个 · 跳过 8 个（仍在限额内）· 拒绝 0»).
 // Both are reached from Settings → Spending (the auto-resume row) and the session list's ⋯ menu.
@@ -113,7 +113,7 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   const p = plan || await fetchStoppedPlan();
   let closed = false, resolveOuter = null;   // Escape / Close / the backdrop: the poll below stops, the promise settles
   let runningId = null;                      // a batch this dialog follows that has not ended (U2 cure, law 3: Close SAYS it keeps running)
-  const shell = createModalShell({ id: 'resume-stopped-dialog', title: t('Resume sessions a limit or overload stopped'), dialogClass: 'resume-stopped-dialog', escapeToClose: true, kind: 'decision', onClose: () => {
+  const shell = createModalShell({ id: 'resume-stopped-dialog', title: t('Resume what was stopped'), dialogClass: 'resume-stopped-dialog', escapeToClose: true, kind: 'decision', onClose: () => {
     closed = true;
     if (runningId) showToast(t('The resume keeps running.'), { action: { label: t('Open it…'), run: () => reopenResume(app, onDone) } });   // B-d073: the door on the toast reopens this dialog, where «Stop the rest» is — never a menu path; the toast lasts as the person's toast setting says
     try { resolveOuter && resolveOuter(null); } catch { }
@@ -174,18 +174,12 @@ export async function openResumeStoppedDialog(app, { plan = null, onDone = null 
   // WHO GOES ON AT THE PRESS COMES FIRST, by name and how many (the lead, r19916: three who saw the dialog read who is left out and asked who is not); a batch that runs already is followed, and has its own count
   const goes = n && !p.running ? body.appendChild(el('div', 'resume-stopped-goes')) : null;
   if (goes) { const ul = namesOf(p.eligible); ul.classList.add('dialog-list'); goes.append(el('div', 'resume-stopped-sub', t('Will be resumed ({n})', { n })), ul); }
-  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead')); toastWordsInto(lead, [t('Each one goes on where it stopped, whoever stopped first before the others: one billed turn each. You can stop the rest at any time.'), !overKnown ? t('Whether an account in paid overage would be refused could not be read now.') : overAllowed ? t('This instance allows turns in paid overage ({link}), so an account in paid overage bills them.', { link: spendRowLink({ why: 'overage-in-use' }) }) : ''].filter(Boolean).join(' ')); }   // B-d073: the overage row's LINK is its door, on the lead
+  if (n) { const lead = body.appendChild(el('p', 'resume-stopped-lead')); toastWordsInto(lead, [t('They go on where they stopped, one after another, on their own accounts.'), !overKnown ? t('Whether an account in paid overage would be refused could not be read now.') : overAllowed ? t('This instance allows turns in paid overage ({link}), so an account in paid overage bills them.', { link: spendRowLink({ why: 'overage-in-use' }) }) : ''].filter(Boolean).join(' ')); }   // B-d073: the overage row's LINK is its door, on the lead
   const cw = costWords(p.estimate, t);
   if (cw) {
     const cost = el('div', 'resume-stopped-cost');
-    cost.appendChild(el('div', 'resume-stopped-dollars', cw.dollars));
-    cost.appendChild(el('div', 'resume-stopped-basis', cw.allowance));
-    for (const m of cw.members) {
-      cost.appendChild(el('div', 'resume-stopped-member', m.line));
-      if (m.basis) cost.appendChild(el('div', 'resume-stopped-basis', m.basis));
-    }
+    for (const line of cw.members) cost.appendChild(el('div', 'resume-stopped-member', line));
     if (cw.unknown) cost.appendChild(el('div', 'resume-stopped-basis', cw.unknown));
-    if (cw.unpriced) cost.appendChild(el('div', 'resume-stopped-basis', cw.unpriced));
     body.appendChild(cost);
   }
   // (d) the account billed as overage is named with or without an estimate (主开发 21:04Z) — beside the cost when there is one
