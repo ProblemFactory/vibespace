@@ -292,6 +292,8 @@ export function askerOf(model) {
   };
   const out = (f, at, name, depth) => { const rel = model.resolve(f.rel, at), g = rel && model.file(rel); if (!g || !g.ast) return null; if (g.fns.has(name)) return { f: g, node: nearest(g, name).node }; const t = g.takes.get(name); return t && t.member ? out(g, t.at, t.member, depth + 1) : g.fns.has(`.${name}`) ? { f: g, node: nearest(g, `.${name}`).node } : null; };
   const isBearer = (c) => c.type === 'MemberExpression' && c.object.type === 'Literal' && !!c.object.regex && /^\^Bearer\\s\+(?:\\S|\(vsst_\|jbt_)/.test(c.object.regex.pattern) && !/\(\\S/.test(c.object.regex.pattern);   // the token's pattern, tested on the spot
+  /** `if (req.headers.authorization) return …403`: the same question with no pattern, for any token at all */
+  const isHead = (n) => n.type === 'MemberExpression' && !n.computed && n.property.name === 'authorization' && n.object.type === 'MemberExpression' && !n.object.computed && n.object.property.name === 'headers';
   const isParam = (node, callee) => callee.type === 'Identifier' && ((node.id && node.id.name === callee.name) || (node.params || []).some((p) => p.type === 'Identifier' && p.name === callee.name));   // a wrapper calls the handler it was given: that one is read at the door itself
   const isLookUp = (n) => n.callee.type === 'MemberExpression' && !n.callee.computed && /^(?:has|get|set|add|delete)$/.test(n.callee.property.name) && n.arguments[0] && n.arguments[0].type === 'Identifier';   // a WeakMap by the request: a note kept beside it
   const reqs = new Set(['req', 'request']);
@@ -302,6 +304,7 @@ export function askerOf(model) {
     const asks = [], blind = [];
     walk(node, (n, up) => {
       if (n.type === 'MemberExpression' && !n.computed && n.property.name === '_personPage' && !(up[up.length - 1] || {}).left) asks.push({ node: n, name: '_personPage', level: 'page' });
+      if (isHead(n) && up.length && up[up.length - 1].type === 'IfStatement' && up[up.length - 1].test === n) asks.push({ node: n, name: BEARER, level: 'no-token' });
       if (n.type !== 'CallExpression') return;
       if (isBearer(n.callee)) { asks.push({ node: n, name: BEARER, level: 'no-token' }); return; }
       const name = nameOf(n.callee); if (!name || name === 'require') return;
@@ -351,7 +354,7 @@ export function askerOf(model) {
   const walker = walkerOf({ walk, meant, notes: (f, name) => NOTES.includes(name),
     asksOf: (f, node) => { const s = summary(f, node); return s.asks.length > 0; },
     questionOf: (f, name, callee) => (Object.hasOwn(QUESTIONS, name) && !(name === 'pressOf' && f.fns.has('pressOf')) ? name : Object.hasOwn(BY_DEFAULT, `${f.rel}#${name}`) ? BY_DEFAULT[`${f.rel}#${name}`] : null),
-    bearer: isBearer, known: (f, call) => KNOWN_TO_ALL.includes(f.src.slice(call.start, call.end)) });
+    bearer: isBearer, head: isHead, known: (f, call) => KNOWN_TO_ALL.includes(f.src.slice(call.start, call.end)) });
   const lineAt = (x) => { const m = /^(.+?):(\d+):\d+/.exec(x); return m && model.file(m[1]) ? `${m[1]}:${lineOf(model.file(m[1]).src, +m[2])}` : x; };
   const argsOf = (door) => door.args || door.node.arguments.slice(1), byNode = (door) => door.kind !== 'address';
   const walked = (door, f) => levelOf(byNode(door) ? walker.message([door.node, ...door.also], f) : walker.door(argsOf(door), f, /^(?:GET|POST|PUT|PATCH|DELETE) /.test(door.at) ? door.at.split(' ')[0] : null));

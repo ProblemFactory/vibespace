@@ -27,7 +27,7 @@ const keyOf = (v) => (v.k === 'L' ? `L${typeof v.v}${v.v}` : v.k === 'O' ? `O${v
 const MOST = 32, DEEP = 7, ANSWER = /^(?:json|send|end|sendFile|redirect|render|download|jsonp|sendStatus|write|writeHead)$/, SAYS_NO = /^(?:fail|bad|refuse|refused|deny|no|failVerdict|refuseHeld)$/;
 
 /** `meant(f, callee)`: the function a call means → { f, node } | null · `asksOf(f, node)`: does anything in there ask who it is · `questionOf(f, name)`: which question that name is, or null · `notes(f, name)`: reads the caller and refuses nobody · `known(f, call)`: what that call tells, anybody may hear */
-export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known = () => false }) {
+export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, head = () => false, known = () => false }) {
   const memo = new Map(), busy = new Set(); let who = 'person', verb = null;
   const st0 = () => ({ env: new Map(), ans: null, at: null, asked: false, did: false, work: null, stir: false });
   const sk = (s) => `${s.ans}|${s.ans === 'refused' ? s.at : ''}|${s.asked}|${s.did}|${!!s.work}|${s.stir}|${envKey(s.env)}`;
@@ -163,7 +163,7 @@ export function walkerOf({ walk, meant, asksOf, questionOf, notes, bearer, known
       case 'ThrowStatement': for (const s of live) done.push({ v: U, s: answer(s, 'refused', c, n) }); return { live: [], done, out };
       case 'BreakStatement': case 'ContinueStatement': return { live: [], done, out: live };
       case 'BlockStatement': return go((s) => into_(n, s));
-      case 'IfStatement': return go((s) => ev(n.test, s, c).flatMap(({ v, s: s2 }) => { const t = truth(v), was = s2.asked, inn = { ...s2, asked: was || !!v.q }, back = (list) => list.map((x) => ({ ...x, asked: was, did: s2.did })); return [...(t !== false ? back(into_(n.consequent, inn)) : []), ...(t !== true ? (n.alternate ? back(into_(n.alternate, inn)) : [s2]) : [])]; }));
+      case 'IfStatement': return go((s) => (head(n.test) ? [{ v: L(who === 'agent', true), s }] : ev(n.test, s, c)).flatMap(({ v, s: s2 }) => { const t = truth(v), was = s2.asked, inn = { ...s2, asked: was || !!v.q }, back = (list) => list.map((x) => ({ ...x, asked: was, did: s2.did })); return [...(t !== false ? back(into_(n.consequent, inn)) : []), ...(t !== true ? (n.alternate ? back(into_(n.alternate, inn)) : [s2]) : [])]; }));
       case 'TryStatement': { let after = []; for (const s of live) { after.push(...into_(n.block, s)); if (n.handler) after.push(...into_(n.handler.body, s)); } after = thin(after); if (n.finalizer) after = after.flatMap((s) => into_(n.finalizer, s)); return { live: after, done, out }; }
       case 'ForStatement': case 'ForOfStatement': case 'ForInStatement': case 'WhileStatement': case 'DoWhileStatement': { const r = run(n.body.type === 'BlockStatement' ? n.body.body : [n.body], live, c); done.push(...r.done); return { live: [...live, ...r.live, ...r.out], done, out }; }
       case 'SwitchStatement': { const all = []; for (const s of live) { n.cases.forEach((k, i) => { const r = run(n.cases.slice(i).flatMap((x) => x.consequent), [s], c); done.push(...r.done); all.push(...r.live, ...r.out); }); if (!n.cases.some((k) => !k.test)) all.push(s); } return { live: thin(all), done, out }; }
