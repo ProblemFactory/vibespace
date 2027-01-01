@@ -4711,7 +4711,8 @@ body.taskbar-top #taskbar-hotzone { bottom: auto; top: 0; }
 .acct-key-row > * { min-width: 0; }
 .acct-key-row { scroll-margin: 64px 0 8px; }   /* (brought into view, it stands under the program's head, which stays at the top) */
 @container prog (min-width: 790px) {   /* (places by name: a cell with nothing in it may be missing) */
-  .prog-card > * { --more: max(0px, 100cqi - 790px); --c-ring: calc(66px + .15 * var(--more)); --c-cap: calc(104px + .12 * var(--more)); --c-flags: calc(84px + .08 * var(--more)); }   /* (wider: every column has its part of it, not the name alone) */
+  .prog-card > * { --more: max(0px, 100cqi - 790px); --c-ring: calc(74px + .15 * var(--more)); --c-cap: calc(96px + .12 * var(--more)); --c-flags: calc(84px + .08 * var(--more)); }   /* (wider: every column has its part of it, not the name alone) */
+  .acct-donut-col:is(.is-out, .is-spent) > .acct-donut-fig > .acct-donut-pct { font-weight: 500; letter-spacing: -.3px; }   /* («used up» beside its ring, 74 px with it in a wide face: it lay on the next one) */
   .acct-over.is-cols { display: grid; grid-template-columns: 14px minmax(72px, 1fr) minmax(var(--c-flags), max-content) calc(2 * var(--c-ring) + var(--c-cap)) var(--c-acts); column-gap: var(--gap); } .acct-over.is-cols > b { grid-column: 1 / 3; } .acct-over.is-cols > .acct-over-figs { grid-column: 4; margin: 0; text-align: left; }
   .acct-provider-row > .acct-key-main { display: flex; flex-wrap: wrap; align-items: center; }
   .acct-key-row > .acct-flags { flex-wrap: wrap; height: auto; min-height: 24px; }   /* (several signs that have no room beside each other: under each other) */
