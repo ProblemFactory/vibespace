@@ -277,7 +277,7 @@ else await (async () => {
     await D.shot('en-1280-tabs');
     await D.ev(`(() => { const b = ${winOf('pier')}; app.wm._detachFromChain(b._tabChain, b.id); return true; })()`);
     const apart = await until(async () => { const v = [await D.ev(seen('pier')), await D.ev(seen('harbor'))]; return v.every((x) => !x.onTab && x.markAt && x.word) ? v : null; }, 5000);
-    ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'Working'], ['waiting', 'Waits for you']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
+    ok(!!apart && J(apart.map((x) => [x.mark, x.word])) === J([['working', 'Working'], ['waiting', 'a menu stands open in its terminal']]) && apart.every((x) => inside(x.markAt, x.barAt)), 'one is taken out of the group: each title bar has its terminal\'s word again, at once, though neither terminal said a new one', apart || [await D.ev(seen('pier')), await D.ev(seen('harbor'))]);
 
     console.log('⑧ a Codex terminal waits');
     const q4 = await shows(D, 'quay', 'Waits for you', 'waiting'), ofQuay = async (open) => (await items()).find((i) => i.action.sessionId === Q.sid && (i.status === 'open') === open) || null, qi = await until(() => ofQuay(true), 60000, 250);
