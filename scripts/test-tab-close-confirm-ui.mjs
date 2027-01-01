@@ -115,6 +115,7 @@ const URL = `http://127.0.0.1:${PORT}/`;
 const POLL_APP = 'new Promise((res, rej) => { const t0 = Date.now(); (function w() { if (window.app) return res(app.ready); if (Date.now() - t0 > 20000) return rej(new Error("no app after 20s")); setTimeout(w, 200); })(); })';
 const mouse = (type, x, y, extra = {}) => cdp('Input.dispatchMouseEvent', { type, x, y, ...extra });
 const VK = { Enter: 13, Escape: 27 };
+const backTab = async () => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 }); await new Promise((r) => setTimeout(r, 60)); };   // (Shift+Tab: from the button of the act back to «Cancel», to what the dialog holds, to «✕»)
 const key = async (k) => { await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: VK[k], ...(k === 'Enter' ? { text: '\r' } : {}) }); await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k, windowsVirtualKeyCode: VK[k] }); await sleep(150); };
 // a rect, read until it holds still (the chrome bar folds on a frame after a resize — a captured rect can move)
 const stableRect = async (expr) => {
@@ -206,6 +207,12 @@ try {
   await click(await stableRect(`[...document.querySelectorAll('.dialog-overlay')].pop()?.querySelector('.btn-cancel')`));
   const s3 = await state();
   check('the Cancel button (a real click) keeps every tab', !s3.dialog && s3.open === 'ABC' && s3.chainSize === 3, s3);
+  // …and so does Enter on it: the keys walk back to «Cancel» and to «✕», and press (主开发 r20099: the whole dialog's Enter was its yes)
+  for (const sel of ['.btn-cancel', '.dialog-close']) {
+    await click(await stableRect(FRAME_X(ids.A))); await until(`(${STATE}).dialog`, { timeout: 1500 });
+    const on = `(() => { const d = [...document.querySelectorAll('.dialog-overlay')].pop(), a = document.activeElement; return !!d && !!a && a === d.querySelector('${sel}'); })()`; let steps = 0; for (; steps < 6 && !(await evalJs(on)); steps++) await backTab();
+    const there = await evalJs(on); await key('Enter'); const s = await state(); check(`Enter on ${sel === '.btn-cancel' ? '«Cancel»' : '«✕»'}, walked to by Tab, keeps every tab`, there && !s.dialog && s.overlays === 0 && s.open === 'ABC' && s.chainSize === 3, { steps, there, s });
+  }
   await click(await stableRect(FRAME_X(ids.A)));
   await until(`(${STATE}).dialog`, { timeout: 1500 });
   await key('Enter');

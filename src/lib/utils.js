@@ -528,8 +528,14 @@ export function showConfirmDialog(opts = {}, legacyMessage) {
     overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) done(false); });
     overlay.tabIndex = -1;
     overlay.addEventListener('keydown', (e) => {
-      if (cancelDefault && e.key === 'Enter') { e.preventDefault(); done(document.activeElement === okBtn); return; }
-      if (e.key === 'Enter') { e.preventDefault(); done(true); }
+      if (e.isComposing || e.keyCode === 229) return;   // (a key of the input method: it picks or drops a word, and answers nothing)
+      if (e.key === 'Enter') {
+        // IT PRESSES THE BUTTON THE KEYS ARE ON: «Cancel» and «✕» say no (until 2027-01-01 the whole dialog's Enter was its yes, a deletion's as well: whoever walked to «Cancel» by Tab and pressed Enter had confirmed).
+        // A button the caller put in presses itself. On the dialog, or on a box in it, Enter is the default: yes, and no where `cancelDefault` says so
+        const at = e.target && typeof e.target.closest === 'function' ? e.target.closest('button, a[href], [role="button"]') : null;
+        if (at && ![okBtn, cancelBtn, closeBtn].includes(at)) return;
+        e.preventDefault(); done(at ? at === okBtn : !cancelDefault); return;
+      }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); }
     });
     setTimeout(() => (cancelDefault ? cancelBtn : okBtn).focus(), 0);

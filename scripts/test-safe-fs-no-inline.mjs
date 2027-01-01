@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import { checker } from './lib/check.mjs';
 import { anchored, scratchDir } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { ENTER, asItWas, enterTable, pressEnter } from './lib/confirm-keys.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -248,9 +249,15 @@ console.log('⑥ a save-and-close editor closes — and the CLI hears «done» �
   }
   // the question: Keep editing focused, Enter keeping — a press on Discard is the only discard (src/lib/utils.js cancelDefault)
   const UT = fs.readFileSync(path.join(REPO, 'src/lib/utils.js'), 'utf8');
-  ok(UT.includes("if (cancelDefault && e.key === 'Enter') { e.preventDefault(); done(document.activeElement === okBtn); return; }") && UT.includes('setTimeout(() => (cancelDefault ? cancelBtn : okBtn).focus(), 0);') && UT.includes('if (cancelDefault) { okBtn.disabled = true; setTimeout(() => { okBtn.disabled = false; }, 1000); }')
+  const KEEPS = { opts: { cancelDefault: true, danger: true } }, keeps = await enterTable(KEEPS), opened = await pressEnter(null, KEEPS);
+  ok(JSON.stringify(keeps) === JSON.stringify(ENTER.keeps) && opened.first === 'cancel' && opened.answer === false && opened.late === true && UT.includes('setTimeout(() => { okBtn.disabled = false; }, 1000);')
     && fs.readFileSync(path.join(REPO, 'src/lib/code-editor.js'), 'utf8').includes("else { this.saveIndicator.textContent = '● ' + t('{name} is saved as it was when you pressed save — what you typed after is not saved yet: save again', { name }); this.saveIndicator.style.color = 'var(--yellow)'; }") && fs.readFileSync(path.join(REPO, 'src/lib/code-editor.js'), 'utf8').includes("confirmText: t('Discard'), danger: true, cancelDefault: true })"),
-    'the question keeps by default: Cancel focused, Enter keeping, Discard off for its first second (cancelDefault) — only a deliberate press on Discard discards; a save over newer typing keeps the unsaved mark');
+    'the question keeps by default: Cancel focused, Enter keeping, Discard off for its first second (cancelDefault) — only a deliberate press on Discard discards; a save over newer typing keeps the unsaved mark', { keeps, opened });
+  // …AND EVERY OTHER QUESTION OF THE HOUSE: Enter presses the button the keys are on (主开发 r20099: on «Cancel» and on «✕» it confirmed, a deletion as well)
+  const plain = await enterTable(), was = await enterTable({ src: asItWas() }), own = await pressEnter('own button'), word = await pressEnter('tick', { ime: true }), esc = await pressEnter('confirm', { key: 'Escape' }), wordEsc = await pressEnter('tick', { ime: true, key: 'Escape' }), begun = await pressEnter(null);
+  ok(JSON.stringify(plain) === JSON.stringify(ENTER.plain) && begun.first === 'confirm' && begun.answer === true && begun.late === false, 'Enter on «Cancel» and on «✕» is a no, on the button of the act a yes; on the dialog itself and on a tick in it the yes it always was', { plain, begun });
+  ok(own.answer === 'none' && own.prevented === false && word.answer === 'none' && word.prevented === false && esc.answer === false && wordEsc.answer === 'none', 'a button that the caller put in presses itself; a key of the input method answers nothing, its Escape neither; any other Escape is a no', { own, word, esc, wordEsc });
+  ok(was.cancel === true && was.close === true && was.confirm === true, 'RED (as it was): whoever walked to «Cancel» or «✕» and pressed Enter had confirmed', was);
   // WIRED: the editor window asks the door at the person's ✕ and at its close; the composer words its upload through the other door
   const CE = fs.readFileSync(path.join(REPO, 'src/lib/code-editor.js'), 'utf8'), CI = fs.readFileSync(path.join(REPO, 'src/lib/chat-input.js'), 'utf8');
   ok(CE.includes("this.winInfo.onCloseRequest = (o) => (typeof prevAsk === 'function' && prevAsk(o) === false ? false : doors.onCloseRequest());") && CE.includes('      if (doors) doors.onClose();\n')
