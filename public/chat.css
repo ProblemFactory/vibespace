@@ -1359,7 +1359,7 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
    turn — this one keeps it until the turn ends; the same split (JS the capability, CSS the viewport) */
 .chat-hold-btn.hidden { display: none; }
 .chat-hold-btn:active { background: var(--bg-hover); color: var(--text); }
-.chat-hold-btn { width: 36px; padding: 0; font-size: 11px; letter-spacing: -0.3px; line-height: 1; white-space: nowrap; color: var(--text); }   /* (its word in the room the clock had: no wider, no higher; in the faint colour it was read as «cannot be pressed now») */
+.chat-hold-btn { padding: 0; font-size: 11px; letter-spacing: -0.3px; line-height: 1; white-space: nowrap; color: var(--text); }   /* (its word in the room the clock had: no wider, no higher; in the faint colour it was read as «cannot be pressed now») */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-hold-btn:not(.hidden) { display: inline-flex; } }
 
 .chat-input-wrap { flex: 1; position: relative; min-width: 0; display: flex; align-items: flex-end; gap: 6px; }
