@@ -6,7 +6,7 @@
 //   between two cards grows with the partners of both; a line is to be as long as the partners of its LESS connected end say, and a little shorter where much is said. So nobody is put anywhere by a rule about helpers: they are drawn there.
 //   LINES. Talk: what two wrote to each other alone, by name or as a task handed over, from LEAST on. A post to a whole group is no line. Who manages whom: an arrow, where the right is over somebody by name. Whoever may manage the whole team, the
 //   lead before all, has a word on its card for it and no arrow to each: they would be lines everywhere. Whoever has no way over lines to whoever opened it, else to the lead, is held there by a bond that nobody sees (`bondsOf`): so a team that has said nothing yet stands round its lead, and each helper beside the one that opened it.
-//   NO LINE BEHIND A CARD, and no card nearer to another than the form's gap. The places are searched for that (`search`); where a line cannot go straight all the same, it is led round (`road`).
+//   NO LINE BEHIND A CARD, and no card nearer to another than the form's gap, or than ARROW where one manages the other. The places are searched for that (`search`); where a line cannot go straight all the same, it is led round (`road`).
 //   IT STAYS CALM. The next picture begins at the places that stand. Whoever has nothing new keeps its place, but to make room, for a card or for a line: new is one that comes, a line that comes, and one that is louder by more
 //   than LOUDER than it was when the two were last placed by it, so that many small steps count as well (`drawn` goes from picture to picture). To go costs something, so each goes by as much as what is new is worth, and whoever has nothing new no further
 //   than STRIDE. Where one is to stand is worked out once (`goal`) and gone to by no more than STRIDE in one picture; `short` says that somebody is on its way still, and whoever keeps the picture lays the next one from it, though nothing else is new.
@@ -15,8 +15,10 @@
 //   straight. (An agent opens fifty members at the most. By hand there may be more, and then a picture takes up to three times as much.) A first one is tried again from other beginnings while something is wrong with it, within BUDGET. A card that is tried elsewhere is judged by what it touches alone (`share`), never the whole picture anew.
 //   IT CAN BE DONE A PIECE AT A TIME: `drawing` is the same work, and stops every SLICE steps for whoever has other things to do in between.
 const FORMS = Object.freeze({ wide: Object.freeze({ ratio: 1.55, gap: 38, room: 51500 }), tall: Object.freeze({ ratio: 0.72, gap: 22, room: 35000 }) });   // how wide a picture is for its height, how near two cards may stand, and how much of it each card has
+const ARROW = 44;   // …and two of whom one manages the other, in either form: an arrow that is shorter does not show which way it points
 const EDGE = 24, ROUND = 10, CLEAR = 5;   // …around the whole picture; between a card and a line that goes round it; and how near a straight one may pass
 const BUDGET = 3000000, NEXT = 300000, TRIES = 3, SLICE = 8000, ROUNDS = 200, STRIDE = 90, STILL = 8, LOUDER = 0.15;
+const ASTRAY = 15;   // …and the same of one that has just come: the others stand already, and it is the one that goes round them
 const SMALL = 0.6, READ = 0.8, LARGE = 1.25;   // no picture that shows everybody is drawn smaller than SMALL of its size, nor larger than LARGE by itself; READ: where it does not show them all, so large that it is read with ease
 const WAYS = 400000, ROUND_MOST = 12, CROSS_MOST = 300;   // …steps for the lines; so many cards one line is led round; and where one crosses others is looked at against the loudest so many
 const LEAST = 3, LOUD = 20;               // so many messages are a line; and in a team where nobody wrote more than LOUD to one other, its thickest line is not the thickest there is
@@ -93,11 +95,11 @@ function road(a, b, at, spent = { ways: 0 }) {
 /** a chance that is the same each time */
 const chanceOf = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 /** WHAT HOLDS THEM TOGETHER: each line; and whoever has no way over lines to whom it was opened by (`beside`, else the lead) has a bond to that one, which is not drawn. So nobody drifts off, alone or with its helpers
- *  → [{ i, j, w, s, line, both, of }]: `w` = how much is said, `s` = the same from 0 to 1, `line` = it is drawn, `both` = talk and a right, `of` = whose bond it is where it is not drawn */
+ *  → [{ i, j, w, s, line, both, of }]: `w` = how much is said, `s` = the same from 0 to 1, `line` = it is drawn, `both` = talk and a right, `led` = a right, `of` = whose bond it is where it is not drawn */
 function bondsOf(here, lines, beside, lead) {
   const ix = new Map(here.map((k, i) => [k, i])), most = loudest(lines), up = here.map((_, i) => i), top = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  const bonds = lines.map((l) => { const i = ix.get(l.a), j = ix.get(l.b); up[top(i)] = top(j); return { i, j, w: Math.max(1, l.talk), s: loud(Math.max(1, l.talk), most), line: true, both: l.talk > 0 && (l.ab || l.ba) }; });
-  here.forEach((k, j) => { const by = ix.has(beside[k]) && beside[k] !== k ? beside[k] : lead; if (k === lead || !ix.has(by) || by === k) return; const i = ix.get(by); if (top(i) === top(j)) return; up[top(j)] = top(i); bonds.push({ i, j, w: 1, s: loud(1, most), line: false, both: false, of: k }); });
+  const bonds = lines.map((l) => { const i = ix.get(l.a), j = ix.get(l.b); up[top(i)] = top(j); return { i, j, w: Math.max(1, l.talk), s: loud(Math.max(1, l.talk), most), line: true, both: l.talk > 0 && (l.ab || l.ba), led: !!(l.ab || l.ba) }; });
+  here.forEach((k, j) => { const by = ix.has(beside[k]) && beside[k] !== k ? beside[k] : lead; if (k === lead || !ix.has(by) || by === k) return; const i = ix.get(by); if (top(i) === top(j)) return; up[top(j)] = top(i); bonds.push({ i, j, w: 1, s: loud(1, most), line: false, both: false, led: false, of: k }); });
   return bonds;
 }
 /** HOW MANY PARTNERS each has: the exponent of the entropy of what it says, 1 where all of it is with one, 5 where it is shared evenly among five; a half for whoever has nobody */
@@ -113,13 +115,14 @@ function partners(n, bonds) {
 function board(cards, bonds, gap, spent, { home = null, next = null, room2 = null } = {}) {
   const n = cards.length, x = new Float64Array(n), y = new Float64Array(n), w = cards.map((c) => c.w / 2), h = cards.map((c) => c.h / 2), lines = bonds.filter((l) => l.line).sort((a, b) => b.s - a.s), own = cards.map((_, i) => lines.filter((l) => l.i === i || l.j === i));
   const all = cards.map((_, i) => bonds.filter((l) => (!next || l.line || next.free[l.j]) && (l.i === i || l.j === i))), only = all.map((l, i) => (l.length === 1 ? (l[0].i === i ? l[0].j : l[0].i) : -1)), lone = only.flatMap((p, i) => (p < 0 ? [] : [i]));   // `only`: the one partner of whoever has one, `lone`: those. (In a next picture a bond that is not drawn counts for one that comes)
+  const led = new Set(bonds.flatMap((l) => (l.led ? [l.i * n + l.j, l.j * n + l.i] : []))), least = (i, j) => (led.size && led.has(i * n + j) ? Math.max(gap, ARROW + 1) : gap);   // (how near these two may stand)
   /** how much room there is between two of them, the longer way of both; and as the eye has it */
   const room = (i, j) => Math.max(Math.abs(x[i] - x[j]) - w[i] - w[j], Math.abs(y[i] - y[j]) - h[i] - h[j]), dist = (i, j) => Math.hypot(Math.max(0, Math.abs(x[i] - x[j]) - w[i] - w[j]), Math.max(0, Math.abs(y[i] - y[j]) - h[i] - h[j]));
   const behind = (l, k) => k !== l.i && k !== l.j && through(x[l.i], y[l.i], x[l.j], y[l.j], x[k], y[k], w[k] + CLEAR + (l.both ? 6 : 0), h[k] + CLEAR + (l.both ? 6 : 0));   // (a line of both kinds is two, side by side)
   const side = (l, k) => Math.sign((x[l.j] - x[l.i]) * (y[k] - y[l.i]) - (y[l.j] - y[l.i]) * (x[k] - x[l.i])), cross = (l, m) => m.i !== l.i && m.i !== l.j && m.j !== l.i && m.j !== l.j && side(l, m.i) !== side(l, m.j) && side(m, l.i) !== side(m, l.j);
   /** a stranger `k` is nearer to `c` than its one partner, `d` away: whoever has that same partner is none */
-  const nearer = (c, k, d) => { if (k === c || k === only[c] || only[k] === only[c] || only[k] === c) return 0; const g = dist(c, k) - d - 6; return g < 0 ? LONE * Math.min(1, 0.4 - g / 60) : 0; };
-  const tight = (i, j) => { const g = room(i, j); return g < gap ? TIGHT * ((gap - g) / gap) ** 2 : 0; }, met = (l) => { let c = 0, k = 0; for (; k < lines.length && k < CROSS_MOST && l.s * lines[k].s >= FAINT; k++) if (cross(l, lines[k])) c += l.s * lines[k].s; spent.steps += k; return c * CROSS; };
+  const nearer = (c, k, d) => { if (k === c || k === only[c] || only[k] === only[c] || only[k] === c) return 0; const g = dist(c, k) - d - 6; return g < 0 ? (next && next.free[c] ? ASTRAY : LONE) * Math.min(1, 0.4 - g / 60) : 0; };
+  const tight = (i, j) => { const g = room(i, j), m = least(i, j); return g < m ? TIGHT * ((m - g) / m) ** 2 : 0; }, met = (l) => { let c = 0, k = 0; for (; k < lines.length && k < CROSS_MOST && l.s * lines[k].s >= FAINT; k++) if (cross(l, lines[k])) c += l.s * lines[k].s; spent.steps += k; return c * CROSS; };
   const square = (i, j) => { const dx = (x[i] - x[j]) / room2.sq, dy = (y[i] - y[j]) * room2.sq; return Math.sqrt(dx * dx + dy * dy); }, close = (i, j) => { if (!room2) return 0; const less = 1 - square(i, j) / room2.least[i][j]; return less > 0 ? ROOM * less * less : 0; };
   const away = (i) => {
     if (home) return AWAY * ((x[i] - home.x[i]) ** 2 / home.W ** 2 + (y[i] - home.y[i]) ** 2 / home.H ** 2); if (!next) return 0; const d = ((x[i] - next.x[i]) ** 2 + (y[i] - next.y[i]) ** 2) / next.unit ** 2, goes = GOES * d; if (!next.free[i]) return d ? (d * next.unit ** 2 > STRIDE ** 2 ? Infinity : STAYS + goes) : 0;
@@ -141,8 +144,8 @@ function board(cards, bonds, gap, spent, { home = null, next = null, room2 = nul
     spent.steps += n * n + lone.length * n; return { cost: cost + bad, wrong: bad };
   }
   /** would it stand as well at `p`, a little beside */
-  const settled = (i, p) => { const xi = x[i], yi = y[i], c = share(i); x[i] = p.x; y[i] = p.y; let as = share(i) <= c + 0.5; for (let j = 0; j < n; j++) if (j !== i && room(i, j) < gap - 1) as = false; x[i] = xi; y[i] = yi; return as; };
-  return { n, x, y, w, h, room, share, whole, settled };
+  const settled = (i, p) => { const xi = x[i], yi = y[i], c = share(i); x[i] = p.x; y[i] = p.y; let as = share(i) <= c + 0.5; for (let j = 0; j < n; j++) if (j !== i && room(i, j) < least(i, j) - 1) as = false; x[i] = xi; y[i] = yi; return as; };
+  return { n, x, y, w, h, room, least, share, whole, settled };
 }
 
 /** a piece of the work is done: whoever drives it may do something else first. (The first pieces are small ones: a program that has just begun takes ten times as long for a step) */
@@ -167,7 +170,8 @@ function* pull(x, y, { cards, bonds, len, e, F, unit, rounds, spent }) {
 /** THE SEARCH, till `until` steps are spent: one card is tried elsewhere, or two change places, and what is better stays; while it is hot (`heat`) now and then what is a little worse, so that it comes out of a corner. The best that was seen is kept */
 function* search(B, frame, { chance, until, spent, heat = 0, swap = 0, far = 190, free = null }) {
   const { n, x, y, w, h } = B, own = new Float64Array(n), at = new Int32Array(n).fill(-1), from = spent.steps; let moves = 0, now = 0, least = 0, bx = null, by = null;
-  const get = (i) => { if (at[i] !== moves) { own[i] = B.share(i); at[i] = moves; } return own[i]; }, into = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v))), put = (i, px, py) => { x[i] = into(px, frame.x0 + w[i], frame.x1 - w[i]); y[i] = into(py, frame.y0 + h[i], frame.y1 - h[i]); };
+  const get = (i) => { if (at[i] !== moves) { own[i] = B.share(i); at[i] = moves; } return own[i]; }, into = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v))), put = (i, px, py) => { x[i] = Math.round(into(px, frame.x0 + w[i], frame.x1 - w[i])); y[i] = Math.round(into(py, frame.y0 + h[i], frame.y1 - h[i])); };   // (at whole places, as the picture is handed on: one that was rounded afterwards lost a little of the room beside a line, and the next picture moved a card for it)
+  for (let i = 0; i < n; i++) { x[i] = Math.round(x[i]); y[i] = Math.round(y[i]); }
   while (spent.steps < until) {
     if (due(spent)) yield; const q = (spent.steps - from) / (until - from), T = heat * (1 - q) ** 1.5, slack = T ? -T * Math.log(chance() || 1e-9) : 0, i = Math.floor(chance() * n), xi = x[i], yi = y[i];
     if (free && !free[i] && get(i) < STAYS) { spent.steps++; continue; }   // (nothing new, and nothing is gained by moving it)
@@ -182,16 +186,16 @@ function* search(B, frame, { chance, until, spent, heat = 0, swap = 0, far = 190
   }
   if (bx) { x.set(bx); y.set(by); }
 }
-/** NO CARD ON ANOTHER, whatever the search has left: two that are nearer than the gap go apart, each by half, the shorter way; and cards that keep pushing each other round in a ring are drawn out from their middle, which ends */
-function* clear(B, gap, spent) {
-  const { n, x, y, w, h } = B, near = gap, pairs = (n * (n - 1)) / 2;
+/** NO CARD ON ANOTHER, whatever the search has left: two that are nearer than they may be (`least`) go apart, each by half, the shorter way; and cards that keep pushing each other round in a ring are drawn out from their middle, which ends */
+function* clear(B, spent) {
+  const { n, x, y, w, h, least } = B, pairs = (n * (n - 1)) / 2;
   for (let t = 0; t < 60; t++) {
     let any = false; spent.steps += pairs; if (due(spent)) yield;
-    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { const ox = w[i] + w[j] + near - Math.abs(x[i] - x[j]), oy = h[i] + h[j] + near - Math.abs(y[i] - y[j]); if (ox <= 0.02 || oy <= 0.02) continue; any = true; if (ox < oy) { const s = ((x[i] >= x[j] ? 1 : -1) * ox) / 2; x[i] += s; x[j] -= s; } else { const s = ((y[i] >= y[j] ? 1 : -1) * oy) / 2; y[i] += s; y[j] -= s; } }
+    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { const near = least(i, j), ox = w[i] + w[j] + near - Math.abs(x[i] - x[j]), oy = h[i] + h[j] + near - Math.abs(y[i] - y[j]); if (ox <= 0.02 || oy <= 0.02) continue; any = true; if (ox < oy) { const s = ((x[i] >= x[j] ? 1 : -1) * ox) / 2; x[i] += s; x[j] -= s; } else { const s = ((y[i] >= y[j] ? 1 : -1) * oy) / 2; y[i] += s; y[j] -= s; } }
     if (!any) return;
   }
   for (let i = 0; i < n; i++) { x[i] += i * 0.01; y[i] += i * 0.013; } const mx = x.reduce((a, b) => a + b, 0) / n, my = y.reduce((a, b) => a + b, 0) / n;
-  for (let t = 0; t < 400; t++) { let free = true; for (let i = 0; i < n && free; i++) for (let j = 0; j < i; j++) if (B.room(i, j) < near - 0.03) { free = false; break; } spent.steps += pairs; if (free) return; if (due(spent)) yield; for (let i = 0; i < n; i++) { x[i] = mx + (x[i] - mx) * 1.1; y[i] = my + (y[i] - my) * 1.1; } }
+  for (let t = 0; t < 400; t++) { let free = true; for (let i = 0; i < n && free; i++) for (let j = 0; j < i; j++) if (B.room(i, j) < least(i, j) - 0.03) { free = false; break; } spent.steps += pairs; if (free) return; if (due(spent)) yield; for (let i = 0; i < n; i++) { x[i] = mx + (x[i] - mx) * 1.1; y[i] = my + (y[i] - my) * 1.1; } }
 }
 
 /** WHO HAS SOMETHING NEW since the picture before: whoever comes, and the two ends of a line that comes or is louder by more than LOUDER than when they were last placed by it. A line to one that comes is new to that one alone. Whoever left, a line
@@ -230,7 +234,8 @@ function* drawing({ here, sizes = {}, lines, beside = {}, lead = null, form = 'w
   if (!had.size) P = n === 1 ? [{ x: 0, y: 0 }] : yield* first();
   else {
     const at = new Map([...had].map((k) => [k, { x: was.at[k].x, y: was.at[k].y }])), comes = here.map((k) => !had.has(k)), aims = here.map((k) => (was.goal && had.has(k) && was.goal[k]) || at.get(k) || null); let to = aims;
-    const crowded = here.filter((k, i) => aims[i] && here.some((_, j) => j !== i && aims[j] && Math.max(Math.abs(aims[i].x - aims[j].x) - (cards[i].w + cards[j].w) / 2, Math.abs(aims[i].y - aims[j].y) - (cards[i].h + cards[j].h) / 2) < F.gap / 2)); for (const k of crowded) news.add(k);   // (a card that has grown)
+    const between = (i, j) => Math.max(Math.abs(aims[i].x - aims[j].x) - (cards[i].w + cards[j].w) / 2, Math.abs(aims[i].y - aims[j].y) - (cards[i].h + cards[j].h) / 2), crowded = here.filter((k, i) => aims[i] && here.some((_, j) => j !== i && aims[j] && between(i, j) < F.gap / 2)); for (const k of crowded) news.add(k);   // (a card that has grown)
+    for (const l of bonds) if (l.led && aims[l.i] && aims[l.j] && between(l.i, l.j) < ARROW - 1) news.add(here[l.i]).add(here[l.j]);   // (…and two that stand too near for the arrow that is between them now)
     if (news.size) to = yield* next(aims, comes); const r = walk(cards, here.map((k, i) => at.get(k) || to[i]), to, comes); P = r.P; short = r.short; if (short) goal = Object.fromEntries(here.map((k, i) => [k, { x: Math.round(to[i].x), y: Math.round(to[i].y) }]));
   }
   const at = Object.fromEntries(here.map((k, i) => [k, { x: Math.round(P[i].x), y: Math.round(P[i].y), w: cards[i].w, h: cards[i].h }])), roads = []; for (const l of lines) { roads.push(spent.ways > WAYS ? [] : road(l.a, l.b, at, spent)); if (due(spent)) yield; }
@@ -252,7 +257,7 @@ function* drawing({ here, sizes = {}, lines, beside = {}, lead = null, form = 'w
       const B = board(cards, bonds, F.gap + 1, spent, { home: { x: from.x, y: from.y, W, H }, room2 }); B.x.set(from.x); B.y.set(from.y); yield* search(B, frame, { chance: chanceOf((t * starts + from.s) * 104729), until: Math.min(all2, each * (t + 1)), spent, heat: 2, swap: 0.3 });
       const r = yield* B.whole(); if (!best || r.cost < best.cost) best = { ...r, B };
     }
-    yield* clear(best.B, F.gap + 1, spent); return here.map((_, i) => ({ x: best.B.x[i], y: best.B.y[i] }));
+    yield* clear(best.B, spent); return here.map((_, i) => ({ x: best.B.x[i], y: best.B.y[i] }));
   }
   /** …into its frame: all of it is used, each way for itself within bounds */
   function fit(x, y) {
@@ -269,7 +274,7 @@ function* drawing({ here, sizes = {}, lines, beside = {}, lead = null, form = 'w
     const square = (i, j) => Math.hypot((to[i].x - to[j].x) / sq, (to[i].y - to[j].y) * sq), near = { sq, least: room2.least.map((l, i) => l.map((as, j) => (i !== j && aims[i] && aims[j] ? Math.max(1, Math.min(as, square(i, j))) : as))) };
     const B = board(cards, bonds, F.gap + 1, spent, { next: { x: to.map((p) => p.x), y: to.map((p) => p.y), free, want, unit }, room2: near }); to.forEach((p, i) => { B.x[i] = p.x; B.y[i] = p.y; });
     const xs = to.flatMap((p, i) => [p.x - cards[i].w / 2, p.x + cards[i].w / 2]), ys = to.flatMap((p, i) => [p.y - cards[i].h / 2, p.y + cards[i].h / 2]), frame = { x0: Math.min(...xs, cx - W / 2), x1: Math.max(...xs, cx + W / 2), y0: Math.min(...ys, cy - H / 2), y1: Math.max(...ys, cy + H / 2) };
-    yield* search(B, frame, { chance: chanceOf(n * 7919 + bonds.length), until: spent.steps + NEXT, spent, far: 300, free }); yield* clear(B, F.gap + 1, spent);
+    yield* search(B, frame, { chance: chanceOf(n * 7919 + bonds.length), until: spent.steps + NEXT, spent, far: 300, free }); yield* clear(B, spent);
     return to.map((q, i) => { const p = aims[i] && Math.hypot(aims[i].x - q.x, aims[i].y - q.y) < 1 ? aims[i] : q; return Math.hypot(B.x[i] - p.x, B.y[i] - p.y) < (B.settled(i, p) ? STILL : 0.02) ? { x: p.x, y: p.y } : { x: B.x[i], y: B.y[i] }; });
   }
   /** WHERE SOMEBODY COMES the others give way: all of them, each by as much as it is out from the middle, so nobody changes sides; no further than STRIDE, and no more than the frame of so many is large. (Not for one that is back: its place is there still) */
