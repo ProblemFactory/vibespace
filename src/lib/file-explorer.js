@@ -926,6 +926,7 @@ class FileExplorer {
   }
 
   _renderItems() {
+    if (this._listHost === null) return;   // no list was read from the machine this window is on: what stands there says so, never «empty» (an upload's end draws too)
     const sorted = this._getSortedItems();
     this._renderOrder = sorted.map(i => i.name);
     this.listEl.innerHTML = '';

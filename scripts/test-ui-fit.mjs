@@ -177,8 +177,8 @@ const diskLaw = (ed, vw) => ({
 const dl = diskLaw(ED, VW);
 check('⑤ the disk notice is the need line on its OWN row under the toolbar (both doors: reload from disk, keep my changes), never inside the bar — and the bar carries no wrap mark in the editor or viewers.css', dl.ownRow && dl.notInBar && dl.doors && dl.noMark, dl);
 // RED CONTROL, its plant proven first: the release's mark put back on the notice's show line
-const SHOW = "if (this.modified) { this._diskSeen = m; this._diskChip.style.display = ''; }";
-const plantedED = ED.replace(SHOW, "if (this.modified) { this._diskSeen = m; this._diskChip.style.display = ''; this._toolbarEl?.classList.add('ce-disk-changed'); }");
+const SHOW = "if (this.modified) this._diskChip.style.display = '';";
+const plantedED = ED.replace(SHOW, "if (this.modified) { this._diskChip.style.display = ''; this._toolbarEl?.classList.add('ce-disk-changed'); }");
 const plantIn = ED.includes(SHOW) && plantedED !== ED && /classList\.add\('ce-disk-changed'\)/.test(plantedED);   // stale-pins: kept — the release's wrap mark, read in the copy this RED control plants
 check('⑤ RED CONTROL: the plant is in its copy (the release\'s wrap mark on the show line) — and the law reads that copy red', plantIn && !diskLaw(plantedED, VW).noMark, { plantIn });
 

@@ -273,7 +273,7 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
     movedAway: call({ clip: movedCut, at: '/w/proj' }),   // r7421 (4): already moved by another door
   }; };
   const o = scenes(offerOf(OPS2));
-  const NO_SHOWN = anchored(OPS2, '    if (!this.currentPath) return null;\n', '', 'a window with no folder shown offers one');
+  const NO_SHOWN = anchored(OPS2, /    if \(!this\.currentPath[^\n]*\) return null;[^\n]*\n/, '', 'a window with no folder shown offers one');
   const NO_CUTHOME = anchored(OPS2, '    if (!moves) return null;\n', '', 'a Cut offered back into its own folder');
   const r1 = scenes(offerOf(NO_SHOWN)), r2 = scenes(offerOf(NO_CUTHOME));
   const L = (x) => (x && x.label) || x;
@@ -286,8 +286,8 @@ ok(k1.r.error === 'the folder could not be checked — nothing was uploaded' && 
   const at = (k) => OPS2.indexOf(k);
   ok(OPS2.includes("    if (!clip || !Array.isArray(clip.paths) || !clip.paths.length) return null;")
     && OPS2.includes("if (pasteOne) items.push({ label: pasteOne.label, action: () => this._paste(pasteOne.here, pasteOne.clip) });") && OPS2.includes("if (pasteMulti) items.push({ label: pasteMulti.label, action: () => this._paste(pasteMulti.here, pasteMulti.clip) });")
-    && at("if (pasteOne) items.push(") > at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });") && at("if (pasteOne) items.push(") - at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut') });") < 400
-    && at("if (pasteMulti) items.push(") > at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") && at("if (pasteMulti) items.push(") - at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut') });") < 400
+    && at("if (pasteOne) items.push(") > at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut'") && at("if (pasteOne) items.push(") - at("items.push({ label: t('Cut'), action: () => this._clipboardSet('cut'") < 400
+    && at("if (pasteMulti) items.push(") > at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut'") && at("if (pasteMulti) items.push(") - at("items.push({ label: t('Cut ({n})', { n: sel.length }), action: () => this._clipboardSet('cut'") < 400
     && OPS2.includes("    const here = at && typeof at.path === 'function' ? at : this._here();") && OPS2.includes("    const clip = clipAt && Array.isArray(clipAt.paths) ? clipAt : this.app._fileClipboard;")
     && OPS2.includes("    if (!here.dir) { showToast(t('Nothing was pasted: this window shows no folder yet'), { type: 'error' }); return; }")
     && OPS2.includes("if (nextClip !== clip && this.app._fileClipboard === clip) { this.app._fileClipboard = nextClip; if (nextClip) this._applySelectionClasses?.(); clipboardMoved(); }")
@@ -414,7 +414,7 @@ console.log('㉑ the paste run for real (r7421)');
     const fetch = async (url, o) => { const body = JSON.parse(o.body); posted.push(body.dest); const a = answers[Math.min(n++, answers.length - 1)] || { status: 200, json: {} }; return { ok: a.status === 200, status: a.status, json: async () => a.json || {} }; };
     const ctx = vm.createContext({ fetch, t: tw, showToast: (msg) => toasts.push(msg), showConfirmDialog: async (o) => { asked.push(o.message); return confirm; }, standsWords: (ns) => `STANDS:${ns.join(',')}`, notPastedWords: (ns) => `NOT:${ns.join(',')}`, fsErrorText: (d) => d.error, fsNoteText: (x) => String(x), clipboardMoved: () => { moved++; }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m.slice('async '.length) + ')', ctx), uniq = vm.runInContext('(function ' + u + ')', ctx);
-    const ex = { app: { _fileClipboard: clipNow }, items, currentPath, _here: () => at, _trackTransferOp: async () => ({ ok: true }), refresh: () => { refreshes++; }, _uniqueName: uniq };
+    const ex = { app: { _fileClipboard: clipNow }, items, currentPath, _here: () => at, _acts: () => at, _trackTransferOp: async () => ({ ok: true }), refresh: () => { refreshes++; }, _uniqueName: uniq };
     await paste.call(ex, at, clip);
     return { posted, toasts, asked, moved, refreshes, clipAfter: ex.app._fileClipboard, done };
   };
@@ -426,7 +426,7 @@ console.log('㉑ the paste run for real (r7421)');
     const done = new WeakSet(); let ex = null;
     const ctx = vm.createContext({ fetch: async () => { ex.app._fileClipboard = COPYA; return { ok: true, status: 200, json: async () => ({}) }; }, t: tw, showToast: () => { }, showConfirmDialog: async () => false, standsWords: (ns) => ns.join(), notPastedWords: (ns) => ns.join(), fsErrorText: (d) => d.error, fsNoteText: String, clipboardMoved: () => { }, clipAfterPaste: CAP21, CUT_DONE: done, resolveLang: () => 'en', JSON });
     const paste = vm.runInContext('(async function ' + m0.slice('async '.length) + ')', ctx);
-    ex = { app: { _fileClipboard: CUTA }, items: [], currentPath: '/w/b', _here: () => hereOf('/w/b'), _trackTransferOp: async () => ({ ok: true }), refresh: () => { }, _uniqueName: () => '' };
+    ex = { app: { _fileClipboard: CUTA }, items: [], currentPath: '/w/b', _here: () => hereOf('/w/b'), _acts: () => hereOf('/w/b'), _trackTransferOp: async () => ({ ok: true }), refresh: () => { }, _uniqueName: () => '' };
     await paste.call(ex, hereOf('/w/b'), CUTA);
     return { kept: ex.app._fileClipboard === COPYA, cleared: ex.app._fileClipboard === null, done: done.has(CUTA) }; };
   const a21 = await runA(OPS21);

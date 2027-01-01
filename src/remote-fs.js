@@ -653,7 +653,7 @@ class RemoteFs {
     if (w) return streamed(w, await this._devAbs(id, w, filePath));
     let out; try { out = String(await this._run(id, RC.remoteCommand(`${dec('f', 1)}; ${atHome('f')}; ${rel('f')}; if [ -e "$f" ] || [ -L "$f" ]; then echo stands; elif e=$( (set -C; : > "$f") 2>&1 ); then echo made; elif [ -e "$f" ] || [ -L "$f" ]; then echo stands; else printf "%s\\n" "$e" >&2; exit 1; fi`, [filePath]))).trim().split('\n').pop().trim(); }
     catch (e) {
-      const dm = refusedByName(e) ? await this._dev(id) : null; if (!dm) throw writeMarked(e && e.timedOut && !writeNotSent(e) ? Object.assign(e, { writeUnknown: true }) : e);
+      const dm = refusedByName(e) || (e && e.code === 'op-not-allowed') ? await this._dev(id) : null; if (!dm) throw writeMarked(e && e.timedOut && !writeNotSent(e) ? Object.assign(e, { writeUnknown: true }) : e);
       const abs = await this._devAbs(id, dm, filePath), name = path.posix.basename(abs);
       if ((await dm.fsList(path.posix.dirname(abs))).entries.some((x) => x.name === name)) throw stands();   // a link that leads to nothing is a name too: the stream's own look follows it
       return streamed(dm, abs);

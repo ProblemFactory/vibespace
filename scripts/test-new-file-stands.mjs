@@ -77,16 +77,16 @@ for (const [dial, title] of [[false, '③ over ssh'], [true, '④ a paired Mac o
 console.log('④ where the person lets the hub write files there, and run nothing');
 {
   // the agent's own doors (src/agentd/agentd.js FS_ACTIONS): its list, and its write-stream that may not overwrite, whose look follows a link
-  const home = folder(), at = (x) => path.join(home, x), no = () => Object.assign(new Error('the person does not let the hub run commands on m1'), { code: 'hub_act_denied' });
-  const go = async (x, { files = true, Cls = RemoteFs } = {}) => {
-    const calls = [], dm = { status: () => ({ info: { platform: 'darwin' } }), runCmd: async () => { calls.push('run'); throw no(); }, fsList: async (d) => ({ entries: fs.readdirSync(d).map((name) => ({ name })) }), fsWrite: async (p, b) => { calls.push('save'); fs.writeFileSync(p, b); },
-      fsWriteStream: async (p, o) => { calls.push('stream'); if (!files) throw Object.assign(new Error('the person does not let the hub write files on m1'), { code: 'hub_act_denied' }); if (!o.overwrite && fs.existsSync(p)) throw new Error('already exists: ' + p); fs.writeFileSync(p + '.vs-part', ''); fs.renameSync(p + '.vs-part', p); return {}; } };
+  const home = folder(), at = (x) => path.join(home, x), no = (code, what = 'run commands') => Object.assign(new Error(`the person does not let the hub ${what} on m1`), { code });
+  const go = async (x, { files = true, Cls = RemoteFs, code = 'op-not-allowed' } = {}) => {   // `code`: the list that was written at the pairing, or the one that asks first
+    const calls = [], dm = { status: () => ({ info: { platform: 'darwin' } }), runCmd: async () => { calls.push('run'); throw no(code); }, fsList: async (d) => ({ entries: fs.readdirSync(d).map((name) => ({ name })) }), fsWrite: async (p, b) => { calls.push('save'); fs.writeFileSync(p, b); },
+      fsWriteStream: async (p, o) => { calls.push('stream'); if (!files) throw no(code, 'write files'); if (!o.overwrite && fs.existsSync(p)) throw new Error('already exists: ' + p); fs.writeFileSync(p + '.vs-part', ''); fs.renameSync(p + '.vs-part', p); return {}; } };
     const m = far(home, { Cls, dial: true }); m._dev = async () => dm; m._devHome = async () => home; return { ...await ask(LIVE, { path: x, host: 'm1' }, { rfs: m }), calls };
   };
-  fs.writeFileSync(at('notes.txt'), WORDS); fs.symlinkSync(at('nowhere'), at('link')); const made = await go('~/new.txt'), over = [await go(at('notes.txt')), await go(at('link'))], none = await go(at('x.txt'), { files: false });
-  ok(made.code === 200 && J(made.calls) === J(['run', 'stream']) && read(at('new.txt')) === '' && taken(over[0], 'notes.txt') && taken(over[1], 'link') && read(at('notes.txt')) === WORDS && fs.lstatSync(at('link')).isSymbolicLink(), 'the agent\'s own write that may not overwrite makes it; a file, and a link to nothing, are taken and stand', { made, over: over.map((r) => r.body) });
+  fs.writeFileSync(at('notes.txt'), WORDS); fs.symlinkSync(at('nowhere'), at('link')); const made = await go('~/new.txt'), over = [await go(at('notes.txt')), await go(at('link'))], none = await go(at('x.txt'), { files: false }), asks = await go(at('asked.txt'), { code: 'hub_act_denied' });
+  ok([made, asks].every((r) => r.code === 200 && J(r.calls) === J(['run', 'stream'])) && read(at('new.txt')) === '' && read(at('asked.txt')) === '' && taken(over[0], 'notes.txt') && taken(over[1], 'link') && read(at('notes.txt')) === WORDS && fs.lstatSync(at('link')).isSymbolicLink(), 'the agent\'s own write that may not overwrite makes it; a file, and a link to nothing, are taken and stand', { made, asks, over: over.map((r) => r.body) });
   ok(none.code === 400 && /write files/.test(none.body.error) && !fs.existsSync(at('x.txt')) && !none.calls.includes('save'), 'neither of the two is let: the person\'s no to the files is told, and nothing is made', none);
-  const WAS = require(MC.write(RFS, anchored(src(RFS), 'const dm = refusedByName(e) ? await this._dev(id) : null;', 'const dm = null;', 'no other way'), 'no-other-way')).RemoteFs, red = await go(at('two.txt'), { Cls: WAS }); ok(red.code === 400 && !fs.existsSync(at('two.txt')), 'RED CONTROL (the shell alone): a New File is refused on a machine whose files are let', red);
+  const WAS = require(MC.write(RFS, anchored(src(RFS), "const dm = refusedByName(e) || (e && e.code === 'op-not-allowed') ? await this._dev(id) : null;", 'const dm = null;', 'no other way'), 'no-other-way')).RemoteFs, red = await go(at('two.txt'), { Cls: WAS }); ok(red.code === 400 && !fs.existsSync(at('two.txt')), 'RED CONTROL (the shell alone): a New File is refused on a machine whose files are let', red);
 }
 
 console.log('③ ④ the command ends at its bound');
