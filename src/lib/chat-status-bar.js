@@ -241,7 +241,7 @@ export class ChatStatusBar {
     if (this._disposed || typeof this._element.closest !== 'function') return;
     const win = this._element.closest('.window');
     if (win && this._sizeRO && this._watchedWin !== win) { this._watchedWin = win; this._sizeRO.observe(win); }
-    if (this._layout().key !== this._layoutKey) this.render();
+    if (this._layout().key !== this._layoutKey) this.render(); else this._moreSoon();
     const view = this._element.closest('.chat-view');
     const short = !!win && !PHONE_MQ?.matches && win.offsetHeight > 0 && win.offsetHeight < SHORT_WINDOW_PX;
     if (view && view.classList.contains('chat-short') !== short) view.classList.toggle('chat-short', short);
@@ -1025,12 +1025,13 @@ export class ChatStatusBar {
         // opens the models) — one door on the strip, both values read on its face. The table: effort = in:model.
         // THE MODEL / EFFORT VERDICT (lane lg-providers, 主开发 r5749): a model whose own slug FIXES its effort shows that level as a
         // fact — its face, the model named in the title; its menu offers no second choice (src/effort-verdict.js)
+        const faceOf = (v) => { const f = effortFace(v, tc), of = tc('level', 'Effort'); return `${f.includes(of) ? '' : `<span class="chat-status-says">${escHtml(of)} </span>`}${escHtml(f)}`; };   // («High» alone beside a model: nobody could say of what)
         const eModelId = this._servedModel || this._statusModel || '', eModel = effortVerdictFor(this._backend, { model: eModelId });
         const effortPart = eModel.kind === 'fixed'
-          ? `<span class="chat-status-effort chat-status-clickable" data-door-part="effort" data-raw="${escHtml(eModel.fixed)}" title="${escHtml(t('Set by the model: {model} carries its own effort ({level}) — there is no second choice', { model: eModelId, level: eModel.fixed }))}">${escHtml(effortFace(eModel.fixed, tc))}</span>`
+          ? `<span class="chat-status-effort chat-status-clickable" data-door-part="effort" data-raw="${escHtml(eModel.fixed)}" title="${escHtml(t('Set by the model: {model} carries its own effort ({level}) — there is no second choice', { model: eModelId, level: eModel.fixed }))}">${faceOf(eModel.fixed)}</span>`
           : eModel.kind === 'none'
             ? `<span class="chat-status-effort chat-status-clickable chat-status-dim" data-door-part="effort" data-raw="" title="${escHtml(t('This model takes no separate effort — its own level applies'))}">${escHtml(t('effort: set by the model'))}</span>`
-          : `<span class="chat-status-effort chat-status-clickable${eKnown ? '' : ' chat-status-dim'}" data-door-part="effort" data-raw="${eKnown ? escHtml(this._statusEffort) : ''}" title="${escHtml((eKnown ? this._statusEffort + ' — ' : '') + eFull)}">${eKnown ? escHtml(effortFace(this._statusEffort, tc)) : escHtml(t('effort: not reported'))}</span>`;   // its FACE (page §4: «超强推理»), the raw value first in its title and in data-raw
+          : `<span class="chat-status-effort chat-status-clickable${eKnown ? '' : ' chat-status-dim'}" data-door-part="effort" data-raw="${eKnown ? escHtml(this._statusEffort) : ''}" title="${escHtml((eKnown ? this._statusEffort + ' — ' : '') + eFull)}">${eKnown ? faceOf(this._statusEffort) : escHtml(t('effort: not reported'))}</span>`;   // its FACE (page §4: «超强推理»), the raw value first in its title and in data-raw
         const mc = chips.find((c) => c.key === 'model');
         if (mc) mc.html += ` <span class="chat-status-door-sep" aria-hidden="true">\u00b7</span> ${effortPart}`;
       }
@@ -1336,7 +1337,7 @@ export class ChatStatusBar {
     const permWords = permUnread ? t('This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one.')
       : permNamed ? t('No mode is picked here; the agent program started in this one') : permissionModeWords(this._backend, permMode, t);
     const permTitle = (permWords ? permWords + (permMode ? ' · ' + permMode : '') + ' — ' : (permMode ? permMode + ' — ' : '')) + (this._statusSandbox ? t('Click to change permission mode \u00B7 sandbox: {sandbox}', { sandbox: this._statusSandbox }) : t('Click to change permission mode'));
-    chip('perm', `chat-status-perm chat-status-clickable${permissionModeDanger(this._backend, permMode) ? ' danger' : ''}`, permTitle, `${UI_ICONS.lock} <span class="chat-status-words">${escHtml(permLabel)}</span>`, { attrs: { 'data-raw': permMode } });
+    chip('perm', `chat-status-perm chat-status-clickable${permissionModeDanger(this._backend, permMode) ? ' danger' : ''}`, permTitle, `<span class="chat-status-words">${escHtml(permLabel)}</span>`, { attrs: { 'data-raw': permMode } });
 
     // THE «后台» DOOR (lane mask-value-shape, the strip's step two — page.md §4): background tasks AND running workflows
     // behind ONE door on row 2 (the table: tasks = the door, wf = in:tasks). Its face says the ONE item's own sentence at the
@@ -1397,7 +1398,7 @@ export class ChatStatusBar {
           out: fmtK(u.output_tokens || 0), reasoning: u.reasoning_output_tokens ? t(', reasoning {n}', { n: fmtK(u.reasoning_output_tokens) }) : '',
         });
       }
-      chip('ctx', 'chat-status-ctx chat-status-clickable', ctxTitle, `<span class="chat-status-ctx-pie" style="background:conic-gradient(${color} ${deg}deg, var(--bg-input) ${deg}deg)"></span> <span class="chat-status-door-word">${escHtml(t('Context'))}</span> <span style="color:${color}">${pct}%</span>`, { attrs: { 'data-door': 'context', 'data-used': usedK, 'data-total': totalK } });   // lane mask-value-shape: the bracket lives in the door's panel
+      chip('ctx', 'chat-status-ctx chat-status-clickable', ctxTitle, `<span class="chat-status-ctx-pie" style="background:conic-gradient(${color} ${deg}deg, var(--bg-input) ${deg}deg)"></span> <span class="chat-status-door-word">${escHtml(t('Context'))}</span> <span class="chat-status-says">${escHtml(tc('context', 'used'))}</span> <span style="color:${color}">${pct}%</span>`, { attrs: { 'data-door': 'context', 'data-used': usedK, 'data-total': totalK } });   // lane mask-value-shape: the bracket lives in the door's panel
     }
 
     // THE CONTEXT DOOR IS ALWAYS THERE (the cure of 644a67ec2, MUST 5): before the first usage reading — a fresh conversation, a
@@ -1470,8 +1471,20 @@ export class ChatStatusBar {
     // ONE_ROW_PX and above, the SAME two rows below it; nothing behind «show more» (the ⋯ fold is gone).
     // «⚙ 对话设置» — ALWAYS row 2's last: the low-frequency things inside, each its present value (its panel: _onClick)
     chip('settings', 'chat-status-settings chat-status-clickable', t('Conversation settings'), `${UI_ICONS.sliders || ''} <span class="chat-status-door-word">${escHtml(t('Conversation settings'))}</span><span class="chat-status-door-short">${escHtml(t('Settings'))}</span>`, { attrs: { 'data-door': 'settings' } });   // its ▾: chat.css (a door looks like a door)
-    this._doorRows = doorRows;
+    this._doorRows = doorRows; this._moreSoon();
     this._reconcile(this._arranged(chips));
+  }
+
+  /** THE SMALL WORDS THAT SAY WHAT A VALUE IS («Effort High», «Context used 32%»: chat-status-says) are there while there is room, and go first: where a mark would be cut with them that is whole without them, the strip is as it was before them. Looked at once
+   *  for each width and each text, in the next picture's own frame; a strip that nobody sees is asked nothing */
+  _moreSoon() {
+    if (this._moreRaf || typeof requestAnimationFrame !== 'function') return;
+    this._moreRaf = requestAnimationFrame(() => {
+      this._moreRaf = 0; const bar = this._element; if (this._disposed || !bar.isConnected || bar.closest('[data-undrawn]')) return;
+      const w = bar.clientWidth, key = `${w}|${bar.textContent}`; if (!w || key === this._moreKey) return; this._moreKey = key;
+      const cut = () => [...bar.querySelectorAll(':scope > [data-chip] > span')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0).length;
+      bar.classList.remove('chat-status-terse'); const had = cut(); if (!had) return; bar.classList.add('chat-status-terse'); if (cut() >= had) bar.classList.remove('chat-status-terse');
+    });
   }
 
   /** THE IN-PLACE UPDATE (design-accessibility-tree §3 row 8 (b), §8 lean set):

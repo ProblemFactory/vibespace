@@ -42,7 +42,7 @@ function judgeInput(src) {
     phone: phone.includes(PHONE_ROW) && phone.includes('...deskKids'),
     deskFirst: src.indexOf('const deskKids = [...inputWrap.childNodes];') > src.indexOf(`inputWrap.append(${DESK_ROW});`),
     mic: /field\.append\(this\._textarea, this\._voice\.btn, expandBtn\)/.test(src),
-    sheet: /\[\s*camera\.row\(\),\s*sheetRow\(UI_ICONS\.image, t\('Photos'\), \(\) => attachInput\.click\(\)\),\s*sheetRow\(FILE_ICONS\.unknown, t\('File'\), \(\) => fileInput\.click\(\)\),\s*sheetRow\(FILE_ICONS\.folder, t\('Folder'\), \(\) => dirInput\.click\(\)\),\s*\]\.filter\(Boolean\)/.test(src),
+    sheet: /\[\s*camera\.row\(\),\s*sheetRow\(UI_ICONS\.image, t\('Photos'\), \(\) => attachInput\.click\(\)\),\s*sheetRow\(FILE_ICONS\.unknown, t\('File'\), \(\) => fileInput\.click\(\)\),\s*sheetRow\(FILE_ICONS\.folder, t\('Folder'\), \(\) => dirInput\.click\(\)\),\s*this\._sendModes\(\)\.allowHoldChord \? sheetRow\(UI_ICONS\.clock, t\('Send when this turn is over'\), \(\) => this\._holdBtn\.click\(\)\) : null,[^\n]*\s*\]\.filter\(Boolean\)/.test(src),
     // lane phone-take-photo: the camera door — its own input, images, the back camera, ONE shot; the row only on a finger device;
     // the shot on the picked image's road; the gallery input keeps its multi-select and never gains capture
     camera: (() => {
@@ -81,7 +81,7 @@ ok('desk: the composer row is the pinned one (image · mic · upload · field ·
 ok('phone: ONE leading + door, then the field — the desk buttons are not beside it', verdictOf(jI.phone), jI);
 ok('the desk order is captured before the phone face exists', verdictOf(jI.deskFirst), jI);
 ok('phone: the mic (and ⤢) live INSIDE the field box', verdictOf(jI.mic), jI);
-ok('the + sheet says what each row opens — 拍照 (the camera door) · 照片 · 文件 · 文件夹, in that order', verdictOf(jI.sheet), jI);
+ok('the + sheet says what each row opens — 拍照 (the camera door) · 照片 · 文件 · 文件夹, in that order, and last, where the conversation has that way, to send as the turn is over', verdictOf(jI.sheet), jI);
 ok('拍照 = the camera door\'s OWN input (image/*, capture=environment, one shot), its row only on a finger device, the shot on _addImageAttachment', verdictOf(jI.camera), jI);
 ok('照片 = the gallery input: image/*, multiple, no capture', verdictOf(jI.gallery), jI);
 ok('the phone face is gated on the 768 px query (and follows it)', verdictOf(jI.gated), jI);

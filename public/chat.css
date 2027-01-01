@@ -190,6 +190,7 @@
 /* a door's word and its short form (≤ 360 px: «⚙ 设置», «⟳ 1», «38%»); a long title is cut INSIDE its own chip, never a row */
 .chat-status-bar .chat-status-door-short { display: none; }
 .chat-status-bar.chat-status-short .chat-status-door-word { display: none; }
+.chat-status-bar:is(.chat-status-short, .chat-status-terse) .chat-status-says { display: none; }   /* (chat-status-bar.js _moreSoon: the first words to go where there is no room) */
 .chat-status-bar.chat-status-short .chat-status-door-short { display: inline; }
 .chat-status-bar .chat-status-door-title { display: inline-block; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .chat-status-bar .chat-status-door-sep { opacity: 0.6; }
@@ -1359,6 +1360,8 @@ button.resumed-sheet-item:hover { background: var(--hover-overlay); }
 .chat-hold-btn.hidden { display: none; }
 .chat-hold-btn:active { background: var(--bg-hover); color: var(--text); }
 .chat-hold-btn svg { width: 16px; height: 16px; display: block; }
+.chat-hold-btn { gap: 6px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.chat-input-wrap.chat-input-phone ~ .chat-hold-btn.chat-hold-btn { display: none; }   /* (on a phone it is a row behind the «+») */
 @media (max-width: 768px), (pointer: coarse) and (max-width: 1023px) { .chat-hold-btn:not(.hidden) { display: inline-flex; } }
 
 .chat-input-wrap { flex: 1; position: relative; min-width: 0; display: flex; align-items: flex-end; gap: 6px; }

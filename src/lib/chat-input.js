@@ -52,6 +52,7 @@ export function cameraDoor(onShot) {
   input.onchange = () => { const shot = input.files && input.files[0]; if (shot) onShot(shot); input.value = ''; };
   return { input, row: () => (isTouchDevice() ? sheetRow(UI_ICONS.camera, t('Take photo'), () => input.click()) : null) };
 }
+const IS_MAC = () => /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '');
 /** a + sheet row: the glyph of what it opens (src/lib/icons.js) + its words */
 export const sheetRow = (icon, label, action) => ({ label, labelHtml: `<span class="chat-sheet-ico">${icon}</span><span>${escHtml(label)}</span>`, action });
 
@@ -460,15 +461,14 @@ export class ChatInput {
         this._textarea.classList.add('chat-input-expanded');
         expandBtn.textContent = '\u2923';
         expandBtn.title = t('Collapse editor');
-        this._shortcutHint.textContent = 'Ctrl+\u23CE';
       } else {
         this._textarea.classList.remove('chat-input-expanded');
         this._textarea.style.minHeight = '';
         this._textarea.style.height = '';
         expandBtn.textContent = '\u2922';
         expandBtn.title = t('Expand editor');
-        this._shortcutHint.textContent = '\u23CE';
       }
+      this._updateSendModes();   // (another key sends now)
       this._textarea.focus();
     };
 
@@ -540,6 +540,7 @@ export class ChatInput {
         sheetRow(UI_ICONS.image, t('Photos'), () => attachInput.click()),
         sheetRow(FILE_ICONS.unknown, t('File'), () => fileInput.click()),
         sheetRow(FILE_ICONS.folder, t('Folder'), () => dirInput.click()),
+        this._sendModes().allowHoldChord ? sheetRow(UI_ICONS.clock, t('Send when this turn is over'), () => this._holdBtn.click()) : null,   // (a lone clock beside the box: nobody could say what it was)
       ].filter(Boolean), 'context-menu', { extraClass: 'chat-plus-sheet' });
     };
     const field = document.createElement('div');
@@ -581,7 +582,7 @@ export class ChatInput {
     this._holdBtn.type = 'button';
     this._holdBtn.title = t('Queue it until the turn ends');
     this._holdBtn.setAttribute('aria-label', t('Queue it until the turn ends'));
-    this._holdBtn.innerHTML = UI_ICONS.clock;
+    this._holdBtn.innerHTML = `${UI_ICONS.clock}<span>${escHtml(t('Send when this turn is over'))}</span>`;   // (a touch screen with room for it; a phone has it behind the «+»)
     this._holdBtn.onclick = () => { if (this._onHoldChord) this._onHoldChord(); else this.holdNow(); };
 
     const sendCol = document.createElement('div');
@@ -593,8 +594,6 @@ export class ChatInput {
     sendBtn.onclick = () => this._send();
     this._shortcutHint = document.createElement('div');
     this._shortcutHint.className = 'chat-shortcut-hint';
-    this._shortcutHint.textContent = '\u23CE';
-
     sendCol.append(sendBtn, this._shortcutHint);
 
     // TODO display (above streaming status)
@@ -660,6 +659,7 @@ export class ChatInput {
     inputArea.append(this._stashStrip.el, this._queueStrip, this._attachArea, this._todoDisplay, this._streamStatus, this._kbdLine, inputWrap, this._steerBtn, this._holdBtn, sendCol, this._sendHint, this._imeHint);
     this._queueStrip.after(this._putbackLine);   // r11558 T5: the put-back line right under the queue strip (the strip stays the input area's second child)
     inputArea.prepend(this._resumedLine.el);   // piece 7 rule 3: what resumed it — above everything that waits
+    this._sayKey();
     inputArea.prepend(this._agentCards.el); // lane agent-window-no-pop: the agent's cards come first, above the stash strip
   }
 
@@ -907,7 +907,13 @@ export class ChatInput {
   // ── SEND MODES WHILE A TURN RUNS (the Alt+Enter chord + its hint) ────────
   /** The PURE caps→surfaces answer for this session's live queue caps. */
   // optional calls: chat-view and the suites ask the REAL prototype DOM-free (Object.create, no constructor)
-  _sendModes() { return composerSendModes(this._queueCaps, { enterSends: !!this._isTouch?.() || this._getEnterSends?.() !== false }); }
+  _sendModes() { return composerSendModes(this._queueCaps, { enterSends: !this._expanded && (!!this._isTouch?.() || this._getEnterSends?.() !== false) }); }   // (in the tall box Enter is a new line)
+  /** WHAT SENDS FROM THE KEYBOARD, by its name under the button (a bare ⏎ of nine pixels was read by nobody): Enter; with Ctrl or ⌘ in the tall box and where the person set Enter to be a new line; nothing on a touch screen whose Enter is one. What the
+   *  press does is at the pointer: it sends, or what the line under the box says while a turn runs */
+  _sayKey() {
+    const el = this._shortcutHint; if (!el) return; const touch = !!this._isTouch?.(), plain = !this._expanded && (touch ? !!this._getTouchEnterSends?.() : this._getEnterSends?.() !== false);
+    const key = touch && !plain ? '' : sendKeyName(plain, IS_MAC()), says = !key ? '' : (this._sendHint && !this._sendHint.classList.contains('hidden') && this._sendHint.textContent) || t('{key} sends', { key }); if (el.textContent !== key) el.textContent = key; if (el.title !== says) el.title = says;
+  }
 
   _showImeHint() {
     if (!this._imeHint) return;
@@ -1003,9 +1009,9 @@ export class ChatInput {
     if (!this._sendHint) return;
     const show = live && modes.showHint;
     this._sendHint.classList.toggle('hidden', !show);
-    if (!show) { this._sendHint.innerHTML = ''; return; }
-    const html = ChatInput.sendHintHtml(modes, sendKeyName(modes.enterSends, /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '')));
+    const html = show ? ChatInput.sendHintHtml(modes, sendKeyName(modes.enterSends, IS_MAC())) : '';
     if (this._sendHintHtml !== html) { this._sendHint.innerHTML = html; this._sendHintHtml = html; }
+    this._sayKey();
   }
 
   /** PURE markup for the hint (DOM-free testable). Each segment is drawn ONLY
@@ -2176,7 +2182,7 @@ export class ChatInput {
       this._textarea.classList.remove('chat-input-expanded');
       const eb = this._textarea.parentElement?.querySelector('.chat-expand-btn');
       if (eb) { eb.textContent = '\u2922'; eb.title = t('Expand editor'); }
-      this._shortcutHint.textContent = '\u23CE';
+      this._updateSendModes();
     }
 
     // THE HAND-OVER STAMP (lane claude-steer-inject): where Enter's door is «hand it to the running turn», every send

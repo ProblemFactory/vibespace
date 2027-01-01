@@ -160,7 +160,7 @@ class FakeEl {
     // lane mask-value-shape (the strip's step two): the thinking level is a PART of the model door (its own span, its own menu);
     // its face is the level's WORD (page §4: «超强推理» — the cure of 644a67ec2), the raw value in data-raw and first in its title
     const m = bar.element.children.find((c) => c.getAttribute('data-chip') === 'model');
-    const x = m && /<span class="chat-status-effort[^"]*" data-door-part="effort" data-raw="([^"]*)" title="([^"]*)">([^<]*)<\/span>/.exec(m.innerHTML);
+    const x = m && /<span class="chat-status-effort[^"]*" data-door-part="effort" data-raw="([^"]*)" title="([^"]*)">(?:<span class="chat-status-says">Effort <\/span>)?([^<]*)<\/span>/.exec(m.innerHTML);
     const un = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     return x ? { text: un(x[3]), raw: un(x[1]), title: un(x[2]) } : null;
   };
@@ -266,8 +266,8 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
   const mod = await import(pathToFileURL(path.join(REPO, 'src/lib/chat-status-bar.js')).href);
   const FOUR = am.BACKEND_META.antigravity.permissionModes;
   const cut = await permMenu(mod, 'antigravity', { model: 'gemini-4-argon-high', permissionMode: 'bypassPermissions', permissionModes: [] });
-  ok(!!cut && J(FOUR) === J(['accept-edits', 'auto', 'plan', 'bypassPermissions']) && J(cut.items) === J(FOUR) && J(cut.active) === J(['bypassPermissions']) && cut.raw === 'bypassPermissions' && verdictOf(/Allow all$/.test(cut.label)),
-    'antigravity, a status with permissionModes [] (its journal head cut): the chip still holds bypassPermissions (its data-raw; its FACE «Allow all» — the cure of 644a67ec2) and its click opens agy\'s FOUR declared modes, the current one marked', cut);
+  ok(!!cut && J(FOUR) === J(['accept-edits', 'auto', 'plan', 'bypassPermissions']) && J(cut.items) === J(FOUR) && J(cut.active) === J(['bypassPermissions']) && cut.raw === 'bypassPermissions' && verdictOf(/All allowed$/.test(cut.label)),
+    'antigravity, a status with permissionModes [] (its journal head cut): the chip still holds bypassPermissions (its data-raw; its FACE «All allowed» — the cure of 644a67ec2) and its click opens agy\'s FOUR declared modes, the current one marked', cut);
   const told = await permMenu(mod, 'antigravity', { permissionMode: 'plan', permissionModes: ['plan', 'auto'] });
   ok(!!told && J(told.items) === J(['plan', 'auto']) && J(told.list) === J(['plan', 'auto']), 'a status that NAMES modes still replaces the seed (the live list wins)', { items: told?.items, list: told?.list });
   // row B-4492: the instance's extra arguments name a mode too: the menu's last line says what a start with them runs in, unless a stricter one is picked here (that one holds: src/mode-args.js givesWay)
@@ -283,12 +283,12 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
   const asked = await namedFace(mod, 'request-review'), all = await namedFace(mod, 'always-proceed'), odd = await namedFace(mod, 'mode-of-a-later-build'), none = await namedFace(mod, ''), picked = await namedFace(mod, 'always-proceed', 'plan');
   ok(asked.label === 'Request review' && asked.raw === 'request-review' && gateOf(asked.title.startsWith('No mode is picked here; the agent program started in this one · request-review — ')) && asked.danger === false && J(asked.active) === '[]' && J(asked.items) === J(FOUR),
     'antigravity, no mode picked, the program named «request-review» at its start: the chip says «Request review», its title that nothing is picked here and the program\'s own word; the menu still offers the four, none marked', asked);
-  ok(all.label === 'Allow all' && all.danger === true && gateOf(all.title.includes(' · always-proceed — ')), '…«always-proceed» is said as «Allow all», in the warning colour: the program asks for nothing', all);
+  ok(all.label === 'All allowed' && all.danger === true && gateOf(all.title.includes(' · always-proceed — ')), '…«always-proceed» is said as «All allowed», in the warning colour: the program asks for nothing', all);
   ok(odd.label === 'mode-of-a-later-build' && gateOf(odd.title.includes(' · mode-of-a-later-build — ')) && odd.danger === false, '…a name this page does not know is said by the program\'s own word, never as one of the four', odd);
   ok(none.label === 'Default' && none.raw === 'default' && gateOf(none.title.startsWith('Default (your saved Antigravity mode, else Auto where available) · default — ')), '…named nothing yet: «Default», its title the vendor\'s condition (the release drew the raw word with no sentence)', none);
   ok(picked.label === 'Plan only' && picked.raw === 'plan' && J(picked.active) === J(['plan']), '…a mode PICKED here stands before the named one', picked);
   none.bar.setPermModeNamed('always-proceed'); const later = none.now(); none.bar.setPermModeNamed(''); const cleared = none.now();
-  ok(later.label === 'Allow all' && later.danger === true && cleared.label === 'Default' && cleared.danger === false, 'live (`permission-mode-named`): the name said later is drawn at once, and a start that names none takes it back', { later, cleared });
+  ok(later.label === 'All allowed' && later.danger === true && cleared.label === 'Default' && cleared.danger === false, 'live (`permission-mode-named`): the name said later is drawn at once, and a start that names none takes it back', { later, cleared });
   // A RUN GONE BACK INTO (B-a69b, 主开发 r16880): nobody has read its mode, so the chip names none, until the program says its own or a person picks one here
   const WORDS = 'This window went back into a program that was already running, and nobody has read which permission mode it runs in: it may ask for nothing. Pick a mode to set one. — ';
   ok(TOLD.length > 0, 'setup: the view hands the hub\'s word to the bar at one line of its own');
@@ -297,7 +297,7 @@ async function wentBack(mod, backend, status = {}, meta = { permissionNotKnown: 
     ok(own.face().label === plain && own.face().raw === 'default' && first.label === 'Not known' && first.raw === '' && first.danger === false && gateOf(first.title.startsWith(WORDS)), `${be}, back in a program that ran already: the chip says «Not known», its title that nobody has read the mode and that it may ask for nothing; a start of its own with no mode told says «${plain}», as before`, { own: own.face(), first });
     back.bar.applyStatus({ model: 'm', permissionModes: [] }); const later = back.face(); back.pick(other);
     const picked = back.face(); back.bar.revertPermMode(); const refused = back.face(); back.bar.applyStatus({ permissionMode: freest }); const named = back.face();
-    ok(later.label === 'Not known' && picked.raw === other && refused.label === 'Not known' && named.label === 'Allow all' && named.raw === freest && named.danger === true, `${be}: a status that names no mode leaves it so; a mode picked here is drawn, one the program refused goes back to «Not known», and the mode the program itself says is drawn, «Allow all» in the warning colour`, { later, picked, refused, named });
+    ok(later.label === 'Not known' && picked.raw === other && refused.label === 'Not known' && named.label === 'All allowed' && named.raw === freest && named.danger === true, `${be}: a status that names no mode leaves it so; a mode picked here is drawn, one the program refused goes back to «Not known», and the mode the program itself says is drawn, «All allowed» in the warning colour`, { later, picked, refused, named });
   }
   const agyBack = (await wentBack(mod, 'antigravity', { permissionModeNamed: 'request-review' })).face();
   ok(agyBack.label === 'Request review', 'a program that named its mode at its start is drawn by that name there too', agyBack);

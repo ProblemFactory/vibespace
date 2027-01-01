@@ -24,6 +24,7 @@
 //     real CSS and the real toast; the hub's refusal (send_failed) stubbed: the give-back road called as chat-view's _giveRefusedBack
 //     calls it (ChatInput.refusedSend with THAT send's msgId), the toast's words read from src/lib/chat-view.js's own text. A send,
 //     then words typed since: the refused words come back IN FRONT, a blank line between. PNG refused-send-words-back-en-520.png
+//   ⑧ the row's words of the first look: of what a value is, there while there is room and the first to go; the key that sends, by its name; on a phone the clock is a row behind the «+»
 // PNGs: PHONE_COMPOSER_PNG_DIR (default: the scratch dir; else the kit's --shots folder VS_UI_SHOTS_DIR), named <PHONE_COMPOSER_TAG|after>-390.png, -412.png,
 //   -412-light.png, -390-rec.png, -390-settings.png, -390-sheet.png, -390-shot.png, desk-1100.png
 import fs from 'node:fs';
@@ -364,7 +365,8 @@ console.log('② desk 1100 — the composer + bar untouched (DOM signature pinne
   // signature printed in that log; the day's hosted run at the same tip was red on this leg alone, twice)
   // re-pinned for the hints that can be put away (row B-5e94, lane bl-jobs; 2e686a054277 → f12fa1911aca, by arithmetic: the whole signature that the heavy read 7deb243f6-20261228121712h-box printed, without exactly
   // button.chat-stash-go.chat-stash-away and button.hint-x.chat-stash-x(svg(path)) before the strip's list, both hidden, and button.hint-x.chat-todo-x(svg(path)) behind the open step, hashes to 2e686a054277)
-  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || 'f12fa1911aca';
+  // re-pinned for the words of the row (2026-12-31, row B-5418; f12fa1911aca → 54a34a556009, by arithmetic: the whole signature without the span in the hold button and the span.chat-status-says in the level, and with the lock's svg(rect,path) in the mode, hashes to f12fa1911aca)
+  const DESK_SIG = process.env.PHONE_COMPOSER_DESK_SIG || '54a34a556009';
   ok('desk: the composer + bar DOM signature is the pinned desk one (no + door, no in-field mic, no ⋯)', crypto.createHash('sha1').update(sig).digest('hex').slice(0, 12) === DESK_SIG && !/chat-plus-btn|chat-input-field|chat-status-more/.test(sig), sig);   // stale-pins: kept — a «gone» check: no ⋯ in the desk signature
   // ALSO (lane bl-tests-chrome, .412): a missed pin prints the WHOLE signature, in pieces a log keeps whole (ok() cuts a detail at
   // 700 chars and the signature is ~1650), so the next re-pin is placed by a diff against the last one, not by arithmetic
@@ -513,6 +515,30 @@ console.log('\n⑦ row B-437e\'s follow (主开发 r11168): a refused send with 
   r.close();
   ok(`⑦ 520 en: a send the hub refused by name (send_failed) gives its words back IN FRONT of the words typed since, a blank line between — the box «${String(got.box).replace(/\n/g, '⏎')}»; the toast «${toast.slice(0, 200)}», at rest (opacity ${toastOpacity}); PNG refused-send-words-back-en-520.png`,
     got.id && got.cleared && got.put === 'prefixed' && got.box === SENT + '\n\n' + SINCE && got.sent === SENT && toast.includes(putT || '\u0000') && toast.includes('EPIPE') && toastOpacity === '1', { ...got, toastOpacity });
+}
+
+console.log('⑧ what the row under the box says at the first look (2026-12-31): of what a value is, and which key sends');
+{
+  // the strip in a chat window of each width, in a desk page: with its small words, and with them taken away by hand: no mark may be cut that is whole without them, and the strip is as high as it was
+  const LOOK = `(() => { const b = document.querySelector('.chat-status-bar'), cut = () => [...b.querySelectorAll(':scope > [data-chip] > span')].filter((e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).length, h = () => b.getBoundingClientRect().height, more = () => [...b.querySelectorAll('.chat-status-says')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()); const is = { more: more(), cut: cut(), h: h() }, had = b.className; b.classList.add('chat-status-terse'); const bare = { cut: cut(), h: h() }; b.className = had; b.classList.remove('chat-status-terse'); const all = { cut: cut() }; b.className = had; return { is, bare, all, perm: b.querySelector('[data-chip="perm"]').innerHTML }; })()`;
+  const wideAs = async (p, w) => { await p.ev(`(() => { const f = document.getElementById('frame'); f.classList.add('window'); f.style.position = 'relative'; f.style.width = '${w}px'; return true; })()`); await sleep(160); await p.ev('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))'); return p.ev(LOOK); };
+  for (const lang of ['zh', 'en', 'ja']) {
+    const p = await page(1440, 420, { phone: false, lang }); await p.ev(`(window.__sb.applyStatus({ contextWindow: 200000, lastUsage: { input_tokens: 64000 } }), true)`);
+    const at = []; for (const w of [1440, 960, 700, 520, 420, 380, 340, 300, 420, 1440]) at.push([w, await wideAs(p, w)]);
+    ok(`⑧ ${lang}: at no width is a mark cut, or the strip higher, for the sake of the small words`, at.every(([, x]) => x.is.cut <= x.bare.cut && x.is.h === x.bare.h), at.map(([w, x]) => [w, x.is, x.bare]));
+    const W = { zh: ['推理', '已用'], en: ['Effort', 'used'], ja: ['推論', '使用'] }[lang], full = JSON.stringify(W); ok(`⑧ ${lang}: with room they stand there («${W.join('», «')}»), in the narrowest they do not, and they are back as it widens again`, JSON.stringify(at[0][1].is.more) === full && at[7][1].is.more.length === 0 && JSON.stringify(at[9][1].is.more) === full, at.map(([w, x]) => [w, x.is.more]));
+    if (lang === 'en') ok('⑧ RED (the words stay whatever the room): at some width one more mark is cut', at.some(([, x]) => x.all.cut > x.bare.cut), at.map(([w, x]) => [w, x.all.cut, x.bare.cut]));
+    ok(`⑧ ${lang}: that everything is allowed is said as it stands, in words, with no lock beside them`, at[0][1].perm === `<span class="chat-status-words">${{ zh: '已全部放行', en: 'All allowed', ja: 'すべて許可中' }[lang]}</span>`, at[0][1].perm); p.close();
+  }
+  const d = await page(1100, 760, { phone: false, lang: 'en' }), KEY = `(() => { const e = document.querySelector('.chat-shortcut-hint'); return [e.textContent, e.title]; })()`, keys = {}; keys.plain = await d.ev(KEY);
+  await d.tap('.chat-expand-btn'); keys.tall = await d.ev(KEY); await d.tap('.chat-expand-btn'); keys.again = await d.ev(KEY);
+  await d.ev(`(window.__ci._getEnterSends = () => false, window.__ci._updateSendModes(), true)`); keys.newline = await d.ev(KEY); await d.ev(`(window.__ci._getEnterSends = () => true, window.__ci._updateSendModes(), true)`);
+  await d.ev(`(window.__ci.setQueue([], { queue: true, steer: true, queueOps: true, enterDoor: 'steer' }), window.__ci.showTyping(), true)`); keys.runs = await d.ev(KEY); await d.tap('.chat-expand-btn'); keys.runsTall = await d.ev(KEY); await d.ev(`(window.__ci._isTouch = () => true, window.__ci._updateSendModes(), true)`); keys.touch = await d.ev(KEY); d.close();
+  ok('⑧ under the send button stands the key that sends, by its name: Enter; with Ctrl in the tall box and where the person set Enter to be a new line; while a turn runs the pointer reads what it does then; on a touch screen whose Enter is a new line nothing', JSON.stringify(keys) === JSON.stringify({ plain: ['Enter', 'Enter sends'], tall: ['Ctrl+Enter', 'Ctrl+Enter sends'], again: ['Enter', 'Enter sends'], newline: ['Ctrl+Enter', 'Ctrl+Enter sends'], runs: ['Enter', 'Enter sends now·Alt+Enter queues until the turn ends'], runsTall: ['Ctrl+Enter', 'Ctrl+Enter sends now·Alt+Enter queues until the turn ends'], touch: ['', ''] }), keys);
+  const t = await page(390, 844, { phone: true }); await t.ev(`(window.__ci.setQueue([], { queue: true, steer: true, queueOps: true, enterDoor: 'steer' }), window.__held = 0, window.__ci._onHoldChord = () => { window.__held++; }, true)`);
+  const clock = await t.ev(`document.querySelector('.chat-hold-btn').getClientRects().length`); await t.tap('#frame .chat-plus-btn'); const rows8 = await t.ev(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent.trim())`); await t.shot(`${TAG}-390-sheet-hold.png`, 420);
+  await t.ev(`(document.querySelector('.chat-plus-sheet .context-menu-item:last-child').click(), true)`); const held = await t.ev('window.__held'); t.close();
+  ok('⑧ 390: no lone clock beside the box: to send as the turn is over is the last row behind the «+», in words, and it does that', clock === 0 && JSON.stringify(rows8) === JSON.stringify(['拍照', '照片', '文件', '文件夹', '等这一轮结束再发']) && held === 1, { clock, rows8, held });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
