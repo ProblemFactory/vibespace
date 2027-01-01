@@ -6870,7 +6870,7 @@ await section(async () => {
   // lands, so a reader (the owner's tray, a peer, the disk) never sees a credential in the clear. Pinned: the belt forks
   // no scrubber, its callers are a CLOSED set (a new or dropped one is RED — classify the writer), and the detached job
   // wrapper carries the shape half. (WHICH module owns each store file is test-record-clear-census §A; this is the masking.)
-  console.log('§93 the agent-output sink belt (the ten writers mask before text lands)');
+  console.log('§93 the agent-output sink belt (the eleven writers mask before text lands)');
   const belt93 = read('src/agent-output-belt.js');
   ok(gateOf(/require\('\.\/secret-shapes\.js'\)/.test(belt93)) && !/function\s+redactSecrets|function\s+maskText\b/.test(belt93),
     '§93 the belt chains the existing scrubbers (secret-shapes + the guarded vault-run require) and forks neither');
