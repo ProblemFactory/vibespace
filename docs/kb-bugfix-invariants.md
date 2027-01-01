@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2026-12-31) THE PERSON ASKED THE LEAD AND SAW NO ANSWER (row B-c171): a group's message that came along with the question, or a picture's line, passed for the next turn. 不变量 = a card nobody typed ends the person's turn only where it began one ⇒ kb-file-structure «ONLY WHERE IT BEGAN ONE»
 - (2026-12-31) AFTER A START OF THE HUB A RUNNING CODEX TURN WAS TAKEN FOR IDLE: a message that was to stop it waited behind it. 不变量 = not known is not idle; a turn is asked by its name in the wrapper's file, never by a flag ⇒ kb-file-structure «NOT KNOWN IS NOT IDLE»
 - (2026-12-31) WORDS TYPED IN A CHAT JUST AS IT WAS CLEARED ELSEWHERE WENT INTO THE NEW CONVERSATION (row B-f5dc). 不变量 = a message says which conversation its page shows; one meant for what this window has let go comes back to its writer ⇒ kb-file-structure «COME BEHIND IT»
 - (2026-12-29) AN AGENT SAW NOTHING OF A PROGRAM BEFORE A PERSON HAD LOOKED AT IT, and one picture took 0.7 s. 不变量 = what a viewer's coming does to a window, the holder's verb does too; a click is not «done» where the window does not reach ⇒ «BEFORE ANYBODY HAD LOOKED»

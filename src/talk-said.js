@@ -7,7 +7,7 @@
 // one that the turn ended before is run as a turn of its own, and there the list has no card for its beginning: the first card of the program's says so (`turnStart`), and the words that nothing answered yet begin it.
 // WHY A TURN ENDED, where it failed or ran into a limit (`failed`), stands under its last words in the program's own: what it had said on the way is no answer by itself.
 // Everything else that a turn says last, where nobody asked for it, is told, not answered (`mine` false): the page folds it. A command, a tool, a thought, a message between agents, a notice is no part of it in any form: of what was done only the number of steps stays, and the card at which the whole of it begins.
-const { typedOn, endOf, endsBy, saysOn, textOf, HOOK_RE } = require('./private-room.js');
+const { typedOn, endOf, rowHow, saysOn, textOf } = require('./private-room.js');
 const { QUEUE_CHIPS } = require('./queue-chips.js');
 
 /** what became of a held word that no turn has taken: these stand by themselves; one that was sent again or taken off the page stands nowhere */
@@ -16,7 +16,7 @@ const TURNS_KEPT = 400;   // so many turns a running fold keeps, the newest: a t
 /** a card whose words say nothing to anybody (a program that is told something and has nothing to answer writes this line itself) */
 const EMPTY_RE = /^\s*(?:No response requested\.?|\(no content\))\s*$/i;
 
-/** `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) · `from`: from which card on every turn of the list is in it · `keep`: how many turns it keeps */
+/** `fresh`: nothing was done yet since the person's last words, so what comes in that moment came into their turn (src/private-room.js turnsOf) · `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) · `from`: from which card on every turn of the list is in it · `keep`: how many turns it keeps */
 const empty = (n = 0, keep = TURNS_KEPT) => ({ turns: [], open: false, shut: false, n, from: n, keep });
 /** the newest turn that runs or ran: a word that waits is none */
 const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
@@ -51,14 +51,14 @@ function take(s, c) {
       const was = last(s), held = st === null && c.turnStart !== true; if (held && was && was.held) goesOn(s);   // (held ones that are handed over together are one turn)
       let t = s.open && was.mine && (rides || (held && was.held)) ? was : null; if (!t) { ends(s, at); t = begins(s, turnOf(c, at, true, s.n - 1)); if (held) t.held = true; if (rides) t.into = true; }   // (…what was done and told in it before that word is no part of the answer, and stands as what was told)
       if (t.said) { t.was = t.said; (t.mid = t.mid || []).push(t.said); t.said = null; }   // (words that came before it do not answer it: they stay in sight while the turn runs, and give way to its last words; where nothing follows they are the turn's last all the same)
-      t.typed.push({ at, card: c.id || null, idx: s.n - 1, ...(rides && c.midTurn === true && st === undefined ? { rode: true } : {}), ...typed, ...quoteOf(typed) }); t.seen = at; s.shut = false; return true;
+      t.typed.push({ at, card: c.id || null, idx: s.n - 1, ...(rides && c.midTurn === true && st === undefined ? { rode: true } : {}), ...typed, ...quoteOf(typed) }); t.seen = at; s.shut = false; s.fresh = true; return true;
     }
-    const how = endOf(c); if (how === 'no') return goesOn(s); if (how === 'words') { if (s.open && last(s).said) s.shut = true; return false; }
+    const how = endOf(c); if (how === 'rode') return false; if (how === 'no') return goesOn(s); if (how === 'words') { if (s.open && last(s).said) s.shut = true; return false; }
     if (how === 'stopped') { const was = s.open; ends(s, at, true); return was; }
-    if (s.open && rides) return false; ends(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
+    if (s.open && (rides || s.fresh)) return false; ends(s, at); const t = begins(s, turnOf(c, at, false, s.n - 1)), by = beganBy(c); if (by) t.by = by; return true;
   }
   if (c.role === 'system') { const f = failedOn(c); if (f) return fails(s, f); const b = Array.isArray(c.content) ? c.content[0] : null, t = s.open ? last(s) : null; if (!b || b.type !== 'artifact' || b.kind === 'code' || !t || !t.mine) return false; t.hands = [...(t.hands || []).filter((x) => x.key !== b.key), handOf(b)]; return true; }
-  if (c.role !== 'assistant' && c.role !== 'tool') return false;
+  if (c.role !== 'assistant' && c.role !== 'tool') return false; s.fresh = false;
   if (c.turnStart === true) { const was = last(s), k = lateIn(was); if (was && was.held) goesOn(s); else if (k >= 0) parts(s, was, k, at); else ends(s, at); }   // (`held`: the word that waited stands in front of it, and this is its turn)
   const t = s.open ? last(s) : begins(s, turnOf(c, at, false, s.n - 1)); t.seen = Math.max(t.seen, at); delete t.held; delete t.failed;   // (…the program tried again, and goes on)
   if (c.role === 'tool') { t.steps++; t.tool = { name: c.toolName || '', card: c.id || null, at, done: isDone(c) }; answered(t, c); return true; }
@@ -69,7 +69,7 @@ const ENDED = new Set(['error', 'failed', 'refused', 'max-tokens', 'max-requests
 function failedOn(c) { const b = Array.isArray(c.content) ? c.content[0] : null, row = b && b.type === 'system_info' ? b.row : null; return row && ENDED.has(row.code) ? { at: Number(c.ts), card: c.id || null, text: String(b.text || '').slice(0, WHY_MAX), row } : null; }
 /** …laid on the turn above it, which is where the chat's own list has it. Claude says a limit as its last words too: once is enough */
 const saysIt = (f, said) => !!said && !!said.text && f.text.endsWith(said.text);
-function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.said)) return false; t.failed = f; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
+function fails(s, f) { const t = last(s); if (!t || t.stopped || saysIt(f, t.said)) return false; t.failed = f; s.fresh = false; if (s.open) t.seen = Math.max(t.seen, f.at); return true; }
 /** …AND OF A TURN THAT IS READ OUT OF A FILE: the last `cards` before its end, and the words it `said` last → the same | null. Such a row behind which nothing was done any more */
 function whyIn(cards, said) { for (let i = (cards || []).length - 1; i >= 0; i--) { const c = cards[i], f = c && c.role === 'system' && !c.rewound ? failedOn(c) : null; if (f) return saysIt(f, said) ? null : { ...f, card: null }; if (c && (c.role === 'assistant' || c.role === 'tool' || c.status === 'interrupted')) return null; } return null; }
 /** …a file, a picture, a page: what a press on it needs (src/artifacts.js) */
@@ -112,7 +112,7 @@ function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
 /** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {}. ONE WAY TO READ A LINE: with «> ?» in front of «.*» the space belonged to either, and a paste of thirty quoted lines with no empty line behind them was tried a thousand million ways, on the hub */
 function quoteOf({ text, quote }) { const m = !quote && /^((?:>.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
 /** DOES A TURN OF ITS OWN BEGIN WITH THIS CARD, whatever ran before it? There a list may be taken up, and every turn from it on is whole. In doubt it does not: one further back is as good */
-function beginsOn(c) { return !!c && c.role === 'user' && !c.rewound && !!c.content && !isResult(c) && Number.isFinite(Number(c.ts)) && c.queueState === undefined && c.midTurn !== true && c.turnStart !== false && (!!typedOn(c) || !['no', 'words', 'stopped'].includes(endOf(c))); }
+function beginsOn(c) { return !!c && c.role === 'user' && !c.rewound && !!c.content && !isResult(c) && Number.isFinite(Number(c.ts)) && c.queueState === undefined && c.midTurn !== true && c.turnStart !== false && (!!typedOn(c) || !['no', 'rode', 'words', 'stopped'].includes(endOf(c))); }
 /** …the place of the nearest such card at or before `i` (none: the list's beginning), and of the nearest at or behind it (none: its end) */
 function startOf(cards, i) { for (; i > 0; i--) if (beginsOn(cards[i])) return i; return 0; }
 function nextOf(cards, i) { while (i < cards.length && !beginsOn(cards[i])) i++; return i; }
@@ -125,7 +125,7 @@ function turnsIn(rows, { total, since = 0, before = Infinity } = {}) {
   const out = []; let open = null; const end = (r, how) => { if (open) { open.ends.push(r ? r.line : total); open.until = r ? Number(r.ts) || open.at : Infinity; if (how) open.stopped = true; } open = null; };
   const begin = (r, mine) => out.push(open = { line: r.line, at: Number(r.ts) || 0, mine, typed: mine ? [r.line] : [], until: Infinity, ends: [] });
   for (const r of rows || []) {
-    const how = r.note || (r.other === 'notification' && HOOK_RE.test(r.preview || '')) ? 'words' : r.isCompact ? 'no' : r.other ? endsBy(r.other) : 'typed';
+    const how = rowHow(r);
     if (how === 'typed') { if (open && open.mine && r.mid) { open.typed.push(r.line); open.ends = []; } else { end(r); begin(r, true); } }
     else if (how === 'words') { if (open) open.ends.push(r.line); } else if (how === 'stopped') end(r, true); else if (how !== 'no' && !(open && r.mid)) { end(r); begin(r, false); }
   }
