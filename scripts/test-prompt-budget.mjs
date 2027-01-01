@@ -166,5 +166,10 @@ const extra = 500 + '<vibespace-reminder></vibespace-reminder>'.length, rem = c.
 ok(three.bytes <= 6500 && !/truncated —/.test(three.text) && verdictOf([p90.bytes + rem.one, burst.bytes + rem.one, three.bytes + rem.multi].every((b) => b + extra + 4 <= AR.INLINE_CAP - ROOM_MIN)),
   `three groups bursting ${three.bytes} B ≤ 6 500 B, uncut; each shape + the per-turn reminder + a 500 B extra leaves ≥ ${ROOM_MIN} B under ${AR.INLINE_CAP} B (${[p90.bytes + rem.one, burst.bytes + rem.one, three.bytes + rem.multi].map((b) => b + extra + 4).join(' / ')} B)`);
 
+// row B-5418: ⑧ what still waits for whoever leads a team, listed anew at each of its turns
+const TQ = require(path.join(REPO, 'src/team-question.js')), asks = Array.from({ length: 12 }, (_, i) => ({ id: `ut-${String(i).padStart(10, '0')}`, name: '价格表和图片'.repeat(5), text: '新的价格表还是旧的，哪一份算数？'.repeat(12).slice(0, 160), at: i, urgent: i === 11 })), whole = B(TQ.stillWaits(asks, 7e6)), line = B(TQ.stillWaits(asks, 7e6, { short: true }));
+ok(whole <= TQ.LIST_BYTES && TQ.LIST_BYTES <= 1500 && B(TQ.stillWaits([], 7e6)) === 0 && verdictOf([p90.bytes, burst.bytes].every((b) => b + rem.one + extra + whole + 6 <= AR.INLINE_CAP - ROOM_MIN)) && three.bytes + rem.multi + extra + line + 6 <= AR.INLINE_CAP,
+  `the questions that wait for a lead, twelve long ones in Chinese: ${whole} B ≤ 1 500 B, 0 B for none; beside one group's busiest update, the reminder and an extra ≥ ${ROOM_MIN} B are left; beside three such groups its one line (${line} B) still fits`);
+
 console.log(fail ? `\nFAILED (${pass} passed, ${fail} failed)` : `\nALL PASS (${pass})`);
 process.exit(fail ? 1 : 0);

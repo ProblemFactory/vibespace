@@ -626,7 +626,7 @@ syncStores.stage = new SyncStore('stage', path.join(__dirname, 'data', 'stage-sy
 
 setupPersistence({ dataDir: path.join(__dirname, 'data'), idChanges, wss, WS_OPEN, getSyncStore, activeSessions, auth, getExitProxy: () => { try { return exitProxy; } catch { return null; } } /* lane grants-unify: a machine's exit lists ride the config bundle as grant rows */,
   getHosts: () => hosts, getMounts: () => mounts, getTasks: () => tasks,
-  getAccounts: () => accounts, getUsageHistory: () => usageHistory, onUserStateWrite: (st) => { try { channelsWiring.groups.noteUserState(); } catch {} try { tasks.noteArchived(st && st.archivedSessions); } catch {} try { connections.noteArchived(st && st.archivedSessions); } catch {} }, // lane pair-group-fate: the sidebar archive (THE user-state write) ends that conversation's group waits; lane task-group-fanout: …and leaves every group's members (sessions[])
+  getAccounts: () => accounts, getUsageHistory: () => usageHistory, onUserStateWrite: (st) => { try { channelsWiring.groups.noteUserState(); } catch {} try { tasks.noteArchived(st && st.archivedSessions); } catch {} try { connections.noteArchived(st && st.archivedSessions); } catch {} try { require('./src/server/team-questions.js').current().sweep(); } catch {} }, // lane pair-group-fate: the sidebar archive (THE user-state write) ends that conversation's group waits; lane task-group-fanout: …and leaves every group's members (sessions[])
   // React server-side to the Integration master switch: register/strip the
   // CLI-config hook entries the moment the setting flips (the only settings
   // key with a server-side side effect — everything else reads lazily).

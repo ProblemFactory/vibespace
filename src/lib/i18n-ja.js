@@ -21513,6 +21513,8 @@ export default {
   "“{name}” passed it on: {said}": "“{name}”が回してきました：{said}",
   "“{name}” passed it on": "“{name}”が回してきました",
   "answered by “{name}”": "“{name}”が回答",
+  "taken back by “{name}”": "“{name}”が取り下げ",
+  "closed as you archived “{member}” · {time}": "“{member}”をアーカイブしたときに一緒に終了 · {time}",
   "closed by “{name}” together with “{member}” · {time}": "“{name}”が“{member}”をアーカイブしたときに一緒に終了 · {time}",
   "answered by the lead of its team": "チームのリーダーが回答",
   "closed by the lead of its team, unanswered": "チームのリーダーが回答せずに終了",

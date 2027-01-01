@@ -1681,6 +1681,19 @@ try {
     await Dw.off();
     await clearTray();
     check('after the REDs: the real bundle back', verdictOf(await boot()));
+    // row B-5418: a question that went on to the person closes under their hand (its lead answered after all, its member took it back or was put away). All of these are one thing to the page: the item is over, and somebody else ended it
+    console.log('㉓ a question closes while its answer is being typed: the words stay where they are, and still go out');
+    for (const where of ['tray', 'window']) {
+      const q = await fileItem(token, { text: `Which price list holds, ${where}?`, urgency: 'urgent' }), id = q.item.id, box = where === 'tray' ? `${rowSel(id)} .ut-reply textarea` : `.iw-item[data-id=${S(id)}] .iw-reply-input`, words = `The new one, from the ${where}`;
+      if (where === 'tray') { await openTray(); await rowReady(id); await click(`${rowSel(id)} .ut-reply-btn`); } else await evalJs(`app.openInbox({ itemId: ${S(id)} }); true`);
+      await waitFor(`!!document.querySelector(${S(box)})`, 6000); await evalJs(`(window.__ta23 = document.querySelector(${S(box)})).focus(); true`); await cdp('Input.insertText', { text: words });
+      const r = await fetch(`http://127.0.0.1:${PORT}/api/agent/user-todo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ resolve: id }) }), over = where === 'tray' ? `document.querySelector(${S(rowSel(id))})?.classList.contains('ut-item-resolved')` : `document.querySelector(${S(`.iw-item[data-id=${S(id)}]`)})?.classList.contains('iw-item-resolved')`;
+      check(`(${where}: the one that asked takes it back, and the page shows it as over)`, r.ok && gateOf(await waitFor(over, 6000)));
+      const kept = await evalJs(`(() => { const ta = document.querySelector(${S(box)}); return { same: ta === window.__ta23, value: ta && ta.value, focused: document.activeElement === ta }; })()`);
+      check(`${where}: the half-written answer stands in the same box, and the hand is still in it`, gateOf(kept.same) && gateOf(kept.focused) && kept.value === words, kept);
+      const n = stdinFrames().length; await evalJs(`window.__ta23.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); true`); await waitFrames(n + 1, 6000); const f = stdinFrames()[n] || '';
+      check(`${where}: sent all the same, it reaches the conversation as the answer to that question`, f.includes(`#${id}`) && f.split('\n\n').pop() === words, f.slice(0, 300));
+    }
   }
 
   try { liveWs.send(JSON.stringify({ type: 'kill', sessionId: sid })); await sleep(500); liveWs.close(); } catch {}

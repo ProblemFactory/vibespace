@@ -58,6 +58,7 @@ const { toAgentText: agentText } = require('./peer-text.js');
 const { hooksLateStale } = require('./hooks-late.js'); // lane hooks-create: a late-hooks note queued for another process of the conversation is dropped unread (PURE)
 const MATERIAL = require('./team-material.js'); // PURE (row B-5418): what a member is told of its team's material by itself
 const SEEN = require('./seen-marks.js'); // PURE (B-86d3, lane hook-seen-marks): the hook injection's seen marks, persisted when an injection is SENT
+const TEAM_ASKS = require('./server/team-questions.js');   // row B-5418: what waits for whoever leads a team
 const { ANEW: TOLD_ANEW } = require('./team-told.js'); // row B-5418: the mark of a place in a team that was told and is forgotten
 const TC = require('./turn-carry.js'); // lane report-mark-on-ack: every hook-route mark moves when the turn CARRIED the answer (stage → the caller's confirm)
 // r4 (acceptance r3, item 2b): no failure inside the carry empties or fails a hook answer — open's own throw falls back to the legacy answer
@@ -1205,6 +1206,9 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
         else if (room < 400) console.log(`[groups] ${key}: the next-turn group reports wait for the next prompt — ${room} B left under the inline cap`);
       }
     } catch (e) { rep = null; console.warn('[groups] next-turn report skipped:', e && e.message); }
+    // row B-5418: THE QUESTIONS OF ITS MEMBERS THAT STILL WAIT FOR WHOEVER LEADS, listed anew at each turn that begins anyway: the person's, a machine's, and a peer ask (most turns of a lead are those). It wakes nobody, and nothing is staged, marked or kept for it: what has
+    // an answer is simply gone from the next one. What this turn's report brings already is not said twice. Whole, or its one line, or not this time (`vibespace-team show` has them); nothing waits: not one byte
+    let teamAsks = ''; try { const say = (o) => TEAM_ASKS.current().waiting(key, { beside: (rep && rep.text) || '', ...o }); teamAsks = say(); if (teamAsks && !fits(teamAsks)) teamAsks = say({ short: true }); if (teamAsks && !fits(teamAsks)) teamAsks = ''; if (teamAsks) tailHeld += B(teamAsks) + 2; } catch (e) { teamAsks = ''; console.warn(`[inject] ${id}: what waits for it as a lead was not listed (${(e && (e.code || e.name)) || 'an error'})`); }
     const owedLists = [];   // 主开发 r18286: the lists that were owed and are told in this text (keepCut)
     if (injectGroups.length) {
       s._groupSeenAt = s._groupSeenAt || {};
@@ -1527,6 +1531,7 @@ app.get('/api/agent/prompt-context', function promptContextRoute(req, res) { inT
       if (body) outParts.push(`<vibespace-reminder>${body}</vibespace-reminder>`);
     }
     if (heldLine) outParts.unshift(heldLine);   // THE STORE HELD UNREAD: the same one line at every prompt while held — before the report's fit test (it counts it)
+    if (teamAsks) outParts.push(teamAsks);   // row B-5418, decided above (the report's fit test counts it)
     // NEXT-TURN GROUP REPORTS (design-communication-panel §22 D2): every agent
     // group this conversation is in that has news since its last report
     // yields ONE report — on the next turn of ANY origin (lane stash-any-turn,

@@ -168,6 +168,10 @@ vibespace-team pass ut-3f9a1c2b7d "I would say yes: it is the last thing before 
 ```
 
 - A question comes to you as a message of that member, with its number. `show` lists all that are open.
+- **Until you answer, each of your turns begins with what still waits:** who asks, for how long, and the first words. It costs no turn and
+  wakes nobody. Answer first, then go on with your work.
+- **Two hours after you were told, a question without an answer goes to the user**, who reads that you have not answered it. Half an hour
+  without any turn of yours does the same. `answer` still works then: what the user has of it is closed, and says who answered.
 - `answer` closes it and wakes the member: one billed turn. `--no-wake`: it reads it at its next turn, where it works on anyway.
 - `pass` puts it before the person, with the member's name, yours, and your line. The person's answer goes straight to the
   member, and you are told of it at your next turn.
@@ -188,7 +192,8 @@ For a member:
 
 **What goes to the person all the same**, for nobody else can answer it: a permission of your program, a secret, a sign-in, taking over a
 browser, `vibespace-ask --grant` and `--propose`. And each question while nobody leads, while the lead does not run or stands at its usage limit,
-where it is urgent and the lead runs in a terminal, and where the lead has had no turn for half an hour. It stays with the person then.
+where it is urgent and the lead runs in a terminal, where the lead has had no turn for half an hour, and where it has had the question for two
+hours without an answer. It stays with the person then, until somebody answers it or you take it back.
 
 ## Talking to the person
 

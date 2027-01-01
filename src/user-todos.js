@@ -980,8 +980,7 @@ class UserTodoManager {
       .sort((a, b) => (b.resolvedAt || 0) - (a.resolvedAt || 0))
       .filter((i, k) => k < RESOLVED_TAIL || (now - (i.resolvedAt || 0)) < RESOLVED_RECENT_MS)
       .slice(0, RESOLVED_SNAPSHOT_MAX).map(rowOf);
-    const endedThere = (i) => TQ.withLead(i) && i.resolvedBy !== TQ.WITH_MEMBER, resolved = tailOf((i) => !endedThere(i)), overThere = tailOf(endedThere);   // (what was closed unanswered as its member was put away the person may read, wherever it lay)
-    if (overThere.length) withLead.resolvedWithLead = overThere.map(previewOf);   // row B-5418: …and the ones that ended there: the person never had them, so they are no «Recently resolved» of theirs
+    const resolved = tailOf((i) => !TQ.withLead(i) || i.resolvedBy === TQ.WITH_MEMBER);   // row B-5418: what ended while it lay with a lead the person never had, so it is no «Recently resolved» of theirs; but what was closed unanswered as its member was put away they may read, wherever it lay
     // a resolved item's detail rides as a PREVIEW (previewOf): the tail is history, and
     // 250 × 8 000 chars per broadcast is not a price every client pays for it
     // lane inbox-decision-group: the LLM plugin's tray sections ride the snapshot ONLY while its switch is on

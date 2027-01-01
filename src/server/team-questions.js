@@ -7,7 +7,9 @@
  *   board    a waiting state with no question beside it is one, of its own words; the question that follows takes its place
  *   answer, pass   whoever leads answers it (the member is woken for that, unless --no-wake), or passes it on to the person, whose reply goes straight to the member
  *   closeWith   a member that whoever leads puts away takes its questions with it: closed unanswered, by that name and with that member. What only the person can answer is over with the program that asked
- *   sweep    what waits is looked at anew at each change of the session list, at a start of VibeSpace, and every half minute while something waits: the lead is gone, stands at its limit, rests for half an hour, or another one leads. It moves a card and starts no turn.
+ *   sweep    what waits is looked at anew at each change of the session list and of the list of archived conversations, at a start of VibeSpace, and every half minute while something waits: the lead is gone, stands at its limit, rests for half an hour, has had it for two
+ *            hours, or another one leads. It moves a card and starts no turn. A question of a member that the person archived is over, wherever it lay
+ *   waiting  the questions that still wait for a conversation that leads, in words for the head of a turn it has anyway (src/agent-routes.js): put together at each, kept nowhere
  *            A lead that is away for a moment (a restart, another account) is not gone: that counts after two minutes (GRACE_MS)
  *   THE PERSON'S ANSWER IS TOLD TO WHOEVER LEADS TOO (`over`), at its next turn: it would lead on without knowing.
  */
@@ -20,6 +22,7 @@ const { turnOf } = require('./turn-facts.js');
 const { sameConversation, conversationOf } = require('../task-membership.js');
 
 const BOARD = 'team-board', FROM_NAME = 'VibeSpace teams', WAITS = Object.freeze(['blocked', 'needs-input']);
+const LONG = Object.freeze(['lead_rests', 'not_answered']);   // (what has lasted long enough by itself: no second look)
 const GRACE_MS = 2 * 60 * 1000, TICK_MS = 30 * 1000, UNTOLD_MS = 60 * 1000;
 const no = (code, why, more = {}) => ({ ok: false, code, why, ...more });
 const errWord = (e) => String((e && (e.code || e.name)) || 'an error');
@@ -88,7 +91,7 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
     const is = todos() && todos().get(id); if (!is || is.status !== 'open' || !TQ.withLead(is)) return { woke: false };   // (answered, or moved on, while it was on its way)
     if (!heard) { log(`${is.lies.team}: whoever leads could not be told of ${id} (${r.code || 'nobody was woken'})`); toPerson(id, 'not_told'); return { woke: false }; }
     if (is.kind === 'notice') { todos().setStatus(id, 'done', 'agent'); return { woke: false }; }   // (nothing is due on it: it is over once it is told)
-    todos().setLies(id, { ...is.lies, told: { at: now(), urgent, mark } }); arm(); return { woke: urgent };
+    todos().setLies(id, { ...is.lies, told: { at: now(), urgent, mark }, first: is.lies.first || now() }); arm(); return { woke: urgent };
   }
   /** a message of `key` to another of the team. An @ in it calls nobody (`plain`) */
   async function go({ key, to, text, wake = false }) { try { return (await send({ from: conversationOf(key), to: conversationOf(to), text, wake, plain: true })) || no('failed', 'no answer'); } catch (e) { return no(errWord(e), 'the message groups gave no answer'); } }
@@ -174,29 +177,38 @@ function create({ tasks, userTodos, statuses, sessions, keyOf, nameOf = () => nu
 
   /** WHAT WAITS, LOOKED AT ANEW */
   function sweep() {
-    const u = todos(), tk = store(); if (!ready || !u || !tk) return; const t = now(), waits = u.itemsWithLead();
-    for (const id of [...odd.keys()]) if (!waits.some((i) => i.id === id)) odd.delete(id);
+    const u = todos(), tk = store(); if (!ready || !u || !tk) return; const t = now(), waits = u.itemsWithLead(), moved = u.idsWhere((i) => i.status === 'open' && i.lies && i.lies.with === 'person').map((id) => u.get(id));
+    for (const id of [...odd.keys()]) if (![...waits, ...moved].some((i) => i.id === id)) odd.delete(id);
+    /** …and one of a member that the person archived: nobody waits for that answer any more, and an old member's question is what the person did not want to find. The record says that it ended with that */
+    const ends = (it) => { odd.delete(it.id); u.closeWithMember([it.id], { by: TQ.BY_USER, member: it.sessionName || nameNow(it.sessionKey) }); log(`${it.lies.team}: ${it.id} is over, for the person put its member away`); };
+    for (const it of moved) { const had = odd.get(it.id); if (putAway(it.sessionKey) !== true) odd.delete(it.id); else if (!had) odd.set(it.id, { why: 'put_away', at: t }); else if (t - had.at >= TICK_MS) ends(it); }   // (half a minute on, however often somebody looks: what was archived by a slip and is back by then keeps its question)
     for (const it of waits) {
       if (busy.has(it.id)) continue; const T = it.lies.team, team = tk.ledOf(T), raw = team ? tk.get(T) : null, lead = team && team.lead;
       const v = TQ.movesOn({ lies: it.lies, team, away: !raw || !!raw.archived, here: (raw && raw.sessions) || [], asker: it.sessionKey, urgency: it.urgency, lead: leadFacts(lead), rests: lead ? restsSince(lead) : null, now: t });
       if (!v) { odd.delete(it.id); if (!it.lies.told && t - it.lies.since > UNTOLD_MS) tell(it.id).catch(() => { }); continue; }   // (a stop of VibeSpace between the filing and the message)
-      if (v.lead) { odd.delete(it.id); u.setLies(it.id, { ...it.lies, lead: v.lead, since: t, told: null }); log(`${T}: ${it.id} goes to whoever leads now`); tell(it.id).catch(() => { }); continue; }
-      const had = odd.get(it.id); if (v.why !== 'lead_rests' && (!had || had.why !== v.why)) { odd.set(it.id, { why: v.why, at: t }); continue; }
-      if (v.why === 'left_team' && putAway(it.sessionKey) === true) { odd.delete(it.id); u.resolveAnswered([it.id], 'ask-over'); log(`${T}: ${it.id} is over, for the person put its member away`); continue; }   // (nobody waits for that answer any more, and an old member's question is what the person did not want to find)
-      if (v.why === 'lead_rests' || t - had.at >= GRACE_MS) { odd.delete(it.id); toPerson(it.id, v.why); }
+      if (v.lead) { odd.delete(it.id); u.setLies(it.id, { ...it.lies, lead: v.lead, since: t, told: null, first: TQ.askedSince(it.lies) }); log(`${T}: ${it.id} goes to whoever leads now`); tell(it.id).catch(() => { }); continue; }
+      const had = odd.get(it.id); if (!LONG.includes(v.why) && (!had || had.why !== v.why)) { odd.set(it.id, { why: v.why, at: t }); continue; }
+      if (v.why === 'left_team' && putAway(it.sessionKey) === true) { if (t - had.at >= TICK_MS) ends(it); continue; }
+      if (LONG.includes(v.why) || t - had.at >= GRACE_MS) { odd.delete(it.id); toPerson(it.id, v.why); }
     }
     arm();
   }
-  function arm() { const u = todos(); if (timer || !ready || !u || !u.itemsWithLead().length) return; timer = setTimeout(() => { timer = null; sweep(); }, TICK_MS); timer.unref?.(); }
+  function arm() { const u = todos(); if (timer || !ready || !u || !(odd.size || u.itemsWithLead().length)) return; timer = setTimeout(() => { timer = null; sweep(); }, TICK_MS); timer.unref?.(); }
   const stop = () => { clearTimeout(timer); timer = null; };
+  /** WHAT STILL WAITS FOR THE CONVERSATION `key`, where it leads, in words, or ''. Not what `beside` has already, the messages that ride the same turn, and not one that is only just being told. `short`: its one line, where there is no room for more */
+  function waiting(key, { beside = '', short = false } = {}) {
+    const u = todos(), tk = own(key) ? store() : null; if (!u || !tk) return ''; const t = now(), leads = (T) => { const l = tk.ledOf(T); return !!l && !!l.lead && sameConversation(l.lead, key); };
+    const its = u.itemsWithLead().filter((i) => i.kind !== 'notice' && !busy.has(i.id) && leads(i.lies.team) && t - TQ.askedSince(i.lies) >= UNTOLD_MS && !beside.includes(i.id));
+    return TQ.stillWaits(its.map((i) => ({ id: i.id, name: line(nameNow(i.sessionKey), 60), text: line(i.text, 160), at: TQ.askedSince(i.lies), urgent: TQ.isUrgent(i.urgency) })), t, { short });
+  }
   Promise.resolve(begun()).then(() => { ready = true; from = now(); const u = userTodos(); if (u && u.isHeldUnread?.()) u.whenRead(sweep, 'the questions that lie with a lead'); else sweep(); }, () => { ready = true; });
   userTodos()?.onStatus?.(over);
 
-  return { put, asked, board, answer, pass, open, closeWith, written, sweep, stop };
+  return { put, asked, board, answer, pass, open, closeWith, written, waiting, sweep, stop };
 }
 
 /** what the two doors ask where nothing is wired (a suite, a hub that starts): every question is the person's, as ever */
-const NONE = Object.freeze({ put: () => null, asked: async (item) => ({ woke: false, item }), board: async () => null, open: () => null, closeWith: () => ({ changed: [], decisions: [], questions: [], cards: [] }), written: async () => ({}), sweep: () => { } });
+const NONE = Object.freeze({ put: () => null, asked: async (item) => ({ woke: false, item }), board: async () => null, open: () => null, closeWith: () => ({ changed: [], decisions: [], questions: [], cards: [] }), written: async () => ({}), waiting: () => '', sweep: () => { } });
 let installed = NONE;
 const install = (one) => { installed = one || NONE; return installed; };
 const current = () => installed;

@@ -21514,6 +21514,8 @@ export default {
   "“{name}” passed it on: {said}": "“{name}”转来的：{said}",
   "“{name}” passed it on": "“{name}”转来的",
   "answered by “{name}”": "由“{name}”回答",
+  "taken back by “{name}”": "“{name}”自己撤回",
+  "closed as you archived “{member}” · {time}": "你归档“{member}”时一起关掉 · {time}",
   "closed by “{name}” together with “{member}” · {time}": "“{name}”归档“{member}”时一起关掉 · {time}",
   "answered by the lead of its team": "由它的组长回答",
   "closed by the lead of its team, unanswered": "它的组长关掉了，没有回答",

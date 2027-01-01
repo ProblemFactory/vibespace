@@ -123,12 +123,12 @@ function resolvedByTextOf(by, t, item = null) {
   const pkEnd = item && item.resolvedFact && item.resolvedFact.endedBy === 'later-answer' ? Number(item.resolvedFact.endedAt) : 0;
   if (item && item.resolvedFact && item.resolvedFact.endedBy === 'went-on') return t('allowed once · not used before its window went on with another conversation');   // row B-8656: an «Allow once» of a conversation that was left in its window
   if (pkEnd > 0) { const d = new Date(pkEnd); return t('allowed once · withdrawn by your later answer at {time}', { time: stampAt(d.getTime(), { words: true }) }); }
-  if (by === 'agent') return t('by the agent');
+  if (by === 'agent') return item && item.lies && item.sessionName ? t('taken back by “{name}”', { name: item.sessionName }) : t('by the agent');   // row B-5418: a member's question says which one
   if (by === 'system') return t('automatically');
   if (by === 'expired') return item && isDecisionRow(item) ? t('expired · the agent can ask again') : t('expired'); // r3: a wake ask's END (its lifetime) — the card's words
   if (by === 'reply') return t('by your reply');
   if (by === 'lead') return t('answered by “{name}”', { name: (item && item.leadAnswer && item.leadAnswer.name) || t('Lead') });   // row B-5418: a member's question, by whoever leads its team
-  if (by === 'with-member') { const f = (item && item.resolvedFact) || {}, at = { name: f.name || t('Lead'), member: f.member || (item && item.sessionName) || '', time: item && item.resolvedAt ? stampAt(item.resolvedAt, { words: true }) : '' }; return t('closed by “{name}” together with “{member}” · {time}', at); }   // …and one that went with its member as that one was put away (src/team-question.js closedWith)
+  if (by === 'with-member') { const f = (item && item.resolvedFact) || {}, at = { name: f.name || t('Lead'), member: f.member || (item && item.sessionName) || '', time: item && item.resolvedAt ? stampAt(item.resolvedAt, { words: true }) : '' }; return f.by === 'user' ? t('closed as you archived “{member}” · {time}', at) : t('closed by “{name}” together with “{member}” · {time}', at); }   // …and one that went with its member as that one was put away (src/team-question.js closedWith)
   if (by === 'handed-back') return t('handed back'); // lane browser-takeover-queue: a takeover request answered by the handback
   // lane-pairing ⑥: an exit's "ask me each time" item is resolved BY its outcome
   if (by === 'allowed' && item && item.resolvedFact && item.resolvedFact.late === true) return t('let through once · waiting for it to run again'); // r8: a late Allow without the person mark

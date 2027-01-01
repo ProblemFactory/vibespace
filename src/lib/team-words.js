@@ -57,7 +57,7 @@ const NO = {
 const WHY_YOURS = {
   passed: (l) => (l.passed && l.passed.note ? t('“{name}” passed it on: {said}', { name: l.passed.name, said: l.passed.note }) : t('“{name}” passed it on', { name: (l.passed && l.passed.name) || t('Lead') })),
   nobody_leads: () => t('Nobody leads its team now'), lead_stopped: () => t('Its lead is stopped'), lead_at_limit: () => t('The account of its lead is at its limit'), lead_in_terminal: () => t('Its lead runs in a terminal'),
-  lead_rests: () => t('Its lead has not answered'), not_told: () => t('Its lead could not be told'), left_team: () => t('It is of that team no more'),
+  lead_rests: () => t('Its lead has not answered'), not_answered: () => t('Its lead has not answered'), not_told: () => t('Its lead could not be told'), left_team: () => t('It is of that team no more'),
 };
 export const whyYours = (l) => (l && l.with === 'person' && Object.hasOwn(WHY_YOURS, l.why) ? WHY_YOURS[l.why](l) : '');
 /** does this page have words of its own for that code */
