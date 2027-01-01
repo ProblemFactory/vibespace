@@ -21753,6 +21753,7 @@ export default {
   "{n} on hold, passed over: they read it with their next turn": "{n} 个暂停着，跳过了：下一轮才读到",
   "On hold in a team, and told once that ends: {n}.": "在小组里暂停着、等暂停结束才告诉的：{n} 个。",
   "on hold in its team: a message to it ends that": "在小组里暂停着：给它发消息就会解除",
+  "on hold in its team until {time}; a message to it ends that sooner": "在小组里暂停着，到 {time}；给它发消息会提前解除",
   "It is on hold: what goes to everybody does not end that": "它暂停着：发给所有人的话不会解除暂停",
   "Its answer is not loaded here yet": "它的回答还没有读出来",
   "The lead sees this too": "组长也看得到",

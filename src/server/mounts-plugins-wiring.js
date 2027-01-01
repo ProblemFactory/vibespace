@@ -1872,6 +1872,7 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
       // lane chrome-builds-download: the same HEAVY-GATE aid for the build download's own fetch — a RESERVED `.test` name only
       // (a real host is never in the map), its url fetched over plain http on loopback at the url's own port
       ...(testEgressMap.size ? { chromeBuildsResolve: (u) => { try { const x = new URL(u); const ip = testEgressMap.get(x.hostname.toLowerCase()); return ip ? `http://${ip}:${x.port || 80}${x.pathname}${x.search}` : u; } catch { return u; } } } : {}),
+      onHold: (id) => { const x = id && activeSessions.get(id); return !!x && !!require('./member-holds.js').heldNow(x, null); },   // …a sibling that its team put on hold is not woken by a hand-back of the browser it shares
       kept: browserKept, // lane browser-resume (§3.9)
       proxyLogins: browserProxyLogins, // B-8b87: a profile proxy's login — read by the forwarder alone, a use noted
       // lane engine-plugin: THE ENGINE REGISTRY (a manifest plugin with contributes.browserEngine, enabled + trusted + running;

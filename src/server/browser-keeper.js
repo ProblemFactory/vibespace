@@ -344,6 +344,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
   // 主开发 r14958 (B): THE LIVE CONVERSATION carrying a browser key — its session id (the wiring reads the live sessions' own key),
   // or null; the one reader of a lease's holder (holderOf) asks it by the lease's key, a child's by its parent's
   liveSessionOf = () => null,
+  onHold = () => false,   // is the conversation of that session on hold in its team (src/server/member-holds.js)? One press that hands a browser back to several wakes none of those, and ends no hold
   oomEventsPath = null, // B-346d's recorder (d): the hub unit's cgroup memory.events (default: read off /proc/self/cgroup; a stand-in file in the fast gate)
   stderrPipeProbe = null, // lane browser-stderr-pipe: the /proc facts of a hung Chrome (default BE.probeStderrPipe; a fixture in the fast gate)
   tailnet = null, // lane tailnet-names: the tailnet door ({launch, missFor} — default the hub's shared one, src/server/tailnet-door.js)
@@ -11232,6 +11233,8 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     }
     return out;
   }
+  /** …one of them that is on hold in its team: what it had running goes to it all the same, as a word that nobody pressed for (the gate keeps it for the hold's end), and it is none of the turns that the control counts */
+  const sibOnHold = (l) => { try { return onHold(holderOf(l) || l.sessionId || null) === true; } catch { return false; } };
   /** r6 A-F9 (money): how many billed turns an EXPLICIT Hand back of this (conversation, browser) would start now — this
    *  conversation + each sibling taken WITH it whose own cycle has something to re-run (PURE `handbackWakes` = the
    *  announcer's own `announceVerdict` per conversation). 0 when nobody drives. */
@@ -11240,7 +11243,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     const k = inputKey(browserKey, profileId);
     const s = inputs.get(k);
     if (!s || s.input !== 'user') return 0;
-    const sibs = profileId && s.takenBy ? siblingsHeldBy(browserKey, profileId, s.takenBy.viewerId).map((x) => ({ browserKey: x.lease.browserKey, rerun: INT.interruptedVerbs(cycles.get(x.key) || null) })) : [];
+    const sibs = profileId && s.takenBy ? siblingsHeldBy(browserKey, profileId, s.takenBy.viewerId).filter((x) => !sibOnHold(x.lease)).map((x) => ({ browserKey: x.lease.browserKey, rerun: INT.interruptedVerbs(cycles.get(x.key) || null) })) : [];
     return T.handbackWakes({ own: true, ownRerun: INT.interruptedVerbs(cycles.get(k) || null), siblings: sibs });
   }
   /**
@@ -11261,7 +11264,7 @@ function create({ tellEnded = null /* row B-1c15: who lost its browser because a
     inputs.set(k, d.state);
     // verify r7: the mirrored event names the primary (`sibling`) — the announcer delivers a sibling's handback only when ITS
     // cycle has something to re-run (a billed wake of an idle agent that was doing nothing is not this click's to spend)
-    if (mirror && profileId && held) for (const sib of siblingsHeldBy(browserKey, profileId, held.viewerId)) handback({ browserKey: sib.lease.browserKey, profileId, viewerId, cause: d.cause, url: '', sessionId: sib.lease.sessionId || null, mirror: false, sibling: browserKey, pressed });
+    if (mirror && profileId && held) for (const sib of siblingsHeldBy(browserKey, profileId, held.viewerId)) handback({ browserKey: sib.lease.browserKey, profileId, viewerId, cause: d.cause, url: '', sessionId: sib.lease.sessionId || null, mirror: false, sibling: browserKey, pressed: sibOnHold(sib.lease) ? null : pressed });
     mirrorLeaseInput(browserKey, profileId, 'agent');
     // the handback CLOSES the cycle: ONE re-run reminder per takeover → handback (the owner's ruling: "交还时提醒它重新运行")
     const closed = INT.closeInterruption(cycles.get(k) || null, { at: d.state.handedBackAt });

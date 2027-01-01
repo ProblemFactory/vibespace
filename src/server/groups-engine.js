@@ -187,6 +187,7 @@ function create({
   leadNow = () => null,   // row B-5418: (team) → the conversation that leads it | null; memberKey: (conversation id) → its session key in its team | null (src/server/team-facts.js)
   memberKey = () => null,
   heldKeys = () => require('./member-holds.js').heldKeys(),   // whoever is on hold in its team now → [session key]
+  endsHold = (cid) => require('./member-holds.js').wrote(null, cid),   // …and the user wrote to that one alone: its hold is over
   speaksFirst = () => null,   // row B-5418: (team, conversation id) → may it speak to the person unasked | null: nobody can say now (src/server/team-facts.js)
   sessionAt = () => null,   // row B-5418: (the id of a live session here) → that session | null: its chat's list and when the person last wrote in it (src/server/room-answers.js)
   savedName = () => null,   // row B-5418: (conversation id) → what the person called that member of a team | null; asked for one that is stopped
@@ -1596,9 +1597,10 @@ function create({
   if (deliver && typeof deliver.registerWakePacer === 'function') deliver.registerWakePacer(Object.assign((sender, e) => pacerFor(e && e.meta ? nowOf(e.meta.gid, sender, e.meta.at) : sender), { held: () => groupsPaused() }));   // B-f276 1c (M2): the pace's own files held ⇒ every paced wake aside (no pace asked, no force)
   /** `consent(n) → true | refusal` — asked of the number of wakes an act
    *  would cause, INSIDE the door, before anything is written. */
-  const consentOf = (consent, n) => {
+  /** `passed`: how many more it would have been, had nobody of them been on hold. A page that heard of no hold (one of the release before, open since) counted them in: what it confirmed is more than it gets, so it goes */
+  const consentOf = (consent, n, passed = 0) => {
     if (typeof consent !== 'function') return null;
-    const v = consent(n);
+    const yes = (v) => v === true || !!(v && v.ok === true); let v = consent(n); if (!yes(v) && passed > 0 && yes(consent(n + passed))) v = true;
     return v === true || (v && v.ok === true) ? null : { ok: false, code: (v && v.code) || 'confirm-wakes', error: (v && v.error) || 'the wakes were not confirmed', wakes: n };
   };
 
@@ -1636,6 +1638,8 @@ function create({
         refused.push({ member: m, name, why: v.why, reason: G.unparkedReason((pace && pace.rule) || 'floor'), refused: 'rate-floor' });
         continue;
       }
+      // THE USER'S OWN WORD TO ONE ON HOLD, AND THE PACE KEEPS IT FOR SOME SECONDS (with no sign-in set their own wakes are paced): the hold ends with the press, as the line under the box said. Sent by a clock it is nobody's press any more, and waited for the hold's own end
+      if (pace !== true && pressedByOwner(rec, pressed) && isHeld(m)) endsHold(m);
       if (pace !== true) {
         const owed = parkPaced(gid, m, rec, v.why, pace);
         const stopped = !owed && pace && pace.rule ? blockedBy(m) : null;
@@ -1923,7 +1927,7 @@ function create({
       if (wakeEveryone) for (const m of named) if (m.member !== from && !mentions.some((x) => x.id === m.member)) mentions.push({ id: m.member, name: m.name });
       mentions = mentions.filter((x) => x.id !== from);
       const taker = from === G.OWNER && !mentions.length ? takerIn(g) : null, said = { kind: 'message', ...(calls ? { urgent: true } : {}), ...(taker ? { for: taker } : {}), ...(told ? { report: true, ...told } : {}) };   // row B-5418: the person named nobody, in a group of a team
-      const asked = { author: { id: from }, mentions, raw: said }, refusal = consentOf(consent, G.wakesPlanned(g, asked, g.members.map((m) => m.member).filter((m) => m !== from && !passesHeld(g, m, asked))));
+      const asked = { author: { id: from }, mentions, raw: said }, others = g.members.map((m) => m.member).filter((m) => m !== from), wakes = G.wakesPlanned(g, asked, others.filter((m) => !passesHeld(g, m, asked))), refusal = consentOf(consent, wakes, G.wakesPlanned(g, asked, others) - wakes);
       // r3: the refusal CARRIES the view the count was made against (live
       // names), so the panel repaints before its next click instead of
       // counting against the names it drew (a renamed member = 409 for ever)

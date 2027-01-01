@@ -253,6 +253,7 @@ function skipWords(s, tIn, { now = Date.now(), clock = isoClock } = {}) {
   const r = s && s.reason ? REFUSED_KEYS[s.reason] : null;
   if (named) why = t('{why} ({reason})', { why, reason: t(named, { member: memberWords(s.member, t) }) });
   else if (r) why = t('{why} ({reason})', { why, reason: t(r) });
+  if (s && s.until && s.why === 'on-hold') return t('on hold in its team until {time}; a message to it ends that sooner', { time: clock(s.until, now) });   // (the one reason that says what ends it: with an hour behind it the two sentences ran into each other)
   return s && s.until ? t('{why} until {time}', { why, time: clock(s.until, now) }) : why;
 }
 /** THE SKIPPED ROWS GROUPED BY REASON (U2 cure: never cut with «and n more» — every row, under its reason with its count):

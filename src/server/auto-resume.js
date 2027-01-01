@@ -960,10 +960,10 @@ function create({ behindHoldMs = BEHIND_HOLD_MS, dataDir, activeSessions, sendTo
   /** The loop breaker's quarantine, READ ONLY (canFire would mint a breaker record for a plan). */
   function quarantinedUntil(id, key, now) { const h = fireHoldOf(id, key, now); return h ? h.until : 0; }
   /** THE OWNER's RULING OF 2026-12-03 (主开发 r8829 (8)): whether a reset mark's try may pick this stopped conversation — one that CAN go on
-   *  `member`: a verb to continue it, not a view, not running, no continue in flight, no breaker hold on that slot (READ ONLY) */
+   *  `member`: a verb to continue it, not a view, not running, no continue in flight, no breaker hold on that slot (READ ONLY), and not on hold in its team: the try goes to the next one in the line, for the press of a mark ends no hold */
   function canTry(id, member = null, now = Date.now()) {
     const s = activeSessions.get(String(id));
-    return !!s && !s.isTmuxView && !!verbFor(s) && !s._isStreaming && !s._arFiring && !fireHoldOf(String(id), member ? String(member) : null, now);
+    return !!s && !s.isTmuxView && !!verbFor(s) && !s._isStreaming && !s._arFiring && !fireHoldOf(String(id), member ? String(member) : null, now) && !onHold(String(id));
   }
   /** …and WHY: a continue onto this slot was just rejected ('quarantined'), or one is on its way ('pending'). */
   function fireHoldOf(id, key, now) {

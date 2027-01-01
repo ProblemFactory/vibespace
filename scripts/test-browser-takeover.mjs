@@ -1530,7 +1530,7 @@ console.log('— ⑨ verify r6: every conversation leased on the taken browser i
   const KEY_S1 = 'bk-00000091', KEY_S2 = 'bk-00000092', KEY_S3 = 'bk-00000093';
   const set9 = { 'browser.takeoverIdleMs': 30000, 'browser.idleTimeoutMs': 600000 };
   const logs9 = [];
-  const k9 = K.create({ dataDir: path.join(ROOT, 'data9'), homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: (k) => set9[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set([KEY_S1, KEY_S2, KEY_S3]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log: (l) => logs9.push(String(l)), warn() { }, error() { } }, now, install: false });
+  const held9 = new Set(); const k9 = K.create({ onHold: (id) => held9.has(id), dataDir: path.join(ROOT, 'data9'), homeDir: HOME, env: () => rtEnv, broadcast: () => { }, serverSetting: (k) => set9[k], serverNotice: null, getTelemetry: () => null, liveKeys: () => new Set([KEY_S1, KEY_S2, KEY_S3]), runtime: F.createBrowserRuntime({ env: rtEnv }), facts: F.createBrowserFacts({ env: rtEnv }), log: { log: (l) => logs9.push(String(l)), warn() { }, error() { } }, now, install: false });
   const ev9 = []; k9.onInput((e) => ev9.push(e));
   const shared = k9.createProfile({ label: 'Shared9' }, { owner: { kind: 'instance', id: null } }); // an owner-shared (cooperative) profile: three conversations may lease it
   await k9.attach({ profileId: shared.id, browserKey: KEY_S1, sessionId: 'sess-91' });
@@ -1585,6 +1585,8 @@ console.log('— ⑨ verify r6: every conversation leased on the taken browser i
   const stale9 = k9.handback({ browserKey: KEY_S1, profileId: shared.id, viewerId: 912, cause: 'explicit', pressed: PRESS, url: 'https://x/one', sessionId: 'sess-91', expectWakes: 1 });
   await sleep(40);
   ok(w9 === 3 && !stale9.ok && stale9.code === 'wake_count_changed' && stale9.wakes === 3 && gateOf([KEY_S1, KEY_S2, KEY_S3, KEY_S4].every((k) => k9.inputStateFor(k, shared.id).input === 'user')) && ev9.length === ev9n && delivered9.length === 0, 'r6 A-F9: handbackWakesFor says 3 (S1 + S2 + S4 — S3 had nothing); a Hand back whose control said 1 is refused wake_count_changed {wakes: 3} — nobody handed back, nothing delivered', JSON.stringify({ w9, stale9 }));
+  // ON HOLD IN ITS TEAM (row B-5418): one press that hands the browser back to several is no word to one of them. It is none of the count
+  held9.add('sess-92'); ok(k9.handbackWakesFor(KEY_S1, shared.id) === 2, 'a sibling that its team put on hold is none of the conversations that a Hand back wakes', String(k9.handbackWakesFor(KEY_S1, shared.id))); held9.clear();
   const hb1 = k9.handback({ browserKey: KEY_S1, profileId: shared.id, viewerId: 912, cause: 'explicit', pressed: PRESS, url: 'https://x/one', sessionId: 'sess-91', expectWakes: w9 });
   await until(() => delivered9.length === 3, 2000);
   ok(gateOf(hb1.ok) && delivered9.length === w9, 'r6 A-F9: the press carrying the count it showed hands back — and the announcer delivered EXACTLY that many billed turns (the count is the announcer\'s own rule)', JSON.stringify({ w9, delivered: delivered9.map((d) => d.cid) }));
