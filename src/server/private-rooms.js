@@ -28,6 +28,7 @@ const { capsOf } = require('../backend-caps.js');
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
 const PIECE = 400;             // cards of a list asked for at a time
+const FOLD_PIECE = 4000;       // cards folded at a time for what stands above a chat's running fold: some ms, and the loop has its turn between two of them
 const PIECES_MAX = 8;          // …and as many times for one page: a chat in which the person typed nothing for long is no reason to read all of it at once. The page says that there is more
 
 const i18nKey = (s) => s;      // the extraction marker (scripts/i18n-extract.mjs): the page words it with t()
@@ -81,9 +82,20 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   /** the last words behind the line `after`, looked for at each of `ends` */
   async function lastIn(g, after, ends) { for (const end of ends) { for (const [a, b] of ROOM.looksFor(after, end)) { const said = ROOM.wordsIn(await g.slab(a, b)); if (said) return said; } after = end; } return null; }
   /** …of a program that keeps no file here: its list, from its end */
-  const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
+  const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from, Infinity), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
   /** the newest `limit` turns of a fold, the newest first */
   function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked)).reverse(), turns = all.slice(0, limit); return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity }; }
+  /** …OF A CHAT THAT IS LOADED HERE. The hub's running fold keeps its newest part alone (so many turns, out of so many cards: from `from` on), and what stands above that is in the same list: it is folded now, a piece at a time, from where the page is asked for and no further up than it needs. It is not asked of the file:
+   *  a program may keep none here, a machine may be away, and two sources would have to be laid together. A piece begins where a turn begins and goes on to where one does, so none of its turns is cut */
+  async function turnsLoaded(n, fold, q) {
+    const own = turnsHere({ turns: fold.turns.filter((t) => t.idx >= fold.from) }, q, n.messages), base = typeof n.posOf === 'function' ? n.posOf(0) : 0; let hi = fold.from - base, floor = own.floor; if (floor > -Infinity || !(hi > 0)) return own;
+    const cards = n.messages.slice(), turns = [...own.turns]; while (hi > 0 && Number(cards[hi - 1].ts) >= q.before) hi--;   // (as the list stands now: it may change while this goes on)
+    while (hi > 0 && floor === -Infinity && !(Number(cards[hi - 1].ts) < q.since)) {
+      if (turns.length >= q.limit) { floor = turns[turns.length - 1].at; break; } await new Promise(setImmediate);
+      const lo = SAID.startOf(cards, hi - FOLD_PIECE), piece = SAID.of(cards.slice(lo, SAID.nextOf(cards, hi) + 1), base + lo, Infinity), top = base + hi, more = turnsHere({ turns: piece.turns.filter((t) => t.idx < top) }, { ...q, limit: q.limit - turns.length }, cards); turns.push(...more.turns); floor = more.floor; hi = lo;
+    }
+    return { ...own, turns, floor };
+  }
   /** the turns `found`, read some at a time by `one`, till there are enough of them → { turns, floor: the oldest that was looked at, where there are more } */
   async function walk(found, q, one) {
     const turns = []; let i = 0; while (i < found.length && turns.length < q.limit && i < q.limit * LOOKED_MAX) for (const t of await Promise.all(found.slice(i, i + AT_ONCE).map(one))) if (turns.length < q.limit) { i++; if (t) turns.push(t); }
@@ -143,7 +155,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
     const q = { open: (at) => spans.some(([a, b]) => at >= a && at < b), since: spans[0][0], before: Math.min(top, last[1]), limit: Math.max(1, Math.min(200, Number(limit) || 60)) };
     for (const [cid, until] of room.ids) {
       if (until < q.before) q.before = until; const want = { ...q, limit: q.limit - turns.length }, s = liveOf(room.backend, cid); if (want.limit <= 0) { floor = turns[turns.length - 1].at; break; } if (s && s._rebuildPromise) try { await s._rebuildPromise; } catch { /* (what the list holds then is what is read) */ }
-      let own = { turns: [], first: Infinity, floor: -Infinity }, whole = false; if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = turnsHere(foldOf(s), want, s._normalizer.messages); whole = bornHere(s) || own.floor > -Infinity || own.first < q.since; } turns.push(...own.turns);
+      let own = { turns: [], first: Infinity, floor: -Infinity }, whole = false; if (s && s._historyLoaded === true && s._normalizer && Array.isArray(s._normalizer.messages)) { own = await turnsLoaded(s._normalizer, foldOf(s), want); whole = bornHere(s) || own.floor > -Infinity || own.first < q.since; } turns.push(...own.turns);
       if (own.floor > -Infinity) { floor = own.floor; break; }
       if (!whole && turns.length < q.limit) try {
         const place = s ? { cwd: s.cwd, host: s.host } : (await placeOf(room.backend, cid)) || {}, ref = { backend: room.backend, sessionId: cid, cwd: place.cwd || '', host: place.host && place.host !== 'local' ? place.host : null, by, press, memo: {} };

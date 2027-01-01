@@ -13,7 +13,7 @@ const { turnOf, turnKnown } = require('./turn-facts.js');
 const { chipAsksOf } = require('../helper-ask.js');
 const { OWNER } = require('../channel-groups.js');
 
-const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from
+const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
@@ -24,7 +24,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   // ── the running fold of a chat ──
   function foldOf(session) {
     const n = session._normalizer, list = n.messages, whole = session._historyLoaded === true, had = folds.get(session), same = !!had && had.n === n && had.list === list && had.whole === whole; if (same && had.fold.n === cardsOf(n)) return had.fold;
-    const from = Math.max(0, list.length - FOLD_MAX), fold = SAID.of(from ? list.slice(from) : list, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}` }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
+    const from = SAID.startOf(list, list.length - FOLD_MAX), fold = SAID.of(from ? list.slice(from) : list, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}` }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
   }
   const srcOf = (session) => { foldOf(session); return folds.get(session).src; };   // under which names its turns go: another list has other cards, and a page that holds the former ones asks for them again
   /** THE NEWEST TURNS, for whoever looks: the last ones that run or ran, and each word that waits. Of a list that holds only what came since the hub began, a turn that was running then has no beginning: it is left out (`head`) */

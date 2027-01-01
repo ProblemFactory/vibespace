@@ -11,12 +11,12 @@ const { QUEUE_CHIPS } = require('./queue-chips.js');
 
 /** what became of a held word that no turn has taken: these stand by themselves; one that was sent again or taken off the page stands nowhere */
 const GONE = new Set(['resent', 'dismissed']), APART = new Set(Object.keys(QUEUE_CHIPS).filter((s) => !GONE.has(s) && s !== 'steered' && s !== 'stopped'));
-const TURNS_KEPT = 400;   // so many turns a page holds: a talk of days stays small, for it has no card of what was done
+const TURNS_KEPT = 400;   // so many turns a running fold keeps, the newest: a talk of days stays small, for it has no card of what was done. What stands above them is folded when somebody reads it (src/server/private-rooms.js turnsLoaded)
 /** a card whose words say nothing to anybody (a program that is told something and has nothing to answer writes this line itself) */
 const EMPTY_RE = /^\s*(?:No response requested\.?|\(no content\))\s*$/i;
 
-/** `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) */
-const empty = (n = 0) => ({ turns: [], open: false, shut: false, n });
+/** `n`: how many cards of the chat's list stand before the first that is taken (its cards are counted, for a turn says where in that list it begins) · `from`: from which card on every turn of the list is in it · `keep`: how many turns it keeps */
+const empty = (n = 0, keep = TURNS_KEPT) => ({ turns: [], open: false, shut: false, n, from: n, keep });
 /** the newest turn that runs or ran: a word that waits is none */
 const last = (s) => { for (let i = s.turns.length - 1; i >= 0; i--) if (!s.turns[i].apart) return s.turns[i]; return null; };
 const turnOf = (c, at, mine, idx) => ({ id: c.id || `t${at}`, at, idx, mine, typed: [], said: null, was: null, until: null, steps: 0, tool: null, seen: at });
@@ -36,7 +36,7 @@ function parts(s, t, from, at) {
     s.turns.splice(s.turns.indexOf(t), 1); const its = last(s); if (its && !its.mine) { if (t.said) its.said = t.said; its.until = t.until; its.seen = t.seen; its.steps += t.steps; if (t.hands) its.hands = [...(its.hands || []), ...t.hands]; } }
   const n = begins(s, { ...turnOf({ id: l[0].card }, l[0].at, true, l[0].idx), typed: l }); n.seen = at; return n;
 }
-function begins(s, t) { s.turns.push(t); if (s.turns.length > TURNS_KEPT) s.turns.shift(); s.open = true; s.shut = false; return t; }
+function begins(s, t) { s.turns.push(t); if (s.turns.length > s.keep) { s.turns.shift(); s.from = s.turns[0].idx; } s.open = true; s.shut = false; return t; }
 
 /** ONE MORE CARD of the chat, in its order → did anything of the talk change? */
 function take(s, c) {
@@ -102,8 +102,13 @@ function joined(its, t) {
 function over(s, at) { if (!s.open) return false; ends(s, at); return true; }
 /** words that begin with a quote of what somebody said (a press on a message among the members puts it there) → { quote, text } | {}. ONE WAY TO READ A LINE: with «> ?» in front of «.*» the space belonged to either, and a paste of thirty quoted lines with no empty line behind them was tried a thousand million ways, on the hub */
 function quoteOf({ text, quote }) { const m = !quote && /^((?:>.*\n)+)\n([\s\S]+)$/.exec(text || ''); return m ? { quote: m[1].replace(/^> ?/gm, '').trim(), text: m[2].trim() } : {}; }
+/** DOES A TURN OF ITS OWN BEGIN WITH THIS CARD, whatever ran before it? There a list may be taken up, and every turn from it on is whole. In doubt it does not: one further back is as good */
+function beginsOn(c) { return !!c && c.role === 'user' && !c.rewound && !!c.content && !isResult(c) && Number.isFinite(Number(c.ts)) && c.queueState === undefined && c.midTurn !== true && c.turnStart !== false && (!!typedOn(c) || !['no', 'words', 'stopped'].includes(endOf(c))); }
+/** …the place of the nearest such card at or before `i` (none: the list's beginning), and of the nearest at or behind it (none: its end) */
+function startOf(cards, i) { for (; i > 0; i--) if (beginsOn(cards[i])) return i; return 0; }
+function nextOf(cards, i) { while (i < cards.length && !beginsOn(cards[i])) i++; return i; }
 /** a whole list at once */
-function of(cards, from = 0) { const s = empty(from); for (const c of cards || []) take(s, c); return s; }
+function of(cards, from = 0, keep = TURNS_KEPT) { const s = empty(from, keep); for (const c of cards || []) take(s, c); return s; }
 
 /** THE SAME OF A FILE, by its map of turns (src/transcript-service.js fullTurnmap with `talk`: a row for each card in a person's place) → its turns, the newest first, between `since` and `before`: [{ line, at, mine, typed: [the lines of what the person may have typed], until, ends: [the lines at which its words may end, in the order they are looked for], stopped? }].
  *  The rules are take's own. `total`: the file's lines */
@@ -182,4 +187,4 @@ function nowOf(s, { works, asks = [], waits = 0 } = {}) {
   if (t.tool && !t.tool.done) return { does: /^(Agent|Task|Workflow|spawn_agent|wait)$/i.test(t.tool.name) ? 'helpers' : /^(Bash|BashOutput|Terminal)$/.test(t.tool.name) ? 'runs' : 'works', since, at: t.tool.at }; return { does: 'thinks', since, at: t.seen };
 }
 
-module.exports = { TURNS_KEPT, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, withSends, onItsWay, reportOf, linesOf, firstLine, requestOf, nowOf };
+module.exports = { TURNS_KEPT, startOf, nextOf, empty, take, mend, over, of, quoteOf, headOf, twinOf, joined, inFile, turnsIn, withSends, onItsWay, reportOf, linesOf, firstLine, requestOf, nowOf };
