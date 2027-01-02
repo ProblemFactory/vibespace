@@ -17,6 +17,7 @@
 //     kept-alive connection, a head over the bound 431, an upgraded socket whose channel ended); three polls ride one accept;
 //     a reset inside an upgrade head leaves the interface answering; a TLS page whose head Node refuses gets Node's words.
 //     RED CONTROLS: the refusal left to Node's default (the TLS page gets nothing); the page server never told it listens.
+//   ⑤ what the kernels on the way took of it, and what this system allows them, is printed beside ① and ② (scripts/lib/kernel-room.mjs): that alone is read here.
 // in-process; a scratch dir under os.tmpdir(); a throwaway self-signed pair made with openssl.
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -30,6 +31,7 @@ import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { kernels, systemRoom, toIt, fromIt, endsOf, endsOfProc, holds } from './lib/kernel-room.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -90,11 +92,11 @@ console.log('— ① AN ANSWER TO A PAGE THAT STOPS READING: one window waits he
     const P = await pair(big, { relayMod });
     const s = await connected(P.port); s.pause();   // the page stops reading
     s.write('GET /big HTTP/1.1\r\nHost: hub.example\r\n\r\n');
-    const h = await settled(() => P.iface.stats().held);
+    const h = await settled(() => P.iface.stats().held), took = await kernels(`the page that reads nothing${relayMod ? ' (the red copy)' : ''}`, [toIt(s)]);
     let got = 0; s.on('data', (b) => { got += b.length; }); s.resume();   // the page reads again
     await until(() => got >= BIG, 15000);
     s.destroy(); await P.close();
-    return { held: h.value, maxHeld: h.max, got };
+    return { held: h.value, maxHeld: h.max, got, took };
   }
   const law = await stalled();
   ok(law.maxHeld > 0 && law.held <= INITIAL_WINDOW + MARKS, `a 32 MB answer to a page that stops reading: ${law.held} bytes wait in the interface (seen above zero: ${law.maxHeld}) — at most one window (${INITIAL_WINDOW}) in the channel socket and the streams' marks (${MARKS}); the rest waits in the hub`, law);
@@ -102,6 +104,7 @@ console.log('— ① AN ANSWER TO A PAGE THAT STOPS READING: one window waits he
   const greedy = mutant('src/interface/relay.js', '      a.pipe(res, { end: false });', "      a.on('data', (b) => res.write(b));");
   const red = await stalled(greedy);
   ok(red.held > 4 * INITIAL_WINDOW, `RED CONTROL — the answer taken with no back-pressure: ${red.held} bytes wait in the interface`, red);
+  for (const l of [law.took, red.took, systemRoom()]) console.log(l);   // what of the 32 MB the kernels took is no one's here: for the log, never judged
 }
 
 lap('② ');
@@ -117,15 +120,16 @@ console.log('— ② AN UPLOAD TO AN OWNER THAT STOPPED READING: the page socket
     const pump = () => { while (sent < UP) { sent += chunk.length; if (!s.write(chunk)) { s.once('drain', pump); return; } } };
     pump();
     const t = await settled(() => P.iface.stats().toLink);
-    const st = P.iface.stats();
+    const st = P.iface.stats(), took = await kernels(`the page that sends to an owner who reads nothing${relayMod ? ' (the red copy)' : ''}`, [fromIt(s)]);
     s.destroy(); await P.close();
-    return { toLink: t.value, paused: st.paused, held: st.held };
+    return { toLink: t.value, paused: st.paused, held: st.held, took };
   }
   const law = await upload();
   ok(law.paused >= 1 && law.toLink <= INITIAL_WINDOW + 2 * MARKS, `16 MB posted to a hub handler that never reads: the page's request is paused (${law.paused}) and ${law.toLink} bytes were taken from the page — one window at the hub and the streams' marks on both sides (${INITIAL_WINDOW + 2 * MARKS}); the rest stays in the page's own buffers`, law);
   const greedy = mutant('src/interface/relay.js', '    req.pipe(out, { end: false }); tap(req);', "    req.on('data', (b) => out.write(b)); tap(req);");
   const red = await upload(greedy);
   ok(red.toLink > 8 * INITIAL_WINDOW, `RED CONTROL — the body taken with no back-pressure: ${red.toLink} bytes taken from the page and queued here for an owner that reads nothing`, red);
+  for (const l of [law.took, red.took]) console.log(l);
 }
 
 lap('③ ');
@@ -233,6 +237,16 @@ console.log('— ④ EVERY CLOCK ON A PAGE SOCKET IS THE INTERFACE\'S (law 8, mo
   const deaf = mutant('src/interface/front.js', "  pages.emit('listening');\n", '');
   const red = await silentHead(deaf);
   ok(!red.ended, `RED CONTROL — the page server never told it listens: the silent head is still open after five times its clock («${red.line}»)`, red);
+}
+
+lap('⑤ ');
+console.log('— ⑤ THE LINE OF THE KERNELS reads both of the system\'s lists alike (scripts/lib/kernel-room.mjs; what it says is for the log, never judged)');
+{
+  const SS = 'ESTAB      0      2506240          127.0.0.1:40001      127.0.0.1:40002\n\t skmem:(r0,rb131072,t0,tb2626560,f1024,w2510000,o0,bl0,d0)\nESTAB      128000 0                127.0.0.1:40002      127.0.0.1:40001\n\t skmem:(r130000,rb262144,t0,tb16384,f0,w0,o0,bl0,d0)\nESTAB 0 7 [::ffff:127.0.0.1]:40001 [::ffff:127.0.0.1]:40003\n';
+  const PROC = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when\n   0: 0100007F:9C41 0100007F:9C42 01 00263E00:00000000 01:00000014 00000000  1000        0 1\n   1: 0100007F:9C42 0100007F:9C41 01 00000000:0001F400 00:00000000 00000000  1000        0 2\n   2: 0100007F:9C41 0100007F:9C43 01 00000007:00000000 00:00000000 00000000  1000        0 3\n';
+  const a = holds(endsOf(SS), 40001, 40002), b = holds(endsOfProc(PROC), 40001, 40002), c = [endsOf(SS), endsOfProc(PROC)].map((l) => holds(l, 40001, 40003)?.taken), none = holds(endsOf(SS), 40001, 40009);
+  ok(a.taken === 2634240 && a.unsent === 2506240 && a.unread === 128000 && a.snd === 2626560 && a.rcv === 262144, 'from `ss`: what was sent and is not taken, what lies there to be read, the sender\'s buffer and the reader\'s', a);
+  ok(b.taken === a.taken && b.unsent === a.unsent && b.unread === a.unread && b.snd === null && c.join() === '7,7' && none === null, 'from /proc/net/tcp the same, the sizes of the buffers said to be unknown; a way that is not there is none', { b, c, none });
 }
 
 lap('the end');

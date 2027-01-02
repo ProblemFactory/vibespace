@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { scratchDir, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
+import { kernels, systemRoom, toIt, fromIt } from './lib/kernel-room.mjs';   // how much the kernels on the way took, for the log alone
 
 const require = createRequire(import.meta.url);
 const SELF = fileURLToPath(import.meta.url), REPO = path.resolve(path.dirname(SELF), '..');
@@ -283,7 +284,7 @@ async function row() {
     return N;
   }
   async function inHub(H, form) {
-    const out = { roads: {}, down: null, up: null };
+    const out = { roads: {}, down: null, up: null, lines: [] }, which = form === 'cure' ? '' : ', the hub as it was';
     /** what a pass left in the hub is let go before the next one takes its own start figure: else the next pass is read too small */
     const letGo = (from) => until(async () => (await H.ask('mem')).n - from < 2 * MB, LONG, 60);
     await H.ask('link', { port: D });
@@ -293,6 +294,7 @@ async function row() {
       const tag = `${form}-${road}`, c = await client(url, tag), conn = B.by.get(tag); c.w.pause();
       const m0 = await H.ask('mem'), sent = flood(conn, 50, 900000), twice = road === 'paired' ? 2 : 1, at = await rests(H, m0, [conn._socket], form === 'release' ? sent * twice - 1 : road === 'raw' ? 0 : S.BACKPRESSURE.pauseAbove * twice);   // the proxy over a forward: the hub reads each byte twice; the cured proxy pauses above 8 MiB held, so it has read more than that by then
       out.roads[road] = { sent, start: m0.n, held: at.held, read: at.read, kept: at.kept[0], settled: at.settled, stood: !conn.goneAt };
+      out.lines.push(await kernels(`${road}${which}: the client's own connection`, [toIt(c.w._socket)]), await kernels(`${road}${which}: the browser's`, [fromIt(conn._socket)])); if (road === 'here') out.lines.push(systemRoom());
       if (form === 'cure' && road === 'paired') { c.w.resume(); await until(() => c.seen.length === 50); out.roads[road].whole = inOrder(c.seen, 50); }
       c.w.terminate(); await until(() => conn.goneAt); out.roads[road].gone = !!(await letGo(m0.n));
     }
@@ -307,6 +309,7 @@ async function row() {
       if (way === 'up') for (const e of ends) { e.s.write(BLOB); if (form !== 'cure') e.s.write(BLOB); }   // the hub as it was is given twice as much, both ways: its red is what stays in it, and the kernels on the way took 44 of 60 MB on a loaded machine
       const fars = all.map(([name]) => farBy.get(tagOf(name))), senders = way === 'down' ? fars.map((f) => f.s) : ends.map((e) => e.s);
       const at = await rests(H, m0, senders, form === 'release' ? 12 * BLOB.length - 1 : 0), o = out[way] = { start: m0.n, held: at.held, read: at.read, settled: at.settled, kept: Object.fromEntries(all.map(([name], i) => [name, at.kept[i]])) };
+      out.lines.push(await kernels(`${way}${which}: the near ends`, ends.map((x) => (way === 'down' ? toIt(x.s) : fromIt(x.s)))), await kernels(`${way}${which}: the far ends`, fars.map((x) => (way === 'down' ? fromIt(x.s) : toIt(x.s)))));
       const e = await near(ports[0][1], `ECHO/${form} ${way} echo`, false); let back = ''; e.s.on('data', (b) => { back += b; }); e.s.resume(); e.s.write('still here'); o.echo = !!(await until(() => back === 'still here')); e.s.destroy();
       if (form === 'cure') { // the resting side reads on
         const takers = way === 'down' ? ends : fars; for (const x of takers) { if (x.read) x.read(); else x.s.resume(); }
@@ -391,7 +394,7 @@ async function row() {
     const conn = B.by.get(`one-${n}`); one.w.pause(); flood(conn, 28, 900000);
     if (by) { await until(() => by.looks.size > 0); for (let i = 0; i < 24; i++) { for (const look of by.looks) look(); await sleep(1); } }   // four times the bound, look by look
     await until(() => w.told.length > 0, wait); const cut = !!(await until(() => conn.goneAt, cutIn)); await sleep(20);
-    const out = { told: w.told.slice(), lines: w.lines.slice(), cut, two: await two.answers(), other: await other.answers() };
+    const out = { told: w.told.slice(), lines: w.lines.slice(), cut, took: await kernels('the client that takes no byte for the bound', [toIt(one.w._socket)]), two: await two.answers(), other: await other.answers() };
     one.w.resume(); await until(() => one.over, cut ? LONG : 100); Object.assign(out, { over: one.over, order: one.seen.every((x, i) => x === i) });
     out.again = await (async () => { try { const c = await client(await w.grant('k-a'), `again-${n}`); const r = await c.answers(); c.w.terminate(); return r; } catch { return false; } })();
     for (const c of [one, two, other]) c.w.terminate();
@@ -402,7 +405,7 @@ async function row() {
     const lines = [], e1 = [], e2 = [], acc = ACC.create({ hosts: labHosts(dm), install: false, log: { ...quiet, warn: (l) => lines.push(String(l)) }, readsNothingMs: 300 }), port = Number(new URL(B.url).port); closers.push(() => acc.shutdown());
     const url = (await acc.forwardCdp('lab', port, { remoteUrl: B.url, onEnded: (e) => e1.push(e) })).url; await acc.forwardCdp('lab', port, { remoteUrl: B.url, onEnded: (e) => e2.push(e) });
     const one = await client(url, 'raw-one'), two = await client(url, 'raw-two'), conn = B.by.get('raw-one'); one.w.pause(); flood(conn, 28, 900000);
-    await until(() => e1.length > 0); const cut = !!(await until(() => conn.goneAt)), out = { e1, e2, lines, cut, port, two: await two.answers() };
+    await until(() => e1.length > 0); const cut = !!(await until(() => conn.goneAt)), out = { e1, e2, lines, cut, port, took: await kernels('the same on the raw road', [toIt(one.w._socket)]), two: await two.answers() };
     one.w.terminate(); two.w.terminate(); return out;
   }
   let spared = 0; { const its = SLOW.isHubReader; SLOW.isHubReader = (s) => { const r = its(s); if (r) spared++; return r; }; }   // asked at a look that found nothing taken: each one spared is a look that would have counted
@@ -419,7 +422,7 @@ async function row() {
     const w = await world(Med, { readsNothingMs: 500, lookEvery }), c = await client(await w.grant('k-s'), tag), conn = B.by.get(tag), SIP = 800000, its = await until(() => accepted.find((x) => x.remotePort === c.w._socket.localPort && x.localPort === c.w._socket.remotePort)); let got = 0, slow = true, n = 0, waited = 0;
     c.w.pause(); c.w._socket.on('data', (b) => { got += b.length; if (slow && got >= SIP) c.w.pause(); }); c.w.pause(); flood(conn, 1, 60 * MB); await until(() => looks.size > 0);
     for (; n < 22 && !conn.goneAt; n++) { got = 0; c.w.resume(); await until(() => got >= SIP || conn.goneAt, LONG, 2); await sleep(10); if (its?.writableLength > 0) waited++; for (const look of looks) look(); await sleep(1); }
-    const out = { ended: w.told.length, stands: !conn.goneAt, looks: n, waited }; slow = false; c.w.resume(); await until(() => c.seen.length === 1 || c.over);
+    const out = { ended: w.told.length, stands: !conn.goneAt, looks: n, waited, took: await kernels('one message of 60 MB, taken a little at a time', [toIt(c.w._socket)]) }; slow = false; c.w.resume(); await until(() => c.seen.length === 1 || c.over);
     out.whole = c.seen.length === 1; c.w.terminate(); return out;
   }
   /** …and one that takes less than a step of the kernel: a client of the suite's own hand that reads ONE KB a look (Node's `onread`), after its road has filled up */
@@ -429,8 +432,8 @@ async function row() {
     s.write(`GET ${u.pathname}${u.search} HTTP/1.1\r\nHost: ${u.host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`); await until(met);
     const m = Buffer.from(JSON.stringify({ id: 1, method: 'Page.enable', params: { tag } })); s.write(Buffer.concat([Buffer.from([0x81, 0x80 | m.length, 0, 0, 0, 0]), m])); const conn = await until(() => B.by.get(tag));
     flood(conn, 28, 900000); await until(() => looks.size > 0); { let same = 0, was = -1; await until(() => { const l = left(conn._socket); same = l === was ? same + 1 : 0; was = l; return same >= 8; }, LONG, 25); }
-    const from = got; let n = 0; for (; n < 40 && !w.told.length; n++) { const g = got; s.resume(); await until(() => got > g || s.destroyed, LONG, 1); for (const look of looks) look(); await sleep(1); }
-    return { told: w.told.length, looks: n, read: got - from, cut: !!(await until(() => conn.goneAt)) };
+    const took = await kernels('the client that reads one KB a look, its road full', [toIt(s)]), from = got; let n = 0; for (; n < 40 && !w.told.length; n++) { const g = got; s.resume(); await until(() => got > g || s.destroyed, LONG, 1); for (const look of looks) look(); await sleep(1); }
+    return { told: w.told.length, looks: n, read: got - from, took, cut: !!(await until(() => conn.goneAt)) };
   }
   const VALUE = 'Vz' + crypto.randomBytes(9).toString('hex') + 'Q';   // made up at the run
   /** The vault's scrub is slower than the browser: what waits for it is held for this client too. SLOWER BY A FACT, not by a clock: no large frame leaves the scrub until the
@@ -531,6 +534,7 @@ async function row() {
     ok(names.length === n && b.held > 20 * MB && a.held < n * MB && a.settled && b.settled, `${text}: as it was the hub held ${mb(b.held)} MB for six; now ${mb(a.held)} MB for ${n} (under one each); ${mb(names.reduce((x, n) => x + a.kept[n], 0))} MB stay with their senders, the rest in the kernels on the way`, { now: a, was: b });
     ok(names.every((n) => a.whole[n]) && a.echo && b.echo, `…it reads on: all ${n} get every byte in its order${way === 'down' ? ', then the end' : ''} (${names.join(', ')}); another connection of the same machine answered meanwhile`, a);
   }
+  for (const l of [...cure.lines, ...was.lines]) console.log(l);
   console.log('③b a far side that closes');
   const kinds = Object.keys(tail);
   ok(kinds.length === 5 && kinds.every((k) => tail[k].rested && tail[k].same && tail[k].n === tail[k].want && tail[k].closedAt === tail[k].want && !tail[k].early), `while its reader rests: what it said last is there before the end is (${kinds.join(', ')})`, tail);
@@ -552,6 +556,7 @@ async function row() {
   ok(rest3.stands && rest3.full && rest3.whole && !rest3.over, 'a paired machine\'s browser THROUGH the proxy: the forward never ends the proxy\'s own connection while its client rests; that client reads on, every message in its order', rest3);
   ok(sip.ended === 0 && sip.stands && sip.whole && sip.looks === 22 && sip.waited === 22, 'one 60 MB message taken a little at a time, for more than twice the bound, some of it waiting in the hub at every look: never ended, and whole', sip);
   ok(crumb.told === 1 && crumb.cut && crumb.looks >= 10 && crumb.read === crumb.looks * 1024, `THE LIMIT of that: one that takes less than a step of the kernel in the whole bound (here one KB a look, ${crumb.looks} of them) is ended as one that reads nothing: its kernel asks for no more, and the hub cannot see it`, crumb);
+  for (const x of [end, raw, sip, crumb]) console.log(x.took);
   ok(scrub.answered && scrub.at > 0 && scrub.at * 0.9 < 12 && scrub.n === 40 && scrub.order && scrub.shown === 0, 'a profile with a vault value: what waits for the scrub counts, so the browser is paused before the scrub\'s own bound: nothing withheld, the order stands, no value shown', scrub);
   ok(scrubRest.answered && scrubRest.n === 40 && scrubRest.order && scrubRest.shown === 0 && scrubEnd.told === 1 && scrubEnd.cut, '…the same with a client that rests and then reads on: all of it, in its order, no value shown; one that never reads on is ended by time with frames still at the scrub', { scrubRest, scrubEnd });
   ok(none.told.length === 0 && !none.cut, 'RED (no end): the connection stands for ever', none);
