@@ -490,9 +490,10 @@ if (fs.existsSync('/proc/self')) {
     //    own process, the record written and the roster told. RED: the release's five tries (the witness taken out) — never adopted
     const brSrc = fs.readFileSync(REPO + '/src/server/boot-restore.js', 'utf8');
     const recapSrc = brSrc.slice(brSrc.indexOf("  // B-7e2d (主开发 r11503): ONE adoption body for the restore's two roads"), brSrc.indexOf('\n  return recaptureIds;\n}\nconst recaptureIds = idRecapture();\n'));
+    const NAMES_OF = require(REPO + '/src/server/called.js');   // what a conversation is called: its one writer, which both adoption bodies name at their files' heads (row B-333c)
     const STANDS = { current: () => ({ firstId() { }, follows() { } }) };   // (what a terminal was left out of goes over to its first id: test-codex-front ⑧; asked before the id is set: F4, below)
-    const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', 'patchSessionMeta', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
-      deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout, null);   // the train's form: patchSessionMeta (r10208) — none here, so the one-read write the restore keeps for a caller with no patch
+    const liftRestore = (src, deps) => new Function('activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'pickCodexThreadCandidate', 'path', 'BUFFERS_DIR', 'require', 'setTimeout', 'patchSessionMeta', 'CALLED', src + '\nreturn { recaptureIds, adoptRestoredThread };')(
+      deps.act, deps.write, () => ({}), deps.bcast, deps.pick, path, home7, deps.req, deps.setTimeout || setTimeout, null, NAMES_OF);   // the train's form: patchSessionMeta (r10208) — none here, so the one-read write the restore keeps for a caller with no patch
     write(9);   // the rollout exists on disk; its CLI holds it only after the restart's first prompt (go)
     const wR = wrapper('R', [rp(9)]); await sidecarOf(wR);
     const restoreScene = async (src) => {
@@ -525,9 +526,9 @@ if (fs.existsSync('/proc/self')) {
     const wcSrc = fs.readFileSync(REPO + '/src/ws-create.js', 'utf8');
     const adoptSrc = wcSrc.slice(wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {'), wcSrc.indexOf('\n          };\n', wcSrc.indexOf('          const adoptCodexThread = (threadId, matched) => {')) + '\n          };\n'.length);
     const adoptScene = (act, sess, sid) => { const out = { writes: [], bcast: 0, filed: 0, first: [], follows: [], lines: [] };
-      const fn = new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', adoptSrc + '\nreturn adoptCodexThread;')(
+      const fn = new Function('session', 'id', 'sockName', 'sessionMode', 'activeSessions', 'writeSessionMeta', 'readSessionMeta', 'broadcastActiveSessions', 'require', 'console', 'CALLED', adoptSrc + '\nreturn adoptCodexThread;')(
         sess, sid, 'sock-' + sid, 'terminal', act, (s, rec, o) => out.writes.push([s, rec.backendSessionId, rec.webuiSessionId, rec.mode, !!(o && o.whole)]), () => ({}), () => { out.bcast++; },
-        (m) => (m === './server/sent-record.js' ? { adoptFor() { out.filed++; } } : m === './server/window-standing.js' ? { current: () => ({ firstId: (w, x, t) => out.first.push([w, t, x.backendSessionId || null]), follows: (w, x) => out.follows.push([w, x.backendSessionId || null]) }) } : require(m)), { log: (l) => out.lines.push(l) });
+        (m) => (m === './server/sent-record.js' ? { adoptFor() { out.filed++; } } : m === './server/window-standing.js' ? { current: () => ({ firstId: (w, x, t) => out.first.push([w, t, x.backendSessionId || null]), follows: (w, x) => out.follows.push([w, x.backendSessionId || null]) }) } : require(m)), { log: (l) => out.lines.push(l) }, NAMES_OF);
       return { fn, out }; };
     const s1 = { backend: 'codex', mode: 'terminal', _codexPicking: true, createdAt: 1, name: 'one' }, sOther = { backend: 'codex', mode: 'terminal', backendSessionId: 'T-HELD' };
     const act4 = new Map([['w1', s1], ['w2', sOther]]);
