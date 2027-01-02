@@ -21309,7 +21309,7 @@ export default {
   "The lead is archived": "组长已归档",
   "The lead is not shown in this list": "组长未显示在此列表中",
   "The lead’s conversation was not found": "找不到组长的对话",
-  "It was deleted, or the machine it is on cannot be reached.": "对话已删除，或所在机器无法连接。",
+  "It was deleted, or the machine it is on cannot be reached.": "对话已删除，或所在设备无法连接。",
   "This window was cleared and continues as another conversation of this team.": "此窗口已清空，现为此小组的另一个对话。",
   "Lead": "组长",
   "Used most in it:": "其中用得最多的：",

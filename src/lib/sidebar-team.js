@@ -180,7 +180,7 @@ export function installSidebarTeam(Sidebar) {
   proto._teamNoLead = function (team, called = '', part = false) {
     const card = div('session-item-card team-nolead'), row = div('session-card-row'), lines = div('session-card-lines'), main = div('session-card-main'), name = document.createElement('span'), nobody = !team.led.lead, gone = called || part || nobody ? null : this._leadGone(team), sub = div('session-card-sub team-choose');
     name.className = 'session-card-name'; name.textContent = called ? called : part ? tr('Team: {team}', { team: team.title }) : nobody ? tr('This team has no lead') : gone.words; main.appendChild(name); lines.appendChild(main); row.appendChild(lines); card.appendChild(row);
-    if (gone && gone.more) lines.appendChild(div('session-card-sub', gone.more)); const choose = ((nobody && !part && !called) || (gone && gone.choose)) && !team.archived; if (gone && gone.act) sub.appendChild(button('team-go', ...gone.act)); if (choose) sub.appendChild(button('team-go', tr('Choose a lead…'), () => this.app.openTeam?.(team.id, { tab: 'settings' }))); if (choose || (gone && gone.act)) lines.appendChild(sub);
+    if (gone && gone.more) lines.appendChild(div('session-card-sub team-for', gone.more)); const choose = ((nobody && !part && !called) || (gone && gone.choose)) && !team.archived; if (gone && gone.act) sub.appendChild(button('team-go', ...gone.act)); if (choose) sub.appendChild(button('team-go', tr('Choose a lead…'), () => this.app.openTeam?.(team.id, { tab: 'settings' }))); if (choose || (gone && gone.act)) lines.appendChild(sub);
     return card;
   };
 
