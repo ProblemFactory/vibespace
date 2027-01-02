@@ -1465,6 +1465,7 @@ app.post('/api/plugins/:id/config', async (req, res) => {
   if (why && asked !== null && asked !== (cur === undefined ? require('../plugin-settings.js').PLUGIN_SETTINGS.llm.rows.find((r) => r.key === 'dailyBudgetUsd').default : Number(cur))) {
     return res.status(403).json({ error: `plugin.llm.dailyBudgetUsd: the judge's daily dollar cap changes only by the owner's press on the owner's own page (Settings › Spending — vibespace://settings/plugin.llm.dailyBudgetUsd); ${why === 'bearer' ? 'a request carrying a bearer token' : 'a request with no mark of the owner\'s page'} cannot change it; nothing was written. Ask the owner with vibespace-ask and give that link`, code: 'spend_row_owner_only', why, rows: ['plugin.llm.dailyBudgetUsd'], door: 'vibespace://settings/plugin.llm.dailyBudgetUsd' });
   }
+  if (!require('./own-press.js').ownPressPlugin(req, res, req.params.id, b, persistenceRouter.nextSettings() || {})) return;   // as in Settings
   // the answer waits for the settings' landing (row B-574d: beside the loop, so a machine's call needs no unsynced write of its own any more)
   try { res.json(await plugins.setConfig(req.params.id, b)); } catch (e) { pluginRefusal(res, e); }
 });
