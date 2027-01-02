@@ -352,9 +352,9 @@ process.stdin.on('data', (d) => { b += d; let i; while ((i = b.indexOf('\\n')) >
     const row = "const namedRow = (s) => (s && s.cliTitle && s.name !== s.cliTitle ? { ...s, firstWords: s.name || '', name: s.cliTitle } : s);";   // …and the row of the list, which is called by it too (its `name`)
     if (!ok(verdictOf(src.includes(rung) && src.includes(row)), 'the two places where a title becomes a name are where the control cuts')) return;
     // the page bundle takes an ESM rendering of the copy (a CJS copy carries mutant-copy's createRequire prologue — node only)
-    const cjsTail = 'module.exports = { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };';
+    const cjsTail = 'module.exports = { nobodysName, namedRow, rowTitle, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv, ownIn };';
     if (!ok(verdictOf(src.includes(cjsTail)), 'the module ends in the export line the ESM rendering swaps')) return;
-    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), row, 'const namedRow = (s) => s; // NEGATIVE CONTROL: nor is a row called by it', "src/session-name.js"), cjsTail, 'export { nobodysName, namedRow, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv };', "src/session-name.js"), 'no-cli-title', { esm: true });
+    const mut = MUT.write(path.join(repo, 'src/session-name.js'), editAnchor(editAnchor(editAnchor(editAnchor(src, "'use strict';", '', "src/session-name.js"), rung, "return ''; // NEGATIVE CONTROL: no CLI-title rung", "src/session-name.js"), row, 'const namedRow = (s) => s; // NEGATIVE CONTROL: nor is a row called by it', "src/session-name.js"), cjsTail, 'export { nobodysName, namedRow, rowTitle, wasGiven, handedName, goesOnGiven, sessionDisplayName, sessionGivenName, calledOf, nameOfConv, ownIn };', "src/session-name.js"), 'no-cli-title', { esm: true });
     await bundle(mut);
     const K = await create('k', 'claude', path.join(ROOT, 'control'));
     if (!ok(gateOf(K.sid) && verdictOf(K.cli), 'a control session was created on the fake claude')) return;

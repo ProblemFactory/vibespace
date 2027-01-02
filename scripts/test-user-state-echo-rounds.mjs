@@ -64,7 +64,7 @@ const MC = mutantCopies('user-state-echo', REPO);
 const STATE_SRC = read('src/lib/sidebar-state.js'), WB_SRC = read('src/lib/sidebar-workbench.js');
 const domFree = (s) => {
   const reps = [
-    ["import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = (b) => (globalThis.__UEO_CAPS ? globalThis.__UEO_CAPS(b) : {});'],
+    ["import { getSessionKey, nameKeyOf } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, nameKeyOf = (s) => (s && s.early && s.early.fork && s.webuiId ? `${s.backend || "claude"}:${s.webuiId}` : getSessionKey(s));'],
     ["import { showToast, showInputDialog } from './utils.js';", 'const showInputDialog = async (o) => (globalThis.__UEO_DIALOG ? globalThis.__UEO_DIALOG(o) : null);'],   // (round 13: a leg may answer the dialog and name a harness's caps)
     ["import { t as tr } from './i18n.js';", "const tr = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && p[k] != null ? String(p[k]) : m));"],
   ];

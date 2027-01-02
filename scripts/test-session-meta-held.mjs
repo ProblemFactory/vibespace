@@ -276,8 +276,9 @@ console.log('⑫ r3245 (1) — a live conversation whose record is unread at a s
   const GIVEN = new Set(['require', 'activeSessions', 'os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'console', 'meta', 'SOCK']);
   const REQ = new Map();
   for (const m of BR.matchAll(/^const \{([^}]+)\} = require\('([^']+)'\)/gm)) for (const part of m[1].split(',')) { const [from, as] = part.split(':').map((x) => x.trim()); if (from && !GIVEN.has(as || from)) REQ.set(as || from, { mod: m[2], key: from }); }
+  for (const m of BR.matchAll(/^const (\w+) = require\('([^']+)'\);/gm)) if (!GIVEN.has(m[1])) REQ.set(m[1], { mod: m[2], key: null });   // (a module under its own name: CALLED)
   const NEEDED = [...REQ.keys()].filter((n) => new RegExp(`\\b${n}\\b`).test(sfm));
-  const neededOf = () => NEEDED.map((n) => { const r = REQ.get(n); return require(path.join(REPO, 'src/server', r.mod))[r.key]; });
+  const neededOf = () => NEEDED.map((n) => { const r = REQ.get(n), M = require(path.join(REPO, 'src/server', r.mod)); return r.key === null ? M : M[r.key]; });
   const restore = (block) => {   // the restore's step for ONE live socket, its unread branch as shipped; a socket past it is ADOPTED
     const live = new Map();
     const req = (m) => (m === './session-meta-verdict.js' ? SMV : require(m));

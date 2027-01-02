@@ -823,7 +823,6 @@ const I_RECV = {
   // B-ae8c (主开发 r13797, lane bl-ci): boot-restore.js's journal lines say the conversation by its id and the machine by its registry id — its
   // h and session receivers (a machine's name, a session's name) left the census with them
   'src/server/interactive-session.js|e': ['error', 'row B-1c52: what went wrong between the hub and an interactive conversation\'s wrapper, by its code, else its name'],
-  'src/server/boot-restore.js|meta': ['session', 'unit 2 of (g) (r6456): a survivor\'s own session record (data/session-meta) — its `name` the listing\'s name while its files are read (filesPending), the session\'s own name, never a For-you item\'s or a message\'s text'],
   'src/server/boot-restore.js|tally': ['count', 'the re-probe tally — its `open` is the list of sock files still unanswered, never a For-you item\'s door (lane foryou-plugin-notices gave the item an `open` field, a SHAPES drop row)'],
   'src/server/browser-env.js|f': ['browser profile', 'a pin repoint\'s previous profile'], 'src/server/browser-keeper.js|rec': ['browser profile', 'a browser record\'s label'], 'src/server/browser-builds-keeper.js|p': ['browser profile', 'a profile label (rv-browser F7: Change build… moved out of the keeper)'], 'src/server/browser-builds-keeper.js|bc': ['browser profile', 'verify r2 (B5): a Chrome build change\'s from / to — build words ("Chrome 151.0.7922.34"), never a record\'s text'],
   'src/server/browser-keeper.js|engine': ['plugin', 'lane engine-spi-egress: an engine plugin\'s label (its manifest\'s) — the wrapped engine\'s proxy journal line'],
@@ -976,7 +975,7 @@ const I_RECV = {
   'src/install-slot.js|s': ['desktop app', 'an install spec\'s label (packageInstallPlan, moved from desktop-apps.js — lane dc-apps-rows)'],
   'src/lib/sidebar-mounts.js|cfg': ['mount', 'a storage mount\'s name'], 'src/lib/telemetry-client.js|e': ['error', 'an unhandled rejection\'s reason'],
   'src/lib/workflow-detail.js|opts': ['workflow', 'a workflow run\'s name'], 'src/routes/desktop-apps.js|req.query': ['caller', 'the install the caller asked for (a closed set, echoed clipped)'],
-  'src/server/groups-engine.js|r': ['session', 'a resolved member\'s name'], 'src/window-reach.js|probe': ['window', 'an accessibility probe\'s reason'],
+  'src/server/groups-engine.js|r': ['session', 'a resolved member\'s name'], 'src/server/groups-engine.js|s': ['session', 'what a conversation is called now, in the refusal of a name that was another one\'s until today (row B-333c)'], 'src/window-reach.js|probe': ['window', 'an accessibility probe\'s reason'],
   // design 012 (Slack S1): a typed ChannelError of the Slack adapter — its `detail` carries the vendor's error CODE and the closed `why` (src/channels/slack-words.js), never a record's text
   'src/channels/slack.js|e': ['error', 'a typed ChannelError: detail.error is Slack\'s error code, detail.why a closed word'],
   // design 011 lane 3: the usage index owner's own words — its two rows RETIRED with it (row B-360d unit 1: the Usage window answers from the ledger's cells)

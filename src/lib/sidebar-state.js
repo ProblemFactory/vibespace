@@ -5,7 +5,7 @@
  * Installed on Sidebar.prototype via installSidebarState(Sidebar).
  * All methods use `this` (Sidebar instance context).
  */
-import { getSessionKey, backendFeatureCaps } from './agent-meta.js';
+import { getSessionKey, nameKeyOf } from './agent-meta.js';
 import { showToast, showInputDialog } from './utils.js';
 import { t as tr } from './i18n.js';
 import { reportOwnerPage } from './owner-facts.js'; // lane agent-context-owner-facts (B-7960 b): what this page tells the hub about the owner's screen
@@ -99,7 +99,7 @@ export function installSidebarState(SidebarClass) {
       if (backend && sessionBackend !== backend) return false;
       return session.webuiId === transientId || session.id === transientId;
     });
-    if (!match) return null;
+    if (!match || match.early?.fork) return null;   // (a branch that waits for an id of its own shows its source's: what stands under its window's is not the source's)
     const nextKey = match.sessionKey || getSessionKey(match) || '';
     return nextKey && nextKey !== key ? nextKey : null;
   };
@@ -546,21 +546,27 @@ export function installSidebarState(SidebarClass) {
     this.app.noticeOwnedJobs?.((sessions || []).map((s) => s.sessionId || s.backendSessionId));   // B-70f9 ②: an archived conversation's jobs still run — named, one press stops them
   };
 
-  proto.getCustomName = function(sessionOrKey) { return this._stateMapGet(this._customNames, sessionOrKey); };
+  proto.getCustomName = function(sessionOrKey) { const own = this._waitingNameKey(sessionOrKey); return own ? this._customNames[own] || null : this._stateMapGet(this._customNames, sessionOrKey); };
+  /** the key under which a branch that waits for an id of its own has its name (src/lib/agent-meta.js nameKeyOf), '' for every other row */
+  proto._waitingNameKey = function(x) { return x && typeof x === 'object' && x.early?.fork ? nameKeyOf(x) : ''; };
+  /** …written there, or taken away → the key */
+  proto._putCustomName = function(sessionOrKey, stateKey, name) {
+    if (name) this._customNames[stateKey] = name; else delete this._customNames[stateKey];
+    const legacyId = this._waitingNameKey(sessionOrKey) ? '' : this._getLegacySessionId(sessionOrKey);
+    if (legacyId && legacyId !== stateKey) delete this._customNames[legacyId];
+    return legacyId;
+  };
 
   // Programmatic custom-name setter (no prompt) — used e.g. to persist a fork's
   // chosen title once its session id is known. Mirrors renameSession's persist
   // + broadcast + open-window title sync.
   proto.setCustomName = function(sessionOrKey, name) {
-    const stateKey = this._getSessionStateKey(sessionOrKey);
+    const stateKey = this._waitingNameKey(sessionOrKey) || this._getSessionStateKey(sessionOrKey);
     if (!stateKey) return;
     const trimmed = (name || '').trim();
     // lane sidebar-echo-order r14: what this page will not send is refused BEFORE any road carries it — here the window's title too
     if (trimmed) { const no = this._userSync().refuses([{ key: 'customNames', item: stateKey, value: trimmed }]); if (no) { this._sayUserStateWrite('refused', { code: no, local: true }); return; } }
-    if (trimmed) this._customNames[stateKey] = trimmed;
-    else delete this._customNames[stateKey];
-    const legacyId = this._getLegacySessionId(sessionOrKey);
-    if (legacyId && legacyId !== stateKey) delete this._customNames[legacyId];
+    this._putCustomName(sessionOrKey, stateKey, trimmed);
     this._pushUserState(); this._render();
     if (trimmed) this.app.syncSessionName?.(sessionOrKey, trimmed);
   };
@@ -701,7 +707,7 @@ export function installSidebarState(SidebarClass) {
   };
 
   proto.renameSession = async function(sessionOrKey, currentName) {
-    const stateKey = this._getSessionStateKey(sessionOrKey);
+    const stateKey = this._waitingNameKey(sessionOrKey) || this._getSessionStateKey(sessionOrKey);
     const name = await showInputDialog({
       title: tr('Rename Session'), label: tr('Session name'),
       value: this.getCustomName(sessionOrKey) || currentName || '',
@@ -712,10 +718,7 @@ export function installSidebarState(SidebarClass) {
     // lane sidebar-echo-order r13: what this page will not send is refused BEFORE any road carries it — the ops door's bounds; a harness's
     // ws rename (master's road, no bound) would otherwise store what the page has just said it did not keep
     if (name.trim()) { const no = this._userSync().refuses([{ key: 'customNames', item: stateKey, value: name.trim() }]); if (no) { this._sayUserStateWrite('refused', { code: no, local: true }); return; } }
-    if (name.trim()) this._customNames[stateKey] = name.trim();
-    else delete this._customNames[stateKey];
-    const legacyId = this._getLegacySessionId(sessionOrKey);
-    if (legacyId && legacyId !== stateKey) delete this._customNames[legacyId];
+    const legacyId = this._putCustomName(sessionOrKey, stateKey, name.trim());
     this._pushUserState(); this._render();
     const newName = name.trim() || currentName || (legacyId ? legacyId.substring(0, 12) + '...' : tr('Session'));
     // The page keeps the name in the person's own state and does no more (row B-333c): the hub follows that list for every program alike (src/server/called.js),

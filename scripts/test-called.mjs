@@ -38,10 +38,17 @@ console.log('① A PERSON\'S NAME GOES BEFORE THE PROGRAM\'S, AND GIVES WAY TO I
 {
   // what it is called by itself, heard from nobody but its window: a program that writes no title (`_cliTitle`) and says its thread's name
   const run = (mod) => { const w = hub(mod), { s, key } = w.chat({ backend: 'codex', claudeSessionId: null }); mod.own(s, 'The lock'); w.page(key, 'Mine'); mod.own(s, 'The lock, again'); const during = as(s); w.page(key, ''); return `${during} · ${as(s)}`; };
-  const g = run(C), r = run(red("if (s._ownName) { s._ownName = { name, explicit: explicit === true }; return false; }", 'if (s._ownName) return false;', 'its own word of meanwhile dropped'));
+  const g = run(C), r = run(red("s._ownName = { name, explicit: explicit === true }; return false; }", 'return false; }', 'its own word of meanwhile dropped'));
   ok(g === 'Mine (given) · The lock, again' && r === 'Mine (given) · The lock', `a thread's own name, heard while the person's stood: ${g}; RED (not kept): ${r}`, { g, r });
   { const y = hub(), f = y.chat({ host: 'm-1' }); y.brain.noteTitle(f.s, 'Far tides'); y.page(f.key, 'Mine, there'); y.brain.noteTitle(f.s, 'Far tides, second'); const during = as(f.s); y.page(f.key, ''); ok(during === 'Mine, there (given)' && as(f.s) === 'Far tides, second', 'one that runs on another device: the same', [during, as(f.s)]); }
-  const over = run(red("  if (s._ownName) { s._ownName = { name, explicit: explicit === true }; return false; }\n", '', 'laid over it')); ok(/^The lock, again/.test(over), `RED (the program's word laid over the person's): ${over}`, over);
+  const over = run(red("  if (s._ownName) { if (word(s._ownName.name)", "  if (s._ownName && false) { if (word(s._ownName.name)", 'laid over it')); ok(/^The lock, again/.test(over), `RED (the program's word laid over the person's): ${over}`, over);
+}
+
+{
+  // the field for a new name has its title in it: pressed as it stands, that is a name of the person's, and the program's word all the same
+  const run = (mod, next = '') => { const w = hub(mod), { s, key } = w.chat(); w.brain.noteTitle(s, 'Tides'); w.page(key, 'Tides'); const on = as(s); if (next) { w.brain.noteTitle(s, next); w.brain.noteTitle(s, 'Tides'); } w.page(key, ''); return `${on}, then ${as(s)}`; };
+  const g = run(C), m = run(C, 'Tides, second'), r = run(red('if (!both) gave(s, given);', 'gave(s, given);', 'its title taken for the person\'s'));
+  ok(g === 'Tides (given), then Tides' && m === 'Tides (given), then Tides, second', `given the very name that its program calls it by, and taken away: ${g}; its program calling it otherwise meanwhile, and its file having the person's as a title: ${m}`, [g, m]); ok(/then Session \d+$/.test(r), `RED (that title taken for the person's alone): ${r}`, r);
 }
 
 console.log('② A CONVERSATION THAT HAS NO ID OF ITS OWN YET');
@@ -53,9 +60,38 @@ console.log('② A CONVERSATION THAT HAS NO ID OF ITS OWN YET');
   const w = hub(), a = w.chat(), f = w.chat({ claudeSessionId: a.cid, backendSessionId: a.cid, _forkRequested: true, _forkSourceId: a.cid, name: 'A (forked)' }); w.page(a.key, 'The source'); ok(as(a.s) === 'The source (given)' && as(f.s) === 'A (forked)', 'a branch that waits for an id of its own bears its source\'s: a name given to the source is the source\'s alone', [as(a.s), as(f.s)]);
 }
 
+{
+  // A BRANCH THAT WAITS FOR AN ID OF ITS OWN SHOWS ITS SOURCE'S: renamed on the page, by the page's own functions and in a hub, it is the branch that is called so
+  const { getSessionKey, nameKeyOf } = await import(at('src/lib/agent-meta.js')), SIDE = read('src/lib/sidebar-state.js'), APP = read('src/lib/app.js');
+  const part = (src, head, end) => { const i = src.indexOf(head), j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error(`NOT FORMED: ${head}`); return src.slice(i, j + end.length); };
+  const PARTS = [...['_getLegacySessionId', '_lookupTransientSessionKey', '_lookupLegacySessionKey', '_getSessionStateKey', '_stateMapGet', '_migrateStateMap', '_putCustomName', 'setCustomName'].map((f) => part(SIDE, `  proto.${f} = function(`, '\n  };\n')), ...['getCustomName', '_waitingNameKey'].map((f) => part(SIDE, `  proto.${f} = function(`, ' };\n'))].join('\n');
+  const TITLE = part(APP, '  syncSessionName(sessionRef, newName) {', '\n  }\n');
+  const run = (src = PARTS, keyOf = nameKeyOf) => {
+    const w = hub(), a = w.chat(), f = w.chat({ claudeSessionId: a.cid, backendSessionId: a.cid, _forkRequested: true, _forkSourceId: a.cid, name: 'A (forked)' }), proto = {}, titles = {}; w.page(a.key, 'The source');
+    new Function('proto', 'getSessionKey', 'nameKeyOf', 'window', src)(proto, getSessionKey, keyOf, {}); const app = new Function('nameKeyOf', `return ({\n${TITLE}\n});`)(keyOf);
+    const rowOf = (x, cid, fork) => ({ backend: 'claude', sessionId: cid, backendSessionId: cid, claudeSessionId: cid, sessionKey: `claude:${cid}`, webuiId: x.id, cwd: x.s.cwd, ...(fork ? { early: { fork: true } } : {}) }), rows = [rowOf(a, a.cid), rowOf(f, a.cid, true)];
+    Object.assign(app, { sessions: new Map([['win-a', { sessionId: a.id }], ['win-f', { sessionId: f.id }]]), wm: { setTitle: (id, t) => { titles[id] = t; } }, sidebar: { _allSessions: rows } });
+    const page = Object.assign(Object.create(proto), { _customNames: { ...w.names }, _allSessions: rows, _userSync: () => ({ refuses: () => null }), _render() { }, app, _pushUserState() { w.names = { ...this._customNames }; C.follow(); } });
+    page.setCustomName(rows[1], 'The trial'); const waits = [as(a.s), as(f.s), page.getCustomName(rows[0]), page.getCustomName(rows[1]), titles['win-a'] || '', titles['win-f'] || ''];
+    page._customNames = page._migrateStateMap(page._customNames, rows).next; page._pushUserState(); const moved = [as(a.s), as(f.s)];
+    const own = 'c0c0c0c0-0000-4000-8000-ffffffffffff'; Object.assign(f.s, { claudeSessionId: own, backendSessionId: own, _forkRequested: false }); rows[1] = rowOf(f, own); C.follow(); page._customNames = page._migrateStateMap(page._customNames, rows).next; page._pushUserState();
+    return { waits, moved, begun: [as(a.s), as(f.s), w.names[`claude:${own}`], page.getCustomName(rows[1])], said: C.calledIn(f.s, f.id), w, a, f };
+  };
+  const g = run(), WAITS = ['The source (given)', 'The trial (given)', 'The source', 'The trial', '', 'The trial — /srv/harbour'], BEGUN = ['The source (given)', 'The trial (given)', 'The trial', 'The trial'];
+  ok(J(g.waits) === J(WAITS) && J(g.moved) === J(WAITS.slice(0, 2)) && J(g.begun) === J(BEGUN), `a branch renamed before its first message: it is called so at once, in the list, in the hub and in its window's title, its source stays what it was, and the name is its own once it has an id: ${g.waits.slice(0, 2).join(' · ')}`, g);
+  const k = run(PARTS, getSessionKey); ok(k.waits[0] === 'The trial (given)', `RED (its name under the id it shows): ${k.waits.slice(0, 2).join(' · ')}`, k.waits);
+  const m = run(anchored(PARTS, 'if (!match || match.early?.fork) return null;', 'if (!match) return null;', 'moved as it waits')); ok(m.moved[0] === 'The trial (given)' || m.moved[1] !== 'The trial (given)', `RED (its key moved to the one it shows at the next look at the list): ${m.moved.join(' · ')}`, m.moved);
+  const w = hub(), a = w.chat(), f = w.chat({ claudeSessionId: a.cid, backendSessionId: a.cid, _forkRequested: true, _forkSourceId: a.cid, name: 'A (forked)' }); w.page(a.key, 'The source'); const r = await C.rename({ id: f.id, name: 'The trial' });
+  ok(r.ok && as(a.s) === 'The source (given)' && as(f.s) === 'The trial (given)' && C.calledIn(f.s, f.id) === 'The trial' && C.calledIn(a.s, a.id) === 'The source', 'the act «rename» on its window: the same; and a notice calls each of the two by its own', [r, as(a.s), as(f.s), C.calledIn(f.s, f.id)]);
+}
+
 console.log('③ THE HUB STARTS AGAIN, AND THE CONVERSATION IS OPENED AGAIN');
 {
-  const w = hub(), x = w.chat(); w.brain.noteTitle(x.s, 'Tides'); w.page(x.key, 'My harbour'); const rec = w.metas[x.s.sockName], back = (m, names) => { const y = hub(); y.names = names; const z = y.chat({ claudeSessionId: x.cid, backendSessionId: x.cid, name: m.name, _nameExplicit: m.nameExplicit === true, _cliTitle: 'Tides', ...C.fromRecord(m) }); C.follow({ back: false }); return { z, y }; };
+  // (what the restore itself reads of a record: its function, lifted)
+  const LIFT = /\nfunction sessionFromMeta\(meta, transportFacts\) \{[\s\S]*?\n\}\n/.exec(read('src/server/boot-restore.js')); if (!LIFT) throw new Error('NOT FORMED: how a record is read back');
+  const readBack = new Function('os', 'poolPinFromMeta', 'restoreMarks', 'BUILD_VERSION', 'restoredForkSource', `${LIFT[0]}\nreturn sessionFromMeta;`)({ homedir: () => HOME }, () => null, () => ({}), '', () => null);
+  const named = (m) => { const { _ownName, _calledBefore, _namesGiven } = readBack(m, {}); return { _ownName, _calledBefore, _namesGiven }; };
+  const w = hub(), x = w.chat(); w.brain.noteTitle(x.s, 'Tides'); w.page(x.key, 'My harbour'); const rec = w.metas[x.s.sockName], back = (m, names) => { const y = hub(); y.names = names; const z = y.chat({ claudeSessionId: x.cid, backendSessionId: x.cid, name: m.name, _nameExplicit: m.nameExplicit === true, _cliTitle: 'Tides', ...named(m) }); C.follow({ back: false }); return { z, y }; };
   const same = back(rec, w.names); ok(as(same.z.s) === 'My harbour (given)' && same.z.s._ownName.name === 'Tides' && same.y.wrote.length === 0, 'from its record: the person\'s name, and its own beside it; its program is told nothing', [as(same.z.s), same.z.s._ownName]);
   same.y.page(x.key, ''); ok(as(same.z.s) === 'Tides', `…and taken away then, its own: ${as(same.z.s)}`);
   const late = back({ name: 'Tides', nameExplicit: false }, w.names); ok(as(late.z.s) === 'My harbour (given)', `renamed as the hub went down, its record a step behind: ${as(late.z.s)}`);
@@ -85,7 +121,7 @@ console.log('⑤ THE ACT: ONE THAT RUNS OR NOT, AND TOLD ONCE IT IS ON THE DISK'
   const w = hub(), a = w.chat(), c = w.chat({ backend: 'codex', claudeSessionId: null }); w.brain.noteTitle(a.s, 'Tides'); const r = async (o) => { const x = await C.rename(o); return x.ok ? `${x.name}${x.given ? ' (given)' : ''}` : x.code; };
   const rows = [[{ key: a.key, name: '  My   harbour ' }, 'My harbour (given)'], [{ id: a.id, name: 'Mine' }, 'Mine (given)'], [{ key: a.key, name: null }, 'Tides'], [{ key: a.key, name: '' }, 'bad_name'], [{ key: a.key, name: 'x'.repeat(121) }, 'bad_name'], [{ key: 'claude:nobody', name: 'X' }, 'no_conversation'], [{ name: 'X' }, 'no_conversation']], got = [];
   for (const [q] of rows) got.push(await r(q)); ok(J(got) === J(rows.map((x) => x[1])), `one that runs: ${got.join(' · ')}`, got);
-  w.there.add('claude:stopped'); const off = [await r({ key: 'claude:stopped', name: 'Of old' }), w.names['claude:stopped'], await r({ key: 'claude:stopped', name: null }), w.names['claude:stopped']]; ok(J(off) === J(['Of old (given)', 'Of old', 'null', undefined]) || J(off.slice(0, 2)) === J(['Of old (given)', 'Of old']), 'one that does not run: kept, and taken away', off);
+  w.there.add('claude:stopped'); const off = [await r({ key: 'claude:stopped', name: 'Of old' }), w.names['claude:stopped'], await r({ key: 'claude:stopped', name: null }), w.names['claude:stopped']]; ok(off.length === 4 && off[0] === 'Of old (given)' && off[1] === 'Of old' && off[2] === 'null' && off[3] === undefined, 'one that does not run: kept, and taken away', off);
   w.unread = true; const no = await r({ key: a.key, name: 'Lost' }); w.unread = false; ok(no === 'store_unread' && a.s.name === 'Tides', 'the person\'s state cannot be read now: said by name, and nothing is changed', no);
   w.lost = true; const not = await C.rename({ key: a.key, name: 'On its way' }); w.lost = false; ok(!not.ok && not.code === 'not_saved' && not.name === 'On its way' && a.s.name === 'On its way', 'the disk has not taken it yet: called so, and not told as done', not);
   await Promise.all([C.rename({ key: a.key, name: 'First press' }), C.rename({ key: a.key, name: 'Second press' })]); ok(a.s.name === 'Second press' && w.names[a.key] === 'Second press', 'two presses: the later one counts');
@@ -97,8 +133,23 @@ console.log('⑥ ONE THAT HAS ENDED');
 {
   const B = require(at('src/server/boot-restore.js')), w = hub(), x = w.chat(); w.brain.noteTitle(x.s, 'Tides'); w.page(x.key, 'My harbour'); const kept = B.keptMetaOfSession(x.s, x.id), own = C.ownIn(kept);
   ok(kept.name === 'My harbour' && own.name === 'Tides' && own.explicit === false, 'its record keeps both: what it was called, and what it is called by itself (the person may take their name away later)', { kept: kept.name, own });
-  ok(C.ownIn({ name: 'Given at its start', nameExplicit: true }).explicit === true && C.ownIn(null).name === '', 'an older record has the one name, as it was');
   ok(C.savedName(x.key) === 'My harbour' && C.savedNames()[x.cid] === 'My harbour' && C.savedName('claude:nobody') === '', 'one reader of the saved names, for one that does not run');
+  // it is opened again: what its record knows of its names goes along
+  const again = (mod, kept2, { name, given = true, saved = '' }) => { const y = hub(mod); if (saved) y.names = { [x.key]: saved }; const z = y.chat({ claudeSessionId: x.cid, backendSessionId: x.cid, name, _nameExplicit: given }); mod.remember(z.s, z.id, kept2); mod.settle(z.s, z.id); return { y, z, mod }; };
+  const back = (mod) => { const { y, z } = again(mod, kept, { name: 'My harbour', saved: 'My harbour' }), on = as(z.s); y.page(x.key, ''); return `${on}, then ${as(z.s)}`; };
+  const went = (mod) => { const { y, z } = again(mod, kept, { name: 'Session 9', given: false }); y.brain.noteTitle(z.s, 'My harbour'); return as(z.s); };   // (taken away while it did not run; Claude's file still has that name as its title)
+  const FORGETS = red("if (names.length) s._namesGiven = names.slice(0, GIVEN_MOST);\n  if (!s._ownName && meta", 'if (false && meta', 'its names forgotten'), b = [back(C), went(C)], bRed = [back(FORGETS), went(FORGETS)];
+  ok(b[0] === 'My harbour (given), then Tides' && b[1] === 'Session 9', `opened again, and the name taken away: ${b[0]}; taken away while it did not run, its program's file still says it: ${b[1]}`, b); ok(/then Session \d+$/.test(bRed[0]) && bRed[1] === 'My harbour', `RED (its names forgotten with its end): ${bRed.join(' · ')}`, bRed);
+  ok(J(kept.namesGiven) === J(['My harbour']), 'its record keeps the names that a person gave it', kept.namesGiven);
+  {
+    // …and in the list: the program's file calls it by the name that was taken away
+    const { mergeKeptStopped } = require(at('src/sessions-assemble.js')), N = require(at('src/session-name.js')), disc = () => ({ backend: 'claude', sessionId: x.cid, backendSessionId: x.cid, status: 'stopped', name: 'the first words of it', cliTitle: 'My harbour', ownTitle: 'Tides' }), rowOf = (names) => mergeKeptStopped([disc()], [{ backend: 'claude', sessionId: x.cid, backendSessionId: x.cid, name: 'Tides', kept: 'cw-1', ...(names ? { namesGiven: names } : {}) }])[0];
+    const [row, old] = [rowOf(kept.namesGiven), rowOf(null)].map((r) => N.rowTitle(r)); ok(row === 'Tides' && old === 'My harbour', `stopped, and the name taken away: the list calls it «${row}»; where its end left no record of its names, by what the file says: «${old}»`, { row, old });
+    // every reader of a stopped one's name: the person's own as it stands now, else what it is called by itself
+    const V = require(at('src/resume-continuity.js')), ran = (m) => V.keptRunValues({ webuiSessionId: 'sess-1-5', createdAt: 5, permissionMode: 'default', backend: 'claude', claudeSessionId: x.cid, ...m }, { id: 'sess-1-5', at: 5 }), run = ran({ name: kept.name, nameExplicit: kept.nameExplicit, ownName: kept.ownName }), r2 = ran({ name: 'Given at its start', nameExplicit: true });
+    ok(!!run.run && run.run.name === 'Tides' && run.run.nameExplicit === false && !!r2.run && r2.run.name === 'Given at its start' && r2.run.nameExplicit === true, 'a restart of its stopped window goes on under that, and hands its program no name that was taken away', [run, r2]);
+  }
+  ok(C.ownIn({ name: 'Given at its start', nameExplicit: true }).explicit === true && C.ownIn(null).name === '', 'an older record has the one name, as it was');
   // what a pool's notice calls a conversation: as the sidebar does, never by the first sentence said in it (the person's word of 2026-09-08)
   const st = () => ({ customNames: { 'claude:9f4c-uuid': 'B2B helper', 'bare-id-2': 'Legacy Name', 'codex:th_9': 'My Codex Job', 'claude:w': '   ' } }), T = [[{ claudeSessionId: '9f4c-uuid', name: 'You look after our tasks' }, 's1', 'B2B helper'], [{ claudeSessionId: 'no-rename', name: 'The first words' }, 's2', 'The first words'], [{ claudeSessionId: 'x' }, 's3', 's3'], [{ claudeSessionId: 'bare-id-2', name: 'first msg' }, 's4', 'Legacy Name'], [{ backend: 'codex', backendSessionId: 'th_9', name: 'msg' }, 's5', 'My Codex Job'], [{ claudeSessionId: 'w', name: 'real' }, 's6', 'real'], [null, 's7', 's7'], [null, '', '']];
   const off = T.filter(([s, id, want]) => C.calledIn(s && { backend: 'claude', ...s }, id, st) !== want); ok(!off.length && C.calledIn({ name: 'ok' }, 's', () => { throw new Error('unread'); }) === 'ok', `what a notice calls it, in ${T.length} cases, and with the list unread`, off);
@@ -115,6 +166,6 @@ console.log('⑦ NOBODY ELSE WRITES A LIVE NAME');
   const dead = ROWS.filter(([f, needle]) => !read(f).includes(needle)); ok(!dead.length, 'each row names a line that is there', dead);
   const told = files.filter((f) => TOLD.test(read(f))); ok(told.every((f) => !/^src\/(?:server|routes)\//.test(f)) && TOLD.test(read(F)), 'a program\'s own list of names is told from there alone', told);
   const SIDE = read('src/lib/sidebar-state.js') + read('src/lib/app.js'); ok(!/rename-session/.test(SIDE), 'the page writes the person\'s own state, and sends no second message for it');
-  const SRV = read('server.js'); ok(/called\.js'\)\.wire\(\{/.test(SRV) && /onUserStateWrite: \(st\) => \{ try \{ require\('\.\/src\/server\/called\.js'\)\.follow\(\); \}/.test(SRV) && (SRV.match(/called\.js'\)\.follow\(\{ back: false \}\)/g) || []).length === 2, 'the hub hands it its parts, follows at each landing of that state, and lays the names once at its start and again as what was awaited is back');
+  const SRV = read('server.js'); ok(/called\.js'\)\.wire\(\{/.test(SRV) && /onUserStateWrite: \(st\) => \{ try \{ require\('\.\/src\/server\/called\.js'\)\.follow\(\); \}/.test(SRV) && /const namesFollow = \(\) => \{ try \{ require\('\.\/src\/server\/called\.js'\)\.follow\(\{ back: false \}\); \}/.test(SRV) && (SRV.match(/ namesFollow\(\);/g) || []).length === 2, 'the hub hands it its parts, follows at each landing of that state, and lays the names once at its start and again as what was awaited is back');
 }
 report();

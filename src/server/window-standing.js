@@ -35,8 +35,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const W = require('../window-standing.js');
-const CALLED = require('./called.js'), { plainName } = CALLED;   // what a conversation is called: its one writer
 const SIDES = require('../session-sides.js'), O = require('../older-in-place.js');
+const CALLED = require('./called.js'), { plainName } = CALLED;   // what a conversation is called: its one writer
 const { asBegan, stoodBack, waitsOn, pressedOf, SAVED } = require('../stated-picks.js'), { savedPicksOf } = require('../resume-continuity.js');
 const { sameToken } = require('../pairing-token.js');
 const { endedIsZ } = require('../proc-identity.js');

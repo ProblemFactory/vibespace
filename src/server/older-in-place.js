@@ -16,6 +16,7 @@
  */
 const { savedMode, modeBeneath } = require('../saved-mode.js');
 const { savedAtStart, leftPicksOf } = require('../resume-continuity.js');
+const { ownIn } = require('../session-name.js');   // PURE: what a record says that its conversation is called by itself (row B-333c)
 const { splitExtraArgs } = require('../mode-args.js');
 const word = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -36,7 +37,7 @@ function create({ ops, setting = () => '', laid = () => ({ mode: null, settings:
     if (team && !team.ok) mode = asks; else if (team && !team.byHand) { mode = word(team.mode); if (team.pick !== undefined) tools = team.pick || null; }
     else if (!mode) mode = await byDefault(cwd);   // (the terminal may do no more than a start of it is known to: where no file picks a mode, that is the one that asks)
     const noted = m.savedAtStart && m.savedAtStart.id === x ? word(m.savedAtStart.account) : '', left = word(saved.account) || noted || m.host ? null : leftPicksOf({ backend, claudeSessionId: x, backendSessionId: x, _accountId: m.accountId, _billingHow: m.billingHow, _valuesNotKnown: m.valuesNotKnown }), ran = word(left && left.config.account);
-    const given = ops.givenName(key), last = m.nameExplicit === true ? word(m.name) : '', picks = { permission: modeBeneath(saved), effort: word(saved.effort), account: word(saved.account) || ran }, start = { backend, resume: true, resumeId: x, savedPicks: picks };
+    const given = ops.givenName(key), o = ownIn(m), last = o.explicit ? o.name : '', picks = { permission: modeBeneath(saved), effort: word(saved.effort), account: word(saved.account) || ran }, start = { backend, resume: true, resumeId: x, savedPicks: picks };
     return { mode, tools, name: given || last, given: !!(given || last), autoResume: typeof saved.autoResume === 'boolean' ? saved.autoResume : undefined, note: savedAtStart({ ...start, _savedAsked: ops.savedAsked(start, { hub: true }) }), opened: m.openedMode && typeof m.openedMode === 'object' ? m.openedMode : null, ran };
   }
   /** the mode that a run goes back to from a plan → its word, '' = nobody can say: the one it was started in, or was in as the plan began, else, where its start named none, what such a start takes today */

@@ -186,6 +186,7 @@ function continuityLogLine(backend, resumeId, picks) {
 //   · A PICK THAT WAS ONLY PUT OFF («stands-in») is not an applied one (r15159): the new run notes what was saved before it
 // The model keeps its own ladder above (the door names it, the saved pick, the conversation's own).
 const { isThirdPartyAccount } = require('./provider-ids.js');
+const { ownIn } = require('./session-name.js');   // PURE: what a record says that its conversation is called by itself (row B-333c)
 const { PLAN, savedMode } = require('./saved-mode.js');   // PURE (row B-4e07): the mode a conversation starts in, and the plan that stands beside it
 const { startCarried } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const { endsHere } = require('./start-ticks.js');   // PURE: …and what was ticked for its window (row B-604a)
@@ -300,9 +301,9 @@ function keptRunValues(meta, { id = '', at = 0 } = {}) {
   if (at ? made !== at : !minted || made < minted) return no('the record kept has another start');
   if (meta.valuesNotKnown) { const run = runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _accountId: meta.accountId, _valuesNotKnown: meta.valuesNotKnown, _argsLeftOut: meta.argsLeftOut, _unsaid: unsaidOf(meta.unsaid) }); return run ? { run } : no('it had gone back into a program that ran already, and nobody read what that one ran with'); }   // B-fb3d
   if (!('permissionMode' in meta)) return no('its record does not say what it ran with');   // (an older one, or of a run whose own record could not be read)
-  const given = nameGiven({ name: meta.name, _nameExplicit: meta.nameExplicit === true, _nobody: meta.nobody });
+  const its = ownIn(meta), given = nameGiven({ name: its.name, _nameExplicit: its.explicit, _nobody: meta.nobody });   // (what it is called by itself: the person's own name is kept elsewhere, and may have been taken away since)
   return { run: runValuesOf({ backend: meta.backend, claudeSessionId: meta.claudeSessionId, backendSessionId: meta.backendSessionId, _permissionMode: meta.permissionMode, _effort: meta.effort, _effortOrigin: meta.effortOrigin,
-    _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || meta.name, _nameExplicit: meta.nameExplicit === true || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _toolPick: meta.toolPick, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
+    _accountId: meta.accountId, _billingHow: meta.billingHow, name: given || its.name, _nameExplicit: its.explicit || !!given, _savedAtStart: meta.savedAtStart, _beforePlan: meta.beforePlan, _poolFallback: typeof meta.savedAtFallback === 'string' ? { savedModel: meta.savedAtFallback } : meta.poolFallback, _startedByKey: meta.startedByKey, _argsLeftOut: meta.argsLeftOut, _toolPick: meta.toolPick, _openedMode: meta.openedMode, _spawnModel: meta.spawnModel, _pickedModel: meta.pickedModel, _modelLeft: meta.modelLeft, _heldPoolMember: meta.heldPoolMember,
     mode: meta.mode, form: meta.form, host: meta.host, createdAt: meta.createdAt, _birthBind: meta.startOwes, _ticked: meta.ticked, _ticksHere: meta.ticksHere, _nextWaits: meta.nextWaits === true, _begunNot: meta.begunNot, _begunId: meta.begunId, _openedThere: meta.openedThere, _letGoAt: meta.letGoAt, _unsaid: unsaidOf(meta.unsaid), _nameAsk: meta.nameAsk, _initialGroupId: meta.taskId, _initialGroupIds: meta.taskIds }) };
 }
 /** …and what a kept record holds for it (boot-restore keptMetaOfSession): nothing where the hub could not read the run's own record; of a run that went back

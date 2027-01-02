@@ -76,7 +76,7 @@ function conversationRestore(kind) {
     // its recipe nor its name; the session's own id, once known, does
     const backendSessionId = alive && ctx.letItGo(alive, named) ? null : named;
     if (alive) {
-      const customName = app.sidebar?.getCustomName(backendSessionId || alive.backendSessionId || alive.claudeSessionId);
+      const customName = app.sidebar?.getCustomName(alive.early?.fork ? alive : backendSessionId || alive.backendSessionId || alive.claudeSessionId);
       // the attach CARRIES the conversation id: the window's openSpec names it before the attach answers
       const winInfo = app.attachSession(alive.id, customName || (backendSessionId === named && ctx.nameRead?.(ws, alive)) || alive.name || ctx.savedWindowName(ws) || 'Session', alive.cwd, kind === 'chat'
         ? { syncId: ws.winId, mode: 'chat', backend: alive.backend || backend, machine: true, backendSessionId: alive.backendSessionId || alive.claudeSessionId || backendSessionId || undefined, ...(ctx.shownOf ? { shown: ctx.shownOf(ws) } : {}) }   // STAGE B: the restore's word (layout.js restoreCtx.shownOf)

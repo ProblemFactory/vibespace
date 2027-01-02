@@ -301,7 +301,7 @@ function sourcesFrom({ hosts = null, getJobs = () => null, userTodos = null, per
       const kept = typeof stoppedSessions === 'function' ? await stoppedSessions() : [];
       // 主开发 r13621 (2): a fork whose own id never came is no ended row — its record names its SOURCE's id (forkPending), never the source's end
       return (Array.isArray(kept) ? kept : []).filter((r) => r && !r.forkPending && (r.backendSessionId || r.sessionId)).map((r) => ({
-        key: `${r.backend || 'claude'}:${r.backendSessionId || r.sessionId}`, name: r.name || null, cwd: r.cwd || null, host: r.host || null, backend: r.backend || 'claude', mode: r.mode || null,
+        key: `${r.backend || 'claude'}:${r.backendSessionId || r.sessionId}`, name: require('./called.js').savedName(`${r.backend || 'claude'}:${r.backendSessionId || r.sessionId}`) || r.name || null, cwd: r.cwd || null, host: r.host || null, backend: r.backend || 'claude', mode: r.mode || null,
         // who ended it (lane end-obeys-verdict): a restart, or an end on purpose — a person, or an agent by id and name
         ended: { at: r.stoppedAt || null, by: r.stopReason === 'dead-socket-at-boot' ? 'restart' : r.stopReason === 'ended' ? (r.endedBy && typeof r.endedBy === 'object' ? r.endedBy : { kind: 'person', actorId: null, name: null }) : (r.stopReason || null) } }));
     },

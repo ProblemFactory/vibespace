@@ -63,7 +63,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     // (msg-acl's «the same group» reads own groups only, `groupsIn` where there is one, and nothing above ever SHOWS a member — rule ④; a row of who sees the group that leaves out one above leaves the member out: row B-96a4)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
     const speaks = speaksInFor(tasks(), cid);
-    const was = CALLED.before(s); return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, ...(speaks.length ? { speaksIn: speaks } : {}), webuiId: id, reachability: s._msgReachability || null, ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}), ...(was.length ? { was } : {}) };
+    const was = CALLED.before(s); return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, ...(speaks.length ? { speaksIn: speaks } : {}), webuiId: id, reachability: s._msgReachability || null, ...(was.length ? { was } : {}), ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
   /** B-43bc — THE DECIDING DOOR FOR THE ROSTER: before a channels delivery judges a member (a wake, a recall note, a reaction
    *  digest), the live conversations (`cids`, or all) whose membership facts were never read are READ — the Task Groups'

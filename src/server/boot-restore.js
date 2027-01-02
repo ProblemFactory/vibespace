@@ -162,7 +162,7 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 /** THE KEPT META OF A SESSION (the fields an end's record keeps — one builder: conversation-ops' end and B-882d's exit read it) */
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
-    claudeSessionId: s.claudeSessionId || null, name: s.name || '', ...(s._ownName ? { ownName: s._ownName } : {}), cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
+    claudeSessionId: s.claudeSessionId || null, name: s.name || '', ...(s._ownName ? { ownName: s._ownName } : {}), ...(s._namesGiven ? { namesGiven: s._namesGiven } : {}), cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
     openedMode: s._openedMode || null,   // …beside what it was opened with (r16227 (4): src/resume-line.js openedAs)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...(s._spawnModel === undefined ? {} : { spawnModel: s._spawnModel || null, pickedModel: s._pickedModel || null }), ...(s._modelLeft ? { modelLeft: s._modelLeft } : {}), ...(require('../provider-ids.js').isThirdPartyAccount(s._heldPoolMember) ? { heldPoolMember: s._heldPoolMember } : {}),   // rows B-a2bc, B-206b: what model it was on, by the names its live record has them, the one its start left behind, and the provider a pool's run was held on
@@ -449,7 +449,10 @@ function sessionFromMeta(meta, transportFacts) {
     clients: new Map(),
     cwd: meta.cwd || os.homedir(),
     _nameExplicit: meta.nameExplicit === true, // lane peer-card-sender: a name given at creation / by a rename
-    ...CALLED.fromRecord(meta),   // what it is called by itself, where the person's name stands, and the names it had until a moment ago (src/server/called.js)
+    // what it is called by itself, where the person's name stands, the names it had until a moment ago, and the person's names its program was started with (src/server/called.js)
+    _ownName: meta.ownName && typeof meta.ownName.name === 'string' ? { name: meta.ownName.name, explicit: meta.ownName.explicit === true } : null,
+    _calledBefore: Array.isArray(meta.calledBefore) ? meta.calledBefore.filter((x) => x && typeof x.name === 'string' && Number(x.until) > 0) : null,
+    _namesGiven: Array.isArray(meta.namesGiven) ? meta.namesGiven.filter((x) => typeof x === 'string') : null,
     _purpose: (/^(sign-in|install:[a-z0-9][a-z0-9-]{0,39})$/.exec(meta.purpose) || [null])[0], // = day-one.js knownPurpose
     createdAt: meta.createdAt || Date.now(),
     claudeSessionId: meta.claudeSessionId || null,
@@ -1837,6 +1840,7 @@ async function stoppedSessions() {
       ...(m.mayRun && typeof m.mayRun === 'object' ? { mayRun: m.mayRun } : {}), // B-0bd4 U2: the may-run mark (pid, why, machine)
       ...(m.stopReason === STOP_EXITED_BY_ITSELF && m.byItself && typeof m.byItself === 'object' ? { byItself: require('../exit-facts.js').byItselfRead(m.byItself) } : {}), // B-882d's wider gap: HOW it ended by itself, read (its code, its signal, or «not known»; when)
       ...(m.host ? { host: m.host } : {}), // its MACHINE: a paired machine's conversation is never listed as a local row (a resume goes there)
+      ...(Array.isArray(m.namesGiven) && m.namesGiven.length ? { namesGiven: m.namesGiven } : {}),   // …the names a person gave it once: no title of its program's (src/session-name.js rowTitle)
       ...(own.explicit && own.name ? { nameExplicit: true, webuiName: own.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
       ...(k.startsWith('sock:') ? { forkPending: true } : {}) }); // a pending fork's copy: kept and listed here, but `id` is its PARENT's — no sidebar row (routes/sessions)
   }

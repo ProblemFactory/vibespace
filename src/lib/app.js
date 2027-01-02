@@ -112,7 +112,7 @@ import { installBrowserTrace } from './browser-trace-view.js'; // agent browser 
 import { installBrowserReplay } from './browser-replay-window.js'; // 2026-09-27: a browser session's replay (window type browser-replay)
 import { permissionModeOptions } from './permission-mode-labels.js'; // lane L: permission modes in plain words, the raw value as a hint
 import { landedAway } from './agent-meta.js';   // 主开发 r13622 P2: the one reader of a fork that landed while the page was away
-import { BACKEND_META, createBackendIconHtml, getSessionKey, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf, notForRow, poolIsEmpty } from './agent-meta.js';
+import { BACKEND_META, createBackendIconHtml, getSessionKey, nameKeyOf, pickAgentIdentity, settingsPrefixFor, effortLabel, effortOptions, hasEffortMenu, effortDoorViewFor, uiRow, noteModelCatalog, worktreeCapsFor, backendFeatureCaps, billingRow, terminalOnly, accountDefaultsOf, accountRowsOf, notForRow, poolIsEmpty } from './agent-meta.js';
 import { sessionGivenName } from '../session-name.js'; // lane session-title-record: THE name ladder's given rungs (the window title)
 import { noteVoicePlugins, followFocus } from './voice-input.js'; // lane voice-everywhere: every microphone follows the voice plugin (absent when off); lane voice-follows-focus: dictation follows the focus
 import { wireForkDialog } from './fork-dialog.js';   // row B-a545: the Fork dialog says what the fork starts in, and is judged before it closes
@@ -3252,14 +3252,14 @@ class App {
 
   syncSessionName(sessionRef, newName) {
     const targetKey = (sessionRef && typeof sessionRef === 'object')
-      ? getSessionKey(sessionRef)
+      ? nameKeyOf(sessionRef)
       : (typeof sessionRef === 'string' && sessionRef.includes(':') ? sessionRef : '');
     for (const [winId, term] of this.sessions) {
       if (!term.sessionId) continue;
       const allSess = this.sidebar?._allSessions || [];
       const match = allSess.find((s) => {
         if (s.webuiId !== term.sessionId) return false;
-        if (targetKey) return getSessionKey(s) === targetKey;
+        if (targetKey) return nameKeyOf(s) === targetKey;   // (never the window of a branch that shows its source's id)
         if (typeof sessionRef === 'string') return s.sessionId === sessionRef || s.backendSessionId === sessionRef;
         return false;
       });

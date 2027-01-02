@@ -42,7 +42,7 @@ function create({ getDeliver = () => null, getGuard = () => null, getJobs = () =
   function nameOf(cid) {
     const x = sessionOf(cid), e = x ? null : ended(cid);
     if (e && !e.name) askKept(cid, e.sessionKey);
-    return line((x && x[1].name) || (e && e.name) || keptNames.get(cid) || (cid ? String(cid).slice(0, 8) : '?'));
+    return line((x && x[1].name) || (e && require('./called.js').savedName(e.sessionKey)) || (e && e.name) || keptNames.get(cid) || (cid ? String(cid).slice(0, 8) : '?'));
   }
   function askKept(cid, key) {
     if (keptNames.has(cid) || !key) return; if (keptNames.size > 500) keptNames.clear(); keptNames.set(cid, null);

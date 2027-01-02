@@ -103,7 +103,7 @@ const MC = mutantCopies('user-state-echo', REPO);
 const STATE_SRC = read('src/lib/sidebar-state.js'), WB_SRC = read('src/lib/sidebar-workbench.js');
 const domFree = (s) => {
   const reps = [
-    ["import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = (b) => (globalThis.__UEO_CAPS ? globalThis.__UEO_CAPS(b) : {});'],
+    ["import { getSessionKey, nameKeyOf } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, nameKeyOf = (s) => (s && s.early && s.early.fork && s.webuiId ? `${s.backend || "claude"}:${s.webuiId}` : getSessionKey(s));'],
     ["import { showToast, showInputDialog } from './utils.js';", 'const showInputDialog = async (o) => (globalThis.__UEO_DIALOG ? globalThis.__UEO_DIALOG(o) : null);'],   // (round 13: a leg may answer the dialog and name a harness's caps)
     ["import { t as tr } from './i18n.js';", "const tr = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && p[k] != null ? String(p[k]) : m));"],
   ];
@@ -1995,7 +1995,7 @@ console.log('§22 round 13: what the page refuses it refuses before any road; it
   // ROUND 13, (3) — A RENAME THIS PAGE WILL NOT SEND IS REFUSED BEFORE ANY ROAD (state12 codex-rename): a harness that writes a rename
   // back (renameWriteback — codex) used to record the op (refused at the page, «the server refused … undone») AND send the ws
   // rename-session, whose server writer (master's road, no bound) stored it — the long name then appeared on the row. Now: nothing
-  // leaves, the row keeps its name, the sentence is THIS page's; a short rename goes both roads as before
+  // leaves, the row keeps its name, the sentence is THIS page's; a short rename goes by the person's own state alone (row B-333c: the hub follows that)
   const Sb = await loadPage(STATE_SRC);
   const w = createWorld({ seed: 571, sessions: mkSessions(3) });
   const P = await addPage(w, Sb, 'P');
@@ -2003,7 +2003,6 @@ console.log('§22 round 13: what the page refuses it refuses before any road; it
   const X = { ...w.sessions[1], backend: 'codex' };
   const ws = [];
   P.app.renameBackendSession = (s, n) => ws.push(n);
-  globalThis.__UEO_CAPS = (b) => (b === 'codex' ? { renameWriteback: true } : {});
   let answer = 'n'.repeat(16383);   // (a value of 16 385 characters as JSON writes it — one past the bound)
   globalThis.__UEO_DIALOG = async () => answer;
   const r0 = w.requests, nameBefore = P.getCustomName(X);
@@ -2013,9 +2012,9 @@ console.log('§22 round 13: what the page refuses it refuses before any road; it
   answer = 'a short name';
   await P.renameSession(X, 'orig');
   await w.run(w.now() + 2000);
-  delete globalThis.__UEO_CAPS; delete globalThis.__UEO_DIALOG;
+  delete globalThis.__UEO_DIALOG;
   const onDisk = w.serverState().customNames[X.sessionKey];
-  ok(longReqs === 0 && longWs === 0 && longName === nameBefore && longToasts.length === 1 && gateOf(/^This page did not keep a change \(a value larger than any setting\)/.test(longToasts[0])) && ws.join() === 'a short name' && onDisk === 'a short name',
+  ok(longReqs === 0 && longWs === 0 && longName === nameBefore && longToasts.length === 1 && gateOf(/^This page did not keep a change \(a value larger than any setting\)/.test(longToasts[0])) && ws.length === 0 && onDisk === 'a short name',
     `ROUND 13 — A RENAME THIS PAGE WILL NOT SEND IS REFUSED BEFORE ANY ROAD: a codex rename of 16 383 characters ⇒ ${longReqs} requests, ${longWs} ws renames, the row «${String(longName).slice(0, 12)}», «${(longToasts[0] || '').slice(0, 70)}»; a short one ⇒ ws «${ws.join()}», on disk «${onDisk}»`, { longReqs, longWs, longToasts, ws, onDisk });
 }
 {

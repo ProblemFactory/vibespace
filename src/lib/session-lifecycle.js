@@ -3060,7 +3060,7 @@ function replayAttachSession(app, spec, { syncId } = {}) {
   let cwd = spec.cwd;
   const letGo = !!spec.backendSessionId && !bsid && spec.backendSessionId !== spec.serverId;   // (a thread that terminal let go names this window no more)
   /** …under the name it had: the person's own, the hub's given one, the record's title; the recipe's last (layout.js nameRead) */
-  const called = () => (bsid && app.sidebar?.getCustomName(spec.sessionKey || bsid)) || (letGo ? '' : app.layoutManager?.nameReadFor?.(syncId, spec, serverId)) || name;
+  const called = () => (bsid && app.sidebar?.getCustomName(live.find((s) => s.id === serverId && s.early?.fork) || spec.sessionKey || bsid)) || (letGo ? '' : app.layoutManager?.nameReadFor?.(syncId, spec, serverId)) || name;
   if (bsid && !live.some(s => s.id === serverId)) {
     const alive = live.find(s => !s.early?.fork && (s.backend || 'claude') === backend   // row B-34bd: never its waiting fork
       && (s.backendSessionId || s.claudeSessionId) === bsid);

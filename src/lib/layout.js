@@ -2354,7 +2354,7 @@ class LayoutManager {
 
           if (activeMatch) {
             // Active but no window — attach (use custom name if available)
-            const customName = this.app.sidebar?.getCustomName(backendSessionId);
+            const customName = this.app.sidebar?.getCustomName(activeMatch.early?.fork ? activeMatch : backendSessionId);
             const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { ...openedAs(activeMatch), backend: activeMatch.backend || backend, mode: activeMatch.mode || ws.type, machine: true, openAt: presetAt });
             if (winInfo) {
               matchedWinIds.add(winInfo.id);
@@ -2405,7 +2405,7 @@ class LayoutManager {
         } else {
           const activeMatch = liveSessionOf(ws, activeSessions); // the restore's ladder (see the terminal branch — r10)
           if (activeMatch) {
-            const customName = this.app.sidebar?.getCustomName(backendSessionId);
+            const customName = this.app.sidebar?.getCustomName(activeMatch.early?.fork ? activeMatch : backendSessionId);
             const winInfo = this.app.attachSession(activeMatch.id, customName || activeMatch.name, activeMatch.cwd, { ...openedAs(activeMatch), mode: 'chat', backend: activeMatch.backend || backend, machine: true, openAt: presetAt });
             if (winInfo) { matchedWinIds.add(winInfo.id); applyPosition(winInfo, ws); }
             else placeStanding(activeMatch.id, ws);   // B-b7c3 (c)

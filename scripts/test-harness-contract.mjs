@@ -598,7 +598,7 @@ const blockOf = (src, marker, lines) => {
 };
 const SITES = [
   ['src/ws-handler.js', "case 'review-start': {", 12, 'ws review-start'],
-  ['src/server/conversation-ops.js', 'if (trimmedName) session.name = trimmedName;', 8, 'ws rename writeback'], // design q-046: the ws case's body moved whole to the conversations' ops (the automation door renames through it too)
+  ['src/server/called.js', 'function toProgram(s) {', 1, 'rename writeback'], // row B-333c: the one place where a name that the person gave goes to the program's own list, whoever renamed
   ['src/lib/chat-view.js', '_syncReviewAvailability() {', 8, 'client review availability'],
   ['src/lib/chat-view.js', '_startReadOnlyPolling() {', 8, 'client detached-review poll'],
   ['src/lib/chat-renderers.js', 'addForkBtn(el, msg) {', 8, 'per-message fork button'],
@@ -606,13 +606,9 @@ const SITES = [
   // the first harness whose row said forkAtMessage:true would have shown a
   // control whose click returned silently on a `backend !== 'claude'` branch.
   ['src/lib/chat-view.js', '_forkFromMessage(uuid, msg) {', 8, 'per-message fork handler'],
-  // The TRIGGER half of renameWriteback (round 3). The pin above covers the ws
-  // case that DOES the writeback; this is the only site that decides whether
-  // the `rename-session` frame is produced at all, and it read
-  // `sessionOrKey?.backend === 'codex'`. Same latent shape as the fork defect
-  // with the halves swapped: the first harness whose row flips to true would
-  // have had a server ready to write and a client that never asks.
-  ['src/lib/sidebar-state.js', 'proto.renameSession = async function', 28, 'client rename-writeback trigger'],
+  // (renameWriteback has no client half since row B-333c: the page keeps the
+  // name in the person's own state and asks nothing; the hub follows that.)
+  ['src/lib/sidebar-state.js', 'proto.renameSession = async function', 28, 'the page\'s rename'],
   // The manual codex quota verbs (2.369.151): the ws case read
   // `session.backend === 'codex'`; it now reads quotaProbe. (The reset-credit
   // verb left the ws switch in design-reset-credits r2 — it bypassed the
@@ -655,22 +651,18 @@ for (const [file, marker, lines, label] of SITES) {
 }
 
 // "No backend-id branch left" is an ABSENCE test, and deleting the gate
-// outright also passes it — which for the rename trigger is a real behaviour
-// change (the ws case writes session.name + session-meta and broadcasts, so
-// sending the frame for claude is not a no-op). So the trigger is ALSO pinned
-// positively: it must read the capability row.
-const READS_RENAME_CAP = /backendFeatureCaps\(sessionOrKey\?\.backend\)\.renameWriteback/;
-const renameTrigger = blockOf(fs.readFileSync(path.join(REPO, 'src/lib/sidebar-state.js'), 'utf8'), 'proto.renameSession = async function', 28);
-ok(verdictOf(READS_RENAME_CAP.test(renameTrigger || '')), 'client rename-writeback trigger: reads caps.renameWriteback (the mirror row test-harness-contract deep-compares), so it cannot be silently DELETED either');
-ok(!READS_RENAME_CAP.test("if (sessionOrKey?.backend === 'codex' && name.trim()) this.app.renameBackendSession?.(sessionOrKey, name.trim());"),
-  '…NEGATIVE CONTROL: that checker reads FALSE on the pre-fix backend-id line');
-ok(verdictOf(/import \{ getSessionKey, backendFeatureCaps \} from '\.\/agent-meta\.js';/.test(fs.readFileSync(path.join(REPO, 'src/lib/sidebar-state.js'), 'utf8'))),
-  '…and the predicate is the SHARED one (agent-meta), not a local caps twin');
+// outright also passes it: a program without such a list would be written a
+// line it does not know. So the writeback is ALSO pinned positively: it must
+// read the capability row.
+const READS_RENAME_CAP = /capsOf\(s\.backend\)\.renameWriteback/;
+const renameBack = blockOf(fs.readFileSync(path.join(REPO, 'src/server/called.js'), 'utf8'), 'function toProgram(s) {', 1);
+ok(verdictOf(READS_RENAME_CAP.test(renameBack || '')), 'rename writeback: reads caps.renameWriteback, so it cannot be silently DELETED either');
+ok(!READS_RENAME_CAP.test("if (s.backend === 'codex' && s.pty) s.pty.write(JSON.stringify({ type: 'set-thread-name', name: s.name }));"),
+  '…NEGATIVE CONTROL: that checker reads FALSE on a backend-id line');
 // ZERO BEHAVIOUR CHANGE TODAY (the reason this is a drift fix, not a feature):
 // the predicate the trigger now reads answers exactly what the deleted id test
 // answered, for every backend that ships — and for the two falsy shapes the
-// call site really passes (a bare string session key, and an unknown backend),
-// where `sessionOrKey?.backend` is undefined.
+// call site may pass (a conversation without one, and an unknown backend).
 for (const id of [...Object.keys(BACKEND_META), 'gemini', undefined])
   ok(backendFeatureCaps(id).renameWriteback === (id === 'codex'), `renameWriteback(${String(id)}) === (id==='codex') — the trigger's verdict is unchanged for every shipped backend`);
 ok(backendFeatureCaps(undefined).renameWriteback === false && backendFeatureCaps('gemini').renameWriteback === false,

@@ -35,7 +35,7 @@ const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default;
 const JA = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default;
 const caps = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/backend-caps.js'));
 const door = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/rewind-door.js'));
-const { namedRow } = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/session-name.js'));
+const { namedRow, rowTitle } = (await import('node:module')).createRequire(import.meta.url)(path.join(REPO, 'src/session-name.js'));
 const WSRC = fs.readFileSync(path.join(REPO, 'src/lib/file-checkpoints-words.js'), 'utf8');
 const VSRC = fs.readFileSync(path.join(REPO, 'src/lib/chat-view.js'), 'utf8');
 const PSRC = fs.readFileSync(path.join(REPO, 'src/lib/session-props.js'), 'utf8');
@@ -236,7 +236,7 @@ ok(RW.pressRefusalWords('before-switch') === t('This message was sent before thi
     const tA = src.indexOf('const LIVE_SESSION_FACTS = Object.freeze({'), tB = src.indexOf('/** The render-gate projection of one row', tA);
     const mA = src.indexOf('\n  _merge() {'), END = '\n    this._allSessions = unified;\n  }', mB = src.indexOf(END, mA);
     if (tA < 0 || tB < 0 || mA < 0 || mB < 0) throw new Error('lift: the live-facts table or _merge not found in src/lib/sidebar.js');
-    return new Function('getSessionKey', 'isSignInRow', 'namedRow', `${src.slice(tA, tB)}\nreturn class { ${src.slice(mA, mB + END.length)} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => false, namedRow);
+    return new Function('getSessionKey', 'isSignInRow', 'namedRow', 'rowTitle', `${src.slice(tA, tB)}\nreturn class { ${src.slice(mA, mB + END.length)} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => false, namedRow, rowTitle);
   };
   const merged = (Lifted) => {
     const sb = new Lifted();

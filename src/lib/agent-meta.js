@@ -1120,6 +1120,13 @@ export function getSessionKey(source = {}) {
   return backendSessionId ? `${backend}:${backendSessionId}` : '';
 }
 
+/** WHERE THE PERSON'S NAME FOR A CONVERSATION STANDS (the custom names of their state): under its own id. A branch that waits for its first message shows its source's id and has none of its own yet: its name stands under its window's, and is its own as soon as it has one
+ *  (src/server/called.js). Under the source's, as it was, a name given to the branch renamed the one it was made from */
+export function nameKeyOf(row = {}) {
+  const win = row.early?.fork ? row.webuiId || row.id : '';
+  return win ? `${row.backend || 'claude'}:${win}` : getSessionKey(row);
+}
+
 export function createBackendIcon(backend, { title, className = '' } = {}) {
   const meta = getBackendMeta(backend);
   const el = document.createElement('span');
