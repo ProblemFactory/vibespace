@@ -4631,6 +4631,7 @@ export default {
   "Mount under this domain at /svc/<name>/ (login-protected)": "このドメインの /svc/<name>/ にマウント（ログイン保護）",
   "Mount under this domain": "このドメインのパスにマウント",
   "Path name → /svc/<name>/ (apps must tolerate a URL prefix — vite base, jupyter base_url, code-server do)": "パス名 → /svc/<name>/（アプリは URL プレフィックス対応が必要 — vite base、jupyter base_url、code-server は対応）",
+  "This service uses the same address as VibeSpace. Only mount services you trust.": "このサービスは VibeSpace と同じアドレスを使用します。信頼できるサービスのみをマウントしてください。",
   "Mounted at {url}": "{url} にマウントしました",
   "public": "公開",
   "PUBLIC — anyone with the link, no login. Click to require login": "公開 — リンクを知っていれば誰でもログイン不要。クリックでログイン必須に",

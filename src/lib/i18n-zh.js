@@ -4631,6 +4631,7 @@ export default {
   "Mount under this domain at /svc/<name>/ (login-protected)": "挂到本域名 /svc/<name>/ 路径下（受登录保护）",
   "Mount under this domain": "挂到本域名路径下",
   "Path name → /svc/<name>/ (apps must tolerate a URL prefix — vite base, jupyter base_url, code-server do)": "路径名 → /svc/<name>/（应用需支持 URL 前缀——vite base、jupyter base_url、code-server 均可）",
+  "This service uses the same address as VibeSpace. Only mount services you trust.": "此服务与 VibeSpace 地址相同，仅挂载你信任的服务。",
   "Mounted at {url}": "已挂载到 {url}",
   "public": "公开",
   "PUBLIC — anyone with the link, no login. Click to require login": "公开——任何拿到链接的人无需登录。点击改为需要登录",

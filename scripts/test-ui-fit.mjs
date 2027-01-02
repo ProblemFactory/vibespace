@@ -17,6 +17,8 @@
 //   ⑧ A ROW's QUESTION AND ITS PRESSES (2.369.468, a person: «我也没法回复这个问题啊»): in every template of an account's row, nothing
 //      that draws a press stands inside the name's line (.acct-key-line and its .acct-key-tail), which is one line, cut at its end:
 //      a question, its answers and a press beside a sentence are blocks of their own under the row (.acct-row-ask), wrapped
+//   ⑨ THE MARK AT A MOUNTED SERVICE (src/lib/svc-mark.js): whatever draws a service's address under ours draws the mark in the same row, and the
+//      window that names a mount says the same sentence; the sentence is there in each language; a finger gets the box alone, a mouse the tip
 // Each census has its RED control (a planted site / rule, or the base's shape) printed beside it.
 import './scratch.mjs';
 import fs from 'node:fs';
@@ -293,6 +295,17 @@ check('⑦ the column facts: an ellipsis inside its OWN box whose tip holds the 
   for (const [k, src] of Object.entries(was)) check(`⑧ CONTROL: ${k} is red by name`, found(src).bad.length > 0, found(src));
   const css = (sel) => (RULES.find((r) => r.sel === sel) || { body: '' }).body.replace(/\s+/g, ' ');
   check('⑧ the block takes the row\'s whole width and wraps, its presses break inside themselves', /grid-column: 2 \/ -1/.test(css('.acct-asks, .acct-answered')) && /flex-wrap: wrap/.test(css('.acct-relogin-ask, .acct-answers')) && /flex-wrap: wrap/.test(css('.acct-sides')) && /overflow-wrap: anywhere/.test(css('.acct-sides')) && /white-space: normal/.test(css('.acct-asks .btn-create')) && /max-width: 100%/.test(css('.acct-asks .btn-create')) && !RULES.some((r) => selectorList(r.sel).some((x) => !/:has\(/.test(lastCompound(x)) && /\.acct-asks|\.acct-answers|\.acct-sides/.test(lastCompound(x))) && /text-overflow|overflow: hidden|line-clamp|display: none/.test(r.body))); }
+
+// ⑨ THE MARK AT A MOUNTED SERVICE — where it is drawn, and what a mouse and a finger each get
+{ const M = await import('../src/lib/svc-mark.js'), RAIL = read('src/lib/sidebar-rail.js'), EN = (read('src/lib/svc-mark.js').match(/t\("([^"]+)"\)/) || [])[1], once = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('⑨ the control\'s anchor: ' + a); return s.replace(a, b); };
+  const marked = (src) => { const i = src.indexOf("const rel = `/svc/"), row = src.slice(i, src.indexOf('sec.appendChild(ur)', i)); return i > 0 && /wireSvcMark\(mark,/.test(row) && /ur\.append\([^)]*\bmark\b/.test(row) && /showInputDialog\(\{ title: tr\('Mount under this domain'\)[^\n]*note: \(\) => svcMarkWords\(\)/.test(src); };
+  const others = Object.entries(clientSources(repo)).filter(([f, src]) => !f.endsWith('sidebar-rail.js') && /\.pathMount\b/.test(src)).map(([f]) => f);
+  check('⑨ the row of a mounted service draws the mark beside its address, and the window that names the mount says the same sentence; no other page file draws a mount', marked(RAIL) && others.length === 0, others);
+  check('⑨ CONTROL: a row with no mark, or a window with no sentence, is red', !marked(once(RAIL, 'ur.append(a, mark, lock, cp)', 'ur.append(a, lock, cp)')) && !marked(once(RAIL, ', note: () => svcMarkWords()', '')));
+  check('⑨ the sentence stands in each language', !!EN && ['zh', 'ja'].every((l) => read(`src/lib/i18n-${l}.js`).split(JSON.stringify(EN) + ': ').length === 2), EN);
+  const said = (pointerType) => { const on = {}, b = { dataset: {}, classList: { add() { } }, setAttribute(k, v) { this[k] = v; }, addEventListener: (k, f) => { on[k] = f; } }, opened = []; M.wireSvcMark(b, (w) => opened.push(w), 'W'); on.pointerenter({ pointerType }); const over = b.dataset.tip || null; on.click({}); return { over, after: b.dataset.tip || null, opened, label: b['aria-label'] }; };
+  const mouse = said('mouse'), finger = said('touch');
+  check('⑨ a mouse reads it in the quick tip and a press opens the box in its stead; a finger gets the box alone, never both', mouse.over === 'W' && mouse.after === null && mouse.opened.join() === 'W' && finger.over === null && finger.after === null && finger.opened.join() === 'W' && finger.label === 'W', { mouse, finger }); }
 
 console.log(`\n${fail ? `${fail} FAILED` : 'ALL PASS'} (${pass}${fail ? ' passed, ' + fail + ' failed' : ''})`);
 process.exit(fail ? 1 : 0);

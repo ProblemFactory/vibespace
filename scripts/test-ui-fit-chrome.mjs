@@ -20,6 +20,8 @@
 //      sheet ⇒ a label with no row class of its own stacks (the files publish dialog's #49)
 //   ③ THE PORTS PANEL RENDERS ONCE (#9): a port forwarded through the panel's own box (its re-render and the hub's
 //      forwards push race) ⇒ ONE forwards section, one row, one section per machine (the base drew each twice)
+//   ⑦ THE MARK AT A MOUNTED SERVICE: the same forward mounted by its row's press ⇒ the window says the sentence, the row gains one mark, a
+//      mouse reads it in the quick tip; on a phone a real tap opens it in a box, whole on the screen, and a second tap closes it
 //   ④ THE TOUR STEPS ASIDE (#4): a guided terminal window opened while the tour is up ⇒ the tour hidden while it is up,
 //      back when it closes
 //   ⑤ THE DISK NOTICE (#3): a phone (390 × 844): an edited file changed on disk ⇒ the notice drawn whole on its own line
@@ -30,7 +32,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET } from './scratch.mjs';
+import { freePorts, scratch, ONBOARDED_SOURCE, vncEnv, CHROME_QUIET, stillPresser } from './scratch.mjs';
 import { loadPage } from './cdp-page-load.mjs';
 import { mintRoot, startHub, DAEMON_ROOT_ENV } from './hub-boot.mjs';   // THE SUITES' ONE HUB BOOT (test-architecture §57c)
 import { armWatchdog } from './suite-watchdog.mjs';
@@ -196,6 +198,17 @@ const openMemFolds = async () => {
   return evalJs(`[...document.querySelectorAll('#all-sessions-list .sys-mem-row')].map((r) => ({ name: (r.querySelector('.sys-mem-name') || {}).textContent || '', mb: (r.querySelector('.sys-mem-mb') || {}).textContent || '', sub: (r.querySelector('.sys-mem-sub') || {}).textContent || '', drawn: r.getClientRects().length > 0, mem: r.dataset.mem || '' })).filter((r) => r.mem === 'histories-loaded' || r.mem === 'histories-off')`);   // r8512 (e): the two rows by their own mark (their words are the page's language)
 };
 const memRowsRead = (mr, lang = 'zh') => Array.isArray(mr) && mr.length === 2 && mr.every((r) => r.drawn && r.mb.endsWith(' Mi') && (lang === 'en' ? r.sub.includes('characters') && r.sub.includes('conversations') && r.name.startsWith('chat histories') : r.sub.includes('按字符计') && r.sub.includes('个对话') && r.name.endsWith('的聊天历史')));   // r8512 (e): the rows in the page's language
+// ⑦ the mark at a mounted service: what the page says just now — the quick tip (drawn), the small box, and whether the box stands whole on the screen
+const MARK_SAYS = `(() => { const t = document.querySelector('.instant-tooltip'), b = document.querySelector('.ports-svc-says'), r = b && b.getBoundingClientRect(); return { marks: document.querySelectorAll('.ports-svc-mark').length, label: document.querySelector('.ports-svc-mark')?.getAttribute('aria-label') || null, tip: t && t.style.display !== 'none' ? t.textContent : null, box: b ? b.textContent : null, wide: r ? Math.round(r.width) : null, inside: r ? r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight : null }; })()`;
+const centreOf = (sel) => evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+/** a finger, by the one still press: the browser's own tap, so its «mouseover» comes too */
+const stillPress = stillPresser({ evalJs, cdp }), tap = async (sel) => { const r = await stillPress(sel, { touch: true }); await sleep(400); return r; };
+const openGearPorts = async () => {
+  if (await evalJs(`document.getElementById('mobile-nav-gear').getClientRects().length > 0`)) await tap('#mobile-nav-gear');
+  else { await tap('#mobile-nav-overflow'); await tap('.mnav-more-menu .context-menu-item[data-key="gear"]'); }
+  await waitFor(`!!document.querySelector('.global-settings-popover')`, 5000);
+  return evalJs(`(async () => { const row = () => [...document.querySelectorAll('.global-settings-popover .gs-menu-item')].find((e) => /^(Ports…|端口…)/.test(e.textContent.trim())); const sub = row()?.closest('.gs-sub'); if (sub && !sub.classList.contains('open')) { sub.previousElementSibling?.click(); await new Promise((r) => setTimeout(r, 200)); } const r = row(); if (r) r.click(); return !!r; })()`);
+};
 const UNDO_CARD = '#all-sessions-list .prog-card { width: 460px !important; }';   // the cards of Manage agents follow their column by its own width (a container, style.css)
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
@@ -210,6 +223,35 @@ try {
     const p = await evalJs(`(() => { const c = document.querySelector('.rail-panel-ports'); return { machines: c.querySelectorAll(':scope > .ports-machine').length, forwards: c.querySelectorAll('.ports-row[data-forward-id]').length, heads: [...c.querySelectorAll(':scope > div > .usage-section-title')].map((e) => e.textContent) }; })()`);
     check(`③ a port forwarded through the panel's box: ONE section per machine (${p.machines}), ONE forward row (${p.forwards}), the forwards head once (${p.heads.length})`, p.machines === 1 && p.forwards === 1 && p.heads.filter((h) => h === p.heads[0]).length === 1, p);
   } else check('③ the Ports door opens its column', false);
+
+  // ⑦ THE MARK AT A MOUNTED SERVICE (src/lib/svc-mark.js) — the service above mounted by the row's own press
+  const MOUNT_BTN = `[...document.querySelectorAll('.ports-row[data-forward-id] .ports-row-actions button')].find((b) => /\\/svc\\//.test(b.dataset.tip || ''))`;
+  if (await evalJs(`(() => { const b = ${MOUNT_BTN}; if (b) b.dataset.uf = 'mount'; return !!b; })()`)) {
+    const noMark = await evalJs(`document.querySelectorAll('.ports-svc-mark').length`);
+    await press('[data-uf="mount"]');
+    await waitFor(`!!document.querySelector('.dialog-hint[role="status"]:not(.hidden)')`, 8000);
+    const asked = await evalJs(`(() => { const h = document.querySelector('.dialog-hint[role="status"]:not(.hidden)'); return h && h.textContent; })()`);
+    await shot('svc-mark.window.png');
+    await evalJs(`(() => { const h = document.querySelector('.dialog-hint[role="status"]:not(.hidden)'), d = h.closest('.dialog-overlay') || h.parentElement.parentElement; const i = d.querySelector('input[type="text"]'); i.value = 'notes-app'; i.dispatchEvent(new Event('input', { bubbles: true })); d.querySelector('.btn-create').dataset.uf = 'mount-yes'; return true; })()`);
+    await press('[data-uf="mount-yes"]');
+    await waitFor(`document.querySelectorAll('.ports-svc-mark').length === 1`, 8000); await sleep(2500);
+    const at = await centreOf('.ports-svc-mark');
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, pointerType: 'mouse' }); await sleep(300);
+    const over = await evalJs(MARK_SAYS);
+    await shot('svc-mark.desk.png');
+    check(`⑦ a service mounted under our address: no mark before, ONE after; its window had said «${asked}», and a mouse over the mark reads the same, in the quick tip alone`, noMark === 0 && over.marks === 1 && !!asked && over.tip === asked && over.box === null && over.label === asked, { noMark, asked, over });
+    await phone(); await load();
+    await openGearPorts();
+    const there = await waitFor(`!!document.querySelector('.ports-svc-mark')`, 15000); await sleep(2500);
+    await tap('.ports-svc-mark');
+    const tapped = await evalJs(MARK_SAYS);
+    await shot('svc-mark.390.png');
+    check('⑦ on a phone a tap on the mark opens the sentence, once, whole on the screen and as wide as it is at a desk (never squeezed into the room right of the mark)', there && tapped.box === asked && tapped.tip === null && tapped.inside === true && tapped.wide > 200, tapped);
+    await tap('.ports-svc-mark');
+    const again = await evalJs(MARK_SAYS);
+    check('⑦ …and a second tap closes it', again.box === null && again.tip === null, again);
+    await desk(); await load(); await openRail('ports');
+  } else check('⑦ the forward has the press that mounts it', false);
 
   // ① EVERY RAIL DOOR AT 260 AND AT 200
   const doors = await evalJs(`[...document.querySelectorAll('.rail-item[data-rail]')].filter((b) => b.getClientRects().length).map((b) => b.dataset.rail)`);

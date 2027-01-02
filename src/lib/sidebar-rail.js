@@ -18,10 +18,11 @@ import { renderChannelsPanel } from './channels-panel.js';
 import { channelsBadge, attentionPolicy, signinAccounts } from '../channel-focus.js';
 import { needsMe, settingsPolicy } from '../attention-model.js';
 import { takeoverBadge } from '../browser-takeover-request.js'; // lane browser-takeover-queue: the Browser badge = the waiting takeover requests in bands 1–4 (PURE)
-import { copyText, escHtml, showToast, fetchJson, showContextMenu, showConfirmDialog, showInputDialog, absUrl, latestRender } from './utils.js';
+import { copyText, createPopover, escHtml, showToast, fetchJson, showContextMenu, showConfirmDialog, showInputDialog, absUrl, latestRender } from './utils.js';
 import { registerMenuItem } from './contributions.js';
 import { pluginProvides, pluginState, relayRefusalWords } from './plugins-ui.js';
 import { registerWindowType } from './window-types.js';
+import { svcMarkWords, wireSvcMark } from './svc-mark.js';
 import { owedRowText } from './ports-owed.js';   // B-73c4 (r5561): an owed row's words, PURE
 import { track } from './telemetry-client.js';
 import { censusRows, WORDS as MEMORY_WORDS } from '../memory-census.js'; // PURE: the server memory census's rows (lane server-memory-census)
@@ -90,6 +91,7 @@ const PORT_ICONS = {
   x: A('<path d="M6 6l12 12M18 6L6 18"/>'),
   fwd: A('<path d="M4 12h14M12 6l6 6-6 6"/>'),
   copy: A('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  info: A('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><path d="M12 7.6v.01" stroke-width="2.6"/>'),
   path: A('<path d="M4 6h16M4 12h10M4 18h6"/><path d="M17 15l3 3-3 3"/>'),
   pathOff: A('<path d="M4 6h16M4 12h10M4 18h6"/><path d="M15 15l6 6M21 15l-6 6"/>'),
   lock: A('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
@@ -1210,7 +1212,7 @@ export function installSidebarRail(Sidebar) {
                 if (r?.error) showToast(r.error, { type: 'error' });
               } else {
                 const { showInputDialog } = await import('./utils.js');
-                const name = await showInputDialog({ title: tr('Mount under this domain'), confirmText: tr('Mount'), label: tr('Path name → /svc/<name>/ (apps must tolerate a URL prefix — vite base, jupyter base_url, code-server do)'), value: (svcM && svcM[1] !== CLEARED_TEXT ? svcM[1] : '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, ''), placeholder: 'myapp' });
+                const name = await showInputDialog({ title: tr('Mount under this domain'), confirmText: tr('Mount'), label: tr('Path name → /svc/<name>/ (apps must tolerate a URL prefix — vite base, jupyter base_url, code-server do)'), value: (svcM && svcM[1] !== CLEARED_TEXT ? svcM[1] : '').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, ''), placeholder: 'myapp', note: () => svcMarkWords() });
                 if (name === null || !name.trim()) return;
                 const r = await api(`/api/port-forward/${encodeURIComponent(f.id)}/path`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim() }) });
                 if (r?.error) showToast(r.error, { type: 'error' });
@@ -1269,7 +1271,10 @@ export function installSidebarRail(Sidebar) {
             cp.className = 'mounts-icon-btn'; cp.dataset.tip = tr('Copy URL');
             cp.innerHTML = PORT_ICONS.copy;
             cp.onclick = () => { copyText(absUrl(rel)); showToast(tr('Copied')); };
-            ur.append(a, lock, cp);
+            const mark = document.createElement('button');   // what sharing our address means, in one sentence (svc-mark.js)
+            mark.className = 'mounts-icon-btn'; mark.innerHTML = PORT_ICONS.info;
+            wireSvcMark(mark, (words) => { createPopover(mark, 'ports-svc-says').textContent = words; });
+            ur.append(a, mark, lock, cp);
             sec.appendChild(ur);
           }
         }

@@ -7511,6 +7511,7 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
 .ports-url-row { display: flex; align-items: center; gap: 4px; padding: 1px 6px 4px 6px; }
 .ports-url-row a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font-size: 11px; text-decoration: none; }
 .ports-url-row a:hover { text-decoration: underline; }
+.ports-svc-says { width: max-content; max-width: 260px; padding: 8px 10px; font-size: 12px; line-height: 1.5; background: var(--bg-dialog); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
 
 .acct-add { white-space: nowrap; }
 

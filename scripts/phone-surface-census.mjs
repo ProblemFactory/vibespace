@@ -322,6 +322,7 @@ export const EXCUSES = {
   'menu:program-cards:flagPress': 'needs a row with a sign that has an answer of its own (row B-6631) — a press on it; test-account-lines-chrome opens it on a phone',
   'menu:program-cards:wordsOnHold>(on contextmenu)': 'needs a finger held on a sign or a ring of Manage agents (row B-6631): its words, and no press of theirs; test-account-lines-chrome holds one',
   'popover:program-cards:machineLine>one.onclick': 'needs so many machines that their line would take more than two rows (row B-6631); test-account-lines-chrome opens it on a phone',
+  'popover:sidebar-rail:installSidebarRail>_renderPortsPanel>(cb of latestRender)>(cb of wireSvcMark)': 'needs a service mounted under this address — the press on its mark in Ports; test-ui-fit-chrome ⑦ opens it on a phone, whole on the screen',
   'popover:who-set:openWho': 'needs a value that somebody set (row B-6631) — the press on the sign beside it; test-account-lines-chrome opens it on a phone',
   'popover:program-cards:openMachines': 'needs a program on several machines (row B-6631) — the press on its versions; test-account-lines-chrome opens it on a phone',
   'dialog:provider-programs': 'needs a key of a third party — opened by «Which agents may use it…» or by a program\'s icon on its row (row B-6631); test-account-lines-chrome draws it',
