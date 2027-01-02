@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { freePort, vncEnv, handedCli, REHOMED } from './scratch.mjs';
 import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
-import { skipVerdict, maskText } from './chat-e2e-why.mjs';   // B-5a57: a missing reply says why — a SKIP only on THIS turn's own failure (its legs: test-ci-gate)
+import { skipVerdict, maskText, saidByProgram } from './chat-e2e-why.mjs';   // B-5a57: a missing reply says why — a SKIP only on THIS turn's own failure (its legs: test-ci-gate)
 import { verdictOf } from './lib/check.mjs';
 import { owedVerdict } from './lib/hosted-program.mjs';   // r15128: a program the hosted run owes this suite is never a skip there
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
@@ -160,7 +160,7 @@ const turnFrom = frames.length;   // B-5a57 cure: the frames from here on are TH
 ws.send(JSON.stringify({ type: 'chat-input', sessionId: sid, text: 'Do not use any tools. Concatenate the words CANARY and GREEN with an underscore and reply with only that.', msgId: 'ci-m1' }));
 let replied = false;
 for (let i = 0; i < 180 && !replied; i++) {
-  replied = frames.some((s) => s.includes('assistant') && s.includes('CANARY_GREEN'));
+  replied = saidByProgram(frames, sid).some((t) => t.includes('CANARY_GREEN'));   // the card as it stands, never one frame: an answer comes letter by letter (run 53272668723)
   await sleep(1000);
 }
 // CLASSIFY A MISSING REPLY (2.369.71 gate, five runs): the gate's one real turn

@@ -47,6 +47,20 @@ export function turnFrames(frames = [], { sessionId = '', from = 0 } = {}) {
   return out;
 }
 
+/** WHAT THE PROGRAM HAS SAID ON THIS PAGE → the text of each card of its own, as it stands by now. An answer comes letter by letter (row B-f955): the frame that makes the card may hold its first letters alone,
+ *  and the ones that bring the rest (`edit`, whole; `letters`, from `at` on) do not say again whose card it is. So no single frame has to hold both, and the cards are read, never a frame. */
+export function saidByProgram(frames = [], sessionId = '') {
+  const cards = new Map(), textOf = (c) => (Array.isArray(c) ? c : []).filter((b) => b && b.type === 'text').map((b) => String(b.text ?? '')).join('');
+  for (const f of frames) {
+    let o = null; try { o = JSON.parse(f); } catch { continue; }
+    if (!o || o.type !== 'msg' || !sessionId || o.sessionId !== sessionId) continue;
+    if (o.op === 'create' && o.message && o.message.role === 'assistant') cards.set(o.message.id, textOf(o.message.content));
+    else if (o.op === 'edit' && cards.has(o.id) && o.fields && Array.isArray(o.fields.content)) cards.set(o.id, textOf(o.fields.content));
+    else if (o.op === 'letters' && cards.has(o.id)) cards.set(o.id, cards.get(o.id).slice(0, Number(o.at) || 0) + String(o.text ?? ''));
+  }
+  return [...cards.values()];
+}
+
 const API_WORDS = /API Error|rate.?limit|overloaded|"status":\s*(?:429|529)|usage limit|credit balance/i;
 /** SKIP or RED for a turn with no reply → { skip, kind, evidence, own, why }. A SKIP only on THIS turn's own limit or API failure:
  *  its own frames (turnFrames) or its own buffer's result record, read by whyNoReply, or the hub's api_error count. A bare

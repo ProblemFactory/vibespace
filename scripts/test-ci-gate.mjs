@@ -350,9 +350,26 @@ console.log('\n§2 tier hygiene');
     const retried = [...planted, mk({ type: 'msg', sessionId: SID, op: 'meta', subtype: 'streaming-label', text: 'API retrying (1/10, 529 overloaded)…' })];
     const answered = W.skipVerdict({ frames: retried, sessionId: SID, from: before.length, otelApiErrors: 1, buffer: mk({ type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: 'CANARY_GREEN' }) + '\n' });
     ok(answered.skip === false && /succeeded/.test(answered.evidence), `B-5a57 cure: the CLI answered (a success record), the hub counted an api_error and a retry label said «overloaded» — still RED: the reply was lost on our side (${JSON.stringify({ skip: answered.skip, evidence: answered.evidence })})`);
+    // AN ANSWER COMES LETTER BY LETTER (row B-f955), AND THE SUITE READS THE CARD (run 53272668723 was red over an answer that stood whole on the page): the product's own list, given the answer in one, two and three pieces
+    {
+      const { MessageManager } = createRequire(import.meta.url)('../src/message-manager.js'), oneFrame = (frames) => frames.some((f) => f.includes('assistant') && f.includes('CANARY_GREEN')), whole = (frames) => W.saidByProgram(frames, SID).some((t) => t.includes('CANARY_GREEN'));
+      const play = (pieces, record = true) => {
+        const frames = [], m = new MessageManager(SID); m.onOp((op) => frames.push(mk({ type: 'msg', sessionId: SID, ...op })));
+        let from = 0; for (const text of pieces) { m.letters({ type: '_letters', id: 'msg_e2e', at: 0, from, text }); from += text.length; }
+        if (record) m._processMessage({ type: 'assistant', uuid: '00000000-0000-4000-8000-000000000001', message: { id: 'msg_e2e', role: 'assistant', model: 'm', content: [{ type: 'text', text: 'CANARY_GREEN' }] } }, true);
+        return frames;
+      };
+      const ways = [['CANARY_GREEN'], ['CANARY', '_GREEN'], ['CAN', 'ARY_', 'GREEN']].map((p) => play(p));
+      ok(ways.every(whole), 'an answer that came in one, two or three pieces is read whole from its card');
+      ok(oneFrame(ways[0]) && !oneFrame(ways[1]) && !oneFrame(ways[2]), 'RED COPY: the older reading, one frame that holds both the role and the answer, finds it in the first way alone');
+      const grown = [mk({ type: 'msg', sessionId: SID, op: 'create', message: { id: 'c1', role: 'assistant', content: [{ type: 'text', text: 'CANARY' }] } }), mk({ type: 'msg', sessionId: SID, op: 'letters', id: 'c1', at: 6, text: '_GREEN' })];
+      ok(whole(grown), 'the letters of a page that knows them are laid behind what its card has');
+      ok(!whole(play(['CANARY'], false)) && !whole([mk({ type: 'msg', sessionId: SID, op: 'create', message: { id: 'u1', role: 'user', content: [{ type: 'text', text: 'CANARY_GREEN' }] } })]) && !whole(grown.map((f) => f.replaceAll(SID, 'sess-other-2'))) && !whole([grown[1]]),
+        'half an answer, the same words of a person, another conversation\'s answer, and letters of a card that never came are no answer');
+    }
     // the wiring: the real suite asks THIS verdict over THIS turn, counts every SKIP, and never prints ALL PASS over one
     const e2e = src('test-chat-e2e'), fromIdx = e2e.indexOf('const turnFrom = frames.length;'), sendIdx = e2e.indexOf("ws.send(JSON.stringify({ type: 'chat-input'");
-    ok(e2e.includes('skipVerdict({ frames, buffer, sessionId: sid, from: turnFrom, otelApiErrors })') && fromIdx > 0 && fromIdx < sendIdx && !e2e.includes('frames.find((s) => /') && (e2e.match(/⚠ SKIP/g) || []).length === 1 && e2e.includes('else if (verdict.skip) skip(`') && e2e.includes("skipped ? `\\n${skipped} SKIPPED — not a pass"),
+    ok(e2e.includes('skipVerdict({ frames, buffer, sessionId: sid, from: turnFrom, otelApiErrors })') && e2e.includes('replied = saidByProgram(frames, sid).some(') && fromIdx > 0 && fromIdx < sendIdx && !e2e.includes('frames.find((s) => /') && (e2e.match(/⚠ SKIP/g) || []).length === 1 && e2e.includes('else if (verdict.skip) skip(`') && e2e.includes("skipped ? `\\n${skipped} SKIPPED — not a pass"),
       'B-5a57 cure: test-chat-e2e asks skipVerdict over its own session from its prompt on, keeps no whole-frame classifier, counts every SKIP and never closes ALL PASS over one');
   }
   const measured = fast.map((s) => fastRuleFindings(s, '').measuredMs || 0);
