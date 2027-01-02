@@ -400,8 +400,12 @@ sec('⑩ rel254-verify-fixes: the OWNER routes over the real router (adopt-prefi
   const RM_REFUSED = '[apps] remove tool refused (needs_root): nothing ran';
   // 主开发 r10929 / r10934: EACH OF THE FIVE PARTS SAID BY NAME, the status with them — the run 73bef3d58-20261209214158-both (UTC, Node 22) read
   // this leg false with its code and its journal right and no status in its words: the part that failed could not be named (cause not known)
+  // THE CAUSE, read at 46d761ddc-20270102003734-box (and by its shape that run's too: its code and its journal right, one part false): the scratch folder's own name. The stand-in writes «its arguments|its folder», and the folder is named `vs-app-register-r-` and six drawn letters: drawn «rf…»,
+  // the whole line holds «-rf» and nobody gave it. So the arguments alone are judged, word by word
+  const gaveRf = (line) => line.split('|')[0].split(/\s+/).includes('-rf');
+  ok(gaveRf('-rf /opt/x|/tmp/home\n') === true && gaveRf('--all|/tmp/vs-app-register-r-rfEVc3/home\n') === false, 'what the stand-in was given is read from its arguments, never from the name of its folder (RED: a folder drawn «rf…» read as an order)');
   { const ranNow = fs.existsSync(ran) ? fs.readFileSync(ran, 'utf8') : null;
-    const parts = { status: fr2.status === 400, code: fr2.j && fr2.j.code === 'needs_root', journalRefused: journal.slice(jr).includes(RM_REFUSED), noRunLine: !journal.slice(jr).some((l) => l.startsWith('[apps] remove tool: ran')), ranNoRf: ranNow !== null && !ranNow.includes('-rf') };
+    const parts = { status: fr2.status === 400, code: fr2.j && fr2.j.code === 'needs_root', journalRefused: journal.slice(jr).includes(RM_REFUSED), noRunLine: !journal.slice(jr).some((l) => l.startsWith('[apps] remove tool: ran')), ranNoRf: ranNow !== null && !gaveRf(ranNow) };
     const said = Object.entries(parts).map(([k, v]) => `${k} ${v ? 'yes' : 'NO'}`).join(' · ');
     ok(Object.values(parts).every((v) => v === true), `F4 + N2: …its remove is refused by its code + journal line, nothing ran — ${said} (status ${fr2.status}, code ${fr2.j && fr2.j.code}, journal ${JSON.stringify(journal.slice(jr))}, ran ${ranNow === null ? 'absent' : JSON.stringify(ranNow.slice(0, 120))})`); }
   // N2 (int255): the LAUNCH door itself, run in-process (desktop-serve over this machine half, NO display backend — nothing can start)
