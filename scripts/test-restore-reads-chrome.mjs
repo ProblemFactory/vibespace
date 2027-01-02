@@ -22,12 +22,11 @@
 //   ⑤ «slow one»'s FIFO served its saved bytes: before (the chip) and after — a normal row under its own id, opened, its echo shown
 //   ⑥ «slow two»'s read served too: it stays gone, and now its side file goes
 // TWO FACTS OF THE TREE THE RECIPE DID NOT NAME, each handled here and SAID in the run's lines:
-//   (a) THE PAGE's RENAME of a row stays on the page unless the harness writes names back: sidebar-state.js renameSession stores a
-//       custom name and sends ws `rename-session` only where backendFeatureCaps(row.backend).renameWriteback (:698) — a listed row
-//       carries backend 'claude' (server.js activeSessionsPayload; its listing has no backend) and claude's row is false. So ③
-//       presses the menu's Rename for real and says whether its notice came; when it did not, the page's own rename frame
-//       (app.renameBackendSession, src/lib/app.js:2988 — the frame refusedUnread answers by `webuiId`) carries the same act to the
-//       hub, and the run says which road showed the notice.
+//   (a) THE PAGE's RENAME asks the hub nothing: sidebar-state.js renameSession keeps the name in the person's own state, for every
+//       program alike, and the hub follows that (src/server/called.js; a listed row has no `sockName`, so no record is written). So ③
+//       presses the menu's Rename for real and says whether a notice came; when none did, the frame `rename-session`, which an
+//       automation or a script sends (refusedUnread answers it by `webuiId`), goes to the hub on this page's own socket, and the
+//       run says which road showed the notice.
 //   (b) THE STOP READS THE FIFO AND THEN UNLINKS IT: a Stop of a listed survivor removes ITS OWN wrapper files (removeWrapperFiles),
 //       once that file has said whose it is — a second read that waits beside the restore's. Before ④ the suite opens the FIFO's
 //       write end (O_WRONLY|O_NONBLOCK: it opens while the hub's read waits) and HOLDS it, so both reads stay out; ⑥ writes the
@@ -368,10 +367,10 @@ async function scenes(R) {
   const byMenu = ok3 === true && await waitFor(toastHas(W.refused), 4000, 'a notice after the menu\'s Rename');
   let road3 = byMenu === true ? 'the row menu\'s Rename (its dialog\'s press)' : null;
   if (!road3) {
-    // fact (a) of the head: the menu's Rename of this row stayed on the page — the page's own rename frame carries the act to the hub
-    console.log(`    (③ the row menu's Rename stayed on this page: no notice in 4 s — the row's harness writes no name back, sidebar-state.js:698; the page's own rename frame, app.renameBackendSession, carries the act to the hub now)`);
-    const sent = await evalJs(`(() => { const s = ((window.app.sidebar && window.app.sidebar._allSessions) || []).find((x) => x.webuiId === ${J(A.sock)}); if (!s) return false; window.app.renameBackendSession(s, ${J(A.name)}); return true; })()`);
-    if (sent === true && await waitFor(toastHas(W.refused), 8000, 'the refused notice')) road3 = 'the page\'s own rename frame (app.renameBackendSession)';
+    // fact (a) of the head: the menu's Rename is kept in the person's own state — the frame of an automation carries the act to the hub
+    console.log(`    (③ the row menu's Rename is kept in the person's own state: no notice in 4 s; the frame rename-session carries the act to the hub now)`);
+    const sent = await evalJs(`(() => { const s = ((window.app.sidebar && window.app.sidebar._allSessions) || []).find((x) => x.webuiId === ${J(A.sock)}); if (!s) return false; window.app.ws.send({ type: 'rename-session', webuiId: s.webuiId, name: ${J(A.name)} }); return true; })()`);
+    if (sent === true && await waitFor(toastHas(W.refused), 8000, 'the refused notice')) road3 = 'the frame rename-session on the page\'s own socket';
   }
   if (road3) console.log(`    (③ the notice came by ${road3})`);
   check(`③ (${lang}) the Rename of «slow one» is REFUSED by the hub and the page shows the notice «${W.refused}»`, !!road3, { menu3, item3, dlg3, typed3, ok3, byMenu, miss: RCK.lastMiss, toasts: await evalJs('window.__rr.toasts()') });

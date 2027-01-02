@@ -104,8 +104,8 @@
    ],
    "since": "2026-12-28"
   },
-  "src/server/search-index.js › listConversations › readFileSync": {
-   "why": "behind a start and with each run of the search index: the list of conversations it works through",
+  "src/server/search-index.js › copiesHere › readFileSync": {
+   "why": "behind a start and with each run of the search index: which conversations of paired machines have a copy here (the one read that listConversations made itself until 2027-01-02)",
    "by": [
     "a timer, src/server/search-index.js"
    ],

@@ -158,8 +158,11 @@ const copies = () => { try { return fs.readdirSync(ZP.zstCacheDir()); } catch { 
   const ix = SI.create({ dataDir, homeDir: HOME, log: { log() { }, info() { }, warn() { }, error() { }, debug() { } }, exitHook: false, bootDelayMs: 1e9 });
   ix.start();
   try {
-    const i1 = await ix.call('indexConversation', { sid: OVER, backend: 'codex', cwd: '/work/made-up' }), i2 = await ix.call('indexConversation', { sid: OVER, backend: 'codex', cwd: '/work/made-up' });
-    ok(i1.skipped === 'too-large' && i2.skipped === 'same', '② the search index passes it over by name, and once (the release marked it read with nothing in it)', { i1, i2 });
+    const ask = () => ix.call('indexConversation', { sid: OVER, backend: 'codex', cwd: '/work/made-up' }), i1 = await ask(), { size, mtimeMs } = fs.statSync(over.file), at = (ms) => fs.utimesSync(over.file, ms / 1000, ms / 1000);
+    // asked at every round it says the same word (the search window tells the person why this one is not searched), and it does not read the record for it: other bytes lie there by now, of the same length and time
+    fs.truncateSync(over.file, 0); fs.truncateSync(over.file, size); at(Math.floor(mtimeMs) + 0.5); const i2 = await ask(), i3 = await ask(); at(mtimeMs + 5000); const i4 = await ask();
+    ok([i1, i2, i3].every((r) => r.skipped === 'too-large'), '② the search index passes it over by name at every round, and reads it once (the release marked it read with nothing in it)', { i1, i2, i3 });
+    ok(i4.skipped === 'failed-before', '② CONTROL: of another time it is read again, and what lies there is no record', { i4 });
   } finally { await ix.stop?.(); await ix.close?.(); }
 }
 
