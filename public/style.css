@@ -7475,9 +7475,8 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .ports-machine { margin-top: 10px; }
 .ports-machine-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 6px; }
 .ports-machine-head > span { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
-.ports-machine-head > .mounts-btn { grid-column: 2; grid-row: 1 / span 2; white-space: nowrap; }   /* its words stand on one line */
-.ports-machine-says { grid-column: 1; min-width: 0; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--text-dim); }   /* what «Hub» is, under its name */
-@container ports (max-width: 184px) { .ports-machine-head > .mounts-btn { grid-row: 1; } .ports-machine-says { grid-column: 1 / -1; } }   /* …and under the button too where the sidebar is at its narrowest: beside it the line broke in three */
+.ports-machine-head > .mounts-btn { grid-column: 2; grid-row: 1; white-space: nowrap; }   /* its words stand on one line */
+.ports-machine-says { grid-column: 1 / -1; min-width: 0; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--text-dim); }   /* what «Hub» is: a line of its own under the name and the button, at every width (beside the button it broke in two or three where the letters are wide, the words long or a scrollbar takes its part) */
 .ports-pub { font-size: 10px; }
 
 .rail-badge { position: absolute; top: 2px; right: 2px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; pointer-events: none; }

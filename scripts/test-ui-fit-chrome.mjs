@@ -281,7 +281,13 @@ try {
       check(`① «${id}» at a ${w} px sidebar (${sw} px drawn, its column ${f && f.w} px): it reads — ${f ? f.controls + ' controls' : 'no column'}`, reads(f), f);
       if (id === 'ports') {
         const P = (v) => !!v && /^:\d+$/.test(v.port) && v.whole && v.says === 1 && !v.half.length, v = await evalJs(PORTS_READ);
-        check(`① «ports» at ${w}: a forward says its port whole (${v && v.port}), no sign behind it is cut in half, and what the hub is stands on one line`, P(v), v);
+        check(`① «ports» at ${w}: a forward says its port whole (${v && v.port}), no sign behind it is cut in half, and what the hub is stands on one line — ${v ? `port ${v.whole ? 'whole' : 'CUT'}, cut signs: ${v.half.join(' ') || 'none'}, the line on ${v.says}` : 'no list'}`, P(v), v);
+        // (the fonts of another computer are wider: two hosted runs stood on two lines at 260, where this one stood on one, 2027-01-02)
+        if (w === 260) {
+          const WIDE = '.ports-machine-head > * { letter-spacing: .13em !important; }', BESIDE = '.ports-machine-says { grid-column: 1 !important; } .ports-machine-head > .mounts-btn { grid-row: 1 / span 2 !important; }', wide = (css) => evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-wide'; s.textContent = ${JSON.stringify(css)}; document.head.appendChild(s); const v = ${PORTS_READ}; s.remove(); return v; })()`);
+          const a = await wide(WIDE), b = await wide(WIDE + BESIDE);
+          check(`① «ports» at 260 with letters an eighth of their size further apart: what the hub is stands on ${a && a.says} line; CONTROL: beside the button on ${b && b.says}`, !!a && a.says === 1 && !!b && b.says > 1, { a, b });
+        }
         if (w === 200) { const u = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify(UNDO_PORT)}; document.head.appendChild(s); return true; })()`) && await evalJs(PORTS_READ); await evalJs(`document.getElementById('zz-undo')?.remove(); true`); check(`① CONTROL: «ports» at 200 with the buttons beside the name and the small line beside the button: the port is ${u && u.whole ? 'whole' : 'cut'}, the line stands on ${u && u.says}`, !!u && !u.whole && u.says > 1, u); }
       }
       // a row made by rule still reads as its PARTS (the reader's must-fix: «dev-serverdown»): two inline parts of a row's main
