@@ -518,12 +518,13 @@ const MUT = {
   m11: mutant('m11', '  const ran = run(file);', '  const ran = { status: 0, stdout: process.version };'),
   m12: mutant('m12', '  if (have) { touch(final); return', '  if (have) { return'),
   m13: mutant('m13', '  if (!r || !HV.tempRootOf(r, roots)) return null;', '  if (!r) return null;'),
-  m14: mutant('m14', "return h && h.startsWith('/') ? h : os.userInfo()" + '.homedir;', 'return h;'),   // the needle split: §68 reads no passwd home in a suite
+  m14: mutant('m14', "return h && h.startsWith('/') ? h : accountHome();", 'return h;'),
   m15: mutant('m15', "  env.npm_config_prefix = path.join(home, '.npm-global');", ''),
   m17: mutant('m17', '  return /^(?:test|dbg)-[A-Za-z0-9._-]+\\.mjs$/.test(base) || inScripts;', '  return /^(?:test|dbg)-[A-Za-z0-9._-]+\\.mjs$/.test(base);'),
   m18: mutant('m18', "  if (inScripts && NOT_REHOMED.some((r) => { try { return fs.realpathSync(path.join(dirReal, r.file)) === ME; } catch { return false; } })) return false;", "  if (inScripts && NOT_REHOMED.some((r) => r.file === base)) return false;"),
   m19: mutant('m19', ', handed: STARTED_ENV });', ' });'),
   m20: mutant('m20', 'if (OUTSIDE) stopOutside();', ''),
+  m22: mutant('m22', 'if (!real && !back.length) return;', 'if (!real) return;'),
   m21: mutant('m21', 'if (BY_TEXT) return null; try { return fs.realpathSync(process.argv[1]);', 'try { return fs.realpathSync(process.argv[1]);'),
   m16: mutant('m16', "    if (JSON.stringify([...readdir(dir)].sort()) !== '[\"bin\",\"stamp.json\"]' || JSON.stringify([...readdir(path.join(dir, 'bin'))].sort()) !== JSON.stringify([...(st.bin || [])].sort())) return null;\n", ''),
 };
@@ -536,9 +537,12 @@ const PF = plant(standin('poldform', { small: true, premade: false }), 'oldform'
 const TREE_PLAIN = mutant('plain', 'export const NOT_REHOMED', 'export const NOT_REHOMED');
 const plainDir = path.dirname(TREE_PLAIN.probe), plainProbe = PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(TREE_PLAIN.url));
 const viaLink = (tree, tag) => { const d = path.join(DIR, `lnk-${tag}`); fs.mkdirSync(d, { recursive: true }); const real = path.join(path.dirname(tree.probe), `test-hv-real-${tag}.mjs`); fs.writeFileSync(real, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(tree.url))); fs.symlinkSync(real, path.join(d, 'ci.mjs')); return path.join(d, 'ci.mjs'); };
-const SMUT = Object.fromEntries(Object.keys(MUT).filter((k) => !['m10', 'm11', 'm13', 'm14', 'm17', 'm18', 'm19', 'm20', 'm21'].includes(k)).map((k) => [k, ({ m3: () => plant(standin(k, { small: true }), 'mode'), m4: () => plant(standin(k, { small: true }), 'link'), m5: () => plant(standin(k, { small: true }), 'stamp'), m12: () => plant(standin(k), 'old'), m16: () => plant(standin(k, { small: true }), 'extra') }[k] || (() => standin(k)))()]));
+const SMUT = Object.fromEntries(Object.keys(MUT).filter((k) => !['m10', 'm11', 'm13', 'm14', 'm17', 'm18', 'm19', 'm20', 'm21', 'm22'].includes(k)).map((k) => [k, ({ m3: () => plant(standin(k, { small: true }), 'mode'), m4: () => plant(standin(k, { small: true }), 'link'), m5: () => plant(standin(k, { small: true }), 'stamp'), m12: () => plant(standin(k), 'old'), m16: () => plant(standin(k, { small: true }), 'extra') }[k] || (() => standin(k)))()]));
 const SMUT_ELF = ELF ? Object.fromEntries(['m10', 'm11'].map((k) => [k, standinElf(`${k}e`)])) : {};
 const elfRun = (s, url, file) => runA1(s, url, file, false, { cwd: path.dirname(s.node) });
+// a made account: its home a folder of this suite's own, its entry answered by a module that node loads before the program
+const ACCOUNT = path.join(BASE, 'account'); fs.mkdirSync(ACCOUNT, { recursive: true }); fs.symlinkSync(ACCOUNT, path.join(DIR, 'lnk-account'));
+const AS_ACCOUNT = `data:text/javascript,${encodeURIComponent(`import os from 'node:os'; os.userInfo = () => ({ username: 'made', homedir: ${JSON.stringify(ACCOUNT)} });`)}`;
 const KIDS = {
   suite: start(path.join(DIR, 'test-hv-suite.mjs'), handed, PROBE),
   dbg: start(path.join(DIR, 'dbg-hv-probe.mjs'), handed, PROBE),
@@ -556,6 +560,11 @@ const KIDS = {
     'the module named on node\'s line, before the program': start(path.join(DIR, 'hv-before.mjs'), handed, "import os from 'node:os'; console.log(JSON.stringify({ home: os.homedir() }));", { args: ['--import', SCRATCH_URL, path.join(DIR, 'hv-before.mjs')] }),
     'no home handed at all (the account\'s own is the real one)': start(path.join(DIR, 'hv-no-home.mjs'), { HOME: '', PATH: '/usr/bin:/bin' }, PROBE, { clean: true }),
   },
+  // …and on a home under a temp root, one of the seven names still in the account's own home: a made account (its entry answered by a line before the program)
+  back: Object.fromEntries(Object.entries({
+    spelled: { CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, 'by a link': { CODEX_HOME: path.join(DIR, 'lnk-account', '.codex') }, 'two of them': { XDG_CONFIG_HOME: `${ACCOUNT}/.config`, XDG_STATE_HOME: ACCOUNT },
+    none: { CLAUDE_CONFIG_DIR: path.join(LANE, '.claude'), CODEX_HOME: path.join(LANE, '.codex'), XDG_CONFIG_HOME: '/srv/shared-config' } }).map(([k, names]) => [k, start(path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, ...names }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`)], clean: true })])),
+  backSuite: start(path.join(DIR, 'test-hv-back.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, 'test-hv-back.mjs')], clean: true }),
   outLane: start(path.join(DIR, 'hv-helper-lane.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` }, PROBE),
   outText: start('', { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` }, null, { args: ['--input-type=module', '-e', PROBE] }),
   outKid: start(path.join(DIR, 'test-hv-has-kid.mjs'), handed, `import { spawnSync } from 'node:child_process'; import fs from 'node:fs';\nconst S = await import(${JSON.stringify(SCRATCH_URL)});\nfs.writeFileSync(${JSON.stringify(path.join(DIR, 'hv-kid.mjs'))}, ${JSON.stringify(PROBE)});\nconst k = spawnSync(process.execPath, [${JSON.stringify(path.join(DIR, 'hv-kid.mjs'))}], { encoding: 'utf8' });\nlet j = null; try { j = JSON.parse(k.stdout.trim().split('\\n').pop()); } catch { }\nconsole.log(JSON.stringify({ home: S.REHOMED && S.REHOMED.home, kid: j && j.home, status: k.status, err: k.stderr }));`),
@@ -586,6 +595,7 @@ const KIDS = {
         : k === 'm17' ? start(path.join(path.dirname(m.probe), 'hv-plain.mjs'), handed, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)))
           : k === 'm18' ? start(viaLink(m, 'm18'), handed, null)
           : k === 'm20' ? start(path.join(DIR, 'hv-helper-m20.mjs'), handed, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)))
+          : k === 'm22' ? start(path.join(DIR, 'hv-back-m22.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)), { args: ['--import', AS_ACCOUNT, path.join(DIR, 'hv-back-m22.mjs')], clean: true })
           : k === 'm21' ? (fs.writeFileSync(path.join(path.dirname(m.probe), 'ci.mjs'), ''), start('', handed, null, { args: ['--input-type=module', '-e', PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)), path.join(path.dirname(m.probe), 'ci.mjs')] }))
           : k === 'm19' ? start(path.join(path.dirname(m.probe), 'test-hv-late-m19.mjs'), { ...handed, HV_HANDED_NOROW: 'handed-no-row' }, LATE_PROBE(m.url))
             : ['m10', 'm11'].includes(k) ? (SMUT_ELF[k] ? elfRun(SMUT_ELF[k], m.url, m.probe) : Promise.resolve(null)) : runA1(SMUT[k], m.url, m.probe, ['m1', 'm2', 'm15'].includes(k))])),
@@ -612,9 +622,14 @@ const lineOf = (err) => String(err).split('\n').find((l) => l.startsWith('[scrat
 { const r = await KIDS.dbg; ok(r.j && r.j.rehomed && r.j.home.startsWith('/tmp/vs-rehome-'), 'a DEBUG script (dbg-*.mjs — run by hand from a real shell) is re-homed the same way', r.j || r.err); }
 { const r = await KIDS.lane; ok(r.j && r.j.rehomed === null && r.j.home === LANE && r.j.spread === LANE && !r.err.includes('[scratch] '), 'a suite handed a home under a temp root (the lane env) is left alone, and silent', r.j || r.err); }
 // A PROGRAM FROM OUTSIDE (主开发 2027-01-02): it got no home of its own here and was told nothing; now it stops before its next line
-const stopsOut = (r) => r.status === 1 && r.j === null && r.out === '' && /^\[scratch\] .+: STOPPED\. .+ its home is the real one: .+ mkdir -p \/var\/tmp\/my-home && .*HOME=\/var\/tmp\/my-home node /m.test(r.err);
-{ const r = await KIDS.helper; ok(stopsOut(r) && /-u CLAUDE_CONFIG_DIR HOME=/.test(r.err) && !r.err.includes(STANDIN) && !r.err.includes(SECRETISH), 'a program outside this checkout that loads the module on a real home STOPS, with what to do said: the home to give, the names that lead back into the real one (names alone)', r.j || r.err); }
+const stopsOut = (r) => r.status === 1 && r.j === null && r.out === '' && /^\[scratch\] .+: STOPPED\. .+ its home is the real one: .+ HOME=\$\(mktemp -d \/var\/tmp\/my-home-XXXX\) (?:env (?:-u \w+ )+)?node /m.test(r.err);
+{ const r = await KIDS.helper; ok(stopsOut(r) && / env -u CLAUDE_CONFIG_DIR node /.test(r.err) && !r.err.includes(STANDIN) && !r.err.includes(SECRETISH), 'a program outside this checkout that loads the module on a real home STOPS, with what to do said: the home to give, the names that lead back into the real one (names alone)', r.j || r.err); }
 for (const [what, kid] of Object.entries(KIDS.out)) { const r = await kid; ok(stopsOut(r), `…so does ${what}`, r.j || r.err || r); }
+{ const B = KIDS.back, said = async (k, names) => { const r = await B[k]; return r.status === 1 && r.j === null && r.out === '' && r.err.includes(`STOPPED. It is not a program of this checkout's scripts folder, and ${names.join(', ')} still lead`) && r.err.includes(`Start it again without: env ${names.map((n) => `-u ${n}`).join(' ')} node `) && !r.err.includes(ACCOUNT) ? true : r.j || r.err || r; };
+  const a = await said('spelled', ['CLAUDE_CONFIG_DIR']), b = await said('by a link', ['CODEX_HOME']), c = await said('two of them', ['XDG_CONFIG_HOME', 'XDG_STATE_HOME']), n = await B.none, s = await KIDS.backSuite;
+  ok(a === true && b === true && c === true, "a home under a temp root, and a name that still leads into the account's own home ⇒ it STOPS and says which to take away: spelled, by a link, two at once", [a, b, c]);
+  ok(n.j && n.j.rehomed === null && n.j.home === LANE && !n.err.includes('STOPPED'), 'LEFT ALONE: the same names with nothing of them in that home', n.j || n.err);
+  ok(s.j && s.j.home === LANE && !s.err.includes('STOPPED'), 'a SUITE on a lane\'s home with such a name is judged as before (this stop is for programs from outside)', s.j || s.err); }
 { const l = await KIDS.outLane, x = await KIDS.outText, k = await KIDS.outKid, h = await KIDS.outHosted;
   ok(l.j && l.j.rehomed === null && l.j.home === LANE && !l.err.includes('[scratch] ') && x.j && x.j.home === LANE && !x.err.includes('[scratch] '), 'LEFT ALONE: the same program, and a text, on a home under a temp root (a lane\'s), in silence', [l.j || l.err, x.j || x.err]);
   ok(k.j && k.j.home && k.j.kid === k.j.home && k.j.status === 0 && !k.j.err.includes('STOPPED'), 'LEFT ALONE: a program that a suite starts, on the home the suite got', k.j || k.err);
@@ -720,7 +735,7 @@ const legsRowLink = (r) => [{ name: '8a a LINK named like a not-re-homed row (ci
   const ro = await KIDS.pro; fs.chmodSync(PR.cache, 0o700);
   ok(ro.status === 1 && /its node cache cannot be made \(EACCES/.test(ro.err) && /it REFUSES to run there/.test(ro.err), '(d) a node cache place that cannot be written ⇒ a named refusal with the door (exit 1), not a stack', { status: ro.status, err: ro.err.slice(0, 300) });
 }
-{ // TWENTY-ONE mutant copies of scripts/scratch.mjs — each weakened law must turn its own named legs RED, through the import
+{ // TWENTY-TWO mutant copies of scripts/scratch.mjs — each weakened law must turn its own named legs RED, through the import
   const WANT = {
     m1: ["today's shape (the node under the home kept)", (r) => legsA1(r.j, SMUT.m1), ['A1: a CHILD started the house way (PATH from its node) finds no stand-in CLI and runs outside the home']],
     m2: ['the module folders not re-read', (r) => legsA1(r.j, SMUT.m2), ['A1: the CJS global folders name nothing under the handed home']],
@@ -744,6 +759,7 @@ const legsRowLink = (r) => [{ name: '8a a LINK named like a not-re-homed row (ci
   };
   WANT.m20 = ['a program from outside goes on, as before', (r) => [{ name: 'out', good: stopsOut(r) }, { name: 'on the real home', good: !(r.j && r.j.home === STANDIN) }], ['out', 'on the real home']];
   WANT.m21 = ["a text takes the file named behind it for its main file", (r) => [{ name: 'out', good: stopsOut(r) }], ['out']];
+  WANT.m22 = ['HOME alone judged, the seven names not', (r) => [{ name: 'out', good: r.status === 1 && r.j === null }], ['out']];
   for (const [k, [what, legs, reds]] of Object.entries(WANT)) {
     const r = await KIDS.mut[k];
     if (['m10', 'm11'].includes(k) && !ELF) { ok(false, `mutant scratch.mjs "${what}": no node file could be made to need its folder — RED by name`); continue; }

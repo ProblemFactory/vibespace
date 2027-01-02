@@ -465,7 +465,8 @@ const HV = require('../src/home-verdict.js');
  *  it was started with. */
 // THE ACCOUNT ENTRY'S HOME IS THE HOME COMPARED when the handed HOME is empty or relative (主开发 01:18Z b): a path compared,
 // never opened — with no home to compare against every value naming the account's own home would be carried
-const HOME_COMPARED = (() => { const h = os.homedir(); return h && h.startsWith('/') ? h : os.userInfo().homedir; })();
+const accountHome = () => os.userInfo().homedir;
+const HOME_COMPARED = (() => { const h = os.homedir(); return h && h.startsWith('/') ? h : accountHome(); })();
 const HANDED = Object.freeze({ HOME: HOME_COMPARED, PATH: process.env.PATH || '', EXEC: process.execPath,
   // the agent CLI PINS as handed (VS_<CLI>_BIN) — the real-CLI accessor's alone: the built environment carries none of them
   ...Object.fromEntries(HV.AGENT_CLIS.map((c) => `VS_${c.toUpperCase().replace(/-/g, '_')}_BIN`).map((k) => [k, process.env[k] || ''])),
@@ -518,15 +519,19 @@ const REHOMES = (() => {
  *  scripts folder (one of scripts/lib run by itself too), a text given to node, a link that leads to such a file. This module never gave it a home of
  *  its own, and said nothing: a small program of an agent's own loaded it, believed itself on a scratch home and wrote 52 made-up conversations into
  *  the home of the person at this computer. So it stops at the import, by the same verdict of the home as a suite's (a lane's home, a scratch home a
- *  suite gave its child: under a temp root, left alone as ever). Loading ci.mjs loads this module. */
+ *  suite gave its child: under a temp root, left alone as ever); and by the seven names of HOME_NAMES, which a conversation on an account of its own
+ *  carries: a HOME under a temp root with one of them still in the account's own home would write there all the same. Loading ci.mjs loads this module.
+ *  What it does not see: a program that loads src/ itself, or never loads this module. In a worker thread the exit ends that thread alone. On Windows
+ *  no path here is one of this checkout's scripts folder, so every program stops, a suite too: nobody loads it there today. */
 const OUTSIDE = !REHOMES && !NOT_REHOMED.some((r) => { try { return ME !== null && fs.realpathSync(path.join(SCRIPTS_DIR, r.file)) === ME; } catch { return false; } });
 const HOME_NAMES = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'];   // what leads a program back into the home it was taken from
 function stopOutside() {
-  const resolve = makeResolver();
-  if (!HV.suiteRehome({ home: HANDED.HOME, tmpRoots: TMP_ROOTS, varRoots: [os.tmpdir()], notTemp: SEAM ? [SEAM] : [], resolve }).rehome) return;
-  const keys = HV.homeKeys([HANDED.HOME], resolve), back = HOME_NAMES.filter((n) => process.env[n] && HV.judgePath(process.env[n], keys, { resolve }));
-  process.stderr.write(`[scratch] ${BY_TEXT ? 'a text given to node' : path.basename(process.argv[1] || 'node')}: STOPPED. It is not a program of this checkout's scripts folder, and its home is the real one: this module gives it no home of its own, so what it runs could write there. `
-    + `Give it one first, then start it again: mkdir -p /var/tmp/my-home && ${back.length ? `env ${back.map((n) => `-u ${n}`).join(' ')} ` : ''}HOME=/var/tmp/my-home node … (or name it test-*.mjs or dbg-*.mjs: those get one here)\n`);
+  const resolve = makeResolver(), real = HV.suiteRehome({ home: HANDED.HOME, tmpRoots: TMP_ROOTS, varRoots: [os.tmpdir()], notTemp: SEAM ? [SEAM] : [], resolve }).rehome;
+  const own = (() => { try { return accountHome(); } catch { return null; } })();   // an account with no entry has no home of its own to lead back into
+  const keys = HV.homeKeys([...(real ? [HANDED.HOME] : []), own], resolve), back = HOME_NAMES.filter((n) => process.env[n] && HV.judgePath(process.env[n], keys, { resolve }));
+  if (!real && !back.length) return;
+  process.stderr.write(`[scratch] ${BY_TEXT ? 'a text given to node' : path.basename(process.argv[1] || 'node')}: STOPPED. It is not a program of this checkout's scripts folder, and ${real ? 'its home is the real one' : `${back.join(', ')} still ${back.length > 1 ? 'lead' : 'leads'} into the real home`}: this module gives it no home of its own, so what it runs could write there. `
+    + `${real ? 'Give it one first, then start it again: HOME=$(mktemp -d /var/tmp/my-home-XXXX)' : 'Start it again without:'} ${back.length ? `env ${back.map((n) => `-u ${n}`).join(' ')} ` : ''}node … (or name it test-*.mjs or dbg-*.mjs: those get a home of their own here)\n`);
   process.exit(1);
 }
 // THE FILE-SYSTEM SIDE of the re-home — the resolver (src/home-verdict.js walk over lstat and readlink) and the linker — is
