@@ -2424,9 +2424,11 @@ html.vs-kb-open .dialog-overlay:not(#dialog-overlay) > .dialog { max-height: cal
    longest option, so one long option label pushed a row 48 px past a 390 px phone). The control is capped at its row and
    may shrink — the rail above still wraps it under the words first, so a row that fits lays out as before; a select in it
    shrinks with it: the CLOSED select cuts its words, the open list (the browser's own) shows them whole.
-   test-settings-row-layout ④b (the phone) + ⑥ (280–1440 px, both faces, en / zh / ja). */
+   Its floor is 0: one in shares of the control (`min(120px, 100%)`) counts as none while the control measures itself and as 120 px
+   once it is laid, so a select of short words pushed the ↺ beside it 16 px past the row, and the window scrolled sideways.
+   test-settings-row-layout ④b (the phone) + ④c (changed rows) + ⑥ (280–1440 px, both faces, en / zh / ja). */
 .settings-row-control { max-width: 100%; min-width: 0; flex-shrink: 1; }
-.settings-row-control > .settings-select, .settings-combobox > .settings-select { flex: 0 1 auto; max-width: 100%; min-width: min(120px, 100%); text-overflow: ellipsis; }
+.settings-row-control > .settings-select, .settings-combobox > .settings-select { flex: 0 1 auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 /* …and a COMBOBOX (a select beside its typed value) shrinks with its control the same way (r1514's cure of the 390 census's
    one real red, its address r1693: the hub writes Claude's effort list at run time and its last row is a sentence — «Ultracode — xhigh effort + …» —
    and a flex item keeps its content's width: the box held the sentence's width and Settings › Claude scrolled sideways). */

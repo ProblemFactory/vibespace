@@ -19,6 +19,9 @@
 //     real red) Claude's effort box with the hub's own list — its last row a sentence, written as app.js writes it — inside its
 //     row in en, and its closed face cut — judged by a long entry the leg adds itself (r1906: never the hub's list and a font's
 //     luck); CONTROL: the page without B-0406's combobox line, the box runs past its row (two pages)
+//   ④c A CHANGED ROW KEEPS ITS ↺ (2027-01-02): every select holding another choice than it came with, 280 / 390 / 600 / 1024 px × zh / en:
+//     the small circle that brings the first value back stands inside its row, the select as wide as in the unchanged row
+//     where there is room; CONTROL: with the floor of 120 px it had, the circle of a select of short words stands past the row
 //   ⑥ the same law swept: 280 / 360 / 390 / 600 / 1024 / 1440 px × the light and the dark face × en / zh / ja, the fixture on:
 //     no row, no control, no select past its row or the window, the window's content never scrolls sideways
 //   ⑤ CONTROL — the pre-fix page (style.css without the lane's block, the renderer without the stack class): the box
@@ -64,6 +67,10 @@ const CSS_NOCAP = CSS.replace(CAP_CSS, '');
 const COMBO_LINE = '.settings-row-control > .settings-combobox { min-width: 0; max-width: 100%; }\n';
 ok(gateOf((CAP_CSS.exec(CSS) || [''])[0].includes(COMBO_LINE)) && CSS.indexOf(COMBO_LINE) === CSS.lastIndexOf(COMBO_LINE), 'B-0406\'s block holds the combobox line, once (a combobox shrinks with its control like a select)');
 const CSS_NOCOMBO = CSS.replace(COMBO_LINE, '');
+// 2027-01-02: the floor a select had, in shares of its control
+const SELECT_LINE = '.settings-row-control > .settings-select, .settings-combobox > .settings-select { flex: 0 1 auto; max-width: 100%; min-width: 0; text-overflow: ellipsis; }';
+ok(CSS.split(SELECT_LINE).length === 2, 'B-0406\'s block holds the line of the select, once, with no floor in shares of its control');
+const CSS_FLOOR = CSS.replace(SELECT_LINE, SELECT_LINE.replace('min-width: 0;', 'min-width: min(120px, 100%);'));
 const UI = path.join(repo, 'src/lib/settings-ui.js');
 const UI_SRC = fs.readFileSync(UI, 'utf8');
 const STACK_LINE = "if (control.tagName === 'TEXTAREA' || control.querySelector('textarea')) row.classList.add('settings-row-stack');";
@@ -88,6 +95,8 @@ if (new URLSearchParams(location.search).get('fixture')) registerPluginSettings(
 if (new URLSearchParams(location.search).get('fixture')) SETTINGS_SCHEMA['claude.defaultEffort'].options = effortOptions('claude', ['low', 'medium', 'high', 'xhigh', 'max'], BACKEND_META.claude.ui.effortExtras, { head: { value: '', label: 'Auto (model default)' } }).map((e) => ({ value: e.value, label: e.label })).concat([{ value: 'fit-own-long', label: ${JSON.stringify(EFFORT_OWN)} }]);
 const vals = {}, ls = {};
 const def = (k) => (SETTINGS_SCHEMA[k] ? SETTINGS_SCHEMA[k].default : undefined);
+// every select holds another choice than it came with: its row draws the ↺
+if (new URLSearchParams(location.search).get('changed')) for (const [k, s] of Object.entries(SETTINGS_SCHEMA)) if (s.type === 'enum' && Array.isArray(s.options)) { const o = s.options.map((x) => (x && typeof x === 'object' ? x.value : x)).find((x) => x !== s.default); if (o !== undefined) vals[k] = o; }
 const settings = {
   get: (k) => (k in vals ? vals[k] : def(k)), set: (k, v) => { vals[k] = v; for (const f of [...(ls[k] || [])]) f(v); },
   isModified: (k) => k in vals && vals[k] !== def(k), reset: (k) => { delete vals[k]; }, resetAll: () => {},
@@ -109,13 +118,14 @@ const web = express();
 web.get('/style.css', (req, res) => res.type('css').send(CSS));
 web.get('/style-pre.css', (req, res) => res.type('css').send(CSS_PRE));
 web.get('/style-nocap.css', (req, res) => res.type('css').send(CSS_NOCAP));
+web.get('/style-floor.css', (req, res) => res.type('css').send(CSS_FLOOR));
 web.get('/style-nocombo.css', (req, res) => res.type('css').send(CSS_NOCOMBO));
 web.get('/:b.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(dir, req.params.b + '.js'))));
 web.all(/^\/api\//, (req, res) => res.json({}));
 web.get('/', (req, res) => {
-  const pre = req.query.pre === '1', nocap = req.query.nocap === '1', nocombo = req.query.nocombo === '1';
+  const pre = req.query.pre === '1', nocap = req.query.nocap === '1', nocombo = req.query.nocombo === '1', floor = req.query.floor === '1';
   const lang = ['en', 'zh', 'ja'].includes(req.query.lang) ? req.query.lang : 'zh', theme = req.query.theme === 'dark' ? 'dark' : 'light';
-  res.type('html').send(`<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${pre ? 'style-pre' : nocap ? 'style-nocap' : nocombo ? 'style-nocombo' : 'style'}.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${Number(req.query.w)}px;height:${Number(req.query.h)}px;overflow:hidden}</style><script>try{localStorage.setItem('vibespace.lang','${lang}');localStorage.setItem('vibespace.settingsAdvanced','1')}catch{}</script></head><body><div id="win"></div><script src="/${pre ? 'pre' : 'ui'}.js"></script></body></html>`);
+  res.type('html').send(`<!doctype html><html data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/${pre ? 'style-pre' : nocap ? 'style-nocap' : nocombo ? 'style-nocombo' : floor ? 'style-floor' : 'style'}.css"><style>body{margin:0;background:var(--bg-root)} #win{background:var(--bg-window);width:${Number(req.query.w)}px;height:${Number(req.query.h)}px;overflow:hidden}</style><script>try{localStorage.setItem('vibespace.lang','${lang}');localStorage.setItem('vibespace.settingsAdvanced','1')}catch{}</script></head><body><div id="win"></div><script src="/${pre ? 'pre' : 'ui'}.js"></script></body></html>`);
 });
 const PORT = await freePort();
 const srv = await new Promise((r) => { const s = web.listen(PORT, '127.0.0.1', () => r(s)); });
@@ -135,7 +145,7 @@ for (let i = 0; i < 120; i++) { try { await (await fetch(`http://127.0.0.1:${CDP
 // one retry said by name, the front handed back to the page that had it, so each other leg runs with the page in front it had)
 const FS = frontState();
 /** one tab: viewport vw × vh, the Settings window's content w × h, the page now or pre-fix */
-async function page({ vw, vh, w, h, pre = false, fixture = false, mobile = false, nocap = false, nocombo = false, lang = 'zh', theme = 'light' }) {
+async function page({ vw, vh, w, h, pre = false, fixture = false, mobile = false, nocap = false, nocombo = false, changed = false, floor = false, lang = 'zh', theme = 'light' }) {
   const tg = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
   const ws = new WebSocket(tg.webSocketDebuggerUrl, { maxPayload: 64 * 1024 * 1024 });
   await new Promise((r) => ws.on('open', r));
@@ -146,7 +156,7 @@ async function page({ vw, vh, w, h, pre = false, fixture = false, mobile = false
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: ONBOARDED_SOURCE });
   await cdp('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: 2, mobile });
   const ev = async (expr) => { const r = await cdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error('page threw: ' + JSON.stringify(r.result.exceptionDetails).slice(0, 600)); return r.result?.result?.value; };
-  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?w=${w}&h=${h}${pre ? '&pre=1' : ''}${fixture ? '&fixture=1' : ''}${nocap ? '&nocap=1' : ''}${nocombo ? '&nocombo=1' : ''}&lang=${lang}&theme=${theme}` });
+  await cdp('Page.navigate', { url: `http://127.0.0.1:${PORT}/?w=${w}&h=${h}${pre ? '&pre=1' : ''}${fixture ? '&fixture=1' : ''}${nocap ? '&nocap=1' : ''}${nocombo ? '&nocombo=1' : ''}${changed ? '&changed=1' : ''}${floor ? '&floor=1' : ''}&lang=${lang}&theme=${theme}` });
   for (let i = 0; i < 200 && !(await ev('window.__ready === true && document.querySelectorAll(".settings-content .settings-row").length > 20').catch(() => false)); i++) await sleep(50);
   await ev('document.fonts.ready.then(() => true)');
   await sleep(150);   // the facts' {} answers and the rows they redraw settle
@@ -356,6 +366,30 @@ console.log('④b A CONTROL NEVER OUTGROWS ITS ROW (B-0406) — the phone, 390 p
   await raw.shot('cap-390-before.png', ROW_OF('plugin.layout-fixture.pick'));
   RESULT.cap390 = { now: A.fixture, raw: B.fixture, rawPast: B.bad, effort: E.effort, effortNoCombo: D.effort };
   now.close(); raw.close();
+}
+
+console.log('④c A CHANGED ROW KEEPS ITS ↺ — every select holding another choice than it came with');
+{
+  // each row with a select of its own: the select's width, and how far the ↺ stands past the row's right edge (null: no ↺)
+  const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('.settings-content .settings-row')].filter((r) => r.getBoundingClientRect().width && r.querySelector('.settings-row-control > .settings-select')).map((r) => { const R = (e) => e.getBoundingClientRect(), b = r.querySelector('.settings-reset-btn'), c = r.querySelector(':scope > .settings-row-control');
+    return [r.querySelector('.settings-row-path')?.textContent || '?', { sel: R(r.querySelector('.settings-select')).width, past: b ? R(b).right - R(r).right : null, room: R(r).width - R(c).width }]; })))()`;
+  const bad = [], seen = []; let circles = 0, worst = 0;
+  for (const lang of ['zh', 'en']) for (const w of [280, 390, 600, 1024]) {
+    const at = w <= 768 ? { vw: w, vh: 844, w, h: 844, mobile: true, lang } : { vw: 1600, vh: 1400, w, h: 1360, lang };
+    const is = await page({ ...at, changed: true }), un = await page(at), old = await page({ ...at, changed: true, floor: true });
+    const A = await is.ev(ROWS), U = await un.ev(ROWS), O = await old.ev(ROWS), F = await is.ev(FIT(w)), G = await old.ev(FIT(w));
+    const held = Object.entries(A).filter(([, r]) => r.past !== null), out = Object.entries(O).filter(([, r]) => r.past !== null && r.past > 0.5);
+    circles += held.length; worst = Math.max(worst, ...out.map(([, r]) => r.past));
+    seen.push(`${lang}/${w}: ${held.length} rows with a ↺, sideways ${F.sideways} px · with the floor: ${out.length} past their row, sideways ${G.sideways} px`);
+    if (held.length < 10) bad.push(`${lang}/${w}: ${held.length} rows with a ↺`);
+    for (const [k, r] of held) { if (r.past > 0.5) bad.push(`${lang}/${w}: ${k}: the ↺ ends ${Math.round(r.past)} px past the row`); if (U[k] && r.room > 0.6 * w && Math.abs(r.sel - U[k].sel) > 1) bad.push(`${lang}/${w}: ${k}: its select is ${Math.round(r.sel)} px, ${Math.round(U[k].sel)} unchanged`); }
+    for (const x of F.bad) bad.push(`${lang}/${w}: ${x}`); if (F.sideways > 1) bad.push(`${lang}/${w}: the content scrolls ${F.sideways} px sideways`);
+    if (lang === 'zh' && w === 600 && held.length) { await is.shot('circle-600-after.png', ROW_OF(out.length ? out[0][0] : held[0][0])); await old.shot('circle-600-before.png', ROW_OF(out.length ? out[0][0] : held[0][0])); }
+    is.close(); un.close(); old.close();
+  }
+  for (const line of seen) console.log('      ' + line);
+  ok(seen.length === 8 && circles > 0 && !bad.length, `8 pages: every ↺ inside its row (${circles} of them), the select beside it as wide as in the unchanged row, nothing scrolls sideways`, bad.slice(0, 12));
+  ok(worst > 8, `CONTROL: with the floor in shares of its control a ↺ stands up to ${Math.round(worst)} px past its row`, seen);
 }
 
 console.log('⑥ the same law, swept — 280 … 1440 px × light / dark × en / zh / ja, the fixture on');
