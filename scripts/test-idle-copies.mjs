@@ -63,7 +63,7 @@ console.log('④ SEARCHED WITHOUT ONE');
   const found = []; for (let i = 0; i < 8; i++) found.push((await ix.search({ q: `quokkarunnr00${i}` })).total); const room = await o.room(), { bytes } = await o.sizes(), onces = asked.filter(([, h]) => h === 'once').map(([c]) => c), has = CONV.filter((c) => room.has({ program: 'opencode', conv: c }));
   ok(found.every((n) => n === 1) && onces.length >= 3 && has.length + onces.length === 9 && has.includes(CONV[6]), `a room for six records and eight conversations: each is found; ${has.length} have a record by then, those past their part were read and let go, and one that was opened meanwhile stays`, { found, onces, has, share: bytes / (one * 6) });
   asked.length = 0; await ix.backfill({ reason: 'again' }); const twice = asked.filter(([, h]) => h === 'once').map(([c]) => c); await new Promise((r) => setTimeout(r, 15)); await ran(CONV[7], lines(9, 'runnr009')); asked.length = 0; await ix.backfill({ reason: 'more' }); const now = asked.filter(([, h]) => h === 'once').map(([c]) => c); ok(twice.length === 0 && J(now) === J([CONV[7]]) && (await ix.search({ q: 'quokkarunnr009' })).total === 1 && (await ix.search({ q: 'quokkarunnr007' })).total === 1, 'the next walk makes none of those again; one in which more was said is read again', { twice, now });
-  const s = ix.stats(); ok(!s.unread, 'and none of them is told as not searched', s.unread); await ix.close({ final: true }); await o.stop(); void K;
+  const s = ix.stats(); ok(!s.missed, 'and none of them is told as not searched', s.missed); await ix.close({ final: true }); await o.stop(); void K;
 }
 
 console.log('⑤ WHEN IT ENDS');

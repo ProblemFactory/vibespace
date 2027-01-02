@@ -26,7 +26,7 @@ const WHY = {
   'too-large': () => t('Too large to index'), unreadable: () => t('File cannot be read'), storage: () => t('Storage not responding'), device: () => t('On another device, not copied here'), program: (u) => t('Stored only in {program}', { program: u.program || u.backend }),
 };
 /** the foot's words: how many a first walk has left, or how many were not searched; '' = neither */
-export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.unread ? (ix.unread === 1 ? t('1 conversation not searched') : t('{n} conversations not searched', { n: num(ix.unread) })) : '');
+export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.missed ? (ix.missed === 1 ? t('1 conversation not searched') : t('{n} conversations not searched', { n: num(ix.missed) })) : '');
 
 const SCOPES = [['all', 'All'], ['chats', 'Conversations'], ['artifacts', 'Files']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -126,16 +126,16 @@ export function openSearchWindow(app, opts = {}) {
 
   /** the foot, patched in place: words while the index reads, a button once it is known which were not searched */
   function paintFoot(ix) {
-    const said = listing ? t('Back') : footText(ix), press = listing || !!(ix && !ix.left && ix.unread), was = foot.firstChild;
+    const said = listing ? t('Back') : footText(ix), press = listing || !!(ix && !ix.left && ix.missed), was = foot.firstChild;
     if (!said) { foot.textContent = ''; return; } if (was && was.textContent === said && (was.tagName === 'BUTTON') === press) return;
     const x = el(press ? 'button' : 'span', press ? 'search-unread' : null, said); if (press) x.onclick = () => (listing ? run() : listUnread()); foot.replaceChildren(x);
   }
   async function listUnread() {
-    const st = await fetchJson('/api/search/status').catch(() => null), its = (st && st.unreadList) || []; if (!root.isConnected) return; if (!its.length) { run(); return; }
+    const st = await fetchJson('/api/search/status').catch(() => null), its = (st && st.missedList) || []; if (!root.isConnected) return; if (!its.length) { run(); return; }
     clearTimeout(poll); clearTimeout(rerun); ac?.abort(); listing = true; painted = ''; lost = false; sel = -1; status.textContent = footText(st); const by = new Map();
     for (const u of its) { const k = u.why === 'program' ? `program ${u.backend}` : u.why; if (!by.has(k)) by.set(k, []); by.get(k).push(u); }
     list.replaceChildren(...[...by.values()].map((l) => { const g = el('div', 'search-group'), head = el('div', 'search-group-head'); head.append(el('span', 'search-group-name', (WHY[l[0].why] || WHY.unreadable)(l[0]))); g.append(head, ...l.map((u) => { const r = el('div', 'search-hit'); r.setAttribute('role', 'option'); r._hit = { kind: 'message', ...u }; r.append(el('span', 'search-snippet', labelOf(app, sessionFor(app, u.sid, u.host), u))); r.title = u.cwd || ''; r.onclick = () => activate(r._hit, { pressed: true }); return r; })); return g; }));
-    if (st.unread > its.length) list.append(el('div', 'search-status', t('+{n} more', { n: num(st.unread - its.length) }))); rows = [...list.querySelectorAll('.search-hit')]; paintFoot(st);
+    if (st.missed > its.length) list.append(el('div', 'search-status', t('+{n} more', { n: num(st.missed - its.length) }))); rows = [...list.querySelectorAll('.search-hit')]; paintFoot(st);
   }
   async function idleState() {
     clearTimeout(poll);

@@ -603,6 +603,7 @@ console.log('①c the person\'s words: the files router says a remembered dead p
       ['src/lib/search-window.js', "const activate = (hit, { pressed = false } = {}) => {", 'the search window\'s hit door — marked only when pressed'],
       ['src/lib/search-window.js', "activate(row._hit, { pressed: true }); };", 'a search hit\'s row pressed'],
       ['src/lib/search-window.js', "if (r) activate(r._hit, { pressed: true });", 'a search hit chosen by Enter'],
+      ['src/lib/search-window.js', "r.onclick = () => activate(r._hit, { pressed: true }); return r; })); return g; }));", 'a conversation that was not searched, pressed in their list'],
       ['src/lib/session-card.js', "run: (c) => c.app.openFileExplorer(c.s.cwd, { host: c.s.host || undefined, attended: true }) });", 'the command «Open working directory» (a person\'s command)'],
       ['src/lib/setup-flows.js', "content.querySelector('#welcome-files')?.addEventListener('click', () => this.openFileExplorer(undefined, { attended: true }));", 'the setup welcome\'s Files, pressed'],
       ['src/lib/setup-flows.js', "done(); this.openFileExplorer(undefined, { attended: true }); };", 'the onboarding\'s Files, pressed'],

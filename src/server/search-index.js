@@ -688,7 +688,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     const gone = new Map(); r.hits = r.hits.filter((h) => { const k = (h.host || '') + '|' + h.sid, mm = h.kind === 'message' ? lists.get(k) : null, card = mm && mm.messageIndex.get(`${mm.sessionId}:${h.uuid}`); if (!card || typeof card !== 'object') return true; if (takenBack(card)) { gone.set(k, (gone.get(k) || 0) + 1); return false; } if (card.rewound) h.struck = true; else delete h.struck; return true; });
     for (const g of r.groups || []) if (g.kind === 'message') g.count = Math.max(0, g.count - (gone.get((g.host || '') + '|' + g.sid) || 0)); r.total = Math.max(0, r.total - [...gone.values()].reduce((a, b) => a + b, 0));
   }
-  const notSearched = () => ({ ...(left ? { left } : {}), ...(unread && unread.size ? { unread: unread.size } : {}) });
+  const notSearched = () => ({ ...(left ? { left } : {}), ...(unread && unread.size ? { missed: unread.size } : {}) });
   async function search({ q, scope = 'all', limit = 20, offset = 0 } = {}) {
     const sc = ['all', 'chats', 'artifacts'].includes(scope) ? scope : 'all';
     if (!worker) start();
@@ -699,7 +699,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
   async function status() {
-    const base = { state: st, reason, code, dir, backfill: { ...progress }, live: { ...counts }, ...notSearched(), ...(unread && unread.size ? { unreadList: [...unread.values()].slice(0, UNREAD_SAID) } : {}) };
+    const base = { state: st, reason, code, dir, backfill: { ...progress }, live: { ...counts }, ...notSearched(), ...(unread && unread.size ? { missedList: [...unread.values()].slice(0, UNREAD_SAID) } : {}) };
     if (st !== 'ready' && st !== 'starting' && worker == null && st !== 'off') return base;
     try { return { ...base, index: await call('status', {}, { timeoutMs: 15000 }), state: st }; } catch { return base; }
   }
@@ -751,7 +751,7 @@ function mount(app, ix) {
       const q = String(req.query.q || '');
       const r = await ix.search({ q, scope: req.query.scope, limit: Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20)), offset: Math.max(0, parseInt(req.query.offset, 10) || 0) });
       const s = ix.stats();
-      res.json({ hits: r.hits, groups: r.groups, total: r.total, took: Date.now() - t0, empty: r.empty || null, index: { state: s.state, backfill: s.backfill, lastBuild: s.lastBuild || null, ...(s.clearedPartial ? { clearedPartial: true } : {}), ...(s.left ? { left: s.left } : {}), ...(s.unread ? { unread: s.unread } : {}) } }); // lastBuild (B-b291 cure): a window says «Indexing…» until one build has finished
+      res.json({ hits: r.hits, groups: r.groups, total: r.total, took: Date.now() - t0, empty: r.empty || null, index: { state: s.state, backfill: s.backfill, lastBuild: s.lastBuild || null, ...(s.clearedPartial ? { clearedPartial: true } : {}), ...(s.left ? { left: s.left } : {}), ...(s.missed ? { missed: s.missed } : {}) } }); // lastBuild (B-b291 cure): a window says «Indexing…» until one build has finished
     } catch (e) { res.status(e.status || 500).json({ error: e.message, reason: e.reason || null, hits: [], total: 0 }); }
   });
   app.get('/api/search/status', async (req, res) => {
@@ -791,7 +791,7 @@ function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, harnessSetting
   };
   const REC = require('./conversation-record.js'), store = (b) => { try { return require('../harnesses').get(b).store || {}; } catch { return {}; } };
   const copies = require('./idle-copies.js').create({
-    records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && (s.backendSessionId || s.claudeSessionId) === c.sid),
+    records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && require('../claude-lock-capture.js').addressableId(s) === c.sid),
     clearsAfter: (b) => { const f = store(b).clearsAfter; return typeof f === 'function' ? f((key) => harnessSetting(b, key)) : null; }, over: () => !wired || wired.stats().state === 'closed',
   });
   wired = create({ dataDir, buffersDir, copies, activeSessions: () => activeSessions, listConversations, log });
