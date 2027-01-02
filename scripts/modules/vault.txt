@@ -26,6 +26,7 @@ src/interface/signin.js
 src/lib/aes-fallback.js
 src/lib/refusal-doors.js
 src/lib/use-login-words.js
+src/local-index.js
 src/login-page.js
 src/login-words.js
 src/pairing-token.js
