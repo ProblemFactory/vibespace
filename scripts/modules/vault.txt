@@ -31,6 +31,7 @@ src/pairing-token.js
 src/plugin-cred-state.js
 src/safety-stop.js
 src/server/job-secrets-door.js
+src/server/own-press.js
 src/server/sealed-json.js
 src/signin-table.js
 src/stranger-page.js
