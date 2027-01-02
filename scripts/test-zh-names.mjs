@@ -65,13 +65,16 @@ const SCENES = [
   ['This machine', '本机', 'Hub', 'the device of the hub, as a list names it'],
   ["This machine's", '本机的', 'Hub 的', 'and what is its own, as a list names it'],
   ['Recent now shows Local', '「最近」现在显示「本机」', '“最近”现在显示“Hub”', 'the name of a list, quoted'],
-  ['New session on this machine', '在本机新建会话', '在 Hub 所在的设备上新建对话', 'the same device in a sentence'],
-  ['Only windows on this machine can be shared', '只有本机上的窗口可以共享', '只有 Hub 所在的设备上的窗口可以共享', 'and with what stands on it'],
+  ['New session on this machine', '在本机新建会话', '在 Hub 所在设备上新建对话', 'the same device in a sentence'],
+  ['Only windows on this machine can be shared', '只有本机上的窗口可以共享', '只有 Hub 所在设备上的窗口可以共享', 'and with what stands on it'],
   ['same account as this machine’s CLI login', '与本机的 CLI 登录是同一账号', '与 Hub 上的 CLI 登录是同一账号', 'what belongs to it is said shortly'],
   ['This hub could not save its copy', '本机无法保存副本', 'Hub 无法保存副本', 'what the hub does is the hub’s'],
-  ['this machine has no strace, which the check needs to prove nothing leaves the machine', '本机没有 strace，而确认需要它来证明没有任何东西离开本机', 'Hub 所在的设备没有 strace，而确认需要它来证明没有任何东西离开那台设备', 'named twice, the second is «that device»'],
-  ['It opens on this machine’s desktop', '开在本机的桌面上', '开在 Hub 所在设备的桌面上', 'one 的, where something of it follows'],
-  ['On this machine, or on another machine', '在本机运行，或在另一台机器上；本机先试', '在 Hub 所在的设备上运行，或在另一台设备上；Hub 所在的设备先试', 'but not where another device stands between'],
+  ['this machine has no strace, which the check needs to prove nothing leaves the machine', '本机没有 strace，而确认需要它来证明没有任何东西离开本机', 'Hub 所在设备没有 strace，而确认需要它来证明没有任何东西离开那台设备', 'named twice, the second is «that device»'],
+  ['It opens on this machine’s desktop', '开在本机的桌面上', '开在 Hub 所在设备的桌面上', 'and something of it'],
+  ['A sentence written before (主开发 r20263)', '在 Hub 所在的设备上', '在 Hub 所在设备上', 'one form of it, whatever follows'],
+  ['Pooled accounts are local-only', '池化账号仅限本机使用', '池化账号仅限在 Hub 上使用', 'on the hub and nowhere else: not «for the hub’s use»'],
+  ['this machine only', '仅限本机', '仅在 Hub 上', 'the same, as a label'],
+  ['On this machine, or on another machine', '在本机运行，或在另一台机器上；本机先试', '在 Hub 所在设备上运行，或在另一台设备上；Hub 所在设备先试', 'but not where another device stands between'],
   ['{name} started in this machine', '{name} 在这台机器上', '{name} 在这台设备上', '«this machine» of a row is the row’s: only a sentence a person read (ON_HUB) is given the hub'],
   ['a «(» alone', '一个「没有关上', '一个「没有关上', 'a pair that does not close is left for a person'],
 ];
@@ -100,7 +103,7 @@ const NEAR_SESSION = /\b(?:remote|sign-in|login|desktop|browser|browsing|keeper|
 const unread = (list) => list.filter((r) => { const now = zhName(r.en, r.zh); return (/(?<!子)智能体/.test(now) && NEAR_AGENT.test(r.en.replace(NO_AGENT, '·')) && !READ.agent.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))) || (/对话/.test(now) && !/会话/.test(now) && NEAR_SESSION.test(r.en) && !READ.session.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))); });
 const un = unread(rows); ok(un.length === 0, 'a sentence whose English says «agent» or «session» near a machine, an update, an install or a key, and that reads 智能体 or 对话, was read by a person (READ) — the program on a device is 设备服务, a sign-in\'s session stays 会话', un.map((r) => `${r.en.slice(0, 120)} → ${zhName(r.en, r.zh).slice(0, 90)}`));
 const undevice = (list) => list.filter((r) => /\bthis computer\b/i.test(r.en) && /这台设备/.test(zhName(r.en, r.zh)) && !READ.device.some((h) => r.en.startsWith(h)));
-ok(undevice(rows).length === 0, '«this computer» is the device VibeSpace runs on, so it reads Hub 所在的设备 (a line in ON_HUB, or written so); 这台设备 only where a person read that the row or the window is about another one (READ.device)', undevice(rows).map((r) => r.en.slice(0, 120)));
+ok(undevice(rows).length === 0, '«this computer» is the device VibeSpace runs on, so it reads Hub 所在设备 (a line in ON_HUB, or written so); 这台设备 only where a person read that the row or the window is about another one (READ.device)', undevice(rows).map((r) => r.en.slice(0, 120)));
 const unhub = ON_HUB.filter((k) => !rows.some((r) => r.en === k)); ok(unhub.length === 0, 'and each line of ON_HUB is a sentence of the product', unhub);
 const idleRead = [...READ.agent, ...READ.session, ...READ.device].filter((h) => !rows.some((r) => r.en.replace(/\n/g, ' ').startsWith(h))); ok(idleRead.length === 0, 'and each line of READ still begins a sentence of the product', idleRead);
 

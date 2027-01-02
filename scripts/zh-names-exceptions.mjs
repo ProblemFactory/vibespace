@@ -62,8 +62,8 @@ export const SAY = {
   "New session on this device": [["在此设备上开新会话", "在这台设备上新建对话"]],
   "Rename this device": [["重命名此设备", "重命名设备"]],
   // the device of the hub (r20212), where a rule would read badly
-  "Whether an agent's browser draws a real window on this machine's desktop. Unset (default): whatever your own ~/.agent-browser/config.json says. A visible window per session is one framebuffer per session and, on the installed CLI, is also exempt from the idle timeout above.": [["在本机桌面上", "在 Hub 所在的设备的桌面上"]],
-  "Read from a recent Codex session transcript on this machine — as fresh as that session's last turn, not as of now.": [["从本机最近的", "从 Hub 所在的设备上最近的"]],
+  "Whether an agent's browser draws a real window on this machine's desktop. Unset (default): whatever your own ~/.agent-browser/config.json says. A visible window per session is one framebuffer per session and, on the installed CLI, is also exempt from the idle timeout above.": [["在本机桌面上", "在 Hub 所在设备的桌面上"]],
+  "Read from a recent Codex session transcript on this machine — as fresh as that session's last turn, not as of now.": [["从本机最近的", "从 Hub 所在设备上最近的"]],
   "{vendor} is limiting its search — asked again in {s} s; the saved results are shown": [["本机的结果已经显示", "Hub 保存的结果已经显示"]],
   "{vendor}'s search waits {s} s (this minute's allowance is used) — the saved results are shown": [["本机的结果已经显示", "Hub 保存的结果已经显示"]],
   "{vendor}'s search did not answer — the saved results are shown": [["本机的结果已经显示", "Hub 保存的结果已经显示"]],
@@ -73,7 +73,7 @@ export const SAY = {
   "Claude CLI login (unattributed)": [["Claude 本机登录", "Claude CLI 登录"]],
   "Codex CLI login": [["Codex 本机登录", "Codex CLI 登录"]],
   "Codex CLI login (unattributed)": [["Codex 本机登录", "Codex CLI 登录"]],
-  "Where to put it on this computer (optional)": [["挂到本机哪个位置", "挂到 Hub 所在的设备的哪个位置"]],
+  "Where to put it on this computer (optional)": [["挂到本机哪个位置", "挂到 Hub 所在设备的哪个位置"]],
   "local · runs this VibeSpace": [["本机 · 运行着", "Hub · 运行着"]],
   "about {pct}% · from {n} readings on this hub": [["依据本机 {n}", "依据 Hub 的 {n}"]],
   "{n} requests here since": [["此后本机 {n}", "此后 Hub 有 {n}"]],
@@ -90,7 +90,7 @@ export const SAY = {
   "the engine offers no kernel for this computer": [["没有适用于这台电脑的内核", "没有能在这台电脑上用的内核"]],
   "Automatic follows the kept exit — none is kept yet, so it acts as this machine's": [["所以按本机的", "所以按 Hub 的"]],
   "A list of sites is kept only beside a place — when the location is blocked or this machine's, no site is given anything.": [["或本机的时", "或“Hub 的”时"]],
-  "① VibeSpace’s public relay page — one page for Lark, Slack and Google; free, no account. It sends the browser back only to a private address (this machine, your network, Tailscale); a public https name is shown the code instead, so it is never an open redirect.": [["私有地址（本机、", "私有地址（Hub 所在的设备、"]],
+  "① VibeSpace’s public relay page — one page for Lark, Slack and Google; free, no account. It sends the browser back only to a private address (this machine, your network, Tailscale); a public https name is shown the code instead, so it is never an open redirect.": [["私有地址（本机、", "私有地址（Hub 所在设备、"]],
   // said of a conversation on any device: the one it runs on (审查, 01-02)
   "not logged in on this machine": [["未在本机登录", "未在此对话所在的设备上登录"]],
   "This account is signed in elsewhere — log it in on this machine, or run the session where it is signed in.": [["请在本机登录它", "请在此对话所在的设备上登录它"]],
@@ -116,7 +116,7 @@ export const SAY = {
   "a local address — never reached through it": [["本机地址", "本地地址"]],
   "ran without the machine lock": [["未持有本机锁", "未持有设备锁"]],
   // sentences of the code itself, which have no English beside them: the page a visitor meets before any VibeSpace is open says what «Hub» would be
-  "proxy": [["本机自己的地址", "运行 VibeSpace 的设备自己的地址"], ["它自己的名字指向这台机器", "它自己的名字指向那台设备"], ["读不到这台电脑自己的标识", "读不到 Hub 所在的设备自己的标识"], ["这台机器运行着自己的 Tailscale", "Hub 所在的设备运行着自己的 Tailscale"]],
+  "proxy": [["本机自己的地址", "运行 VibeSpace 的设备自己的地址"], ["它自己的名字指向这台机器", "它自己的名字指向那台设备"], ["读不到这台电脑自己的标识", "读不到 Hub 所在设备自己的标识"], ["这台机器运行着自己的 Tailscale", "Hub 所在设备运行着自己的 Tailscale"]],
 };
 export const KEEP = {
   "Through this VibeSpace": { words: ["经本实例代理"], why: "代理 is the proxy: a service opened through this VibeSpace" },
@@ -138,6 +138,7 @@ export const KEEP = {
   "{machine} already shows a RemoteApp session — Windows gives one remote session per machine; use that window or stop it first": { words: ["远程会话"], why: "the sign-in session Windows gives out" },
   "VibeSpace keeps this app's logins for it in its own session; after you forget them the app asks again.": { words: ["应用的会话"], why: "the session a desktop application runs in" },
   "The desktop is up without its session: looking up {names} got no answer in time. Close the Desktop and open it again to retry.": { words: ["没有会话"], why: "the session of a desktop (its bus)" },
+  "Each profile keeps its records up to {size}; over it, the oldest sessions' frames are removed first and every action list stays. Recordings are kept {days} days or {mb} MB. Frames of a logged-in page are secrets. Nothing here deletes a profile by itself: setting one aside moves its directory beside itself, and only your click on a set-aside row deletes it.": { words: ["最旧会话的截图"], why: "the browser's sessions, as in the two beside it" },
   "How much each profile's browser records may take — the before/after screenshots and the list of actions. Over it, the screenshots of the oldest sessions are removed first; the list of what the agent did is always kept. Records are never removed for being old. Default 1024 MB (1 GB), at least 64 MB.": { words: ["最旧会话"], why: "a session of a browser" },
   "ON (default): every action an agent sends to its browser is kept as a before and an after screenshot with the click point or element box and the command — expandable on the tool card in the transcript, as a timeline in the live view and as a replay of each browser session. A fill's value and a type's text are never stored (only their length). Each profile keeps its records up to the size below; over it, the oldest sessions' screenshots are removed first and every action list stays. A screenshot of a logged-in page is a secret. OFF: nothing is recorded.": { words: ["最旧会话"], why: "a session of a browser" },
   "How long an agent's browser may sit idle before its daemon shuts itself down. Set explicitly because the installed CLI has NO default (and newer ones exempt browsers with a visible window), so nothing else would ever reclaim the browsers this feature creates — one per browsing session instead of one per machine. 0 = never shut down for idleness, which is the CLI's own meaning and a real choice (a named browser no agent has used still stops by the next setting); anything unreadable falls back to 15 minutes.": { words: ["浏览会话"], why: "a session of a browser" },
