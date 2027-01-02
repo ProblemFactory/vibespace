@@ -364,6 +364,8 @@ console.log('\n§2 tier hygiene');
       ok(oneFrame(ways[0]) && !oneFrame(ways[1]) && !oneFrame(ways[2]), 'RED COPY: the older reading, one frame that holds both the role and the answer, finds it in the first way alone');
       const grown = [mk({ type: 'msg', sessionId: SID, op: 'create', message: { id: 'c1', role: 'assistant', content: [{ type: 'text', text: 'CANARY' }] } }), mk({ type: 'msg', sessionId: SID, op: 'letters', id: 'c1', at: 6, text: '_GREEN' })];
       ok(whole(grown), 'the letters of a page that knows them are laid behind what its card has');
+      const gap = [grown[0].replace('CANARY', 'CAN'), grown[1].replace('_GREEN', 'CANARY_GREEN')], mended = mk({ type: 'msg', sessionId: SID, op: 'edit', id: 'c1', fields: { content: [{ type: 'text', text: 'CANARY_GREEN' }] } });
+      ok(W.saidByProgram(gap, SID)[0] === '' && whole([...gap, mended]), 'letters behind a gap are laid on nothing, and the whole text mends the card');
       ok(!whole(play(['CANARY'], false)) && !whole([mk({ type: 'msg', sessionId: SID, op: 'create', message: { id: 'u1', role: 'user', content: [{ type: 'text', text: 'CANARY_GREEN' }] } })]) && !whole(grown.map((f) => f.replaceAll(SID, 'sess-other-2'))) && !whole([grown[1]]),
         'half an answer, the same words of a person, another conversation\'s answer, and letters of a card that never came are no answer');
     }

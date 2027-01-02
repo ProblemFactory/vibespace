@@ -56,7 +56,7 @@ export function saidByProgram(frames = [], sessionId = '') {
     if (!o || o.type !== 'msg' || !sessionId || o.sessionId !== sessionId) continue;
     if (o.op === 'create' && o.message && o.message.role === 'assistant') cards.set(o.message.id, textOf(o.message.content));
     else if (o.op === 'edit' && cards.has(o.id) && o.fields && Array.isArray(o.fields.content)) cards.set(o.id, textOf(o.fields.content));
-    else if (o.op === 'letters' && cards.has(o.id)) cards.set(o.id, cards.get(o.id).slice(0, Number(o.at) || 0) + String(o.text ?? ''));
+    else if (o.op === 'letters' && cards.has(o.id)) { const was = cards.get(o.id), at = Number(o.at) || 0; cards.set(o.id, at > was.length ? '' : was.slice(0, at) + String(o.text ?? '')); }   // (letters behind a gap: a piece was lost, and only the whole text mends the card)
   }
   return [...cards.values()];
 }
