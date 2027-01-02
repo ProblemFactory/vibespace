@@ -647,7 +647,7 @@ function requestKind(req) {
 const ROAD_WORDS = Object.freeze({
   ownPage: {
     en: { says: 'This address is another site\'s. From a page of one of your own machines it does not open here: enter it in the Web view\'s address bar to open it sealed, or open it in a tab of its own.', press: 'Open in a new tab' },
-    zh: { says: '此地址属于其他网站。从你自己机器上的页面点开时，它不会在这里打开：在网页视图的地址栏输入它即可以密封方式打开，或在单独的标签页中打开。', press: '在新标签页中打开' },
+    zh: { says: '此地址属于其他网站。从你自己设备上的页面点开时，它不会在这里打开：在网页视图的地址栏输入它即可以密封方式打开，或在单独的标签页中打开。', press: '在新标签页中打开' },
     ja: { says: 'このアドレスは他のサイトのものです。自分のマシンのページからはここでは開きません。ウェブビューのアドレスバーに入力すると封じた形で開けます。または別のタブで開いてください。', press: '新しいタブで開く' },
   },
   plain: {

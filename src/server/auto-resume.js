@@ -199,14 +199,14 @@ function refusalNoticeFor({ reason, label, armedResetsAt = 0, noTargetAt = 0, no
     return {
       cls: 'exhausted',
       text: noTarget
-        ? `账号 ${who} 刚刚拒绝了这个会话的自动续跑，账号池里暂时没有其它可用成员，已暂停立即重试 — 可以添加成员、把这个会话切到别的账号，或等待配额重置。`
-        : `账号 ${who} 刚刚拒绝了这个会话的自动续跑，已暂停立即重试。` + (farReset || '账号池恢复可用时会自动继续。'),
+        ? `账号 ${who} 刚刚拒绝了这个对话的自动续跑，账号池里暂时没有其它可用成员，已暂停立即重试 — 可以添加成员、把这个对话切到别的账号，或等待配额重置。`
+        : `账号 ${who} 刚刚拒绝了这个对话的自动续跑，已暂停立即重试。` + (farReset || '账号池恢复可用时会自动继续。'),
     };
   }
   if (reason === 'hourly-cap') {
     // what we KNOW is the count and that no recovery signal ever arrived —
     // "it did not work" would be a claim about the CLI we cannot make
-    return { cls: 'cap', text: `自动续跑在一小时内已连续尝试 ${maxImmediate} 次仍未见这个会话恢复，暂停立即重试。` + (farReset || '配额恢复后会自动继续。') };
+    return { cls: 'cap', text: `自动续跑在一小时内已连续尝试 ${maxImmediate} 次仍未见这个对话恢复，暂停立即重试。` + (farReset || '配额恢复后会自动继续。') };
   }
   return null;
 }
@@ -265,7 +265,7 @@ const pressContinueNotice = (stop) => (stop === 'overload' ? { cls: 'overload', 
  *  continue then says the pool serves it from that account (true), never that its limit lifted (unconfirmed). */
 function claimContinueNotice({ label }) {
   const who = label ? `账号 ${label} ` : '这个账号';
-  return { cls: 'switched', text: `按你对${who}的重置标记（未确认），这个会话作为测试继续；它的回复会确认或更正这个标记。` };
+  return { cls: 'switched', text: `按你对${who}的重置标记（未确认），这个对话作为测试继续；它的回复会确认或更正这个标记。` };
 }
 
 /** THE MODEL'S CAP STILL STANDS (主开发's law 2026-11-18): the wall that stopped the conversation was a MODEL's cap (the stop
@@ -324,7 +324,7 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
   const c = cause && typeof cause === 'object' ? liveCause(cause) : null;
   const fmt = (ms) => new Date(ms).toLocaleString();
   // the hub's own check of a new Claude Code holds members of this pool: the check and its minutes, never a date days away
-  if (c && c.checking) return `Claude Code ${c.checking.cli} 是本机的新版本，VibeSpace 正在确认它（约 ${c.checking.typicalMin} 分钟，最多 ${c.checking.boundMin} 分钟）；确认通过后它占着的 ${c.checking.n} 个账号回到账号池，能接手时这个对话会自己继续（状态栏可取消）。`;
+  if (c && c.checking) return `Claude Code ${c.checking.cli} 是 Hub 上的新版本，VibeSpace 正在确认它（约 ${c.checking.typicalMin} 分钟，最多 ${c.checking.boundMin} 分钟）；确认通过后它占着的 ${c.checking.n} 个账号回到账号池，能接手时这个对话会自己继续（状态栏可取消）。`;
   // THE OWNER'S 全B (2026-09-28): the wall is a member taken OUT of the pool with nobody to take over — the card
   // names that cause, never "usage limit reached"
   if (c && c.kind === 'removed-member') {
@@ -337,7 +337,7 @@ function armNoticeFor(armReason, resetsAtMs, nowMs, cause) {
   if (c && c.kind === 'pool-waits') {
     const who = (c.member && c.member.name) || '该账号';
     const park = c.holdTo && c.holdTo.name ? `（暂停在 ${c.holdTo.name}，${fmt(resetsAtMs)} 重置）` : '';
-    return `${who} 在计费，能接手的其他成员也都在计费：这个账号池按它自己的设置等待、不计费——这个对话已在本回合结束后停下${park}，重置后自动继续（状态栏可取消）。要让它计费继续：在「管理 agent」的「成员与分配方式…」里改「没有剩余额度的账号可接手时」。`;
+    return `${who} 在计费，能接手的其他成员也都在计费：这个账号池按它自己的设置等待、不计费——这个对话已在本回合结束后停下${park}，重置后自动继续（状态栏可取消）。要让它计费继续：在“管理智能体”的“成员与分配方式…”里改“没有剩余额度的账号可接手时”。`;
   }
   if (c && c.scope === 'pool' && c.soonest && c.soonest.name) {
     const s = c.soonest, r = c.rejector;

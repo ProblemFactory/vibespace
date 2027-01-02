@@ -311,7 +311,7 @@ const LANDING = Object.freeze({
   chain: Object.freeze({ en: 'VibeSpace: page {page}/{total} of the {name} permissions granted{user}. Page {next}/{total} comes next — continuing…', zh: 'VibeSpace：{name} 第 {page}/{total} 页权限已授予{user}。接下来是第 {next}/{total} 页——继续…', ja: 'VibeSpace：{name} の権限 {page}/{total} ページ目を許可しました{user}。次は {next}/{total} ページ目です — 続けます…' }),
   'chain-go': Object.freeze({ en: 'Continue to page {next}/{total}', zh: '继续第 {next}/{total} 页', ja: '{next}/{total} ページ目へ進む' }),
   // …and a later page the person declined: the earlier pages' grants stay (Lark's grants accumulate)
-  'chain-stopped': Object.freeze({ en: 'VibeSpace: page {page}/{total} of the {name} permissions was not granted. What you granted on the earlier pages stays — press Re-authorize in VibeSpace any time to add the rest.', zh: 'VibeSpace：{name} 第 {page}/{total} 页权限没有授予。前面各页已授予的权限都保留着——以后随时在 VibeSpace 里按「重新授权」补上其余的。', ja: 'VibeSpace：{name} の権限 {page}/{total} ページ目は許可されませんでした。それまでのページで許可した権限はそのまま残ります — 残りはいつでも VibeSpace で「再認可」を押して追加できます。' }),
+  'chain-stopped': Object.freeze({ en: 'VibeSpace: page {page}/{total} of the {name} permissions was not granted. What you granted on the earlier pages stays — press Re-authorize in VibeSpace any time to add the rest.', zh: 'VibeSpace：{name} 第 {page}/{total} 页权限没有授予。前面各页已授予的权限都保留着——以后随时在 VibeSpace 里按“重新授权”补上其余的。', ja: 'VibeSpace：{name} の権限 {page}/{total} ページ目は許可されませんでした。それまでのページで許可した権限はそのまま残ります — 残りはいつでも VibeSpace で「再認可」を押して追加できます。' }),
 });
 /** What happened, per verdict — the state's (stateVerdict: bad-shape | bad-hmac | wrong-kind | expired), the engine's
  *  (wrong-flow), the flow's (oauth-loopback finishByState: used | timed-out | superseded | cancelled | over-limit |

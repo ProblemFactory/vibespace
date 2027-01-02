@@ -39,7 +39,7 @@ const WIN_DEFAULTS_CS = [
 ];
 const MIC_PROMPTS = Object.freeze({
   en: Object.freeze({ ours: 'VibeSpace wants to install the virtual microphone «VibeSpace Microphone». Core Audio restarts once: every sound stops for a second or two.', blackhole: 'VibeSpace wants to install BlackHole 2ch (Existential Audio, GPL-3) as this Mac\'s virtual microphone. Core Audio restarts once: every sound stops for a second or two.', remove: 'VibeSpace wants to remove the virtual microphone. Core Audio restarts once.' }),
-  zh: Object.freeze({ ours: 'VibeSpace 想安装虚拟麦克风「VibeSpace Microphone」。Core Audio 会重启一次，所有声音停一两秒。', blackhole: 'VibeSpace 想安装 BlackHole 2ch（Existential Audio，GPL-3）作为这台 Mac 的虚拟麦克风。Core Audio 会重启一次，所有声音停一两秒。', remove: 'VibeSpace 想移除虚拟麦克风。Core Audio 会重启一次。' }),
+  zh: Object.freeze({ ours: 'VibeSpace 想安装虚拟麦克风“VibeSpace Microphone”。Core Audio 会重启一次，所有声音停一两秒。', blackhole: 'VibeSpace 想安装 BlackHole 2ch（Existential Audio，GPL-3）作为这台 Mac 的虚拟麦克风。Core Audio 会重启一次，所有声音停一两秒。', remove: 'VibeSpace 想移除虚拟麦克风。Core Audio 会重启一次。' }),
   ja: Object.freeze({ ours: 'VibeSpace が仮想マイク「VibeSpace Microphone」をインストールします。Core Audio が一度再起動し、すべての音が 1〜2 秒止まります。', blackhole: 'VibeSpace がこの Mac の仮想マイクとして BlackHole 2ch（Existential Audio、GPL-3）をインストールします。Core Audio が一度再起動し、すべての音が 1〜2 秒止まります。', remove: 'VibeSpace が仮想マイクを削除します。Core Audio が一度再起動します。' }),
 });
 const promptOf = (lang, k) => (MIC_PROMPTS[lang] || MIC_PROMPTS.en)[k];

@@ -219,12 +219,12 @@ const WORDS = Object.freeze({
   // A teardown past a bound names its cause and its minutes (M7): «waitedOut» (its process ran), «waitedProvider» (it waited on its provider)
   unanswered: {
     en: 'storage not answering — its process runs but its folder does not; kept connected, restarted in {min} min if still so. To restart now: stop programs working in it, then Disconnect and Connect (what they write meanwhile stays on this machine, moved aside at the next connect)',
-    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在 {min} 分钟后重启。如需立即重启：先停止在其中工作的程序，再点「断开」和「连接」（其间写入的内容会留在本机，并在下次连接时被移到一旁）',
+    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在 {min} 分钟后重启。如需立即重启：先停止在其中工作的程序，再点“断开”和“连接”（其间写入的内容会留在 Hub 所在设备上，并在下次连接时被移到一旁）',
     ja: 'ストレージが応答しません — プロセスは動作していますが、フォルダーが応答しません。接続を維持し、このままなら {min} 分後に再起動します。今すぐ再起動するには、そこで作業中のプログラムを止めてから「切断」と「接続」を押してください（その間に書き込まれたものはこのマシンに残り、次の接続時に別の場所へ移されます）',
   },
   unansweredNext: {
     en: 'storage not answering — its process runs but its folder does not; kept connected, restarted within a minute if still so. To restart now: stop programs working in it, then Disconnect and Connect (what they write meanwhile stays on this machine, moved aside at the next connect)',
-    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在一分钟内重启。如需立即重启：先停止在其中工作的程序，再点「断开」和「连接」（其间写入的内容会留在本机，并在下次连接时被移到一旁）',
+    zh: '存储无响应 — 其进程仍在运行，但文件夹没有回应；保持连接，若仍如此将在一分钟内重启。如需立即重启：先停止在其中工作的程序，再点“断开”和“连接”（其间写入的内容会留在 Hub 所在设备上，并在下次连接时被移到一旁）',
     ja: 'ストレージが応答しません — プロセスは動作していますが、フォルダーが応答しません。接続を維持し、このままなら1分以内に再起動します。今すぐ再起動するには、そこで作業中のプログラムを止めてから「切断」と「接続」を押してください（その間に書き込まれたものはこのマシンに残り、次の接続時に別の場所へ移されます）',
   },
   unreachableRoot: {
@@ -278,14 +278,14 @@ const WORDS = Object.freeze({
   // say it stays disconnected and name the door (the For-you item's Reconnect, the mount row's Connect)
   wedged: {
     en: 'storage stuck — its listing hung {N} times in a row while the provider answered; disconnected and left disconnected (a reconnect usually hangs it again) — Connect it (or Reconnect in For you) to try again',
-    zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开且不再自动重连（重连后通常会再次挂起）— 点「连接」（或「待你处理」里的「重新连接」）再试',
+    zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开且不再自动重连（重连后通常会再次挂起）— 点“连接”（或“待你处理”里的“重新连接”）再试',
     ja: 'ストレージが停止状態 — プロバイダーは応答するのに一覧が {N} 回続けて止まりました。切断したまま自動では再接続しません（再接続すると通常また止まります）— 「接続」（または「あなたへ」の「再接続」）で再試行できます',
   },
   // B-edbe: a PARKED mount is tried again by itself — its row names the next try ({at}: a time, worded in the reader's own clock
   // and language by wordsFor) and the try's number; a try in flight says so (its folder stays closed until the sweep says alive)
   parked: {
     en: 'storage stuck — its listing hung {N} times in a row while the provider answered; disconnected, trying again by itself at {at} (try {n}) — Connect it to try now',
-    zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开，将在 {at} 自动重试（第 {n} 次）— 点「连接」可立即重试',
+    zh: '存储卡住 — 服务商有回应，但列目录连续 {N} 次挂起；已断开，将在 {at} 自动重试（第 {n} 次）— 点“连接”可立即重试',
     ja: 'ストレージが停止状態 — プロバイダーは応答するのに一覧が {N} 回続けて止まりました。切断中で、{at} に自動で再試行します（{n} 回目）— 「接続」で今すぐ再試行できます',
   },
   parkedTrying: {

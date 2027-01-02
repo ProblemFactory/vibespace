@@ -202,8 +202,8 @@ const ARRIVAL_WORDS = Object.freeze({
   },
   zh: {
     proxy: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是经 VibeSpace 内置浏览器显示的其他网站页面，不会以 VibeSpace 自身页面的身份在单独的标签页里打开。', press: '直接打开 {host}' },
-    local: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是 VibeSpace 所在机器上的服务。它在 VibeSpace 的网页视图里打开；在「端口」面板里发布它的端口，它就有自己的地址。' },
-    svc: { title: '此服务只从 VibeSpace 自身打开', says: '你是从其他网站来到这里的。{path} 是你自己机器上的服务，以 VibeSpace 页面的身份显示：它只从 VibeSpace 自己的页面、或你亲手输入的地址打开。', press: '打开' },
+    local: { title: '此页面只在 VibeSpace 的网页视图里打开', says: '{target} 是 VibeSpace 所在设备上的服务。它在 VibeSpace 的网页视图里打开；在“端口”面板里发布它的端口，它就有自己的地址。' },
+    svc: { title: '此服务只从 VibeSpace 自身打开', says: '你是从其他网站来到这里的。{path} 是你自己设备上的服务，以 VibeSpace 页面的身份显示：它只从 VibeSpace 自己的页面、或你亲手输入的地址打开。', press: '打开' },
   },
   ja: {
     proxy: { title: 'このページは VibeSpace のウェブビューの中でのみ開きます', says: '{target} は VibeSpace の内蔵ブラウザを通して表示される他のサイトのページです。VibeSpace 自身のページとして単独のタブで開かれることはありません。', press: '{host} を直接開く' },

@@ -247,19 +247,19 @@ const WORDS = Object.freeze({
   zh: {
     what: { name: '名字', address: '地址' }, through: '经 Tailscale ',
     'plugin-off': '{host} 是 Tailscale 里的{what} — Tailscale 插件没有开：在 ⚙ → 插件 → Tailscale 里启动它',
-    system: '{host} 是 Tailscale 里的{what} — 这台机器运行着自己的 Tailscale（在 VibeSpace 之外管理），所以 VibeSpace 的通道保持关闭，插件在这里也无法启动：这个名字只能经那个 Tailscale 打开', // B-05e8 ②: a system tailscaled — the plugin's start refuses there
+    system: '{host} 是 Tailscale 里的{what} — Hub 所在设备运行着自己的 Tailscale（在 VibeSpace 之外管理），所以 VibeSpace 的通道保持关闭，插件在这里也无法启动：这个名字只能经那个 Tailscale 打开', // B-05e8 ②: a system tailscaled — the plugin's start refuses there
     'no-plugin': '{host} 是 Tailscale 里的{what} — 这个实例没有在运行 Tailscale：在 ⚙ → 插件 → Tailscale 里安装并启动它',
     'signed-out': '{host} 是 Tailscale 里的{what} — Tailscale 还没有登录：在 ⚙ → 插件 → Tailscale 里登录',
-    setting: '{host} 是 Tailscale 里的{what} — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「从浏览器访问 tailnet 里的机器」',
+    setting: '{host} 是 Tailscale 里的{what} — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开“从浏览器访问 tailnet 里的设备”',
     'settings-held': '{host} 是 Tailscale 里的{what} — VibeSpace 现在读不到设置，所以在读到之前，浏览器不会按名字访问任何 Tailscale 设备',
     'not-a-peer': '{host} 不是你 tailnet 里的设备',
     known: '（已知：{known}）', more: '，以及另外 {n} 台',
     'explicit-proxy': '{host} 是 Tailscale 里的{what} — 这个浏览器有自己的代理，VibeSpace 不会改它：换一个能到达 tailnet 的代理，或者去掉它',
     'started-before': '{host} 在你的 tailnet 里，但这个浏览器是在 Tailscale 起来之前启动的 — 关掉它再打开页面：下次启动时会经 Tailscale 访问',
     'started-signed-out': '{host} 在你的 tailnet 里，但这个浏览器是在 Tailscale 没登录时启动的 — 关掉它再打开页面：下次启动时会经 Tailscale 访问',
-    'started-setting-off': '{host} 在你的 tailnet 里，但这个浏览器启动时「从浏览器访问 tailnet 里的机器」是关着的 — 关掉它再打开页面：下次启动时会经 Tailscale 访问',
+    'started-setting-off': '{host} 在你的 tailnet 里，但这个浏览器启动时“从浏览器访问 tailnet 里的设备”是关着的 — 关掉它再打开页面：下次启动时会经 Tailscale 访问',
     'started-settings-held': '{host} 在你的 tailnet 里，但这个浏览器启动时 VibeSpace 读不到设置 — 关掉它再打开页面：下次启动时会经 Tailscale 访问',
-    'door-failed': '{host} 在你的 tailnet 里，但这个浏览器启动时 VibeSpace 没能打开它的 tailnet 入口（原因见 hub 日志）— 关掉它再打开页面',
+    'door-failed': '{host} 在你的 tailnet 里，但这个浏览器启动时 VibeSpace 没能打开它的 tailnet 入口（原因见 Hub 日志）— 关掉它再打开页面',
     'new-device': '{host} 是在这个浏览器启动之后才加入你的 tailnet 的 — 关掉它再打开页面：下次启动时就能访问',
     'no-answer': '{host} 在你的 tailnet 里，但经 Tailscale 没有回应 — 那台设备在线吗？',
     unreachable: '{host} 在你的 tailnet 里，但经 Tailscale 的连接失败了（{code}）— 那台设备在线吗？端口 {port} 上有服务在监听吗？',
