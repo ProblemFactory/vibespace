@@ -21349,7 +21349,7 @@ export default {
   "team::{n} stuck": "{n} 个卡住",
   "does::At rest": "空闲",
   "does::Stopped": "已停止",
-  "does::Open in a terminal": "在终端中打开",
+  "does::Open in a terminal": "在终端中运行",
   "does::Not connected": "未连接",
   "does::{word}: 1 window": "1 个窗口{word}",
   "does::{word}: {n} windows": "{n} 个窗口{word}",
