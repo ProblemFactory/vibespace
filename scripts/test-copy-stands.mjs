@@ -565,7 +565,7 @@ console.log('— ⑥ the sweep by age: the last copy of those records stays as i
   const unread = async ({ HostManager: HM }) => {
     const c = newId(), m = machine(hub, HM), dir = path.join(HOME, 'swept', m.id), at = path.join(dir, 'remote-jsonl', m.id); m.hm.dataDir = dir;
     claude(c, turns(c, 1, 3)); await m.look(c); fs.rmSync(path.join(at, `${c}.jsonl.meta`)); fs.mkdirSync(path.join(at, `${c}.jsonl.meta`)); fs.utimesSync(path.join(at, `${c}.jsonl`), old, old);
-    const REC = require(path.join(REPO, 'src/server/conversation-record.js')); REC.install({ keepsCopies: () => false }); try { await m.hm.sweepJsonlCache(); } finally { REC.install(null); } return fs.existsSync(path.join(at, `${c}.jsonl`));   // (the person wants no copies kept: what rests goes)
+    m.hm.keepsCopies = () => false; await m.hm.sweepJsonlCache(); return fs.existsSync(path.join(at, `${c}.jsonl`));   // (the person wants no copies kept: what rests goes)
   };
   const kept = await unread(hub), lost = await unread(copyOf(HOSTS, "catch (e) { if (e && e.code === 'ENOENT') return { word: null, landedAt, read }; throw e; }", 'catch { return { word: null, landedAt, read }; }', 'a failed read is no word'));
   ok(kept === true && lost === false, 'a copy whose record could not be read stays until a sweep can read it; RED (a failed read taken for «it does not stand»): gone', { kept, lost });

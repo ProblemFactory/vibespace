@@ -12,7 +12,7 @@ import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { CHECKOUT, REPO, read, COPIES, HOSTS, CWD, copyOf, newId, turns, claude, machine, server, drawn, run, start, farClaude, farCodex, put } from './lib/copy-stands-world.mjs';
 const { ok, report } = checker(), require = createRequire(import.meta.url), hub = start(), PACK_JS = 'src/copy-pack.js', PACK = require(path.join(REPO, PACK_JS)), D = require(path.join(REPO, 'src/server/deleted-list.js'));
-const DAY = 86400000, ago = (days) => new Date(Date.now() - days * DAY), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const T0 = Date.now(), DAY = 86400000, ago = (days) => new Date(Date.now() - days * DAY), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const back = (m) => { m.away = false; m.hm._hostDownUntil?.clear(); }, goes = (m) => { m.away = true; m.hm._hostDownUntil?.clear(); };
 /** the hub with one edit in the module that packs */
 const hubWith = (from, to, name) => { const at = path.join(REPO, PACK_JS), own = require.cache[at].exports; require.cache[at].exports = copyOf(PACK_JS, from, to, name); try { return copyOf(HOSTS, "const PACK = require('./copy-pack.js');", "const PACK = require('./copy-pack.js') ;", name).HostManager; } finally { require.cache[at].exports = own; } };
@@ -39,7 +39,7 @@ console.log('— ① the sweep: which one is packed, and which stays as it is');
   ok(g.still === PLAIN && g.codex, 'one that stands still because another file is there, and a Codex one: as they are', g);
   ok(!g.rest[0] && !g.rest[1], 'a helper\'s old file and a record with no copy go, as before', g.rest);
   const byBytes = await scene(hubWith('Math.max(s.atimeMs, s.mtimeMs)', 's.mtimeMs', 'by its bytes')); ok(byBytes.daily === PACKED, `RED (by the day its bytes came): one that was opened two days ago is packed: ${byBytes.daily}`, byBytes.daily);
-  const gone = await scene(copyOf(HOSTS, "|| !require('./server/conversation-record.js').keepsCopies()) return true;", '|| true) return true;', 'removed as before').HostManager); ok(!/jsonl(?!\.meta)/.test(gone.long), `RED (removed, as before): nobody has it any more: «${gone.long}»`, gone.long);
+  const gone = await scene(copyOf(HOSTS, '|| !this.keepsCopies()) return true;', '|| true) return true;', 'removed as before').HostManager); ok(!/jsonl(?!\.meta)/.test(gone.long), `RED (removed, as before): nobody has it any more: «${gone.long}»`, gone.long);
   const metaGoes = await scene(copyOf(HOSTS, 'if (copy !== name && names.includes(copy)) return false; ', '', 'its record by its own age').HostManager); ok(metaGoes.young === '.jsonl', `RED (the record by its own age): a copy that stays loses it, and would be fetched whole again: ${metaGoes.young}`, metaGoes.young);
   // a person goes back to the VibeSpace of before: its sweep removes, by no name, whatever lies in the machine's own folder and is thirty days old
   const before = (dir) => { for (const n of fs.readdirSync(dir)) { const f = path.join(dir, n); try { if (fs.statSync(f).mtimeMs < Date.now() - 30 * DAY) fs.unlinkSync(f); } catch { /* a folder */ } } };
@@ -47,8 +47,8 @@ console.log('— ① the sweep: which one is packed, and which stays as it is');
   const beside = await scene(hubWith("path.join(folderOf(path.dirname(copy)), path.basename(copy))", 'copy', 'packed in its place')); before(dirOf(beside.m)); ok(beside.long.includes('.jsonl.gz') && names(beside.m, beside.c) === '', `RED (packed in its place: «${beside.long}»): an older VibeSpace removes the last there is`, names(beside.m, beside.c));
 }
 {
-  const REC = require(path.join(REPO, 'src/server/conversation-record.js')), m = machine(hub), a = await kept(m), b = await kept(m); await m.hm.sweepJsonlCache(); const packed = names(m, a), c = await kept(m); opened(31)(`${at(m, c)}.meta`);
-  REC.install({ keepsCopies: () => false }); try { await m.hm.sweepJsonlCache(); } finally { REC.install(null); }
+  const m = machine(hub), a = await kept(m), b = await kept(m); await m.hm.sweepJsonlCache(); const packed = names(m, a), c = await kept(m); opened(31)(`${at(m, c)}.meta`);
+  m.hm.keepsCopies = () => false; await m.hm.sweepJsonlCache();
   ok(packed === PACKED && !/\.jsonl( |$)/.test(names(m, c)) && names(m, b) === packed, 'where the person wants no copies kept: one goes after thirty days, as before, and what is kept already stays', { packed, c: names(m, c), b: names(m, b) });
 }
 
@@ -59,7 +59,7 @@ console.log('— ② it is opened: as it was, whatever its machine says');
     if (how === 'away') goes(m); if (how === 'gone') m.gone = true; if (how === 'more') fs.appendFileSync(path.join(farClaude, `${c}.jsonl`), turns(c, 4, 4));
     const land = m.hm._landCacheWhole; if (land) m.hm._landCacheWhole = function (...a) { whole++; return land.apply(this, a); };
     const a = await p.open('a', c), then = names(m, c), s = fs.existsSync(at(m, c)) ? fs.statSync(at(m, c)) : null; m.gone = false; back(m);
-    return { packed, drawn: drawn(a.messages), old: a.oldCopy ? `${a.oldCopy.why} ${a.oldCopy.of === came}` : 'fresh', then, used: !!s && Date.now() - PACK.usedAt(s) < 60000, came: !!s && Math.floor(s.mtimeMs) === came, looks: m.looks - ino, whole };
+    return { packed, drawn: drawn(a.messages), old: a.oldCopy ? `${a.oldCopy.why} ${a.oldCopy.of === came}` : 'fresh', then, used: !!s && PACK.usedAt(s) >= T0, came: !!s && Math.floor(s.mtimeMs) === came, looks: m.looks - ino, whole };
   };
   const WANT = { same: ['fresh', 3], away: ['silent true', 3], gone: ['gone true', 3], more: ['fresh', 4] }, g = {};
   for (const [how, [old, n]] of Object.entries(WANT)) { g[how] = await scene(undefined, how); ok(g[how].packed === PACKED && g[how].drawn === run(1, n) && g[how].old === old && g[how].then === PLAIN && g[how].used && (how === 'more' || g[how].came) && g[how].whole === 0, `${{ same: 'its machine answers, nothing newer', away: 'its machine is away', gone: 'its program has the file no more', more: 'something came since' }[how]}: ${g[how].drawn}, ${g[how].old}; it stands plain again, used today, and was not fetched whole`, g[how]); }
@@ -68,7 +68,7 @@ console.log('— ② it is opened: as it was, whatever its machine says');
   const alone = await scene(hubWith("await layRecord(recordOf(below(copy)), recordOf(copy)); await lay(copy,", 'await lay(copy,', 'without its record'), 'same'); ok(alone.whole === 1, `RED (laid out without its record): the machine's file is fetched whole for nothing (${alone.whole})`, alone);
   // two windows at once: one act, and each has all of it
   const m = machine(hub), srv = server(hub, m), c = await kept(m, { n: 3 }); await m.hm.sweepJsonlCache(); goes(m); const two = await Promise.all([srv.page().open('x', c), srv.page().open('y', c)]); ok(two.every((a) => drawn(a.messages) === run(1, 3)) && names(m, c) === PLAIN, 'two windows that open it at once: both have all of it', two.map((a) => drawn(a.messages)));
-  back(m); const d = await kept(m, { n: 2, days: 5, bytes: 40 }); await PACK.ready(at(m, d)); const s = fs.statSync(at(m, d)); ok(Date.now() - s.atimeMs < 60000 && Date.now() - s.mtimeMs > 39 * DAY, 'an opening is a use, and the day its bytes came stands', { a: s.atimeMs, m: s.mtimeMs });
+  back(m); const d = await kept(m, { n: 2, days: 5, bytes: 40 }); await PACK.ready(at(m, d)); const s = fs.statSync(at(m, d)); ok(s.atimeMs >= T0 && Date.now() - s.mtimeMs > 39 * DAY, 'an opening is a use, and the day its bytes came stands', { a: s.atimeMs, m: s.mtimeMs });
 }
 
 console.log('— ③ broken off in the middle, and what is not as it was packed');

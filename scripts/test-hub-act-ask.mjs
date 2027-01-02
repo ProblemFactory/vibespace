@@ -1019,7 +1019,8 @@ console.log('— ⑥ d the other presses on a machine are their person\'s act to
     const h = Object.create(Hx.HostManager.prototype), sent = [], waits = [];
     Object.assign(h, { dataDir: fs.mkdtempSync(path.join(tmp, 'others-')), get: () => ({ id: 'h1', name: 'mac1', transport: 'dial' }), deviceBounded: async () => ({ runCmd: (c, a, { by }) => { sent.push(AS(by)); return /^human:/.test(String(by)) ? tick().then(() => ({ stdout: '' })) : new Promise((r, x) => { waits.push(x); }); } }) });
     const ask = (by) => { const f = h._fetchRemoteByFind('h1', '-name x', 'h1/x.jsonl', { by }); return { f, said: f.then(() => 'looked', (e) => e.code || e.message) }; };
-    const a = ask(first); await settle(); const b = ask(second); waits.forEach((x) => x(no())); await settle(); return [await a.said, await b.said, a.f === b.f ? 'one flight' : 'two', sent.join()];
+    const a = ask(first); for (let i = 0; i < 400 && !sent.length; i++) await new Promise((r) => setTimeout(r, 5)); await settle();   // (its copy here is looked at on the disk first)
+    const b = ask(second); waits.forEach((x) => x(no())); await settle(); return [await a.said, await b.said, a.f === b.f ? 'one flight' : 'two', sent.join()];
   };
   const met = await opened(require('../src/hosts.js'), undefined, ME), lone = await opened(require('../src/hosts.js'), undefined, undefined), alone = await opened(red(HOSTS, 'if (opts.by && !cur.asker.by) {', 'if (false) {', 'press-meets-fetch'), undefined, ME);
   ok(J(met) === J(['looked', 'looked', 'one flight', `system:transcript-fetch,${ME}`]) && lone[1] !== 'looked' && lone[3] === 'system:transcript-fetch' && alone[1] !== 'looked', 'a conversation of that machine opened while the hub\'s own fetch of it waits: looked up in its person\'s name, one flight; two that nobody pressed: refused. RED (the person waits for the hub\'s, a copy)', { met, lone, alone });

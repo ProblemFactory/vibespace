@@ -1061,7 +1061,7 @@ app.post('/api/agent-hooks/uninstall', async (req, res) => { try {
 // ── Hosts (the MACHINE registry — ssh hosts AND dial-out devices, B-f3e8) ──
 const { HostManager } = require('./src/hosts');
 const hosts = new HostManager({ dataDir: path.join(__dirname, 'data') });
-hosts.ownerWriteRefusal = refuseOwnerWrite; hosts.rootFactsNow = rootFactsNow; // the root verdict (src/server-root.js): a worktree / temp server runs no register helper on another machine either
+hosts.ownerWriteRefusal = refuseOwnerWrite; hosts.rootFactsNow = rootFactsNow; hosts.keepsCopies = () => require('./src/server/conversation-record.js').keepsCopies(); // the root verdict (src/server-root.js): a worktree / temp server runs no register helper on another machine either
 hosts.cliConfigPlanB64 = cliConfigPlanB64; // the CLI-config plan rides every remote install + the gated --status probe as VIBESPACE_CLI_CONFIG (design-harness-settings §6)
 const bcastAll = (msg) => { const j = JSON.stringify(msg); wss.clients.forEach(c => { if (c.readyState === WS_OPEN) { try { c.send(j); } catch {} } }); };
 // B-f3e8 one-time migration: dial-tokens.json (deviceId → sha256) folds into

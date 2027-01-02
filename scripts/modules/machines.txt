@@ -16,6 +16,8 @@ src/agentd-signature.js
 src/ctx-sync.js
 src/discovery-facts.js
 src/hosts.js
+src/copy-pack.js
+src/far-kept.js
 src/hub-act-policy.js
 src/lib/machine-runtime-line.js
 src/lib/machine-settings-door.js

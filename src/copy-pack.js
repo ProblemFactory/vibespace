@@ -51,7 +51,8 @@ async function lay(to, read, { mode = 0o600, times = null, check = async () => t
 const through = (from, turn) => (out) => pipeline(fs.createReadStream(from), turn, (its) => out.writeFile(its));
 /** its record goes where it goes: which file it is of, how long that was. → was there one */
 const layRecord = async (from, to) => { const text = await fsp.readFile(from).catch((e) => { if (none(e)) return null; throw e; }); return text !== null && lay(to, (out) => out.writeFile(text)); };
-const lengthOf = async (gz) => { let n = 0; await pipeline(fs.createReadStream(gz), zlib.createGunzip(), async (its) => { for await (const b of its) n += b.length; }); return n; };
+const counts = (said) => async (its) => { for await (const b of its) said.n += b.length; };
+const lengthOf = async (gz) => { const said = { n: 0 }, turn = zlib.createGunzip(), count = counts(said); await pipeline(fs.createReadStream(gz), turn, count); return said.n; };   // (all that could fail is made before the file is opened)
 
 /** → true: it lies packed now · false: there is none, or somebody had to do with it meanwhile. What throws leaves it as it was */
 const pack = (copy, { gone = () => false } = {}) => inTurn(copy, async () => {

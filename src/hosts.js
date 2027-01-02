@@ -1505,10 +1505,12 @@ class HostManager {
     }
   }
 
+  /** does the person want copies kept: src/server/conversation-record.js, handed in by server.js. Nobody handed it in: nothing is let go for that */
+  keepsCopies() { return true; }
   /** row B-333c: MAY THIS ONE OF THEM GO → true: nobody opened it for thirty days. A conversation's copy is packed instead where the person wants copies kept (src/copy-pack.js): its program clears the file there after as long, and nobody else would have it. A copy's record stays for as long as the copy does (`names`: what lies in that folder) */
   async _restsFor(fp, s, names) {
     const name = path.basename(fp), copy = name.replace(/\.meta$/, ''); if (copy !== name && names.includes(copy)) return false; if (Date.now() - PACK.usedAt(s) < PACK.REST_MS || await this._standsOnDisk(fp)) return false;
-    if (!/^(?!agent-)[\w-]+\.jsonl$/.test(name) || !require('./server/conversation-record.js').keepsCopies()) return true;
+    if (!/^(?!agent-)[\w-]+\.jsonl$/.test(name) || !this.keepsCopies()) return true;
     if (Date.now() - (await this._copyRecord(fp)).landedAt > PACK.REST_MS) await PACK.pack(fp, { gone: () => require('./server/deleted-list.js').goneLately(name.slice(0, -6)) || !!this._slotFetches?.has(fp) }); return false;
   }
 
