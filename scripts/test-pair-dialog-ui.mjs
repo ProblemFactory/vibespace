@@ -64,6 +64,8 @@ function editAnchor(text, from, to, file, mode = 'one') {
   if (many ? n === 0 : n !== 1) { const shown = re ? String(from) : JSON.stringify(String(from)).slice(0, 100); ok(false, `ANCHOR (${file}): ${shown} — found ${n} times, ${many ? 'at least one' : 'one'} meant: the copy is not the control it says`); }
   return mode === 'join' ? t.split(from).join(to) : mode === 'all' ? t.replaceAll(from, to) : t.replace(from, to);
 }
+/** how the note begins that says a device of that name is paired already */
+const PAIRED = (id) => zhSays('"{name}" is already paired. Creating replaces its pairing: the command it holds stops working. To give it a new command instead, use the pairing icon on its row.', { name: id }).split('。').slice(0, 2).join('。');
 const W = await bootWorld('pairdlg', { env: { HOST: '0.0.0.0' } });   // B-5139 (主开发 r8533 (e)): this suite reaches its hub through its dial addresses: the interface and hostname rows exist only for a hub bound to every interface
 const mints = (P) => P.requests.filter((r) => r.method === 'POST' && /\/api\/(device|agentd)\/dial-pair$/.test(r.url));
 const openRemote = async (P) => { await P.evalJs(`(() => { const s = app.sidebar; s.toggle?.(true); if (s._railEl) { if (s._activeTab !== 'mounts') s._railGo('mounts'); else s._render(); } else { s._activeTab = 'mounts'; s._updateTabs?.(); s._render(); } return true; })()`); return P.waitFor(`!!document.querySelector('.mounts-panel') && !!document.querySelector('.mounts-panel').offsetParent`, 15000); };
@@ -429,7 +431,7 @@ try {
     await P.evalJs(`document.querySelector('#device-pair-dialog .device-pair-name').focus(); true`);
     await P.type('uimac');
     const f6 = await P.evalJs(`({ note: document.querySelector('#device-pair-dialog .device-pair-exists')?.textContent || '', shown: !!document.querySelector('#device-pair-dialog .device-pair-exists')?.offsetParent, go: document.querySelector('#device-pair-dialog .device-pair-go').textContent })`);
-    ok(gateOf(f6.shown) && gateOf(/^"uimac" 已经配对过。创建会替换它的配对：它持有的命令随即失效。/.test(f6.note)) && f6.go === '替换它的配对', 'F6: typing an existing (offline) device\'s name says "已经配对过。创建会替换它的配对…" and the button reads 替换它的配对 — before anything is minted', f6);
+    ok(gateOf(f6.shown) && gateOf(f6.note.startsWith(PAIRED('uimac'))) && f6.go === '替换它的配对', 'F6: typing an existing (offline) device\'s name says "已经配对过。创建会替换它的配对…" and the button reads 替换它的配对 — before anything is minted', f6);
     await P.evalJs(`(() => { const i = document.querySelector('#device-pair-dialog .device-pair-name'); i.value = ''; i.dispatchEvent(new Event('input')); i.focus(); return true; })()`);
     await P.type('brand-new-mac');
     const f6b = await P.evalJs(`({ shown: !!document.querySelector('#device-pair-dialog .device-pair-exists')?.offsetParent, go: document.querySelector('#device-pair-dialog .device-pair-go').textContent })`);
@@ -535,7 +537,7 @@ try {
     const w1 = await typeName('办公室uimac');
     const w2 = await typeName('我的电脑');
     const w3 = await typeName('uimac');
-    ok(w1.will === zhSays('It will be paired as "{id}" — a device name keeps only letters, digits, - and _.', { id: 'uimac' }) && gateOf(/^"uimac" 已经配对过/.test(w1.note)) && w2.will === '这个名字里没有字母、数字、- 或 _ — 会用一个随机名字（dev-…）配对。' && w3.will === '', 'A2: "办公室uimac" ⇒ "它会以 "uimac" 配对…" beside the replace note; "我的电脑" ⇒ the random-name line; a clean name ⇒ no line', { w1, w2, w3 });
+    ok(w1.will === zhSays('It will be paired as "{id}" — a device name keeps only letters, digits, - and _.', { id: 'uimac' }) && gateOf(w1.note.startsWith(PAIRED('uimac'))) && w2.will === '这个名字里没有字母、数字、- 或 _ — 会用一个随机名字（dev-…）配对。' && w3.will === '', 'A2: "办公室uimac" ⇒ "它会以 "uimac" 配对…" beside the replace note; "我的电脑" ⇒ the random-name line; a clean name ⇒ no line', { w1, w2, w3 });
     await P.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
   }
   // ── verify-r4 F7: a paired device's "Generate a new command" comes in ITS OS's form — the daemon states its OS on every
@@ -628,7 +630,7 @@ try {
       return { Q, r };
     };
     const zh = await cardLine('zh');
-    ok(gateOf(zh.r) && zh.r.text === '允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠' && zh.r.title === '只有在 allowmac 上重跑配对命令才能改这份清单（远程 → allowmac → 配对命令 → 勾选允许的事）。', 'zh: 允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠 — and who changes it', zh.r);
+    ok(gateOf(zh.r) && zh.r.text === zhSays('Allows: {on} | Off: {off}', { on: ['commands', 'files', 'sessions', 'updates'].map((k) => zhSays(k)).join(' · '), off: 'SOCKS · 局域网 · 键鼠' }) && zh.r.title === '只有在 allowmac 上重跑配对命令才能改这份清单（远程 → allowmac → 配对命令 → 勾选允许的事）。', 'zh: 允许：命令 · 文件 · 会话 · 更新 ｜ 未开：SOCKS · 局域网 · 键鼠 — and who changes it', zh.r);
     const en = await cardLine('en');
     ok(gateOf(en.r) && en.r.text === 'Allows: commands · files · sessions · updates | Off: SOCKS · LAN · keyboard & mouse' && verdictOf(/^Only re-running the pairing command on allowmac changes this list/.test(en.r.title)), 'en: Allows: commands · files · sessions · updates | Off: SOCKS · LAN · keyboard & mouse', en.r);
     const ja = await cardLine('ja');
@@ -648,7 +650,7 @@ try {
     if (!gen) throw new Error('no command on the sheet');
     const boxes = () => Z.evalJs(`(() => { const d = document.querySelector('#device-pair-dialog'); return { flags: [...d.querySelectorAll('.device-pair-allow input')].map((i) => ({ f: i.dataset.flag, on: i.checked, held: i.disabled, word: i.parentElement.querySelector('.device-pair-allow-word').textContent.trim() })), cmd: d.querySelector('.device-pair-cmd').value, legend: d.querySelector('.device-pair-allow legend').textContent }; })()`);
     const b0 = await boxes();
-    ok(b0.flags.map((x) => x.f + (x.on ? '+' : '-') + (x.held ? '!' : '')).join(' ') === 'run+! files+! sessions+ upgrade+ socks- lan- input-' && b0.flags.map((x) => x.word).join('/') === '命令/文件/会话/更新/SOCKS/局域网/键鼠' && b0.legend === '这个 VibeSpace 能在设备上做什么', 'the boxes default to the DEVICE\'s own list (run + files held by sessions), in zh', b0);
+    ok(b0.flags.map((x) => x.f + (x.on ? '+' : '-') + (x.held ? '!' : '')).join(' ') === 'run+! files+! sessions+ upgrade+ socks- lan- input-' && b0.flags.map((x) => x.word).join('/') === `命令/文件/${zhSays('sessions')}/更新/SOCKS/局域网/键鼠` && b0.legend === '这个 VibeSpace 能在设备上做什么', 'the boxes default to the DEVICE\'s own list (run + files held by sessions), in zh', b0);
     ok(verdictOf(/\n  --allow run,files,sessions,upgrade$/.test(b0.cmd)), 'the command ends `--allow run,files,sessions,upgrade` (a re-run keeps the device\'s list)', b0.cmd.slice(-80));
     await Z.realClick(`#device-pair-dialog .device-pair-allow input[data-flag="input"]`);
     const b1 = await boxes();

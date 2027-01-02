@@ -36,7 +36,7 @@ import { parse as acornParse } from 'acorn';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { PI } from './lib/ends-by-identity.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
 let pass = 0, fail = 0;
@@ -399,7 +399,7 @@ try {
   const seen = await P.waitFor(`!!document.querySelector('#user-todos-popup .ut-item .ut-exit-allow')`, 3000);
   const dtAsk = Date.now() - tAsk;
   ok(gateOf(seen) && dtAsk <= 1500, `the For-you row appears with 允许 / 拒绝 (${dtAsk} ms after the agent asked)`);
-  ok(verdictOf(await P.evalJs(`(() => { const r = document.querySelector('#user-todos-popup .ut-item .ut-exit-allow').closest('.ut-item'); return r.querySelector('.ut-exit-allow').textContent === '允许' && r.querySelector('.ut-exit-deny').textContent === '拒绝' && r.querySelector('.ut-exit-cmd').textContent === 'echo pong' && /^允许 ".*" 在 exmac 上运行命令？$/.test(r.querySelector('.ut-text').textContent); })()`)), 'the row: 允许 "<conversation>" 在 exmac 上运行命令？ · the command in mono · 允许 / 拒绝');
+  ok(verdictOf(await P.evalJs(`(() => { const r = document.querySelector('#user-todos-popup .ut-item .ut-exit-allow').closest('.ut-item'); return r.querySelector('.ut-exit-allow').textContent === '允许' && r.querySelector('.ut-exit-deny').textContent === '拒绝' && r.querySelector('.ut-exit-cmd').textContent === 'echo pong' && ${zhLike('Allow "{name}" to run a command on {machine}?', { whole: true, as: { name: '.*', machine: 'exmac' } })}.test(r.querySelector('.ut-text').textContent); })()`)), 'the row: 允许 "<conversation>" 在 exmac 上运行命令？ · the command in mono · 允许 / 拒绝');
   // naive-user N-ask: Allow / Deny rode the floated .ut-actions bar — 35 % opacity until the row is hovered (the
   // 60-second decision's Allow read as disabled). With the pointer AWAY from the row: full strength, their own line.
   await P.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 400 });

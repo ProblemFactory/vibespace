@@ -39,7 +39,7 @@ import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into 
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhQuoted } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-task-detail-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -228,7 +228,7 @@ try {
   const added = await until(async () => { const g = await groupOf(ir.id); return g.ctx.length === 5 ? g.ctx[4] : null; }, 10000);
   check('a relative path typed into ＋ 添加路径… takes effect on BLUR: a row, its text as typed (a file: 内容, no auto-join)', !!added && added.path === '共享资料/进度.md' && added.tags.length === 0, added || await addFacts());
   const toastAdd = await until(() => D.ev("window.__toastTexts().find((x) => /已添加第 5 行/.test(x)) || null"), 5000);
-  check(`…and the toast says what it became (${toastAdd})`, !!toastAdd && verdictOf(toastAdd.includes(`${zhSays('Tell the agent')}「内容」`)), toastAdd);
+  check(`…and the toast says what it became (${toastAdd})`, !!toastAdd && verdictOf(new RegExp(`${zhSays('Tell the agent')}${zhQuoted('内容').source}`).test(toastAdd)), toastAdd);
   // …one that does not resolve: keeps its text, says 未生效, adds nothing
   await typeInto(D, IN(ir.id, '.ctx-add-input'), 'nowhere-zz');
   await blurAway(D, ir.id);

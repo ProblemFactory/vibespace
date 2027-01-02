@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { launchChrome, waitPageTarget } from './cdp-page-target.mjs';   // §47h THE BROWSER DOOR
 import { checker } from './lib/check.mjs';
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: THE ONE SCRUB of this suite's browser start
 const SCRUB_TMP = scratchDir('stmp-usage-teams'); fs.chmodSync(SCRUB_TMP, 0o700);   // B-1279: the start's own temp folder
 const require = createRequire(import.meta.url), { WebSocket } = require('ws'), repo = path.resolve(import.meta.dirname, '..'), at = (f) => require(path.join(repo, f));
@@ -100,7 +101,7 @@ await (async () => {
 
   console.log('⑤ resuming what was stopped');
   await page(); const until5 = NOW + 3 * 3600e3, left = (id, name) => ({ id, name, kind: 'usage-limit', at: NOW - 3600e3, why: 'walled', until: until5 }); await ev(`window.__stopped(${J({ ok: true, counts: { total: 9, on: 2 }, eligible: [{ id: 'o-1' }, { id: 'o-2' }, { id: 'o-3' }, { id: 'o-7' }], skipped: [left('o-4', '旅行计划'), left('t-1', '图纸'), left('t-3', '预算'), left('o-6', '照片去重'), left('t-5', '施工日志')], overage: { allowed: false }, estimate: null, running: null })}, ${J({ id: T1, title: '港口改造' })})`);
-  const seen = await until("(() => { const b = document.querySelector('.resume-stopped-fold'), box = document.querySelector('.resume-stopped-skipped'); return b ? { words: b.textContent, on: b.getAttribute('aria-expanded'), rows: [...box.querySelectorAll('.resume-stopped-names > li')].filter((l) => l.getClientRects().length).map((l) => l.textContent.slice(0, 8)) } : null; })()"); ok(seen && /港口改造/.test(seen.words) && /3/.test(seen.words) && seen.on === 'false' && /用量 .*清零$/.test(seen.words) && seen.rows.length === 3, 'the ones of a team that are left out are one line with how many and until when, among the others', seen); await shot('9-stopped');
+  const seen = await until("(() => { const b = document.querySelector('.resume-stopped-fold'), box = document.querySelector('.resume-stopped-skipped'); return b ? { words: b.textContent, on: b.getAttribute('aria-expanded'), rows: [...box.querySelectorAll('.resume-stopped-names > li')].filter((l) => l.getClientRects().length).map((l) => l.textContent.slice(0, 8)) } : null; })()"); ok(seen && /港口改造/.test(seen.words) && /3/.test(seen.words) && seen.on === 'false' && zhLike('usage resets {time}').test(seen.words) && seen.rows.length === 3, 'the ones of a team that are left out are one line with how many and until when, among the others', seen); await shot('9-stopped');
   await press('.resume-stopped-fold'); const three = await until("(() => { const b = document.querySelector('.resume-stopped-fold'); return b.getAttribute('aria-expanded') === 'true' ? [...b.nextElementSibling.children].filter((l) => l.getClientRects().length).length : 0; })()", 3000); ok(three === 3, '…and a press shows which', three); await shot('10-stopped-open');
 
   console.log('⑥ a team that was deleted');
