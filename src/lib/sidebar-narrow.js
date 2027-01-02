@@ -38,10 +38,10 @@ export function installSidebarNarrow(Sidebar) {
     if (n && !whole) { b.teams = b.teams.filter((f) => f.whole || f.all.length); b.all = [...b.teams.flatMap((f) => f.all), ...b.own]; }
     const older = this._besideTeams(this._startedOlder(task, rows), b.teams); return { ...b, names, older, shown: !n || whole || !!(b.teams.length || b.own.length || older.length) };
   };
-  /** …at the end of the list. `hidden`: the groups that are not drawn · `says` false: the list has said already that nobody matches, and the press alone is missing */
-  proto._narrowFoot = function (hidden = [], { says = true } = {}) {
+  /** …at the end of the list. `hidden`: the groups that are not drawn · `none`: nothing stands above it, so it says that nobody matches and counts no others · `says` false: the list has said already that nobody matches, and the press alone is missing */
+  proto._narrowFoot = function (hidden = [], { says = true, none = false } = {}) {
     const n = this._narrow; if (!n) return; const foot = document.createElement('div'), press = document.createElement('button'); foot.className = 'empty-hint sidebar-kind-hint list-narrow-foot';
-    if (says) { const words = document.createElement('span'); words.textContent = `${hiddenWord(hidden)} `; foot.appendChild(words); }
+    if (says) { const words = document.createElement('span'); words.textContent = `${hiddenWord(none ? [] : hidden)} `; foot.appendChild(words); }
     press.type = 'button'; press.className = 'sidebar-kind-hint-btn'; press.textContent = clearWord(n); press.onclick = () => this._clearNarrow(); foot.appendChild(press); this.listEl.appendChild(foot);
     if (!hidden.length) return; const box = document.createElement('div'); box.className = 'narrow-drops';
     for (const g of hidden) { const row = document.createElement('div'), name = document.createElement('span'); row.className = 'folder-header narrow-drop'; name.className = 'folder-path'; name.style.direction = 'ltr'; name.textContent = g.title; row.appendChild(name); this._dropsInto(row, g.id, row); box.appendChild(row); }
@@ -50,7 +50,7 @@ export function installSidebarNarrow(Sidebar) {
   /** something is held over the list that a group takes: the rest of the groups stand there while it is (`drops-open`, style.css) */
   proto._heldHeard = function () {
     if (this._holdsHeard) return; this._holdsHeard = true; const list = this.listEl, show = (on) => list.classList.toggle('drops-open', on);
-    list.addEventListener('dragenter', (e) => { if (HELD.some((x) => e.dataTransfer?.types?.includes(x))) show(true); });
+    for (const at of ['dragenter', 'dragover']) list.addEventListener(at, (e) => { if (HELD.some((x) => e.dataTransfer?.types?.includes(x))) show(true); }, true);   // (and at each move: a browser that does not say where the hand went takes every card for the way out)
     list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) show(false); }); list.addEventListener('drop', () => show(false), true); document.addEventListener('dragend', () => show(false));
   };
 }

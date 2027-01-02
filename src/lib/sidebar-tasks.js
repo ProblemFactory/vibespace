@@ -1254,7 +1254,7 @@ export function installSidebarTasks(SidebarClass) {
       groupEl.append(header, sessionsDiv);
       this.listEl.appendChild(groupEl);
     }
-    if (hidden.length || (this._narrow && !this.listEl.querySelector('.folder-group'))) this._narrowFoot(hidden);
+    const none = !this.listEl.querySelector('.folder-group'); if (hidden.length || (this._narrow && none)) this._narrowFoot(hidden, { none });
   };
 
   // ── Mobile (two-level drill, same as folders) ──
@@ -1304,7 +1304,7 @@ export function installSidebarTasks(SidebarClass) {
       card.onclick = () => { this._mobileDrilldown = { type: 'group', key: '__ungrouped__' }; this._renderMobileTaskDetail(tr('Untagged'), untagged, sessions); };
       this.listEl.appendChild(card);
     }
-    if (hidden.length || (this._narrow && !this.listEl.querySelector('.mobile-folder-card'))) this._narrowFoot(hidden);
+    const none = !this.listEl.querySelector('.mobile-folder-card'); if (hidden.length || (this._narrow && none)) this._narrowFoot(hidden, { none });
   };
 
   proto._renderMobileTaskDetail = function(title, taskSessions, allSessions, group = null) {
