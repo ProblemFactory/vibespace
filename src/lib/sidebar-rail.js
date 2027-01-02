@@ -1045,6 +1045,7 @@ export function installSidebarRail(Sidebar) {
       row.className = 'ports-row';
       const label = document.createElement('span');
       label.className = 'ports-row-label';
+      if (!st.published) label.classList.add('ports-row-words');   // a sentence wraps, an address is cut
       label.textContent = st.held ? tr('VibeSpace could not read its publish setting; it reads it again every few minutes. Publish and Unpublish wait until it reads.') : st.torn ? tr('The publish setting was damaged; its damaged bytes are kept beside it as {name}. Publish again, or mend the file by hand and restart VibeSpace.', { name: st.torn }) : st.published ? st.url : tr('Not mapped to a public URL');   // r3009: instance-url.json held — unread, never «not mapped»
       label.title = st.published ? st.url : '';
       const acts = document.createElement('span');
@@ -1154,15 +1155,15 @@ export function installSidebarRail(Sidebar) {
           // its public address is still up — said with its reason, and «Try again» (a person's press); nothing else on it
           if (f.forwardGone || f.orphan) { if (f.unpublishOwed) sec.appendChild(this._owedPortRow(f, api, render, nameOf)); continue; }
           const row = document.createElement('div');
-          row.className = 'ports-row';
+          row.className = 'ports-row ports-forward';   // its port is never cut: the machine's name yields, and in a narrow sidebar the buttons take the line below
           row.dataset.forwardId = f.id; // lane artifacts-services-url: a service card's "Show in Ports" finds its forward's row
-          const label = `${escHtml(nameOf(f.hostId))}${f.targetHost ? '→' + escHtml(f.targetHost) : ''}:${f.remotePort}`;
+          const where = `${escHtml(nameOf(f.hostId))}${f.targetHost ? '→' + escHtml(f.targetHost) : ''}`, label = `${where}:${f.remotePort}`;
           // service tag rides the forward's own label (owner report: it only
           // showed on scan rows) — forwards created by a Background Work
           // service carry label "service: <name>"
           const svcM = /^service:\s*(.+)$/.exec(f.label || '');
           const svcWords = svcM ? (svcM[1] === CLEARED_TEXT ? clearedText() : svcM[1]) : null;   // a cleared job's service in THIS device's words (verify r8)
-          row.innerHTML = `<span class="ports-row-label" title="${label}">${label}${svcM ? ` <span class="ports-svc">${escHtml(svcWords)}</span>` : ''} ${protoChip(f.proto, { over: !!f.protoOverride })}${f.publicUrl ? ` <span class="ports-pub" title="${escHtml(f.publicUrl)}">${PORT_ICONS.globe}</span>` : ''}</span>`;
+          row.innerHTML = `<span class="ports-row-label" title="${label}${svcM ? ` · ${escHtml(svcWords)}` : ''}"><span class="ports-host">${where}</span><span class="ports-no">:${f.remotePort}</span>${svcM ? `<span class="ports-svc">${escHtml(svcWords)}</span>` : ''}<span class="ports-tags">${protoChip(f.proto, { over: !!f.protoOverride })}${f.publicUrl ? `<span class="ports-pub" title="${escHtml(f.publicUrl)}">${PORT_ICONS.globe}</span>` : ''}</span></span>`;
           if (f.ownerGone) row.insertAdjacentHTML('beforeend', `<div class="empty-hint empty-hint-inline">${escHtml(tr('Its background job is gone: this forward and its public address stay until you remove it here.'))}</div>`);   // r3327: a job row whose job is gone, said on it
           if (f.unpublishOwed) { row.classList.add('ports-row-owed'); row.insertAdjacentHTML('beforeend', this._owedDetailHtml(f, nameOf)); }   // B-73c4 (r5561): its unpublish not confirmed — why and THE ADDRESS, on their own line
           if (f.hubOpen) row.insertAdjacentHTML('beforeend', `<div class="ports-instance-note ports-instance-err">${escHtml(tr('This port is VibeSpace itself, and no sign-in is on: while its public address is up, whoever knows it gets in. Set a password (⚙ → System → “Set password…”), or unpublish it here.'))}</div>`);   // r19339
@@ -1288,7 +1289,7 @@ export function installSidebarRail(Sidebar) {
           ms.className = 'ports-machine';
           const head = document.createElement('div');
           head.className = 'usage-section-title ports-machine-head';
-          head.innerHTML = `<span>${escHtml(m.name)}${m.id === '__local__' ? `<small class="ports-machine-says">${escHtml(hubSays())}</small>` : ''}</span>`;
+          head.innerHTML = `<span>${escHtml(m.name)}</span>${m.id === '__local__' ? `<small class="ports-machine-says">${escHtml(hubSays())}</small>` : ''}`;
           const scan = document.createElement('button');
           scan.className = 'mounts-btn';
           scan.textContent = tr('Scan ports');

@@ -7441,6 +7441,18 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .ports-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: var(--radius-sm); font-size: 12px; }
 .ports-row:hover { background: var(--hover-overlay); }
 .ports-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ports-row-words { white-space: normal; }
+/* A FORWARD SAYS ITS PORT WHOLE: the machine's name is cut before it, the signs behind it go when there is no room for a whole one, and where the name and the buttons do not fit on a line (the sidebar at its narrowest) the buttons take the next */
+.rail-panel-ports { container: ports / inline-size; }
+.ports-forward { flex-wrap: wrap; }
+.ports-forward > .ports-row-label { display: flex; align-items: center; flex: 1 1 64px; }
+.ports-forward > .ports-row-actions { margin-left: auto; }
+.ports-host { flex: 0 1 auto; min-width: 1.6em; overflow: hidden; text-overflow: ellipsis; }
+.ports-no { flex: none; }
+.ports-forward .ports-svc { flex: 0 1 auto; min-width: 0; margin-left: 5px; overflow: hidden; text-overflow: ellipsis; }
+.ports-tags { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; height: 16px; margin-left: 1px; overflow: hidden; }
+.ports-tags::before { content: ''; flex: none; width: 0; height: 16px; }   /* the first on the line, so that a sign with no room goes to the next, which is not drawn: none is cut in half */
+.ports-forward > :is(.empty-hint, .ports-instance-note) { order: 9; flex: 1 0 100%; }
 /* B-73c4 (主开发 r5561): a Ports row whose public address is still up reads as a ROW — its name, why, the address to open, the press. It
    wraps: its words take their own line (the row's last), so the name is never squeezed to nothing beside them */
 .ports-row-owed { flex-wrap: wrap; align-items: flex-start; }
@@ -7457,10 +7469,11 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .ports-row-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .ports-proc { color: var(--text-dim); font-size: 10px; }
 .ports-machine { margin-top: 10px; }
-.ports-machine-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.ports-machine-head > span { min-width: 0; overflow-wrap: anywhere; }   /* in a narrow sidebar the name and the line under it take the next line, never the words of the button */
-.ports-machine-head > .mounts-btn { flex-shrink: 0; white-space: nowrap; }
-.ports-machine-says { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; color: var(--text-dim); }   /* what «Hub» is, under its name */
+.ports-machine-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 6px; }
+.ports-machine-head > span { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.ports-machine-head > .mounts-btn { grid-column: 2; grid-row: 1 / span 2; white-space: nowrap; }   /* its words stand on one line */
+.ports-machine-says { grid-column: 1; min-width: 0; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--text-dim); }   /* what «Hub» is, under its name */
+@container ports (max-width: 184px) { .ports-machine-head > .mounts-btn { grid-row: 1; } .ports-machine-says { grid-column: 1 / -1; } }   /* …and under the button too where the sidebar is at its narrowest: beside it the line broke in three */
 .ports-pub { font-size: 10px; }
 
 .rail-badge { position: absolute; top: 2px; right: 2px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; pointer-events: none; }
@@ -7556,6 +7569,7 @@ body.sidebar-right .sidebar.rail-collapsed { transform: translateX(0); }
 .ports-url-row { display: flex; align-items: center; gap: 4px; padding: 1px 6px 4px 6px; }
 .ports-url-row a { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font-size: 11px; text-decoration: none; }
 .ports-url-row a:hover { text-decoration: underline; }
+@container ports (max-width: 184px) { .ports-url-row { flex-wrap: wrap; } .ports-url-row a { flex-basis: 100%; } .ports-url-row > button:first-of-type { margin-left: auto; } }   /* the address on its own line there, as the port */
 .ports-svc-says { width: max-content; max-width: 260px; padding: 8px 10px; font-size: 12px; line-height: 1.5; background: var(--bg-dialog); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
 
 .acct-add { white-space: nowrap; }

@@ -210,7 +210,11 @@ const openGearPorts = async () => {
   return evalJs(`(async () => { const row = () => [...document.querySelectorAll('.global-settings-popover .gs-menu-item')].find((e) => /^(Ports…|端口…)/.test(e.textContent.trim())); const sub = row()?.closest('.gs-sub'); if (sub && !sub.classList.contains('open')) { sub.previousElementSibling?.click(); await new Promise((r) => setTimeout(r, 200)); } const r = row(); if (r) r.click(); return !!r; })()`);
 };
 const UNDO_CARD = '#all-sessions-list .prog-card { width: 460px !important; }';   // the cards of Manage agents follow their column by its own width (a container, style.css)
-const UNDO_HEAD = '.ports-machine-head > .mounts-btn { flex-shrink: 1 !important; white-space: normal !important; }';   // the button beside a machine's name keeps its words on one line
+const UNDO_HEAD = '.ports-machine-head { display: flex !important; } .ports-machine-head > .mounts-btn { flex-shrink: 1 !important; white-space: normal !important; }';   // the button beside a machine's name keeps its words on one line
+// the ports: a forward's port is read whole, a sign behind it is whole or not drawn, and what «Hub» is stands on one line, at every width of the sidebar
+const UNDO_PORT = '.ports-forward { flex-wrap: nowrap !important; } .ports-no { flex: 0 1 auto !important; min-width: 0; overflow: hidden; } .ports-machine-says { grid-column: 1 !important; }';
+const PORTS_READ = `(() => { const p = document.querySelector('.rail-panel-ports'), n = p && p.querySelector('.ports-forward .ports-no'), s = p && p.querySelector('.ports-machine-says'); if (!n || !s) return null; const R = (e) => e.getBoundingClientRect(), L = R(n.closest('.ports-row-label')), r = document.createRange(); r.selectNodeContents(s);
+  const box = R(n.closest('.ports-row-label').querySelector('.ports-tags')); return { port: n.textContent, whole: n.scrollWidth <= n.clientWidth + 1 && R(n).left >= L.left - 0.5 && R(n).right <= L.right + 0.5, says: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, half: [...p.querySelectorAll('.ports-tags > *')].filter((e) => { const b = R(e); return b.top < box.bottom - 1 && b.right > box.right + 1; }).map((e) => e.textContent) }; })()`;
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
 try {
@@ -275,6 +279,11 @@ try {
       const f = await evalJs(FIT_FACTS('#all-sessions-list'));
       await shot(`rail-${id}.${w}.png`);
       check(`① «${id}» at a ${w} px sidebar (${sw} px drawn, its column ${f && f.w} px): it reads — ${f ? f.controls + ' controls' : 'no column'}`, reads(f), f);
+      if (id === 'ports') {
+        const P = (v) => !!v && /^:\d+$/.test(v.port) && v.whole && v.says === 1 && !v.half.length, v = await evalJs(PORTS_READ);
+        check(`① «ports» at ${w}: a forward says its port whole (${v && v.port}), no sign behind it is cut in half, and what the hub is stands on one line`, P(v), v);
+        if (w === 200) { const u = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify(UNDO_PORT)}; document.head.appendChild(s); return true; })()`) && await evalJs(PORTS_READ); await evalJs(`document.getElementById('zz-undo')?.remove(); true`); check(`① CONTROL: «ports» at 200 with the buttons beside the name and the small line beside the button: the port is ${u && u.whole ? 'whole' : 'cut'}, the line stands on ${u && u.says}`, !!u && !u.whole && u.says > 1, u); }
+      }
       // a row made by rule still reads as its PARTS (the reader's must-fix: «dev-serverdown»): two inline parts of a row's main
       // are on different lines or at least 4 px apart
       const glued = await evalJs(`[...document.querySelectorAll('#all-sessions-list .rail-row-main')].flatMap((m) => { const kids = [...m.children].filter((k) => getComputedStyle(k).display.startsWith('inline') || k.tagName === 'SPAN'); const out = []; for (let i = 1; i < kids.length; i++) { const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect(); if (!a.width || !b.width) continue; const same = Math.abs(a.top - b.top) < 3; if (same && b.left - a.right < 4) out.push(kids[i - 1].textContent.slice(0, 20) + '|' + kids[i].textContent.slice(0, 12)); } return out; }).slice(0, 5)`);
