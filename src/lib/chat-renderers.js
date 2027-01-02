@@ -1264,6 +1264,11 @@ class ChatRenderers {
     if (origin.why === 'compact') return this._renderNotificationMsg(rawText, { label: t('Context compacted'), note: this._rewindEndsHere() ? t('You cannot rewind to messages above this, except where “Rewind to here” still shows.') : '', detail: rawText.trim() });
     if (origin.why === 'interrupt' && msg.heldCut) return this._heldCutRow(msg.heldCut);   // …and where its team's hold stopped it, that is what the one line says
     if (origin.why === 'interrupt') return this._renderNotificationMsg(rawText, { label: t('Turn stopped'), detail: INTERRUPT_ONLY_RE.test(rawText.trim()) ? '' : rawText.trim() }); // the marker says THAT a stop happened, never who pressed it (a stop the product sends writes the same marker); the result row says «Interrupted»
+    // NOBODY CAN SAY WHO WROTE IT (r20277: what the lead had sent a member stood there as the person's own words): a card like another conversation's, which says so
+    if (origin.why === 'unknown') {
+      const el = document.createElement('div'); el.className = 'chat-msg chat-msg-system chat-peer-message chat-whose-unknown'; el._rawMsg = msg; const body = this._peerBodyHtml(msg, rawText);
+      el.innerHTML = `<div class="chat-peer-head"><span class="chat-peer-title" title="${escHtml(t('The program’s own record does not say who wrote a message, and VibeSpace has no note of sending this one.'))}">${escHtml(t('It is not known who sent this'))}</span></div>${body.html}${content.filter((b) => b.type === 'image' && !b.gone).map((b) => imageMediaHtml({ dataUrl: `data:${b.mediaType || 'image/png'};base64,${b.data}`, mediaType: b.mediaType || 'image/png', name: t('Image') })).join('')}`; this._wirePeerFold(el, msg, body.who); return this._frameChip(el, msg);
+    }
     // A FOR-YOU INBOX REPLY (design-user-inbox-reply D1.8): the user's own
     // message, sent from the inbox, opening with `[For you reply #<id>]` + the
     // quoted item. Recognised from the TEXT (the marker is a protocol value), so

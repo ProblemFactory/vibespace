@@ -454,6 +454,10 @@
 .chat-msg.chat-peer-message { display: block; border: 1px solid var(--border); border-left: 2px solid var(--magenta, var(--accent)); background: color-mix(in srgb, var(--magenta, var(--accent)) 7%, transparent); border-radius: var(--radius-sm); padding: 8px 12px; margin: 4px 0; }
 .chat-peer-message .chat-peer-head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--magenta, var(--accent)); font-weight: 600; margin-bottom: 4px; }
 .chat-peer-message .chat-text { font-size: 13px; }
+/* …and one of which nobody can say who sent it: no colour of somebody's */
+.chat-msg.chat-whose-unknown { border-left-color: var(--text-dim); background: none; }
+.chat-whose-unknown .chat-peer-head { color: var(--text-dim); }
+[data-role-indicator] .chat-msg.chat-whose-unknown { border-left-color: var(--text-dim); }
 .chat-peer-name { text-decoration: underline dotted; cursor: pointer; }
 /* the head's sentence is ONE flex item (lane S3): as three items the 6 px gap
    rendered `Message from “ VibeSpace browser ”` */

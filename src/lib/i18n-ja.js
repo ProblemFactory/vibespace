@@ -22994,4 +22994,7 @@ export default {
   "Already there": "すでにそこにあります",
   "The device VibeSpace runs on": "VibeSpace を実行しているマシン",
   "Other devices": "ほかのマシン",
+  "It is not known who sent this": "誰が送ったものか分かりません",
+  "Sender not known": "送信者不明",
+  "The program’s own record does not say who wrote a message, and VibeSpace has no note of sending this one.": "プログラム自身の記録には誰が書いたものか書かれておらず、VibeSpace にもこれを送った記録がありません。",
 };

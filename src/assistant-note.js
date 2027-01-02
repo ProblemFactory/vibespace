@@ -107,10 +107,11 @@ const isClaudesOwnText = (text) => isPictureLine(text) || OTHERS_MARK_RE.test(St
 //                 census rows Jw / Ud, the binary's user-message markers): a turn was stopped (the person's press or the
 //                 product's own stop write the same marker) — the CLI's words, nobody typed it (r2; drawn «Turn stopped», B-3d90)
 //   compact       the CLI's compaction summary: its record's own word (`summary`), else isCompactSummaryText — never a typed paste of its head (r2)
+//   unknown       nobody can say who wrote it (`whose: 'unknown'`): it was read out of the store of a program that keeps no word of that, and VibeSpace has no note of sending it (src/sent-provenance.js). Never taken for the person's (r20277)
 //   tray-answer   THE PERSON'S — their answer from the For you tray (`[For you reply #ut-…]`, inbox-reply-text parseReply)
 //   typed         THE PERSON'S — everything else
 const PERSON_WHYS = Object.freeze(['typed', 'tray-answer', 'command']);
-const OTHER_WHYS = Object.freeze(['attachment', 'note', 'auto-resume', 'notice', 'peer', 'notification', 'interrupt', 'compact']);
+const OTHER_WHYS = Object.freeze(['attachment', 'note', 'auto-resume', 'notice', 'peer', 'notification', 'interrupt', 'compact', 'unknown']);
 const CLI_TAG_RE = /^<(command-name|local-command|task-notification|system-reminder|vibespace-task-context|vibespace-reminder)/; // the renderer's notification shapes (moved here from renderUserMsg)
 const STOP_HOOK_RE = /^(?:A session-scoped Stop hook is now active|Stop hook feedback:)/;
 const INTERRUPT_RE = /^\[Request interrupted by user(?: for tool use)?\]/; // permission-outcome rows Jw / Ud, letter for letter (test-message-origin pins it to the census)
@@ -172,6 +173,7 @@ function personRow(m) {
   if (!r.typed) {
     // (before the stream's own word for «nobody typed it», `synthetic`: the same card live as when it is read again)
     if (isCompactSummaryText(s)) return other('compact');
+    if (r.whose === 'unknown') return other('unknown');   // (before every shape that would make it the person's)
     if (r.originKind === 'local-command' || /^<command-name\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };
     if (r.synthetic || CLI_TAG_RE.test(s) || STOP_HOOK_RE.test(s) || shellSaid(s) !== null) return other('notification');
     if (INTERRUPT_RE.test(s)) return other('interrupt');

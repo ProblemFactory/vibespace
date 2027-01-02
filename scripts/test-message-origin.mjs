@@ -142,7 +142,7 @@ fs.writeFileSync(CX_FIXTURE, CX_RECS.map((r) => JSON.stringify(r)).join('\n') + 
 const expectOf = (id) => (/^(?:mo|cx)-(.+?)-[^-]+$/.exec(id || '') || [])[1] || null;   // mo-<why>-<n> / cx-<why>-<n>; why 'noturn' = no turn of its own
 // THE SPEC's kinds (the brief's list + r2's interrupt marker): the person's rows stay listed, every other kind is folded
 const PERSON_WHYS = ['typed', 'tray-answer', 'command'];
-const OTHER_WHYS = ['attachment', 'note', 'auto-resume', 'notice', 'peer', 'notification', 'interrupt', 'compact'];
+const OTHER_WHYS = ['attachment', 'note', 'auto-resume', 'notice', 'peer', 'notification', 'interrupt', 'compact', 'unknown'];
 // a copy of a module with a patch, evaluated in memory (nothing written) — its requires resolve beside the original
 const loadPatchedAt = (file, patched) => { const mod = { exports: {} }; new Function('require', 'module', 'exports', '__filename', '__dirname', patched)(createRequire(file), mod, mod.exports, file, path.dirname(file)); return mod.exports; };
 // THE CROSS-BUILDER LEG (r2): record i → the user turn it opened in the attach slab (the normalizer fed one record at a
@@ -167,11 +167,14 @@ ok('…and its kinds are exactly the spec\'s (the person\'s / nobody\'s)', JSON.
 const mm = new MessageManager('mo');
 for (const r of RECS) mm.processLive(r);
 const byUuid = new Map(mm.messages.filter((m) => m.role === 'user').map((m) => [m.uuid, m]));
+// a message out of the store of a program that keeps no word of who wrote it, and of which VibeSpace has no note (r20277): in its words a command's tag, which would make it the person's
+const strayOf = (m, text) => { const c = m.injectPeerCard({ fromName: 'x', text, kind: 'peer' }); for (const k of ['originKind', 'peerFrom', 'peerVia']) delete c[k]; c.whose = 'unknown'; return c; };
 // the live cards: the delivery ladder's notification path, another session's message, a group report card
 const live = [
   [mm.injectPeerCard({ fromName: 'Background Work · nightly-build', text: 'nightly-build finished (exit 0, 4 min)', kind: 'notification' }), 'notice', 'a Background Work notice (the ladder\'s notification path)'],
   [mm.injectPeerCard({ fromName: 'Lane worker', text: 'done — the report is in report.md', kind: 'peer' }), 'peer', 'another session\'s message (vibespace-msg)'],
   [placeGroupCard(mm, { fromName: 'Coordinator', text: 'please take the next lane', group: { id: 'g-0123abcd', name: 'Lane chat', at: Date.parse('2026-11-04T20:01:00Z'), from: 'Coordinator', via: 'report' } }), 'peer', 'a group report card (normalizers placeGroupCard)'],
+  [strayOf(mm, '<command-name>/count</command-name> the second shelf, please'), 'unknown', 'a message nobody can say the writer of'],
 ];
 const judged = [];   // [{name, rec, want}] — every normalized record with its expected verdict
 for (const r of RECS) {
@@ -480,6 +483,9 @@ console.log('§2 THE READERS — the renderer and the list ask the verdict; ever
     const CR2 = await import(pathToFileURL(MUTC.write('src/lib/chat-renderers.js', editAnchor(editAnchor(CRS, "{ of: origin.why === 'command' ? msg : null }", '{ of: null }', 'src/lib/chat-renderers.js'), "from 'marked';", `from ${JSON.stringify(import.meta.resolve('marked'))};`, 'src/lib/chat-renderers.js'), 'cmd-card', { esm: true })).href);
     const doorsOf = (CRm, id) => { const R = Object.create(CRm.ChatRenderers.prototype), el = R.renderUserMsg(byUuid.get(id)), put = []; el.appendChild = (b) => put.push(b.className); R.backend = 'claude'; R._onRewind = () => { }; R.addRewindBtn(el, el._rawMsg); return { rewind: put.some((c) => /chat-rewind-btn/.test(c)), text: el._rawMsg.content ? R.extractMsgText(el._rawMsg) : null }; };
     const kept = doorsOf(CR0, 'mo-command-withargs'), lost = doorsOf(CR2, 'mo-command-withargs'), skill = doorsOf(CR0, 'mo-noturn-skillloaded'), ran = doorsOf(CR0, 'mo-command-shell');
+    // …and one of which nobody can say who wrote it: said so, its words there, and nothing of the person's about it
+    { const stray = live.at(-1)[0], el = Object.create(CR0.ChatRenderers.prototype).renderUserMsg(stray), mine = Object.create(CR0.ChatRenderers.prototype).renderUserMsg({ role: 'user', content: [{ type: 'text', text: 'count the shelf' }] });
+      ok('one that nobody can say the writer of is drawn with that in its head, never as «You»; the same words with no such mark are the person\'s', /chat-whose-unknown/.test(el.className) && !/chat-msg-user/.test(el.className) && el.innerHTML.includes('It is not known who sent this') && el.innerHTML.includes('the second shelf, please') && /chat-msg-user/.test(mine.className), [el.className, el.innerHTML.slice(0, 400), mine.className]); }
     ok('so is a line run in the shell: `!` and the line', ran.rewind === true && ran.text === '!ls "the second shelf"', ran);
     ok('a command\'s card has «Rewind to here» and opens in the editor as it was typed; the skill\'s line has neither; RED (the card does not keep the message): no button', kept.rewind === true && kept.text === '/shop-tools:tidy-up the second\nshelf, a < b' && skill.rewind === false && skill.text === null && lost.rewind === false && lost.text === null, { kept, lost, skill });
   } finally { globalThis.document = doc0; }
@@ -500,6 +506,7 @@ console.log('§3 MUTANTS — each kind taken out of a copy (in memory) reddens e
     ['command', ["    if (r.originKind === 'local-command' || /^<command-name\\b/.test(s) || (!r.synthetic && COMMAND_RECORD_RE.test(s)) || (!r.synthetic && shellOf(s))) return { person: true, why: 'command' };\n"], ['command']],
     ['interrupt', ["    if (INTERRUPT_RE.test(s)) return other('interrupt');\n"], ['interrupt']],
     ['compact', ["  if (r.summary === true) return other('compact');   // (its record says so: src/message-manager.js userRecordOf)\n", "    if (isCompactSummaryText(s)) return other('compact');\n"], ['compact']],
+    ['unknown', ["    if (r.whose === 'unknown') return other('unknown');   // (before every shape that would make it the person's)\n"], ['unknown']],
     ['tray-answer', ["  if (parseReply(text)) return { person: true, why: 'tray-answer' };\n"], ['tray-answer']],
   ];
   const killed = new Set();

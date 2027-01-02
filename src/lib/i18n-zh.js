@@ -22995,4 +22995,7 @@ export default {
   "Already there": "已在此位置",
   "The device VibeSpace runs on": "运行 VibeSpace 的设备",
   "Other devices": "其他设备",
+  "It is not known who sent this": "不知道是谁发的",
+  "Sender not known": "不知道是谁",
+  "The program’s own record does not say who wrote a message, and VibeSpace has no note of sending this one.": "程序自己的记录没有写明是谁发的，VibeSpace 也没有发送过它的记录。",
 };
