@@ -10402,7 +10402,8 @@ class ChatView {
       // _getSessionIds/openSpec — nothing addresses the dead server id anymore.
       this.sessionId = viewId;
       this._noteResidentMark(msg);   // r12651 M2: THE RESCUE's answer is a view's — its mark noted before its draw (every window after a hub restart)
-      if (msg.messages?.length) { this._ofAgent = msg.byAgent === true; this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy }); }
+      if (msg.messages?.length) this._ofAgent = msg.byAgent === true;
+      if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy });
       if ((!msg.messages?.length || msg.historyRefused) && !msg.historyNotLoaded) this._sayEmpty(msg);
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
       else this._noteCopyStands(msg);

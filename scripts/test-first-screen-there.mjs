@@ -5,6 +5,7 @@
 // No CLI, no machine, no network: scripts/lib/copy-stands-world.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
+import './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { CHECKOUT, REPO, copyOf, SOCKET, SERVICE, CWD, farCodex, put, newId, turns, claude, machine, server, routes, drawn, run, start } from './lib/copy-stands-world.mjs';
 const { ok, report } = checker(), hub = start(), J = JSON.stringify; void CHECKOUT; void fs; void path; void REPO;
