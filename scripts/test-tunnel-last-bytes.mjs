@@ -267,6 +267,8 @@ const bench = async (mod) => {
   };
   await until(() => b.peer); return b;
 };
+/** A SCENE WHOSE PEER TAKES NOTHING MORE, judged by its own fact and built again where it did not stand, for the rule and for each copy alike: a machine that had no time for its network looked full to `stuff`, and took all of it a moment later. Six times at the most: what the last one says is what is judged */
+const stood = async (scene, stands) => { let r = null; for (let i = 0; i < 6; i++) { r = await scene(); if (stands(r)) break; } return r; };
 /** the peer sent a window and a last piece, then closed */
 const endedSock = async (mod) => { const b = await bench(mod); await b.fill(); b.peer.end(TAIL); await until(() => b.closed); return b; };
 const RULES = {
@@ -279,7 +281,7 @@ const RULES = {
     const stands = await until(() => b.sock.isPaused() && b.sock.readableLength >= b.sock.readableHighWaterMark); b.peer.resetAndDestroy(); await sleep(HELD_MS);
     const held = b.ends.length; b.grant(W); await until(() => b.ends.length, ms); return { queued: queued && stands, held, told: b.ends.length, sent: b.sent, closed: b.closed };
   },
-  faulted: async (mod) => { const b = await bench(mod); await b.stuff(); await b.fill(); b.peer.end(TAIL); await until(() => b.sock.readableEnded && b.mux.queued(CH) === LAST); const owed = b.put - b.granted; b.peer.destroy(); await until(() => b.closed); const r = { owed, held: b.ends.length, short: b.put - b.granted }; b.grant(LAST); return { ...r, told: b.ends.length, sent: b.sent }; },
+  faulted: (mod) => stood(async () => { const b = await bench(mod); await b.stuff(); await b.fill(); b.peer.end(TAIL); await until(() => b.sock.readableEnded && b.mux.queued(CH) === LAST); const owed = b.put - b.granted; b.peer.destroy(); await until(() => b.closed); const r = { owed, held: b.ends.length, short: b.put - b.granted }; b.grant(LAST); return { ...r, told: b.ends.length, sent: b.sent }; }, (r) => r.owed > 0),
   left: async (mod) => {
     const b = await bench(mod); await b.stuff(); await b.fill(); b.peer.write(BODY.subarray(0, W - PIECE.length)); await until(() => b.mux.queued(CH) > 0); await tick();
     const all = 2 * W - PIECE.length, unread = b.sock.bytesRead < all; let n = 0, stood = false; b.end.left(true);
@@ -288,7 +290,8 @@ const RULES = {
     const gone = !!(await until(() => b.peer.destroyed));
     return { unread, left: all - b.sock.bytesRead, n, put: b.put, told: b.ends.length, gone };   // left: what our socket had not read when it closed
   },
-  leftSending: async (mod) => { const b = await bench(mod); await b.stuff(); await b.fill(); b.end.left(true); b.peer.write(BODY); const all = W + BODY.length; await until(() => b.closed || b.sock.bytesRead === all); return { closed: b.closed, read: b.sock.bytesRead, all }; },
+  // (`read` of one window: it closed because what it had went out after all, before a byte more had come)
+  leftSending: (mod) => stood(async () => { const b = await bench(mod); await b.stuff(); await b.fill(); b.end.left(true); b.peer.write(BODY); const all = W + BODY.length; await until(() => b.closed || b.sock.bytesRead === all); return { closed: b.closed, read: b.sock.bytesRead, all }; }, (r) => r.read > W),
 };
 const copyOf = (from, to, tag) => M.load(REL, anchored(rule, from, to, REL), tag);
 
@@ -316,7 +319,7 @@ try {
     ok(l.unread && l.left === 0 && l.n === l.put && l.told === 1 && l.gone, `THE FAR SIDE'S END IS NO RESET: our socket is given all ${l.put} bytes, though its other end had sent bytes nobody would read`, l);
     ok(lUnread.unread && lUnread.left > 0 && lUnread.gone, `RED: closed with ${lUnread.left} of those bytes unread, which TCP answers with a reset: what had not left this machine's buffer by then is gone (here ${lUnread.n} of ${lUnread.put} came; how much is the machine's)`, lUnread);
     ok(lWas.n < lWas.put && lWas.gone, `RED: destroyed at the word, as it was: ${lWas.n} of ${lWas.put}`, lWas);
-    ok(s.closed && s.read < s.all && !sR.closed, 'and one that goes on sending is ended past one window (RED: a copy with no bound reads on)', { s, sR });
+    ok(s.closed && s.read > W && s.read < s.all && !sR.closed, 'and one that goes on sending is ended past one window (RED: a copy with no bound reads on)', { s, sR });
   }
 
   // two first forms, a copy each: an agent whose link takes the rest with it, and a hub that keeps the rest in the link's map
