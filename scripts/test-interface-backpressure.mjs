@@ -31,7 +31,7 @@ import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { kernels, systemRoom, toIt, fromIt, endsOf, endsOfProc, holds } from './lib/kernel-room.mjs';
+import { kernels, systemRoom, freshRoads, toIt, fromIt, endsOf, endsOfProc, holds } from './lib/kernel-room.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -129,7 +129,7 @@ console.log('— ② AN UPLOAD TO AN OWNER THAT STOPPED READING: the page socket
   const greedy = mutant('src/interface/relay.js', '    req.pipe(out, { end: false }); tap(req);', "    req.on('data', (b) => out.write(b)); tap(req);");
   const red = await upload(greedy);
   ok(red.toLink > 8 * INITIAL_WINDOW, `RED CONTROL — the body taken with no back-pressure: ${red.toLink} bytes taken from the page and queued here for an owner that reads nothing`, red);
-  for (const l of [law.took, red.took]) console.log(l);
+  for (const l of [law.took, red.took, ...await freshRoads()]) console.log(l);
 }
 
 lap('③ ');
@@ -242,11 +242,11 @@ console.log('— ④ EVERY CLOCK ON A PAGE SOCKET IS THE INTERFACE\'S (law 8, mo
 lap('⑤ ');
 console.log('— ⑤ THE LINE OF THE KERNELS reads both of the system\'s lists alike (scripts/lib/kernel-room.mjs; what it says is for the log, never judged)');
 {
-  const SS = 'ESTAB      0      2506240          127.0.0.1:40001      127.0.0.1:40002\n\t skmem:(r0,rb131072,t0,tb2626560,f1024,w2510000,o0,bl0,d0)\nESTAB      128000 0                127.0.0.1:40002      127.0.0.1:40001\n\t skmem:(r130000,rb262144,t0,tb16384,f0,w0,o0,bl0,d0)\nESTAB 0 7 [::ffff:127.0.0.1]:40001 [::ffff:127.0.0.1]:40003\n';
+  const SS = 'ESTAB      0      2506240          192.0.2.1:40001      192.0.2.2:40002\n\t skmem:(r0,rb131072,t0,tb2626560,f1024,w2510000,o0,bl0,d0) cubic wscale:10,10 rto:204 rtt:0.05/0.02 mss:65483 cwnd:10 reordering:127 rcv_space:65483\nESTAB      128000 0                192.0.2.2:40002      192.0.2.1:40001\n\t skmem:(r130000,rb262144,t0,tb16384,f0,w0,o0,bl0,d0) cubic cwnd:10\nESTAB 0 7 [::ffff:192.0.2.1]:40001 [::ffff:192.0.2.2]:40003\n';
   const PROC = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when\n   0: 0100007F:9C41 0100007F:9C42 01 00263E00:00000000 01:00000014 00000000  1000        0 1\n   1: 0100007F:9C42 0100007F:9C41 01 00000000:0001F400 00:00000000 00000000  1000        0 2\n   2: 0100007F:9C41 0100007F:9C43 01 00000007:00000000 00:00000000 00000000  1000        0 3\n';
   const a = holds(endsOf(SS), 40001, 40002), b = holds(endsOfProc(PROC), 40001, 40002), c = [endsOf(SS), endsOfProc(PROC)].map((l) => holds(l, 40001, 40003)?.taken), none = holds(endsOf(SS), 40001, 40009);
-  ok(a.taken === 2634240 && a.unsent === 2506240 && a.unread === 128000 && a.snd === 2626560 && a.rcv === 262144, 'from `ss`: what was sent and is not taken, what lies there to be read, the sender\'s buffer and the reader\'s', a);
-  ok(b.taken === a.taken && b.unsent === a.unsent && b.unread === a.unread && b.snd === null && c.join() === '7,7' && none === null, 'from /proc/net/tcp the same, the sizes of the buffers said to be unknown; a way that is not there is none', { b, c, none });
+  ok(a.taken === 2634240 && a.unsent === 2506240 && a.unread === 128000 && a.snd === 2626560 && a.rcv === 262144 && a.flight === 10 && a.mixed === 127 && holds(endsOf(SS), 40002, 40001).mixed === 3, 'from `ss`: what was sent and is not taken, what lies there to be read, the sender\'s buffer and the reader\'s, and how far out of order the sender reckons with (three where nothing is said)', a);
+  ok(b.taken === a.taken && b.unsent === a.unsent && b.unread === a.unread && b.snd === null && b.mixed === null && c.join() === '7,7' && none === null, 'from /proc/net/tcp the same, the sizes of the buffers said to be unknown; a way that is not there is none', { b, c, none });
 }
 
 lap('the end');
