@@ -52,6 +52,10 @@ const SCENES = [
   ['“Log in on {host} as “{name}””', '请在「管理 agent」里使用「以“{name}”在 {host} 上登录…」', '请在“管理智能体”里使用“以‘{name}’在 {host} 上登录…”', 'quotes, and quotes inside them'],
   ['Re-authorize "{name}" ("reduce motion")', '重新授权 "{name}"（"减弱动态效果"）', '重新授权“{name}”（“减弱动态效果”）', 'straight quotes, without the blank beside them'],
   ['Run: rclone authorize "drive"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', 'what is typed or stands in a file keeps its own'],
+  ['a kind of client: "clientType": "web" or "desktop", or "instanceAddress": "listed"', '写明「种类」："clientType": "web"（网页）或 "desktop"（桌面），或 "instanceAddress": "listed"', '写明“种类”："clientType": "web"（网页）或 "desktop"（桌面），或 "instanceAddress": "listed"', 'in a sentence that gives a line of a settings file every straight pair stays (审查)'],
+  ['HMAC(timestamp + ".POST." + body)', '签名 HMAC(timestamp + ".POST." + body)', '签名 HMAC(timestamp + ".POST." + body)', 'and in a sum of texts'],
+  ['Logins stay in the profile', '登录状态保留在配置文件中', '登录状态保留在浏览器配置中', 'a browser profile called a file (审查); the CLI\'s config file is another thing'],
+  ['Written into the CLI config file', '写入 CLI 配置文件', '写入 CLI 配置文件', '…and stays'],
   ['«{name}» is refused', '«{name}» 被拒绝', '“{name}”被拒绝', 'the pointed ones'],
   // (r20212, 2027-01-02: 本机 reads as the phone in hand)
   ['This machine', '本机', 'Hub', 'the device of the hub, as a list names it'],
@@ -122,6 +126,9 @@ ok(LIB.length > 300 && LIB.every(([, s]) => !bareOption(s)), 'no list of devices
 ok(USERS.join() === 'app,file-explorer,sidebar,sidebar-rail,sidebar-workbench,toolbar-fold,utils', 'who says it: New Session, Files, the list\'s filter, the ports and the processes, a list of recent conversations, the terminal\'s menu', USERS);
 ok(bareOption("sel.innerHTML = `<option value=\"\">${escHtml(tr('This machine'))}</option>`"), 'RED: an option with the bare name is found');
 
+const mixed2 = (list) => list.filter((r) => { const now = zhName(r.en, r.zh), out = now.replace(/“[^”]*”/g, '').replace(/`[^`]*`/g, ''); return out !== now && /"/.test(out); });
+ok(mixed2(rows).length === 0, 'no sentence has straight quotes beside the page\'s own: a pair to be copied stands in one of its own, or inside “ ”', mixed2(rows).map((r) => zhName(r.en, r.zh).slice(0, 200)));
+ok(mixed2([{ en: 'x', zh: '按“停止”，再写 "web" {a:"b"}' }]).length === 1, 'RED: the two kinds side by side are found');
 console.log('⑤ the red copies');
 const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);
 ok(byWords('经由代理上网') !== '经由代理上网' && byWords('没有桌面会话') === '没有桌面会话', 'RED: the rules without the English give a proxy the agent\'s name', byWords('经由代理上网'));

@@ -39,12 +39,14 @@ const LATIN_KEY = '(?<![\\w./-])[Kk]eys?(?![\\w/-])';
 const OTHER_KEY = /\b(?:API|access|secret|release|public|private|SSH|host|device|preset|credential) keys?\b|\bkey (?:helper|value|=)|\bkey = |\.ppk\b|\bDropline\b|\bOpen(?:AI|Router)\b|\bcluster\b|\b(?:at|to) (?:its|the) provider\b|\bkeys file\b|\bown key\b|\bmaster\b|\bAdd key\b|\bShow key\b|\bread the key\b/i;
 const AUTOMATION_KEY = (en) => /\bautomation keys?\b/i.test(en) || (/\bkeys?\b/i.test(en.replace(/\{keys?\}/g, '')) && !OTHER_KEY.test(en) && /\bgrants?(?:ed)?\b|\bVault window\b|\breach(?:es)?\b|\b(?:this|the|its|a|that|no|one|per) key(?:[’']s)?\b|\bwas refused\b|\bused “/i.test(en));
 /** Quotes are “ ” and, inside them, ‘ ’ — whatever stood there: 「 」, 『 』, « », and a straight pair round Chinese or round one name. A sentence whose pairs do not close is left for a person. */
+/** …and a sentence that gives a line of a settings file ("name": …) or a sum of texts (… + ".POST." + …) to be copied keeps every straight pair it has (审查, 01-02: a value beside an address, two values of one setting). */
+const COPIED = /"[\w.-]+"\s*:|\+ ?"|" ?\+/;
 const OPENS = '「『“«', CLOSES = '」』”»';
 const QUOTE_BLANK = new RegExp(`(?<=[${HAN}]) (?=“)|(?<=”) (?=[${HAN}])`, 'g');
 export function quotes(s0) {
   const kept = [], s = s0.replace(/`[^`]*`|<[^>]*>/g, (m) => `\ue001${kept.push(m) - 1}\ue001`), back = (x) => x.replace(/\ue001(\d+)\ue001/g, (_, i) => kept[i]);   // (typed text and markup stand aside)
   const pairs = (x) => { let at = 0, o = ''; for (const m of x.matchAll(/"([^"]*)"/g)) { const body = m[1].replace(/\{\w+\}/g, ''), code = !m[1] || /[{}[\]]/.test(body) || /^\s*:/.test(x.slice(m.index + m[0].length)) || /(?:":\s*|\w:|=)$/.test(x.slice(0, m.index)); o += x.slice(at, m.index) + (code ? m[0] : `“${m[1]}”`); at = m.index + m[0].length; } return o + x.slice(at); };   // (a pair of a command or of a file's text stays as it is typed)
-  const u = pairs(s); let depth = 0, out = '';
+  const u = COPIED.test(s) ? s : pairs(s); let depth = 0, out = '';
   for (const c of u) { if (OPENS.includes(c)) { depth++; out += depth % 2 ? '“' : '‘'; } else if (CLOSES.includes(c)) { if (!depth) return s0; out += depth % 2 ? '”' : '’'; depth--; } else out += c; }
   return depth ? s0 : back(out.replace(QUOTE_BLANK, ''));
 }
@@ -89,7 +91,7 @@ export const RULES = [
   { name: 'harness', from: /(?<![\w./-])[Hh]arness(?:es)?(?![\w/-])/g, to: '智能体程序' },
   { name: 'automation key', from: /自动化 ?[Kk]eys?(?![\w/-])/g, to: '自动化密钥' },
   { name: 'automation key, said shortly', from: new RegExp(LATIN_KEY, 'g'), to: '密钥', when: AUTOMATION_KEY },
-  { name: 'browser profile', from: /(?:浏览器 ?)?(?:档案|(?<![\w./-])[Pp]rofiles?(?![\w/-]))/g, to: '浏览器配置', when: (en) => /\bprofiles?\b/i.test(en) },
+  { name: 'browser profile', from: /(?:浏览器 ?)?(?:档案|(?<!CLI )配置文件(?!夹)|(?<![\w./-])[Pp]rofiles?(?![\w/-]))/g, to: '浏览器配置', when: (en) => /\bprofiles?\b/i.test(en) },
 ];
 /** What an older name looks like, for the check: every one of them, whatever it means. */
 export const OLDER = new RegExp(`子?代理|${AGENT}|机器(?!人|翻译|学习)|电脑|会话|产出|中枢|(?<![\\w./@-])hub(?![\\w./@-])|[账帐]户|帐号|放行`, 'g');
