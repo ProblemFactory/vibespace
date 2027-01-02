@@ -51,5 +51,13 @@ if (OUT && TAG && require('worker_threads').isMainThread) {
   // round 3 (law 2): THE CRASH PATH on demand — the suite writes STORE_SLOW_CRASH_FILE; the hub throws out of a callback and
   // the server's own uncaughtException handler runs (its order, its bound)
   const CRASH = process.env.STORE_SLOW_CRASH_FILE;
-  if (CRASH) setInterval(() => { try { if (fs.existsSync(CRASH)) { fs.unlinkSync(CRASH); calls.push({ at: Date.now(), ms: 0, site: 'crash-trigger', fn: 'throw', file: null }); dump(); setImmediate(() => { throw new Error('store-slow-storage: the crash path, on purpose'); }); } } catch { } }, 50).unref();
+  // 主开发 r20211: …AT WHAT THE WRITER SAYS, where the file names it ({ file, owed }): the crash comes in the very turn in which that store's append is in flight with more of it owed behind (or with nothing), and never a
+  // moment later, when the order may have moved. `<file>.armed` stands while it waits for that; the file taken away disarms it
+  let armed = null;
+  const crash = () => { fs.unlinkSync(CRASH); calls.push({ at: Date.now(), ms: 0, site: 'crash-trigger', fn: 'throw', file: null }); dump(); setImmediate(() => { throw new Error('store-slow-storage: the crash path, on purpose'); }); };
+  if (CRASH) setInterval(() => { try {
+    if (!fs.existsSync(CRASH)) { if (armed) { armed = null; fs.unlinkSync(CRASH + '.armed'); } return; }
+    if (!armed) { const w = JSON.parse(fs.readFileSync(CRASH, 'utf8')); if (!w || !w.file) { crash(); return; } armed = w; orig.writeFileSync.call(fs, CRASH + '.armed', '1'); }
+    const r = (writerStats() || []).find((x) => x.file.endsWith(armed.file)); if (r && r.inflight && r.lane === 'A' && r.dirty === (armed.owed === true)) { armed = null; crash(); }
+  } catch { } }, 10).unref();
 }

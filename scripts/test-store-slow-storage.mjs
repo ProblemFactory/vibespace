@@ -652,23 +652,20 @@ if (!OTHER && leg('i')) {
       if (!appended) { warmMarks++; await req('POST', `/api/channels/agents/${h.seed.ids[30]}/read`, { at: Date.now() }); }
     }
     if (!appended) { await stopHub(h, 'SIGKILL', 2000); return { skip: `the journal never appended in this life after ${warmMarks} warm marks (the writer's own record: ${JSON.stringify(jRow() || null)})` }; }
-    const id = h.seed.ids[31], at = Date.now() + 9;
-    req('POST', '/api/session-status', { sessionKey: 'crash-probe', state: 'working', reason: 'the crash path' });   // its durable write: in flight
-    await sleep(40);
+    // 主开发 r20211 (rows 5135 and 5137 of 2027.1.2): EACH STEP STANDS ON A FACT, NONE ON THE CLOCK. What formed the scene for eight rows was luck: the start's last two stepped migrations are written down on the
+    // loop (four calls, two seconds here) once the channels' own file has landed. Between 3b4864cb1 and 10f22197a the hub came to open its doors two seconds sooner, so agent-door.json and jobs.lock are
+    // asked for before that file and go ahead of it, and the two seconds on the loop fell behind Ready, into the scene: the first act's append landed inside them, and nothing was left for the probed act to wait behind. So: the start's own steps are over; the two files are
+    // at rest; the hub is told at which word of the writer it is to crash (the preload), before the acts; and a pair of acts that missed each other is followed by another pair
+    const notFormed = async (step) => { await stopHub(h, 'SIGKILL', 2000); return { skip: `not formed: ${step} (the writer's own record: ${JSON.stringify(jRow() || null)})` }; };
+    const startSteps = () => { const on = new Set(); for (const m of fs.readFileSync(h.logf, 'utf8').matchAll(/^\[migrate\] (\S+) (started \(stepped|✓ \(stepped\)|FAILED)/gm)) { if (m[2][0] === 's') on.add(m[1]); else on.delete(m[1]); } return [...on]; };
+    for (const t0 = Date.now(); startSteps().length && Date.now() - t0 < 60000;) await sleep(100);
+    if (startSteps().length) return notFormed(`the start's own steps had not ended in 60 s (${startSteps().join(', ')})`);
     // THE WRITER'S TWO LANES (line 320; the coordinator's r2150 / r2248): in the RUNNING hub an act's journal line is an APPEND, and an
     // append never waits behind ANOTHER file's whole write (law 2: the status write above flies on the whole lane). So the act is
     // made OWED at the crash by its OWN file: a first act's journal append is in flight on the append lane (500 ms per call), and
     // the probed act's line waits behind it (the fence: one job of a file at a time). THE EXIT's order is another: every lane's job
     // in flight settled first (the status write's too), then the owed rank-0 writes, then the road's unmoved stores
-    // r11282 (the 2.369.441 cut's row 3014: a fixed 40 ms after the first act did not form the scene under load — ONE append carried both
-    // lines): EACH STEP WAITS BY THE WRITER'S OWN RECORD (the preload's dump, every 100 ms here), bounded; a step that does not come is
-    // NOT FORMED — a named skip, never a cross and never a pass
-    const jFact = async (want) => { const t0 = Date.now(); while (Date.now() - t0 < 5000) { const jr = jRow(); if (jr && want(jr)) return true; await sleep(50); } return false; };
-    const notFormed = async (step) => { await stopHub(h, 'SIGKILL', 2000); return { skip: `not formed: ${step} (the writer's own record: ${JSON.stringify(jRow() || null)})` }; };
-    if (prime) {
-      req('POST', `/api/channels/agents/${h.seed.ids[32]}/read`, { at: at - 1 });   // the first act: its journal append in flight on the append lane
-      if (!(await jFact((jr) => jr.inflight && !jr.dirty))) return notFormed('the first act\'s append was never read in flight with nothing owed behind it');
-    }
+    const jFact = async (want) => { const t0 = Date.now(); while (Date.now() - t0 < 5000) { const jr = jRow(); if (jr && want(jr)) return true; await sleep(25); } return false; };
     // 主开发 r13291 (2): THE CONTROL IS FORMED BY CONSTRUCTION. Its premise — the act's append in flight at the crash, NOTHING of the
     // journal owed after the exit's in-flight pass — breaks when the INDEX's whole write is owed or in flight at the crash: its landing
     // inside the exit owes the journal a COMPACTION (one whole rewrite of the lines it does not hold, each once), which the rank-0 pass
@@ -684,19 +681,34 @@ if (!OTHER && leg('i')) {
     // 主开发 r18680 (the box row at 2.369.463's candidate: 15 s were over while the journal's FIRST compaction of this life was in flight): BY THE TWO FILES' OWN WORD, no clock. What is waited for is a
     // chain that ends: the index's whole write lands when its size and its pace let it, and that landing owes the journal one compaction. While their record goes on it is on its way. Given up, and why
     // said, where the record of both has stood still for longer than the writer lets an owed write wait (30 s for a very large file: MIN_GAP_CEIL_MS, src/store-pace.js), or where more than eight writes of the two have begun: then one follows the other for good
-    if (!prime) {
+    const atRest = async () => {
       const begun = new Set(), rec = () => [['index', iRow()], ['journal', jRow()]].map(([n, r]) => { if (r && r.inflight) begun.add(n + r.writes); return r ? `${r.writes}/${!!r.inflight}/${!!r.dirty}` : '-'; }).join(' ');
       let was = rec(), since = Date.now(), t0 = since;
       while (!quiet() && begun.size <= 8 && Date.now() - since < 45000) { await sleep(50); const now = rec(); if (now !== was) { was = now; since = Date.now(); } }
-      if (!quiet()) return notFormed(`before the probed act the index and the journal did not both come to rest: ${begun.size > 8 ? `${begun.size} writes of the two have begun in ${Math.round((Date.now() - t0) / 1000)} s, one behind the other` : 'their record has stood still for 45 s'} (the index ${word(iRow(), 'index')}; the journal ${word(jRow(), 'journal')}) — the act's carrier would not be its own append`);
+      return quiet() ? null : (`before the probed act the index and the journal did not both come to rest: ${begun.size > 8 ? `${begun.size} writes of the two have begun in ${Math.round((Date.now() - t0) / 1000)} s, one behind the other` : 'their record has stood still for 45 s'} (the index ${word(iRow(), 'index')}; the journal ${word(jRow(), 'journal')}) — the act's carrier would not be its own append`);
+    };
+    const drop = (f) => { try { fs.unlinkSync(f); } catch { } }, struck = () => { const sl = slowOf(h); return (sl && (sl.calls || []).find((c) => c.site === 'crash-trigger')) || null; };
+    let id = null, at = 0, pm = null, trig = null, tries = 0;
+    while (!trig && tries < 6) {
+      const restless = await atRest(); if (restless) return notFormed(restless);
+      id = h.seed.ids[31 + 2 * tries]; const first = h.seed.ids[32 + 2 * tries]; at = Date.now() + 9; tries++;
+      req('POST', '/api/session-status', { sessionKey: 'crash-probe', state: 'working', reason: `the crash path ${tries}` });   // its durable write: owed or in flight
+      if (!(await jFact(() => ((slowOf(h) || {}).writer || []).some((x) => /session-status\.json$/.test(x.file) && (x.inflight || x.dirty))))) return notFormed('the status write was never read');
+      fs.writeFileSync(CF, JSON.stringify({ file: 'data/channels/index-acts.ndjson', owed: prime }));   // it crashes where the journal's append is in flight and (primed) the probed line is owed behind it, or (the control) nothing is
+      for (const t0 = Date.now(); !fs.existsSync(CF + '.armed') && Date.now() - t0 < 10000;) await sleep(10);
+      if (!fs.existsSync(CF + '.armed')) return notFormed('the hub was never told at which word of the writer to crash');
+      let code = null;
+      // primed: a first act's append in flight on the append lane, read there; the probed act's line then waits behind it
+      if (prime) { req('POST', `/api/channels/agents/${first}/read`, { at: at - 1 }); if (!(await jFact((jr) => jr.inflight && !jr.dirty))) code = 'the first one was not read in flight'; }
+      if (code === null) { pm = req('POST', `/api/channels/agents/${id}/read`, { at }); pm.then((c) => { code = c; }); }
+      for (const t0 = Date.now(); code === null && !(trig = struck());) { if (Date.now() - t0 > 30000) code = 'the probed act was not answered in 30 s'; await sleep(25); }
+      for (let k = 0; !trig && code === 0 && k < 40; k++) { trig = struck(); await sleep(25); }   // (the hub is ending: its last record says so)
+      if (!trig) { drop(CF); for (const t0 = Date.now(); fs.existsSync(CF + '.armed') && Date.now() - t0 < 10000;) await sleep(10); trig = struck(); if (!trig) info(`(i) pair ${tries} missed: ${typeof code === 'string' ? code : `the probed act was answered (${code}) before its line stood as asked`}`); }
     }
-    const pm = req('POST', `/api/channels/agents/${id}/read`, { at });   // the probed act: applied in memory, its journal line owed behind its own file's append in flight
-    // primed: the probed line OWED behind the append in flight; the control: the probed act's own append in flight, nothing owed
-    if (!(await jFact((jr) => jr.inflight && (prime ? jr.dirty : !jr.dirty)))) return notFormed(prime ? 'the probed act\'s line was never read owed behind the append in flight' : 'the probed act\'s append was never read in flight');
-    const tC = Date.now(); fs.writeFileSync(CF, '1');
-    let gone = 0; while (Date.now() - tC < 60000) { try { process.kill(h.hub, 0); } catch { gone = Date.now(); break; } await sleep(25); }
+    if (!trig) return notFormed(`${tries} pairs of acts, and in none was the probed act's line ${prime ? 'owed behind the append in flight' : 'in flight with nothing owed'}`);
+    const tC = trig.at; let ended = 0; while (Date.now() - tC < 60000) { try { process.kill(h.hub, 0); } catch { ended = Date.now(); break; } await sleep(25); }
     await pm.catch(() => null);
-    const crashMs = gone ? gone - tC : null; endHub(); await sleep(300);
+    const crashMs = ended ? ended - tC : null; endHub(); await sleep(300);
     const log = fs.readFileSync(h.logf, 'utf8'); const line = (log.match(/\[store-write\] exit after the crash: \d+ stores? written[^\n]*/) || [''])[0];
     // r11282: the crash-time dump (the preload's, at the trigger) must still read the scene — the journal in flight, the probed line owed
     // (primed) or not (the control); else the order moved between the last read and the crash: NOT FORMED, by name
