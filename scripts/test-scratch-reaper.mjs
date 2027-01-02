@@ -56,6 +56,9 @@ const writeRecord = (dir, rec) => fs.writeFileSync(path.join(dir, RUN_RECORD), J
 // literal home outside /tmp — never os.homedir(), which is itself a /tmp/vs-* scratch dir when a gate runs under a scratch HOME
 const QUIET_CWD = '/';
 const QUIET_ENV = { PATH: process.env.PATH, HOME: '/' };
+// a quiet process that LOADS this repo's ci.mjs out of a text: scratch.mjs ends such a program on a home under no temp root (it would be a person's), and `/` is one.
+// The temp folder ITSELF is a temp home and names no scratch root (SCRATCH_ROOT_RE wants a name under it), so the process stays as quiet as the others
+const QUIET_LOADS = { ...QUIET_ENV, HOME: '/tmp' };
 const FAKE_HOME = '/home/reaper-owner';
 const planted = [];   // [{pid, starttime, group}] — ended in `finally`, each by pid + starttime
 const plant = (pid, { group = false } = {}) => { const st = procStat(pid); if (pid > 0 && st) planted.push({ pid, starttime: st.starttime, group }); return st; };
@@ -498,13 +501,13 @@ const LOCK = path.join(MAIN, 'reaper.lock');
   const A2 = await acquireReaperLockAsync({ lockPath: LOCK, waitMs: 1000 }); const B2 = await acquireReaperLockAsync({ lockPath: LOCK, waitMs: 300 });
   ok(gateOf(A2.ok) && !B2.ok && verdictOf(/another sweep holds/.test(B2.why)), 'the async twin (the heavy tier\'s lanes) serialises on the same lock'); A2.release();
   // THE KERNEL RELEASES IT WHEN THE HOLDER'S OWNER DIES: a node that takes the lock and is then SIGKILLed mid-sweep
-  const taker = spawn(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'ci.mjs')).href)}).then((m) => { const l = m.acquireReaperLock({ lockPath: process.argv[1], waitMs: 2000 }); console.log(l.ok ? 'HELD ' + l.holder : 'NO ' + l.why); setInterval(() => { }, 1000); });`, LOCK], { cwd: QUIET_CWD, env: QUIET_ENV, stdio: ['ignore', 'pipe', 'ignore'] });
+  const taker = spawn(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(pathToFileURL(path.join(REPO, 'scripts', 'ci.mjs')).href)}).then((m) => { const l = m.acquireReaperLock({ lockPath: process.argv[1], waitMs: 2000 }); console.log(l.ok ? 'HELD ' + l.holder : 'NO ' + l.why); setInterval(() => { }, 1000); });`, LOCK], { cwd: QUIET_CWD, env: QUIET_LOADS, stdio: ['ignore', 'pipe', 'pipe'] });
   plant(taker.pid);
-  let out = ''; taker.stdout.on('data', (d) => { out += d; });
-  for (let i = 0; i < 200 && !/HELD|NO/.test(out); i++) await sleep(25);
+  let out = '', said = ''; taker.stdout.on('data', (d) => { out += d; }); taker.stderr.on('data', (d) => { said += d; });
+  for (let i = 0; i < 200 && !/HELD|NO/.test(out) && taker.exitCode === null; i++) await sleep(25);
   const heldBy = Number((/HELD (\d+)/.exec(out) || [])[1]);
   const D = acquireReaperLock({ lockPath: LOCK, waitMs: 200 });
-  ok(gateOf(/HELD/.test(out)) && !D.ok, `a sweep in another process holds it (${out.trim()})`);
+  ok(gateOf(/HELD/.test(out)) && !D.ok, `a sweep in another process holds it (${out.trim()})`, said.slice(-300));
   endOwn(taker, 'the sweep that holds the lock');
   t = Date.now(); const E = acquireReaperLock({ lockPath: LOCK, waitMs: 3000 });
   ok(gateOf(E.ok) && Date.now() - t < 2500 && !(procStat(heldBy) && procStat(heldBy).state !== 'Z'), `…SIGKILLed mid-sweep, its holder saw EOF and exited: the kernel released the lock (${Date.now() - t} ms) — no owner file, nothing to break`);
@@ -527,7 +530,7 @@ async function twoSweeps(modPath, tag, { victimIgnoresTerm }) {
     const lines = []; const list = m.reapScratchOrphans({ procRoot, lockPath, lockWaitMs: 1000, graceMs: 2500, self: 999999, log: (x) => lines.push(x) });
     console.log(JSON.stringify({ skipped: list.skipped || null, reaped: list.map((o) => o.pid), lines }));
   });`;
-  const kids = [0, 1].map(() => spawn(process.execPath, ['-e', driver, P.root, lock, go], { cwd: QUIET_CWD, env: QUIET_ENV, stdio: ['ignore', 'pipe', 'pipe'] }));
+  const kids = [0, 1].map(() => spawn(process.execPath, ['-e', driver, P.root, lock, go], { cwd: QUIET_CWD, env: QUIET_LOADS, stdio: ['ignore', 'pipe', 'pipe'] }));
   kids.forEach((k) => plant(k.pid));
   const outs = kids.map((k) => { let o = ''; k.stdout.on('data', (d) => { o += d; }); k.stderr.on('data', (d) => { o += d; }); return () => o; });
   const done = kids.map((k) => new Promise((r) => k.on('exit', r)));
@@ -652,7 +655,7 @@ console.log('\n§6b the CLI\'s report reaches a reader that lags (B-8b81: proces
   const OWN = `(await import('node:fs')).renameSync(${JSON.stringify(path.join(P.root, String(noProcessPid(1999))))}, ${JSON.stringify(P.root + '/')} + process.pid); `;   // the child's own number takes the place of one of the table's
   const lagged = async (how) => {
     const code = `${how === 'own' ? OWN : ''}const m = await import(${JSON.stringify(CIURL)}); const r = m.reapByHand({ dryRun: true, procRoot: ${JSON.stringify(P.root)} }); process.stderr.write('AT-EXIT\\n'); ${how === 'pre' ? 'process.exit(r)' : 'm.exitFlushed(r)'};`;
-    const ch = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: QUIET_CWD, env: QUIET_ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+    const ch = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: QUIET_CWD, env: QUIET_LOADS, stdio: ['ignore', 'pipe', 'pipe'] });
     ch.stdout.pause();                                                            // the reader that lags: nothing read yet
     let err = ''; ch.stderr.on('data', (b) => { err += b; });
     const exited = new Promise((r) => ch.on('exit', (c) => r(c)));
