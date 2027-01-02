@@ -2,6 +2,7 @@
 // ROW B-333c: A COPY OF A PAIRED MACHINE'S CONVERSATION THAT NOBODY OPENS LIES PACKED, AND NEVER GOES (src/copy-pack.js). Its program clears its own file after thirty days, and the copy here went after as
 // many: then nobody had that conversation. Here: the daily sweep packs it, a folder down, and whoever opens it finds it as it was, whether its machine answers, is away, or has the file no more.
 // No CLI, no machine, no network: scripts/lib/copy-stands-world.mjs.
+import './scratch.mjs';   // FIRST (§113): the re-home before any of this suite's code
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';

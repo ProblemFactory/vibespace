@@ -5485,16 +5485,16 @@ class ChatView {
   }
   /** THE RELOAD — only when the hub said the history is readable: a live window re-attaches (its rebuild draws it), a view-only window
    *  re-sends its view request and replaces its slab */
-  _reloadHistory({ press = false, again = false } = {}) {   // `again`: that machine gave no answer, and a person wants it asked now
+  _reloadHistory({ press = false } = {}) {
     if (this._disposed) return;
     if (!this._readOnly) { this._reattach(false, { press }); return; }
     if (this._cards) { this._cards.again(); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
-    const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), looked = this._looked === true && !press ? { looked: true } : {}; this._looked = false; const later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
+    const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), looked = this._looked === true && !press ? { looked: true } : press && this._askNow ? { again: true } : {}; this._looked = this._askNow = false; const later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
     try { this._historyReloadCancel?.(); } catch { }
     this._reloadWord?.(); const word = this._reloadWord = this._reopenForce ? this._beginHistoryLoad(t('Loading messages…')) : null;   // its pages are refused till the answer: a wheel that brings nothing has its word (主开发 r16897 (2a))
-    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, looked, again ? { again: true } : {}, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, looked, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
       if (msg.askId != null && msg.askId !== askId) return;   // …and of THIS ask: an earlier one's answer, read before what this one asks about, or another window's of the same id (B-1309 step A)
       if (msg.type === 'error' || msg.type === 'attached' || this._disposed) word?.();
@@ -10431,7 +10431,7 @@ class ChatView {
   _resumePress(btn) {
     const there = this._viewSpecNow()?.host, silent = ['silent', 'gone'].includes(this._oldCopy?.why);
     btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(this._oldCopy?.why === 'gone' ? t('Try again') : silent ? t('Reconnect to {machine}', { machine: this._renderers._machineName(there) }) : there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;
-    btn.title = silent ? '' : t('Resume the session and continue chatting'); btn.onclick = silent ? () => { this._reopenForce = true; this._reloadHistory({ press: true, again: true }); } : () => this._resumeAndClose();
+    btn.title = silent ? '' : t('Resume the session and continue chatting'); btn.onclick = silent ? () => { this._reopenForce = this._askNow = true; this._reloadHistory({ press: true }); } : () => this._resumeAndClose();
   }
   _refreshResumeNote() {
     const note = this._resumeBar && !this._subagentView ? this._resumeBar.querySelector('.chat-resume-note') : null;
