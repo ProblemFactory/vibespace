@@ -7490,10 +7490,11 @@ export default {
   "Hand back — the agent of {name} reads it with its next command": "戻す — {name} の agent は次のコマンドで読みます",   // row B-98ea unit 2c (r8718 line 4)
   "A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command": "その agent へのひとこと（任意、500 文字まで）。今は何も送りません。次のコマンドで伝わります",   // row B-98ea unit 2c (r8718 line 4)
   "A hand-back to {who} was never told — its holder ended first ({time})": "{who} への返却は伝わりませんでした — 先に持ち手が終わりました（{time}）",   // row B-98ea unit 2c (r8718 line 4)
-  "A hand-back to {who} may not have been read — it never said that it read it ({time})": "{who} にブラウザを返したことは読まれていないかもしれません：読んだという知らせがありませんでした（{time}）",   // 主开发 r20201
-  "A hand-back to {who} may not have been read — its VibeSpace is an older one and does not say ({time})": "{who} にブラウザを返したことは読まれていないかもしれません：相手の VibeSpace が古く、読んだかどうかを知らせません（{time}）",   // 主开发 r20201
-  "An earlier hand-back to {who} may not have been read — a newer one took its place ({time})": "前回 {who} にブラウザを返したことは読まれていないかもしれません：そのあとの返却だけを伝えました（{time}）",   // 主开发 r20201
-  "{who} has not read your hand-back yet — it comes with its next command ({time})": "{who} はブラウザを返したことをまだ読んでいません：次のコマンドのときに伝わります（{time}）",   // 主开发 r20201
+  "A hand-back to {who} was sent — receipt was never confirmed ({time})": "{who} への返却通知は送信済みですが、受信は確認されませんでした（{time}）",   // 主开发 r20201
+  "A hand-back to {who} was sent — its VibeSpace is an older version and cannot confirm receipt ({time})": "{who} への返却通知は送信済みですが、相手の VibeSpace のバージョンが古いため受信を確認できません（{time}）",   // 主开发 r20201
+  "An earlier hand-back to {who} was not confirmed — later ones took its place ({time})": "{who} への以前の返却通知は受信が確認されず、後の返却通知に置き換えられました（{time}）",   // 主开发 r20201
+  "{who} has not been told of your hand-back yet — it is sent with its next command ({time})": "{who} への返却通知は未送信です。次のコマンドの実行時に送信されます（{time}）",   // 主开发 r20201
+  "Your hand-back was sent to {who} — receipt not confirmed yet ({time})": "{who} への返却通知を送信しました。受信は未確認です（{time}）",   // 主开发 r20201
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "このブラウザは自分のディスプレイに描いています — 見るのはタブそのものの画面で、ディスプレイは決して映しません",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",

@@ -373,10 +373,13 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (fw === 'http-public') return refused('http-public', `${HTTPS_WORDS(r.name)}: nothing ran there`);
     if (fw === 'loopback_or_link') return refused('loopback_or_link', `${NEVER_WORDS(r.name)}: nothing ran there`);
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
-    const back = isObj(j) && isObj(j.handedBack) ? j.handedBack : null, named = !!back && typeof back.id === 'string' && PL.NOTE_ID_RE.test(back.id);   // (an older side names none: as before, told as it comes)
-    const reached = named ? saysIt(r, str(conversation && conversation.key, 200), back.id) : null;
-    const hb = back && (!named || reached) ? handedBackLine(back, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
-    const lead = hb ? hb + '\n' : '', out = (x) => (reached ? { ...x, [DELIVERED]: reached } : x);
+    // row B-98ea unit 2c: the owner's hand-back, told once; r20201: and the ones before it that waited with it, in their order (an older side names none: told as it comes)
+    const back = isObj(j) && isObj(j.handedBack) ? j.handedBack : null, told = [];
+    for (const n of back ? [...(Array.isArray(back.earlier) ? back.earlier : []).filter(isObj).slice(-PL.READ_MAX), back] : []) {
+      const named = typeof n.id === 'string' && PL.NOTE_ID_RE.test(n.id), reached = named ? saysIt(r, str(conversation && conversation.key, 200), n.id) : null;
+      if (!named || reached) told.push({ line: handedBackLine({ ...n, now: back.now }, r.name), reached });
+    }
+    const lead = told.map((x) => (x.line ? x.line + '\n' : '')).join(''), named = told.filter((x) => x.reached), out = (x) => (named.length ? { ...x, [DELIVERED]: (ok) => { for (const n of named) n.reached(ok); } } : x);
     if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return out(refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null }))); }
     // 主开发 r9071: the run line's exit is `exit` (the owning door writes it, src/server/browser-peer-door.js) — `code` was read and never written
     const { exit: runExit } = j;   // the run line's exit status, as the owning door writes it

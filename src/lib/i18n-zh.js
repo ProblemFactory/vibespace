@@ -7491,10 +7491,11 @@ export default {
   "Hand back — the agent of {name} reads it with its next command": "交还 — {name} 的 agent 在下一条命令时读到它",   // row B-98ea unit 2c (r8718 line 4)
   "A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command": "给那个 agent 的一句话（可选，最多 500 个字符）。现在什么都不发送；它在下一条命令时得知",   // row B-98ea unit 2c (r8718 line 4)
   "A hand-back to {who} was never told — its holder ended first ({time})": "给 {who} 的一次交还从未告知 — 它的持有者先结束了（{time}）",   // row B-98ea unit 2c (r8718 line 4)
-  "A hand-back to {who} may not have been read — it never said that it read it ({time})": "你把浏览器交还给 {who}，它可能没有读到：一直没有说读到了（{time}）",   // 主开发 r20201
-  "A hand-back to {who} may not have been read — its VibeSpace is an older one and does not say ({time})": "你把浏览器交还给 {who}，它可能没有读到：对方的 VibeSpace 版本较旧，不会说读没读到（{time}）",   // 主开发 r20201
-  "An earlier hand-back to {who} may not have been read — a newer one took its place ({time})": "你上一次把浏览器交还给 {who}，它可能没有读到：后来又交还了一次，只带了新的那次（{time}）",   // 主开发 r20201
-  "{who} has not read your hand-back yet — it comes with its next command ({time})": "你把浏览器交还给 {who}，它还没有读到：会随它的下一条命令送到（{time}）",   // 主开发 r20201
+  "A hand-back to {who} was sent — receipt was never confirmed ({time})": "交还给 {who} 的通知已发送，对方未确认收到（{time}）",   // 主开发 r20201
+  "A hand-back to {who} was sent — its VibeSpace is an older version and cannot confirm receipt ({time})": "交还给 {who} 的通知已发送，对方的 VibeSpace 版本较旧，无法确认是否收到（{time}）",   // 主开发 r20201
+  "An earlier hand-back to {who} was not confirmed — later ones took its place ({time})": "较早一条交还给 {who} 的通知未确认收到，已由后续通知取代（{time}）",   // 主开发 r20201
+  "{who} has not been told of your hand-back yet — it is sent with its next command ({time})": "交还给 {who} 的通知尚未发送，将随其下一条命令发送（{time}）",   // 主开发 r20201
+  "Your hand-back was sent to {who} — receipt not confirmed yet ({time})": "交还给 {who} 的通知已发送，对方尚未确认收到（{time}）",   // 主开发 r20201
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "这个浏览器在它自己的显示器上绘制 — 观看只显示这个标签页本身的画面，从不显示那个显示器",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "查看它的浏览器状态",
   "Manage its browser profiles": "管理它的浏览器配置",

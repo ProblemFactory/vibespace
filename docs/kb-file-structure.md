@@ -25619,13 +25619,15 @@ UNIT 2e's FOLLOW (主开发 r10646, the full round wf_7db7565c-bd2: take with a 
   note stays on the holder's record, on disk. ENGINE: `noteSaid` hands it with every answer that has words, by one name (`noteId`, made of
   what it says and when: the same behind a restart) and marks it `sent`; `noteRead` lets it go when an ask says that name. THE ASK says
   `read`, the names that reached that conversation's agent, an empty list too (src/peer-link.js askVerdict; READ_MAX); an older owning side
-  passes over it. AN OLDER ASKING SIDE says no `read`: told once, the route calls `noteNotKnown` as its answer's response closes, and the
-  link says that it is not known (`why: 'older'`); where it was gone before its answer, the note stays. THE ASKING SIDE
+  passes over it. SEVERAL THAT WAIT are all told, in their order, in one answer (`handedBack` the newest, its `earlier` the ones with words
+  before it; NOTES_MAX on the record, where the oldest leaves a line, `why: 'newer'`); each has its own name, so what was read goes and the
+  rest waits. AN OLDER ASKING SIDE says no `read`: told one in an answer, the oldest first, once; the route calls `noteNotKnown` as its
+  answer's response closes, and the link says that it is not known (`why: 'older'`); where it was gone before its answer, the note stays. THE ASKING SIDE
   (src/server/browser-peer-client.js): a name counts as read when the answer reached its agent's command (the answer's `DELIVERED`, called
   by POST /api/agent/browser/peer-run: a command that was stopped while it waited read nothing); the names stand with the row in
-  data/peer-link-copies.json (`heard`, HEARD_MAX), so a note that comes once more is told once, behind a restart too. THE OWNER SEES: «has
-  not read your hand-back yet» under the holder while it waits (`noteAt`); on the link, when the holder ends, «was never told» or, where an
-  answer carried it, «may not have been read»; and the same for a note with words that a newer hand-back takes the place of (`why: 'newer'`).
+  data/peer-link-copies.json (`heard`, HEARD_MAX), so a note that comes once more is told once, behind a restart too. THE OWNER SEES
+  under the holder that it was not sent yet, or (`noteSent`) that it was sent and is not confirmed: its agent may have read it and ask
+  nothing more; on the link, when the holder ends, that it was never told or, where an answer carried it, that receipt was not confirmed.
   LIMIT: on the asking side «reached» is its own socket's word, over the machine's loopback (and a paired machine's line, where its agent
   runs on one). Gate: test-peer-handback (two real sides, the line cut at each place), test-peer-link-engine ⑬, test-browser-peer-door ⑮b
   ⑮c, test-peer-link-client ⑦c.

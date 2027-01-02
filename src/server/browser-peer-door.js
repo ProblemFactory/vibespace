@@ -147,14 +147,14 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   /** row B-98ea unit 2c (r8718 line 4): the hand-back note that waits rides THIS ask's answer, whatever it is, with this side's own clock so
    *  the asking side says how long ago with no clock of its own. 主开发 r20201: it stays on the record until an ask says that it was read
    *  (`read`), so an answer that never arrived takes nothing with it; a run that throws carries none. An older VibeSpace says nothing of
-   *  what it read: its answer names the note under TOLD (a symbol: never sent), and the route lets it go once that answer went out */
+   *  what it read: it is told one in an answer, named under TOLD (a symbol: never sent), and the route lets it go once that answer went out */
   async function run(args) {
     const told = { bk: null };
     const ans = await runAsk(args, told);   // a throw here takes nothing: the note stays on the record
     if (told.picture) return ans;   // row B-98ea 2d C4a (r9077 (1)): a picture carries no person's words — the note waits for an answer with words
     if (!told.bk || !ans || typeof ans !== 'object' || typeof engine.noteSaid !== 'function') return ans;
     try {
-      const k = K(), clock = k && typeof k.clock === 'function' ? k.clock() : now(), n = engine.noteSaid(told.bk);
+      const k = K(), clock = k && typeof k.clock === 'function' ? k.clock() : now(), n = engine.noteSaid(told.bk, { one: !Array.isArray(args.read) });
       if (!n) return ans;
       const out = { ...ans, handedBack: { ...n, now: clock } };
       if (!Array.isArray(args.read)) Object.defineProperty(out, TOLD, { value: { browserKey: told.bk, id: n.id }, enumerable: false });
