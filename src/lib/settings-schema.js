@@ -489,7 +489,8 @@ const SETTINGS_SCHEMA = {
   'chat.askClaudeForName': {
     type: 'boolean', default: true,
     label: t('Name new Claude conversations automatically'),
-    description: t("After the first answer in a new conversation, Claude creates a short name for it. This happens once per conversation and uses a small amount of the account's usage. A name you set yourself always takes precedence. When off, your first message is used as the name."),
+    description: t("After the first answer in a new conversation, Claude creates a short name for it. This happens once per conversation and uses a small amount of the account's usage."),
+    details: [t('A name you set yourself always takes precedence. When off, your first message is used as the name.')],
     category: t('Chat'), liveApply: true,
   },
   'chat.showHookCards': {
