@@ -130,13 +130,13 @@ function turns(db, n) {
 /** the program's own word that a turn is over: only there may a place stand */
 const endsTurn = (rec) => rec.kind === 'prompt_end' && rec.replay !== true;
 const MORE = 16;   // so many cut cards are read again in one making, one after the other; past them they are laid as they are kept
-/** ONE MAKING. `open(file)` → its database · `dir`, `stem`, `made`: the record in force (0: none), `above`: a number that no record of this folder is past · `where`: whose lines (record-source.js) · `newReader`, `mark`: who reads them, and which of its versions; `all`: each card whole; `artifactsOf`: what its lines say was made → { made, how: 'whole' | 'on' | 'none', cards, changed } | { no: why there is none }.
+/** ONE MAKING. `open(file)` → its database · `dir`, `stem`, `made`: the record in force (0: none), `above`: a number that no record of this folder is past · `where`: whose lines (record-source.js) · `newReader`, `mark`: who reads them, and which of its versions; `all`: each card whole; `artifactsOf`: what its lines say was made → { made, how: 'whole' | 'on' | 'none', cards, changed } | { no: why there is none, unheard: nobody here has a line of it }.
  *  Where `made` is another number than before, that file is whole and closed, and the one before stands untouched */
 async function make({ open, dir, stem, made = 0, above = 0, where, newReader, mark, all = false, artifactsOf = null }) {
   const fileOf = (n) => path.join(dir, FORM.fileOf(stem, n)); let db = null, was = null, stops = [];
   if (made) try { db = open(fileOf(made)); was = metaOf(db); if (was.form !== FORM.FORM || was.mark !== mark || !was.runs) was = null; else stops = stopsOf(db); } catch { was = null; }   // (another form, or no database any more: it is made anew beside it)
   try {
-    const S = await SOURCE.read(where, { made: was && was.runs, stops, upto: was && was.upto }); if (S.no) return { no: S.no, made }; const raw = SOURCE.isRaw(S.key);
+    const S = await SOURCE.read(where, { made: was && was.runs, stops, upto: was && was.upto }); if (S.no) return { no: S.no, ...(S.unheard ? { unheard: true } : {}), made }; const raw = SOURCE.isRaw(S.key);
     const same = !!was && JSON.stringify(was.runs) === JSON.stringify(S.as || S.key); if (same && S.as && JSON.stringify(S.as) !== JSON.stringify(S.key)) setMeta(db, 'runs', S.key); if (same && (S.same || (S.from && !S.records.length))) return { made, how: 'none', cards: was.cards, changed: 0, raw };
     let next = made;
     if (!same) {

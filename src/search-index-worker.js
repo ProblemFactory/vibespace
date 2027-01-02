@@ -89,7 +89,8 @@ const ADDED_COLUMNS = [['grp', 'TEXT'], ['who', 'TEXT']]; // who (B-19bd): a mig
 // msg.took (主开发 r16533): the moment of the row this RECORD's row is the record of (healSent). It is no part of the schema's number, nor of any ledger of migrations: the index is a file that can be made again, no row is
 // read again or reshaped for it, and every open looks (one that fails turns the search off by name till the next start). Another release of this number reads and writes the table as ever, for each names its columns
 // …and msg.alone: this row's card can have no record (VibeSpace's own notice, a message parked for the next turn: `ownNotice`), so none takes it
-const withHealFacts = () => { const have = new Set(db.prepare('PRAGMA table_info(msg)').all().map((c) => c.name)); const owed = ['took', 'alone'].filter((c) => !have.has(c)); if (owed.length) tx(() => { for (const c of owed) db.exec(`ALTER TABLE msg ADD COLUMN ${c} INTEGER`); }); };
+// …and msg.struck (row B-333c): its conversation was rewound past this message; it stands there, struck. An index that did not have it reads each file once more (size -1: none has it), its rows staying, for no other word says which those are
+const withHealFacts = () => { const have = new Set(db.prepare('PRAGMA table_info(msg)').all().map((c) => c.name)); const owed = ['took', 'alone', 'struck'].filter((c) => !have.has(c)); if (owed.length) tx(() => { for (const c of owed) db.exec(`ALTER TABLE msg ADD COLUMN ${c} INTEGER`); if (owed.includes('struck')) db.exec("UPDATE cursor SET size = -1 WHERE state IN ('done', 'part')"); }); };
 const KNOWN_TABLES = ['msg', 'msg_fts', 'art', 'art_fts', 'cursor', 'meta'];
 function migrate() {
   const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name));
@@ -166,6 +167,7 @@ function open() {
     hasMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // row B-07ae: the table's own key answers it, no words read
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
+    strike: db.prepare('UPDATE msg SET struck = ? WHERE sid = ? AND host = ? AND mid = ? AND struck IS NOT ?'),   // row B-333c: rewound, or no more
     rename: db.prepare('UPDATE msg SET mid = ?, ts = ? WHERE id = ?'),   // row B-333c: the same message under its other name
     byHash: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= 'h:' AND mid < 'h;'"),
     byNumber: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid GLOB '????????.[0-9]*'"),
@@ -366,9 +368,10 @@ function insertMessages(sid, host, backend, msgs, named = null) {
     if (partial) insertedWhilePartial++;
     const bare = M.bareMid(mid), ts = Number(m.ts) || 0, sum = bare ? sumOf(body) : '';
     if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, sum);
-    const numbered = NUMBERED.test(mid);
-    if ((numbered || mid.startsWith('h:')) && !S.hasMsg.get(sid, host || '', mid) && takesName(other[numbered] || (other[numbered] = otherNames(sid, host || '', backend, numbered)), mid, ts, m.role, whoOf(m), body)) { listed = listed || !numbered; continue; }
+    const numbered = NUMBERED.test(mid), struck = m.rewound || m.struck ? 1 : null;
+    if ((numbered || mid.startsWith('h:')) && !S.hasMsg.get(sid, host || '', mid) && takesName(other[numbered] || (other[numbered] = otherNames(sid, host || '', backend, numbered)), mid, ts, m.role, whoOf(m), body)) { listed = listed || !numbered; S.strike.run(struck, sid, host || '', mid, struck); continue; }
     const r = S.insMsg.run(sid, host || '', backend || null, mid, Number(m.ts) || 0, m.role, body, grp, whoOf(m));
+    if (struck || !r.changes) S.strike.run(struck, sid, host || '', mid, struck);
     if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, sum }); }
     if (m.alone === true) S.setAlone.run(sid, host || '', mid);   // also on the row that stood already: an older hub wrote it without the word
   }
@@ -609,7 +612,7 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   const kept = S.cursor.get(file), cur = kept && kept.state === 'part' && require('./discovery-facts').ZSTD_SUPPORTED ? null : kept;   // 'part': all of it was read that a Node with no unpacker can read; on one that has it the conversation is read as if for the first time
   const mtime = Math.floor(st.mtimeMs);
   const reread = !!cur && cur.state === 'migrated'; // B-b291 cure r2: written by the release before the schema step — read again, its rows replaced
-  if (cur && !reread && cur.size === st.size && cur.mtime === mtime) return { skipped: cur.state === 'trying' || cur.state === 'failed' ? 'failed-before' : 'same', file };
+  if (cur && !reread && cur.size === st.size && cur.mtime === mtime) return { skipped: cur.state === 'trying' || cur.state === 'failed' ? 'failed-before' : cur.state === 'too-large' || cur.state === 'serve-backed' ? cur.state : 'same', file };
   if (live && cur && (cur.state === 'done' || cur.state === 'part')) return { skipped: 'live', file }; // a live conversation's new cards arrive through appendMessages
   if (cur && cur.state === 'trying') { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'failed'); return { skipped: 'failed-before', file }; }
   if (st.size > maxBytes) { S.putCursor.run(file, sid, host, st.size, mtime, 0, 'too-large'); return { skipped: 'too-large', file }; }
@@ -728,11 +731,13 @@ function search({ q = '', scope = 'all', limit = 50, offset = 0 } = {}) {
   }
   groups.sort((x, y) => (x.best - y.best) || (y.ts - x.ts));
   out.total = groups.reduce((n, g) => n + g.n, 0);
-  const msgHits = db.prepare('SELECT m.sid, m.host, m.backend, m.mid, m.ts, m.role, m.body, m.who, bm25(msg_fts) AS score FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid WHERE msg_fts MATCH ? AND m.sid = ? AND m.host = ? ORDER BY score, m.ts DESC LIMIT ?');
+  // the hits of ALL the chosen conversations by one walk over the word's matches (asked one conversation after the other each of them walked all: a word that stands everywhere took seconds)
+  const picked = groups.slice(off, off + lim), chats = picked.filter((g) => g.kind === 'message'), hitsOf = new Map();
+  if (chats.length) for (const r of db.prepare(`SELECT m.sid, m.host, m.backend, m.mid, m.ts, m.role, m.body, m.who, m.struck FROM (SELECT id, k FROM (SELECT id, sid, host, ROW_NUMBER() OVER (PARTITION BY sid, host ORDER BY score, ts DESC) AS k FROM (SELECT m.id AS id, m.sid AS sid, m.host AS host, m.ts AS ts, bm25(msg_fts) AS score FROM msg_fts JOIN msg m ON m.id = msg_fts.rowid WHERE msg_fts MATCH ? LIMIT ${SCORED})) WHERE k <= ${PER} AND (sid, host) IN (VALUES ${chats.map(() => '(?, ?)').join(', ')})) x JOIN msg m ON m.id = x.id ORDER BY x.k`).iterate(match, ...chats.flatMap((g) => [g.sid, g.host]))) { const k = `${r.host}|${r.sid}`; if (!hitsOf.has(k)) hitsOf.set(k, []); hitsOf.get(k).push(r); }
   const artHits = db.prepare("SELECT a.sessionId, a.host, a.path, a.mtime, a.kind, a.body, bm25(art_fts) AS score FROM art_fts JOIN art a ON a.id = art_fts.rowid WHERE art_fts MATCH ? AND COALESCE(a.sessionId, '') = ? AND a.host = ? ORDER BY score, a.mtime DESC LIMIT ?");
-  for (const g of groups.slice(off, off + lim)) {
+  for (const g of picked) {
     out.groups.push({ kind: g.kind, sid: g.sid || null, host: g.host, count: g.n });
-    if (g.kind === 'message') for (const r of msgHits.iterate(match, g.sid, g.host, PER)) out.hits.push({ kind: 'message', sid: r.sid, host: r.host, backend: r.backend, uuid: r.mid, ts: r.ts, role: r.role, ...(r.role === 'user' && r.who ? { other: r.who } : {}), snippet: M.snippetOf(r.body, terms) }); // other (B-19bd): nobody typed it — whose words it is
+    if (g.kind === 'message') for (const r of hitsOf.get(`${g.host}|${g.sid}`) || []) out.hits.push({ kind: 'message', sid: r.sid, host: r.host, backend: r.backend, uuid: r.mid, ts: r.ts, role: r.role, ...(r.role === 'user' && r.who ? { other: r.who } : {}), ...(r.struck ? { struck: true } : {}), snippet: M.snippetOf(r.body, terms) }); // other (B-19bd): nobody typed it — whose words it is
     else for (const r of artHits.iterate(match, g.sid, g.host, PER)) out.hits.push({ kind: 'artifact', sessionId: r.sessionId, host: r.host, path: r.path, mtime: r.mtime, fileKind: r.kind, snippet: M.snippetOf(r.body, terms) });
   }
   return { ...out, took: Date.now() - t0 };

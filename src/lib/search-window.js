@@ -21,6 +21,13 @@ import { nameOfConv } from '../session-name.js';   // what a conversation is cal
 // (src/assistant-note.js personRow, the minimap list's and the chat renderer's ONE answer) as the hit's `other`
 const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other, t) : t('You')) : t('Agent'));
 
+// row B-333c: WHAT WAS NOT SEARCHED, and why (the index's owner says which: src/server/search-index.js whyNot). One line at the window's foot; a press lists them by their why, and a conversation opens from there as from a hit
+const WHY = {
+  'too-large': () => t('Too large to index'), unreadable: () => t('File cannot be read'), storage: () => t('Storage not responding'), device: () => t('On another device, not copied here'), program: (u) => t('Stored only in {program}', { program: u.program || u.backend }),
+};
+/** the foot's words: how many a first walk has left, or how many were not searched; '' = neither */
+export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.unread ? (ix.unread === 1 ? t('1 conversation not searched') : t('{n} conversations not searched', { n: num(ix.unread) })) : '');
+
 const SCOPES = [['all', 'All'], ['chats', 'Conversations'], ['artifacts', 'Files']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const fmtTime = (ts) => (ts ? when(Number(ts)) : '');
@@ -108,21 +115,35 @@ export function openSearchWindow(app, opts = {}) {
   const chips = el('div', 'search-chips');
   const status = el('div', 'search-status');
   const list = el('div', 'search-list'); list.setAttribute('role', 'listbox');
-  root.append(box, chips, status, list);
+  const foot = el('div', 'search-foot');
+  root.append(box, chips, status, list, foot);
   winInfo.content.appendChild(root);
-  let ac = null, timer = null, poll = null, rerun = null, rows = [], sel = -1, painted = '', lost = false;
+  let ac = null, timer = null, poll = null, rerun = null, rows = [], sel = -1, painted = '', lost = false, listing = false;
 
   const paintChips = () => { chips.textContent = ''; for (const [k, label] of SCOPES) { const c = el('button', 'search-chip' + (k === scope ? ' on' : ''), t(label)); c.onclick = () => { scope = k; paintChips(); run(); }; chips.append(c); } };
   const select = (i) => { sel = Math.max(-1, Math.min(rows.length - 1, i)); rows.forEach((r, j) => r.classList.toggle('active', j === sel)); if (sel >= 0) rows[sel].scrollIntoView({ block: 'nearest' }); };
   const activate = (hit, { pressed = false } = {}) => { if (hit.kind === 'artifact') app.openFile(hit.path, hit.path.split('/').pop(), { host: hit.host || '', attended: pressed }); else openMessageHit(app, hit).catch(() => { }); };   // B-23e5 (a): `pressed` — its row, Enter
 
+  /** the foot, patched in place: words while the index reads, a button once it is known which were not searched */
+  function paintFoot(ix) {
+    const said = listing ? t('Back') : footText(ix), press = listing || !!(ix && !ix.left && ix.unread), was = foot.firstChild;
+    if (!said) { foot.textContent = ''; return; } if (was && was.textContent === said && (was.tagName === 'BUTTON') === press) return;
+    const x = el(press ? 'button' : 'span', press ? 'search-unread' : null, said); if (press) x.onclick = () => (listing ? run() : listUnread()); foot.replaceChildren(x);
+  }
+  async function listUnread() {
+    const st = await fetchJson('/api/search/status').catch(() => null), its = (st && st.unreadList) || []; if (!root.isConnected) return; if (!its.length) { run(); return; }
+    clearTimeout(poll); clearTimeout(rerun); ac?.abort(); listing = true; painted = ''; lost = false; sel = -1; status.textContent = footText(st); const by = new Map();
+    for (const u of its) { const k = u.why === 'program' ? `program ${u.backend}` : u.why; if (!by.has(k)) by.set(k, []); by.get(k).push(u); }
+    list.replaceChildren(...[...by.values()].map((l) => { const g = el('div', 'search-group'), head = el('div', 'search-group-head'); head.append(el('span', 'search-group-name', (WHY[l[0].why] || WHY.unreadable)(l[0]))); g.append(head, ...l.map((u) => { const r = el('div', 'search-hit'); r.setAttribute('role', 'option'); r._hit = { kind: 'message', ...u }; r.append(el('span', 'search-snippet', labelOf(app, sessionFor(app, u.sid, u.host), u))); r.title = u.cwd || ''; r.onclick = () => activate(r._hit, { pressed: true }); return r; })); return g; }));
+    if (st.unread > its.length) list.append(el('div', 'search-status', t('+{n} more', { n: num(st.unread - its.length) }))); rows = [...list.querySelectorAll('.search-hit')]; paintFoot(st);
+  }
   async function idleState() {
     clearTimeout(poll);
     const st = await fetchJson('/api/search/status').catch(() => null);
-    if (!root.isConnected || box.value.trim()) return;
-    const said = indexStateText(st);
+    if (!root.isConnected || box.value.trim() || listing) return;
+    paintFoot(st); const said = indexStateText(st);
     if (status.textContent !== said) status.textContent = said; // patched in place: the line changes only when its words do
-    if (indexPending(st)) poll = setTimeout(idleState, 1000);
+    if (indexPending(st) || (st && st.left)) poll = setTimeout(idleState, 1000);
   }
   const hitKey = (h) => (h.host || '') + '|' + (h.kind === 'artifact' ? 'a|' + h.path : 'm|' + h.sid + '|' + (h.uuid || ''));
   function paint(r, q = '') {
@@ -137,8 +158,8 @@ export function openSearchWindow(app, opts = {}) {
     rows = []; sel = -1;
     const groups = new Map(), drawn = [];
     for (const h of r.hits || []) { const k = (h.host || '') + '|' + (h.kind === 'artifact' ? h.sessionId : h.sid); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(h); }
-    status.textContent = searchStatusText(r);
-    clearTimeout(rerun); if (indexBuilding(r.index)) rerun = setTimeout(() => { if (box.value.trim()) run(); }, 3000); // the answer is asked again while the index builds (the cure's reader R3)
+    status.textContent = searchStatusText(r); paintFoot(indexBuilding(r.index) ? null : r.index);   // (while none was built the line above says so)
+    clearTimeout(rerun); if (indexBuilding(r.index) || (r.index && r.index.left)) rerun = setTimeout(() => { if (box.value.trim()) run(); }, 3000); // the answer is asked again while the index builds (the cure's reader R3)
     for (const [gkey, hits] of groups) {
       const first = hits[0];
       const s = first.kind === 'message' ? sessionFor(app, first.sid, first.host) : null;
@@ -153,7 +174,7 @@ export function openSearchWindow(app, opts = {}) {
         const row = oldRows.get(k) || el('div', 'search-hit'); row._key = k; row.setAttribute('role', 'option'); row.classList.remove('active');
         const meta = el('span', 'search-hit-meta', h.kind === 'artifact' ? h.path.split('/').pop() : `${fmtTime(h.ts)} · ${hitWho(h)}`);
         if (h.kind === 'artifact') meta.title = h.path;
-        row.replaceChildren(meta, snippetNode(h.snippet || {}));
+        row.replaceChildren(meta, ...(h.struck ? [el('span', 'search-hit-struck', t('rewound'))] : []), snippetNode(h.snippet || {}));   // (the word that its card has in the chat)
         row.onclick = () => { lost = false; activate(row._hit, { pressed: true }); };
         row._hit = h;
         return row;
@@ -174,7 +195,7 @@ export function openSearchWindow(app, opts = {}) {
   async function run() {
     const v = box.value.trim();
     winInfo._openSpec && (winInfo._openSpec.scope = scope);
-    if (ac) ac.abort();
+    if (ac) ac.abort(); listing = false;
     if (!v) { list.textContent = ''; rows = []; painted = ''; idleState(); return; }
     ac = new AbortController();
     const my = ac;

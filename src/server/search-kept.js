@@ -10,9 +10,9 @@
  */
 const REC = require('./conversation-record.js');
 
-/** `c`: { sid, backend, cwd, name, host }; `why`: what the index said of its file → { w, made, page(from) } | { no: a word: it is asked for again } | null: nobody here has anything of it */
+/** `c`: { sid, backend, cwd, name, host }; `why`: what the index said of its file → { w, made, page(from) } | { no: a word: it is asked for again } 'none': VibeSpace has no line of it | null: there is nothing to read */
 async function keptOf(c, why = '') {
-  const R = REC.installed(); if (!R || !c || c.host || !c.sid) return null; const of = (w, m) => ({ w, made: m.made, page: (from = 0) => R.tell(w, m.made, 'said', { from }) }), says = (m, w) => (m.made && !m.no ? of(w, m) : ['nothing-said', 'none', 'deleted'].includes(m.no) ? null : { no: m.no || 'failed' });
+  const R = REC.installed(); if (!R || !c || c.host || !c.sid) return null; const of = (w, m) => ({ w, made: m.made, page: (from = 0) => R.tell(w, m.made, 'said', { from }) }), says = (m, w) => (m.made && !m.no ? of(w, m) : m.unheard ? { no: 'none' } : ['nothing-said', 'deleted'].includes(m.no) ? null : { no: m.no || 'failed' });
   if (REC.keepsOf(c.backend)) { const w = { program: c.backend, conv: c.sid }; return says(await R.make(w, { front: false }), w); }
   const w = REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd || '', name: c.name || '' }); if (!w) return null;
   if (why !== 'no-transcript') return says(await R.make(w, { front: false }), w);   // (its file stands, and the index could not read it)

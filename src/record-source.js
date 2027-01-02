@@ -114,7 +114,7 @@ function wayOn(made, runs, stops, fill = []) {
 const FILLS = { agy: () => require('./agy-record-source.js') };
 /** WHAT IS TO BE LAID → { from: a stop | null, records, key, upto: how far its last run reaches, same?: nothing new stands anywhere, no? }. `made`, `stops`: as above; `upto`: as the last making had it */
 async function read(where, { made = null, stops = [], upto = null } = {}) {
-  const { runs, no, cwd } = await runsNow(where); if (no || (!runs.length && !where.fill)) return { no: no || 'nothing-said', key: [], from: null, records: [] };
+  const { runs, no, cwd } = await runsNow(where); if (no || (!runs.length && !where.fill)) return { no: no || 'nothing-said', ...(no ? {} : { unheard: true }), key: [], from: null, records: [] };
   const last = runs[runs.length - 1] || { lines: 0 }, till = last.to || last.lines, F = where.fill ? FILLS[where.fill.by]() : null, of = { conv: where.conv, ...where.fill, live: !!last.files, bare: new Set(runs.filter((r) => !numbered(r)).map((r) => nameFor(r.run))) }, base = keyOf(runs), none = (why) => ({ no: why, key: [], from: null, records: [] });
   const stood = F && made && JSON.stringify(made.slice(0, -1)) === JSON.stringify(base) ? made[made.length - 1] : null, goes = stood ? await F.goesOn(stood, of) : false; if (goes && goes.no) return none(goes.no);
   const fill = F ? [goes ? stood : null] : [], as = [...base, ...fill], key = typeof goes === 'string' ? [...base, goes] : as, from = wayOn(made, runs, stops, fill);   // (`as`: the key of the record that stands, where nothing but its mark moves)
@@ -125,7 +125,7 @@ async function read(where, { made = null, stops = [], upto = null } = {}) {
   }
   const all = []; for (const r of runs) all.push(...await linesOf(r));
   const its = OWN.chain(named(OWN.holed(all))), whole = { key, cwd, upto: last.to ? reach(all, last, 0) : till, from: null, records: its }; if (!F) return whole;
-  const r = await F.fill(its, { ...of, was: stood }); return r.no || (!runs.length && !r.filled) ? none(r.no || 'nothing-said') : { ...whole, key: [...base, r.mark], records: r.records, lost: r.lost || 0 };   // (none of our lines, and a transcript: it was never said here, and its record is made of that alone)
+  const r = await F.fill(its, { ...of, was: stood }); return r.no || (!runs.length && !r.filled) ? { ...none(r.no || 'nothing-said'), ...(r.no ? {} : { unheard: true }) } : { ...whole, key: [...base, r.mark], records: r.records, lost: r.lost || 0 };   // (none of our lines, and a transcript: it was never said here, and its record is made of that alone)
 }
 /** THE LINES OF ONE CALL AGAIN, up to a place, for a card whose row is cut: as they were said, or, where that is all there is, as they were said again */
 async function ofCall(where, id, { before = null } = {}) {

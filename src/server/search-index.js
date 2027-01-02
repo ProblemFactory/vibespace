@@ -31,6 +31,7 @@ const { Worker } = require('worker_threads');
 const { trackWorker } = require('../worker-memory.js');
 const { exitWithout } = require('./exit-hook.js'); // THE re-raise past a join bound (lane usage-fold-worker-exit-hook)
 const M = require('../search-model.js');
+const { takenBack } = require('../card-search-text.js'); // PURE: a card that its program took out of the list
 const AN = require('../assistant-note.js'); // PURE (B-19bd): the person-row verdict a live row carries into the index
 
 const REASON = Object.freeze({ OFF: 'not-started', STARTING: 'starting', NO_SQLITE: 'no-node-sqlite', LOCKED: 'locked-by-another-server', WRITE_FAILED: 'write-failed',
@@ -205,7 +206,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const presentFileOf = (c) => { try { const st = require('../harnesses').get(c.backend).store; return st && typeof st.presentFile === 'function' ? st.presentFile(c.sid) : null; } catch { return null; } };
   const whoWrote = (m) => { const v = AN.personRow(m); return v.person ? null : v.why; };
   /** THE ONE BUILDER of a card's row (the walk's and the re-key fallback's, 主开发 r11151 T7) */
-  const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}), ...(m.ownNotice === true ? { alone: true } : {}) });   // alone: no record of the file is this card's (src/notice-ring.js, its first law)
+  const rowOf = (m, body) => ({ mid: m.id, ts: m.ts, role: m.role, content: [{ type: 'text', text: body }], ...(m.peerGroup ? { peerGroup: { id: m.peerGroup.id } } : m.originKind === 'peer-message' ? { peerCard: true } : {}), ...(m.role === 'user' ? { who: whoWrote(m) } : {}), ...(m.ownNotice === true ? { alone: true } : {}), ...(m.rewound ? { struck: true } : {}) });   // alone: no record of the file is this card's (src/notice-ring.js, its first law)
   /** a card id's record part (`<prefix>:<record part>`), as the index keeps it */
   const nameOf = (id) => { const s = String(id || ''), i = s.indexOf(':'); return i < 0 ? '' : s.slice(i + 1); };
   /** row B-8685: the hash ids a live conversation's cards still hold (a typed message the CLI has not written yet), and, each with its moment, the names of its cards of no record that say what was said to the agent (主开发 r16354) — never healed away. The list's last 4096 of both kinds TOGETHER: one before them is taken for a card that stands no more (r16533) */
@@ -590,6 +591,17 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     }
     return { no: 'moved' };
   }
+  // WHAT IS SEARCHED BY NOTHING, AND WHY (row B-333c): as the last walk that ended left it, in the order of the list. Nobody is told of one while the first walk since the hub began is still at it: what it has not come to is not read YET (`left`)
+  const UNREAD_SAID = 500; let unread = null, left = null;
+  /** …what the worker said of a conversation (`r`) and what came of its record (`k`) → a word for the window, or null: it is searched, it had nothing to say, or the next walk asks again */
+  function whyNot(c, r, k) {
+    if (!r || r.parsed || (k && k.read) || !['too-large', ...KEPT_FOR].includes(r.skipped)) return null;
+    if (c.host) return r.skipped === 'no-transcript' ? 'device' : r.skipped === 'too-large' ? 'too-large' : 'unreadable';
+    const no = k && k.no; if (r.skipped === 'too-large' || no === 'too-large') return 'too-large'; if (no === 'storage') return 'storage'; if (['over', 'moved', 'owed', 'rests', 'stopped', 'dropped'].includes(no)) return null;
+    if (no === 'none') return require('./conversation-record.js').keepsOf(c.backend) ? 'program' : null;   // (it was made in the program itself, and VibeSpace never opened it)
+    if (!no && r.skipped !== 'failed-before' && r.skipped !== 'cannot-unpack') return null;   // (neither its program nor VibeSpace has a word of it: there is nothing to search)
+    return 'unreadable';
+  }
   async function backfill({ reason: why = 'tick' } = {}) {
     if (walking) return walking;
     walking = (async () => {
@@ -600,11 +612,12 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // B-8ab4 F2's one line (主开发 r12547): the live conversations are read AT EACH conversation, never once at the walk's start — a
       // conversation resumed during a long walk is live when its step comes (its typed rows kept, its cursor not walked as a stopped one's)
       const liveNow = (key) => { try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid && (s.host || '') + '|' + sid === key) return s; } } catch { } return null; };
-      progress.total = list.length;
+      progress.total = list.length; const not = new Map(); if (!unread) left = list.length;
       for (const c of list) {
         if (st === 'closed' || st === 'disabled' || gen !== buildGen) break;   // cure 3: a walk a Rebuild overtook stops (the fresh walk reads everything again)
         const key = (c.host || '') + '|' + c.sid;
         names.set(key, { name: c.name || null, backend: c.backend, cwd: c.cwd || '' });
+        let r = null, k = null;
         try {
           // B-8ab4 F2: a live conversation whose refused cards were KEPT for the backfill (oweLive) is read as not live, once — its transcript
           // whole — and its typed rows kept as a live one's. 主开发 r12758 THE LAW: A PARSED READ TAKES THE MARK ONLY IF IT IS THE READ THE MARK
@@ -614,16 +627,17 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
           // stopped transcript)
           const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
           const present = c.host ? null : presentFileOf(c);
-          const r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', ...(present ? { present } : {}), live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
+          r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', ...(present ? { present } : {}), live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
           if (r && r.parsed) {
             const lsNow = liveNow(key);
             if (owed) { const kept = owedBackfill.get(key); try { if (kept && lsNow) handBack(lsNow, kept); owedBackfill.delete(key); } catch { } }   // r12725 t1 + r12758 (c)
             else if (!ls && !lsNow) owedBackfill.delete(key);
           }
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
-          else if (r && KEPT_FOR.has(r.skipped) && !ls) { const k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key)); if (k && k.read) owedBackfill.delete(key); }
-        } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
-        progress.done++;
+          else if (r && KEPT_FOR.has(r.skipped) && !ls) { k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key)); if (k && k.read) owedBackfill.delete(key); }
+        } catch (e) { counts.failed++; r = { skipped: 'failed-before' }; k = null; if (e.reason === REASON.EXITED) { await sleep(1000); } }
+        { const w = liveNow(key) ? null : whyNot(c, r, k); if (w) not.set(key, { sid: c.sid, host: c.host || '', backend: c.backend, name: c.name || null, cwd: c.cwd || '', why: w, ...(w === 'program' ? { program: require('../harnesses').get(c.backend).label || c.backend } : {}) }); }
+        progress.done++; if (left !== null) left = list.length - progress.done;
         // idle pacing: yield every conversation, back off while the loop lags
         for (let i = 0; i < 20 && (await lagMs()) > 50; i++) await sleep(250);
       }
@@ -643,6 +657,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       try { await call('sweepArtifacts', {}); } catch { }
       if (gen === buildGen && st !== 'closed' && st !== 'disabled') { // cure 2: a walk a Rebuild overtook, or one broken off, built nothing
         try { await call('noteBuild', { at: now() }); } catch { }
+        unread = not; left = null;
         lastBuildAt = now(); // a walk that ended says so even when a closing call failed — an open window stops asking
       }
       Object.assign(progress, { running: false, finishedAt: now(), ms: now() - t0 });
@@ -659,16 +674,24 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   }
 
   // ── READS ──
+  /** of a conversation that a window runs its own list says what stands rewound now: the index learns of it once the file, or the record, is read again. One that its program took out of the list has no card to go to, and is no hit */
+  function asItStands(r) {
+    const lists = new Map(); for (const s of activeSessions().values()) { const sid = sidOf(s), mm = s && s._normalizer; if (sid && mm && mm.messageIndex instanceof Map) lists.set((s.host || '') + '|' + sid, mm); } if (!lists.size) return;
+    const gone = new Map(); r.hits = r.hits.filter((h) => { const k = (h.host || '') + '|' + h.sid, mm = h.kind === 'message' ? lists.get(k) : null, card = mm && mm.messageIndex.get(`${mm.sessionId}:${h.uuid}`); if (!card || typeof card !== 'object') return true; if (takenBack(card)) { gone.set(k, (gone.get(k) || 0) + 1); return false; } if (card.rewound) h.struck = true; else delete h.struck; return true; });
+    for (const g of r.groups || []) if (g.kind === 'message') g.count = Math.max(0, g.count - (gone.get((g.host || '') + '|' + g.sid) || 0)); r.total = Math.max(0, r.total - [...gone.values()].reduce((a, b) => a + b, 0));
+  }
+  const notSearched = () => ({ ...(left ? { left } : {}), ...(unread && unread.size ? { unread: unread.size } : {}) });
   async function search({ q, scope = 'all', limit = 20, offset = 0 } = {}) {
     const sc = ['all', 'chats', 'artifacts'].includes(scope) ? scope : 'all';
     if (!worker) start();
     if (clearedReady) { let t; await Promise.race([clearedReady, new Promise((r) => { t = setTimeout(r, CLEARED_WAIT_MS); t.unref?.(); })]); clearTimeout(t); } // B-b291: no answer before the worker holds the whole cleared set
     const r = await call('search', { q: String(q || '').slice(0, 500), scope: sc, limit, offset }, { timeoutMs: searchWaitMs });
     for (const h of r.hits) { const n = names.get((h.host || '') + '|' + (h.kind === 'artifact' ? h.sessionId : h.sid)); h.name = (n && n.name) || null; if (h.kind === 'message' && n) h.cwd = n.cwd; }
+    asItStands(r);
     return r;
   }
   async function status() {
-    const base = { state: st, reason, code, dir, backfill: { ...progress }, live: { ...counts } };
+    const base = { state: st, reason, code, dir, backfill: { ...progress }, live: { ...counts }, ...notSearched(), ...(unread && unread.size ? { unreadList: [...unread.values()].slice(0, UNREAD_SAID) } : {}) };
     if (st !== 'ready' && st !== 'starting' && worker == null && st !== 'off') return base;
     try { return { ...base, index: await call('status', {}, { timeoutMs: 15000 }), state: st }; } catch { return base; }
   }
@@ -677,14 +700,14 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     try {
       await call('drop', {});
       lastBuildAt = null; // the window says «Indexing…» until this walk ends
-      names.clear();
+      names.clear(); unread = null; left = null;
     } finally { Promise.resolve(walking).catch(() => { }).then(() => backfill({ reason: 'rebuild' })).catch(() => { }); } // a fresh walk after the one in flight (even when the drop failed: the overtaken walk built nothing)
     return { ok: true, rebuilding: true };
   }
   async function forget({ sid, host = '' } = {}) { return call('clearConversation', { sid, host }); }
   /** row B-333c (主开发 r19514): THE CONVERSATIONS ARE DELETED (`ids`): their messages on every machine and the texts of the files they made → { removed }. An index that is off (its file could not be opened, a rebuild runs) holds them still: it throws, and
    *  its caller asks again. `names` is what the list was called by */
-  async function forgetConversations(ids, { spans = [] } = {}) { for (const k of [...names.keys()]) if (ids.includes(k.slice(k.indexOf('|') + 1))) names.delete(k); return call('forgetConversations', { ids, spans }, { timeoutMs: 120000 }); }
+  async function forgetConversations(ids, { spans = [] } = {}) { for (const m of [names, unread || new Map()]) for (const k of [...m.keys()]) if (ids.includes(k.slice(k.indexOf('|') + 1))) m.delete(k); return call('forgetConversations', { ids, spans }, { timeoutMs: 120000 }); }
 
   function closeSync(boundMs = closeBoundMs) {
     if (!worker) return 'none';
@@ -704,7 +727,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     return r;
   }
 
-  const api = { start, schedule, backfill, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, forgetConversations, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress } }), get dir() { return dir; } };
+  const api = { start, schedule, backfill, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, search, status, rebuild, forget, forgetConversations, close, call, stats: () => ({ state: st, reason, code, dir, ready, lastBuild: lastBuildAt, clearedPartial: clearedPartial || partialGroups.size > 0, liveWalks: walks.size, ...counts, backfill: { ...progress }, ...notSearched() }), get dir() { return dir; } };
   return api;
 }
 
@@ -720,7 +743,7 @@ function mount(app, ix) {
       const q = String(req.query.q || '');
       const r = await ix.search({ q, scope: req.query.scope, limit: Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20)), offset: Math.max(0, parseInt(req.query.offset, 10) || 0) });
       const s = ix.stats();
-      res.json({ hits: r.hits, groups: r.groups, total: r.total, took: Date.now() - t0, empty: r.empty || null, index: { state: s.state, backfill: s.backfill, lastBuild: s.lastBuild || null, ...(s.clearedPartial ? { clearedPartial: true } : {}) } }); // lastBuild (B-b291 cure): a window says «Indexing…» until one build has finished
+      res.json({ hits: r.hits, groups: r.groups, total: r.total, took: Date.now() - t0, empty: r.empty || null, index: { state: s.state, backfill: s.backfill, lastBuild: s.lastBuild || null, ...(s.clearedPartial ? { clearedPartial: true } : {}), ...(s.left ? { left: s.left } : {}), ...(s.unread ? { unread: s.unread } : {}) } }); // lastBuild (B-b291 cure): a window says «Indexing…» until one build has finished
     } catch (e) { res.status(e.status || 500).json({ error: e.message, reason: e.reason || null, hits: [], total: 0 }); }
   });
   app.get('/api/search/status', async (req, res) => {

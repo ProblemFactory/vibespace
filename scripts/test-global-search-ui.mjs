@@ -19,6 +19,8 @@
 //      on it opens the window with the query
 //   ⑨ Ctrl+Shift+F opens the window from a chat composer (the composer keeps its text); inside a terminal the terminal
 //      owns its keys (the core rule): no window, no double action
+//   ⑩ a message that its conversation was rewound past says so in its row, and the press lands on the struck card; the window's foot says how many conversations are still being read, then how many were not searched: a press lists them by
+//      their why, one opens its conversation, and Back brings the results again (row B-333c)
 //   ⑧ zh and ja words in the window; a 390 px phone page: the list fills, the chips wrap, nothing clipped (rect census)
 // SKIPs with evidence without chrome / dtach. Free ports, scratch dirs only; no real vendor CLI is ever run.
 import fs from 'node:fs';
@@ -28,6 +30,7 @@ import { createRequire } from 'node:module';
 import { scratch, scratchHome, freePort, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { standInsOnly, pathWithout } from './lib/standin-reach.mjs';
+import { claudeTalk, CONV } from './lib/claude-talk.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
@@ -81,6 +84,9 @@ else await (async () => {
   }
   const proj = path.join(fakeHome, '.claude/projects/-w-proj'); fs.mkdirSync(proj, { recursive: true });
   fs.writeFileSync(path.join(proj, SID + '.jsonl'), fs.readFileSync(path.join(FIX, `claude-${SID}.jsonl`), 'utf-8').trimEnd() + '\n' + pad.join('\n') + '\n');
+  // …and one that was rewound (row B-333c): the first message of it that stands struck
+  const SB = 'c1a0de00-0000-4000-8000-0000000b0001', back = claudeTalk(4, 30).map((r) => JSON.parse(JSON.stringify(r).replaceAll(CONV, SB))); fs.writeFileSync(path.join(proj, SB + '.jsonl'), back.map((r) => JSON.stringify(r) + '\n').join(''));
+  const struck = (() => { const mm = require(path.join(repo, 'src/normalizers.js')).createMessageManager('claude', 'x', { threadId: SB }); mm.convertHistory(back.map((r) => structuredClone(r))); const of = (m) => (m.content.find((b) => b.type === 'text') || {}).text || '', said = mm.messages.map(of); return mm.messages.filter((m) => m.role === 'assistant' && m.rewound && m.rewound !== 'superseded').map(of).map((x) => x.split(' ').slice(0, 2).join(' ')).find((x) => /\d+\.\d+/.test(x) && said.filter((y) => y.startsWith(x + ' ') || y === x).length === 1) || ''; })();
   const cdir = path.join(fakeHome, '.codex/sessions/2026/10/05'); fs.mkdirSync(cdir, { recursive: true });
   fs.copyFileSync(path.join(FIX, 'codex-rollout-a.jsonl'), path.join(cdir, `rollout-2026-10-05T10-00-00-${TA}.jsonl`));
 
@@ -129,6 +135,7 @@ else await (async () => {
   const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pend.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
   const S = JSON.stringify;
   let holdRunning = false; // ⑦: while set, a /status answer the page asks for is the real one with the walk shown RUNNING
+  let addIndex = null;      // ⑩: while set, each answer of the index, a search's and /status's, is the real one with these fields beside it
   let holdStatus = null;    // ⑦'s CONTROL: while an array, a /status request the page asks for waits in it UNANSWERED (released by answerStatus)
   const answerStatus = async (requestId) => {
     const real = (await status()) || {};
@@ -137,6 +144,7 @@ else await (async () => {
   };
   cdp.on('message', async (d) => {
     const m = JSON.parse(d); if (m.method !== 'Fetch.requestPaused') return;
+    if (addIndex) { const u = m.params.request.url, real = await (await fetch(u)).json(), body = u.includes('/api/search/status') ? { ...real, ...addIndex } : { ...real, index: { ...real.index, ...addIndex } }; send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') }); return; }
     if (holdStatus) { holdStatus.push(m.params.requestId); return; }
     await answerStatus(m.params.requestId);
   });
@@ -297,6 +305,25 @@ else await (async () => {
   await ev(`qa('.search-hit').find((r) => r.closest('.search-group').querySelector('.search-group-name').textContent === 'Files').click(); return true;`);
   let doc = null;
   ok(verdictOf(await until(async () => { doc = await ev(`const w = [...wm.windows.values()].find((w) => w.type === 'doc'); return w ? { title: w.title, text: (w.content.textContent || '').slice(0, 400) } : null;`); return !!(doc && /设计笔记/.test(doc.text)); }, 15000)), 'a Doc window opened on note.md and shows its words', S(doc));
+
+  console.log('\n⑩ a rewound message says so; what was not searched is said at the foot');
+  const shot = async (name) => { if (!process.env.VS_UI_SHOTS_DIR) return; fs.mkdirSync(process.env.VS_UI_SHOTS_DIR, { recursive: true }); const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(process.env.VS_UI_SHOTS_DIR, `${name}.png`), Buffer.from(r.result.data, 'base64')); };
+  await ev(`for (const w of [...wm.windows.values()]) if (w.type !== 'search') wm.closeWindow(w.id); app.openSearch({}); return true;`); await until(() => ev(`return document.activeElement === q('.search-input');`), 3000);
+  ok(!!struck, 'the made-up conversation has a message that it was rewound past', struck); await typeQuery(struck); let hit = null;
+  ok(verdictOf(await until(async () => { hit = await ev(`const r = qa('.search-hit').find((x) => x.querySelector('.search-hit-struck')); return r ? { tag: r.querySelector('.search-hit-struck').textContent, words: r.querySelector('.search-snippet').textContent, plain: qa('.search-hit').filter((x) => !x.querySelector('.search-hit-struck')).length } : null;`); return !!(hit && hit.words.includes(struck)); }, 8000)) && hit.tag === 'rewound', `its row says «rewound», the word of the card («${struck}»)`, S(hit)); await shot('search-rewound');
+  await ev(`qa('.search-hit').find((x) => x.querySelector('.search-hit-struck')).click(); return true;`); let at10 = null;
+  ok(verdictOf(await until(async () => { at10 = await probe(SB, struck); at10 = at10 && at10.msg ? { ...at10, struck: await ev(`return !![...document.querySelectorAll('.chat-msg-rewound')].find((m) => m.textContent.includes(${S(struck)}));`) } : at10; return !!(at10 && at10.struck && (at10.vis >= Math.min(20, at10.h) || !at10.sc)); }, 20000, 250)), 'the press lands on that card, in view, struck', S(at10));
+  await ev(`for (const w of [...wm.windows.values()]) if (w.type !== 'search') wm.closeWindow(w.id); app.openSearch({}); return true;`); await until(() => ev(`return document.activeElement === q('.search-input');`), 3000); const foot = () => ev(`const f = q('.search-foot'), b = f && f.querySelector('button'); return { text: f ? f.textContent : null, press: !!b, status: q('.search-status').textContent };`);
+  await typeQuery('限额'); await until(async () => (await listState()).groups.length >= 3, 8000); const none = await foot(); ok(none.text === '' && !none.press, 'every conversation was searched: nothing stands at the foot', S(none));
+  addIndex = { left: 2 }; await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/search*', requestStage: 'Request' }] }); await typeQuery('限额'); await until(async () => (await foot()).text !== '', 8000); const reading = await foot();
+  addIndex = { unread: 4, unreadList: [{ sid: SID, host: '', backend: 'claude', name: 'Gmail quotas', cwd: '/w/proj', why: 'too-large' }, { sid: 'ses_1', host: '', backend: 'opencode', program: 'OpenCode', name: 'Port the parser', cwd: '/w/b', why: 'program' }, { sid: 'ses_2', host: '', backend: 'opencode', program: 'OpenCode', name: 'Write the release notes', cwd: '/w/b', why: 'program' }, { sid: '9a000000-0000-4000-8000-000000000001', host: '', backend: 'claude', name: 'Old notes', cwd: '/w/c', why: 'storage' }] };
+  ok(reading.text === 'Reading conversations, 2 left' && !reading.press, 'while the first walk is at it the foot says how many are left, and nothing of what was not searched', S(reading));
+  ok(verdictOf(await until(async () => (await foot()).press, 8000)), 'the same question is asked again meanwhile, and then the foot says how many were not searched', S(await foot())); const said = await foot(); await shot('search-foot');
+  await ev(`q('.search-unread').click(); return true;`); await until(async () => (await foot()).text === 'Back', 6000); const un = await listState(), f2 = await foot(); await shot('search-unread');
+  ok(said.text === '4 conversations not searched' && f2.text === 'Back' && f2.status === said.text && S(un.groups.map((g) => [g.name, g.hits.length])) === S([['Too large to index', 1], ['Stored only in OpenCode', 2], ['Storage not responding', 1]]), 'a press lists them by their why', S({ said, f2, un }));
+  await ev(`q('.search-unread').click(); return true;`); ok(verdictOf(await until(async () => { const l = await listState(); return l.marks.length >= 3 && (await foot()).text === '4 conversations not searched'; }, 8000)), 'Back brings the results again', S(await listState()));
+  await ev(`q('.search-unread').click(); return true;`); await until(async () => (await foot()).text === 'Back', 6000); await DOWN(); await ENTER(); ok(verdictOf(await until(() => ev(`return [...app.sessions.values()].some((v) => v && typeof v._getSessionIds === 'function' && (v._getSessionIds() || {}).backendSessionId === ${S(SID)});`), 15000)), 'one of them opens its conversation, by the keys as by a press');
+  addIndex = null; await send('Fetch.disable');
 
   console.log('\n⑤ Ctrl+K: the last row hands the words to Search everything');
   await ev(`for (const w of [...wm.windows.values()]) if (w.type === 'search') wm.closeWindow(w.id); document.activeElement?.blur?.(); return true;`);
