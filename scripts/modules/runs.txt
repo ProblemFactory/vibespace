@@ -51,6 +51,7 @@ src/server/hand-mode.js
 src/server/hold-card.js
 src/server/holds-kept.js
 src/server/journal-head.js
+src/server/list-told.js
 src/server/model-ask.js
 src/server/old-page.js
 src/server/open-by-press.js

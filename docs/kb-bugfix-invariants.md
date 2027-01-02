@@ -1,7 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
-- (2027-01-02) THE FIRST TURN OF A NEW CHAT WAS OVER, AND THE LIST HAD IT AT WORK, up to a minute (主开发 r20265): told for another reason in the middle of it, while both looks beside it saw it at rest. 不变量 = whether others must be told is asked of what they were told, never of what was seen last ⇒ kb-file-structure «src/server/list-told.js»
+- (2027-01-02) A NEW CHAT's FIRST TURN WAS OVER, AND THE LIST HAD IT AT WORK (主开发 r20265): told in its middle for another reason, between two looks. 不变量 = whether to tell others is asked of what they were told, never of what was seen last ⇒ kb-file-structure «list-told.js»
 - (2027-01-01) A TOOL THAT A STOP CUT OFF WENT ON TURNING for good, in every chat over ACP and Antigravity's. 不变量 = whoever ends a turn ends what it had begun; what runs behind a turn that ended by itself is not that ⇒ «A TOOL THAT A STOP CUT OFF»
 - (2027-01-01) UN-MAXIMIZED BEHIND A RELOAD A WINDOW STAYED AS LARGE AS THE WORKSPACE, on a second page too (主开发 r20144): the frame from before was the page's alone. 不变量 = what a person can go back to is saved with what they left it for, in shares of the workspace ⇒ kb-file-structure.md
 - (2027-01-01) ALL STOPPED AT SIXTY ROWS, older threads unread (主开发 r19953): a whole push met a read on its way. 不变量 = a page asked before a push says neither where a list ends nor that it is read; what the push asked for is asked behind it ⇒ kb-file-structure «src/lib/channel-rows.js»
