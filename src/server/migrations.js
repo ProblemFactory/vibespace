@@ -1197,10 +1197,10 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       run() {
         if (userState && typeof userState.plansBeside === 'function') return Promise.resolve(userState.plansBeside()).then((rep) => { console.log('[migrate] plan-beside-mode:', JSON.stringify({ ...rep, via: 'store' })); return { ...rep, via: 'store' }; });
         // a run with NO hub: the file itself, as 2026-12-folder-set-keys reads it (what it holds of the acts stays: the time of the press is that plan's)
-        const { planBeside } = require('../saved-mode.js'), f = path.join(dataDir, 'user-state.json');
+        const { planBeside } = require('../saved-mode.js'), { PLANS_KEY } = require('../user-state-ops.js'), f = path.join(dataDir, 'user-state.json');
         const st = require('../store-hold.js').readNow(f, { valid: (v) => !!v && typeof v === 'object' && !Array.isArray(v), what: 'this migration' });
-        const all = Object.entries((st && st.sessionConfigs) || {}), is = all.map(([k, c]) => [k, k.includes(':') ? planBeside(c, 0) : null]), moved = is.filter(([, r]) => r).length;
-        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, sessionConfigs: Object.fromEntries(all.map(([k, c], i) => [k, is[i][1] || c])) }));
+        const all = Object.entries((st && st.sessionConfigs) || {}), is = all.map(([k, c]) => [k, k.includes(':') && st[PLANS_KEY] !== true /* r20215: done in this list already */ ? planBeside(c, 0) : null]), moved = is.filter(([, r]) => r).length;
+        if (moved) replaceSynced(f + '.tmp', f, JSON.stringify({ ...st, sessionConfigs: Object.fromEntries(all.map(([k, c], i) => [k, is[i][1] || c])), [PLANS_KEY]: true }));
         const rep = { rows: all.length, moved, via: 'file' }; console.log('[migrate] plan-beside-mode:', JSON.stringify(rep)); return rep;
       },
     },
@@ -1578,10 +1578,11 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       // the two path facts + the site list (addendum §3: the user's value verbatim, else the PROVEN earlier download, else empty)
       const oldExe = str(sdoc[CLOAK_OLD.exeKey]), oldSites = str(sdoc[CLOAK_OLD.sitesKey]);
       const set = {};
-      if (str(sdoc[exeRow]).trim()) { if (oldExe.trim() || download.proven) { rep.settings.program = 'kept'; rep.settings.kept[exeRow] = sdoc[exeRow]; } }
+      const had = doneRuns.length ? { present: false, proven: false } : download;   // r20215: the earlier download is laid in, and told of, once: behind a run that ended, an empty row is what a person made of it
+      if (str(sdoc[exeRow]).trim()) { if (oldExe.trim() || had.proven) { rep.settings.program = 'kept'; rep.settings.kept[exeRow] = sdoc[exeRow]; } }
       else if (oldExe.trim()) { set[exeRow] = oldExe; rep.settings.program = 'carried'; }
-      else if (download.proven) { set[exeRow] = dl; rep.settings.program = 'download'; }
-      else if (download.present) rep.settings.program = 'unverified';
+      else if (had.proven) { set[exeRow] = dl; rep.settings.program = 'download'; }
+      else if (had.present) rep.settings.program = 'unverified';
       if (oldSites.trim()) { if (str(sdoc[sitesRow]).trim()) { rep.settings.sites = 'kept'; rep.settings.kept[sitesRow] = sdoc[sitesRow]; } else { set[sitesRow] = oldSites; rep.settings.sites = 'carried'; } }
       for (const k of [CLOAK_OLD.exeKey, CLOAK_OLD.sitesKey]) if (own(sdoc, k)) rep.settings.old[k] = sdoc[k];
       return { rep, set, seedsAdd };

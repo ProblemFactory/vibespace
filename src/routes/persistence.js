@@ -1412,13 +1412,16 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
 
   /** row B-4e07: THE LIST OF A HUB FROM BEFORE THAT RULE, once (src/server/migrations.js 2026-12-plan-beside-mode; PURE src/saved-mode.js planBeside). There a «plan» that was pressed stood over the mode, and its yes wrote over it. It stands beside it from here on, as old as that press, and a yes ends it as it did. The
    *  place beneath is empty, and nobody's word: older than any act. Recorded only once that write LANDED. A HELD LIST IS WAITED FOR, and laid out in the turn it reads, before anything else is heard of it: a «plan» that a person picks after that is a choice for every start. A hub that ends before
-   *  that has recorded nothing, and nobody has picked anything there. A row under a bare id, a form from before the program stood in the key, stays as it is, where this list's reader has not given it its whole key by then (it knows one of Claude's by its form): nobody can say which program's it is, and a «plan» that is its mode stays a value. Where a person puts another list, or an empty one, in the place of a damaged one, nothing of the older hub is left to lay out (`gone`), and what comes is a value. → Promise<{rows, moved}> */
+   *  that has recorded nothing, and nobody has picked anything there. A row under a bare id, a form from before the program stood in the key, stays as it is, where this list's reader has not given it its whole key by then (it knows one of Claude's by its form): nobody can say which program's it is, and a «plan» that is its mode stays a value. Where a person puts another list, or an empty one, in the place of a damaged one, nothing of the older hub is left to lay out (`gone`), and what comes is a value.
+   *  ONCE A LIST (主开发 r20215): a «plan» that a person picks since for every start, in a dialog, is the mode itself, as an older hub's pressed one was. The step is recorded in another file, behind its work, and a hub that dies in between runs it again: it took that pick for a pressed plan, which the next yes ends, and the mode after it
+   *  may be wider than the one that was picked. So the list says itself that it was done (UO.PLANS_KEY), in the write that holds the work, and, where there was none, in the next one: the first that can hold such a pick. → Promise<{rows, moved}> */
   router.plansBeside = () => new Promise((resolve, reject) => {
-    let cur; try { cur = readUserState(); } catch (e) { if (!(e && e.code === 'store_unread')) throw e; _plansOwed = (gone) => { if (gone) resolve({ rows: 0, moved: 0 }); else router.plansBeside().then(resolve, reject); }; return; }
+    let cur; try { cur = readUserState(); } catch (e) { if (!(e && e.code === 'store_unread')) throw e; _plansOwed = (gone) => { if (gone) { _plansLaid = true; resolve({ rows: 0, moved: 0 }); } else router.plansBeside().then(resolve, reject); }; return; }
     const all = Object.entries((cur && cur.sessionConfigs) || {}), is = {}, facts = _userStateFacts.draft(), decided = new Set(); let moved = 0;
+    if (_plansLaid) { resolve({ rows: all.length, moved }); return; }
     for (const [item, c] of all) { const row = item.includes(':') ? planBeside(c, actOn(facts, item).t) : null; is[item] = row || c; if (!row) continue; decide(facts, decided, item, 'permission', { t: 0, page: null, counter: 0 }); moved++; }
-    if (!moved) { resolve({ rows: all.length, moved }); return; }
-    writeUserState({ ...cur, sessionConfigs: is }, { facts, decided, along: false });
+    _plansLaid = true; if (!moved) { resolve({ rows: all.length, moved }); return; }
+    try { writeUserState({ ...cur, sessionConfigs: is }, { facts, decided, along: false }); } catch (e) { _plansLaid = false; throw e; }
     userStateHold.after((ok) => (ok ? resolve({ rows: all.length, moved }) : reject(Object.assign(new Error('user-state.json: the plans laid beside their modes are not on disk yet: not recorded, tried again at the next start'), { code: 'not-landed' }))));
   });
 
@@ -1599,6 +1602,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
   // wired in src/server/mounts-plugins-wiring.js) lands before any later save can; at the next notify it would go over that later one
   const _userStateLiftHooks = [];
   router.onUserStateLift = (fn) => { if (typeof fn === 'function') _userStateLiftHooks.push(fn); };
+  let _plansLaid = false;   // r20215: …and that was done in this list: every write of it from here on says so
   let _plansOwed = null;   // row B-4e07: the list of an older hub, held at this start, is laid out by the rule before any of that lands (plansBeside)
   const userStateHold = SH.create({
     file: USER_STATE_FILE,
@@ -1741,6 +1745,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const text = JSON.stringify(body), empty = text === '{}', head = text.slice(0, -1);   // (head: the body without its closing brace)
     const more = clock === undefined ? [] : [`${JSON.stringify(UO.CLOCK_KEY)}:${JSON.stringify(clock)}`];   // (the hub's clock mark last)
     if (followed !== undefined) more.push(`${JSON.stringify(UO.FOLLOWED_KEY)}:${JSON.stringify(followed)}`);
+    if (_plansLaid) more.push(`${JSON.stringify(UO.PLANS_KEY)}:true`);   // r20215
     if (_userStateFacts.size || (draft && draft.changes.size)) more.push(`${JSON.stringify(UO.FACTS_KEY)}:${_userStateFacts.text(draft)}`);
     // the file in two PARTS (the writer writes one, then appends the other — never joined): the body, then the members after it
     const parts = !more.length ? [text] : [head, more.map((m, i) => (empty && i === 0 ? '' : ',') + m).join('') + '}'];
@@ -1934,6 +1939,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
     const parsed = userStateHold.answer();
     const rawText = userStateHold.takeText();
     _savedAt = { followed: parsed && parsed[UO.FOLLOWED_KEY] };   // row B-f2a0
+    if (parsed && parsed[UO.PLANS_KEY] === true) _plansLaid = true;   // r20215
     const follow = () => { const f = _savedIds ? followSaved(_userStateCache, { upTo: Math.max(idChanges.born(), _savedHad) }) : null; if (f) { _userStateCache = f.st; if (f.writers.size) { const d = _userStateFacts.draft(); _userStateFacts.sweep(d, userStateNow()); for (const [slot, act] of f.writers) UO.decideBy(d, slot, act); _userStateFacts.commit(d); } } return !!f && f.save; };   // (swept first: an act older than a week that came along stays for the notes of the runs, which are not back yet. Where nothing came along nothing is swept: a read alone owes the file no write)
     if (parsed === undefined) { _userStateCache = { ...USER_STATE_DEFAULT }; follow(); _userStateLandedSt = _userStateCache; return _userStateCache; }   // NOT THERE (R6): the defaults in memory, nothing written
     _userStateCache = normalizeUserState(parsed);
