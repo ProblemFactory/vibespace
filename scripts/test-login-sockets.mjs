@@ -249,7 +249,7 @@ async function survivorLeg({ authMod, pmMod }) {
   ok(upR.opened && upR.privEnded && !upR.serviceSideEnded, 'RED «the upstream left open» (path-mounts\' close line cut, r10036 (b)): the page\'s socket ended, but the service\'s side stays open', upR);
   const pubR = await survivorLeg({ pmMod: cut('src/server/path-mounts.js', '    if (!t.rec?.pathPublic) holdSocket(req, socket);', '    holdSocket(req, socket);', 'a public mount kept') });
   ok(pubR.opened && !pubR.pubAnswers, 'L5 RED «a public mount kept»: the public mount\'s socket ends with the page\'s sign-out', pubR);
-  const bearR = await survivorLeg({ authMod: cut('src/auth.js', '    const t = Auth.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;', "    if (/^Bearer\\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;\n    const t = Auth.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;", 'kept by the header') });
+  const bearR = await survivorLeg({ authMod: cut('src/auth.js', '    const t = this.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;', "    if (/^Bearer\\s/i.test(String((req.headers && req.headers.authorization) || ''))) return false;\n    const t = this.cookieToken(req);\n    return t ? this.sockets.keep(socket, tokenDigest(t)) : false;", 'kept by the header') });
   ok(bearR.opened && !bearR.bearEnded, 'RED «kept by the header, not by what admitted it» (the bearer exemption as it was, r10036 (e)): a cookie-admitted head with a bearer\'s line outlives the cookie\'s sign-out', bearR);
 }
 
@@ -379,7 +379,7 @@ async function pipedSignOut(opts = {}) {
   const s = await pipedSignOut();
   ok(s.set && s.opened && s.out === 200 && !!s.line && JSON.stringify(s.line.ended) === JSON.stringify([s.dA]) && !s.line.moved && s.a1Gone && s.a2Gone && s.bStays && s.home === 401,
     'U2 PIPED, A SIGN-OUT: the interface tells the hub the one login it ended ({op:\'signin-ended\', ended:[its digest]}); the hub ends both tabs of it and only those; the ended tab\'s own probe (GET /api/home, as src/lib/ws.js onclose asks) reads 401 — the person goes to the sign-in by U1\'s road (r10171 (f))', s);
-  const silent = await pipedSignOut({ siMod: cut('src/interface/signin.js', ' tellEnded([l.d]); try { await save(); }', ' try { await save(); }', 'the sign-out tells nothing') });
+  const silent = await pipedSignOut({ siMod: cut('src/interface/signin.js', ' tellEnded(ends); try { await save(); }', ' try { await save(); }', 'the sign-out tells nothing') });
   ok(silent.out === 200 && !silent.line && !silent.a2Gone && silent.bStays, 'U2 RED «the sign-out tells nothing» (the interface\'s line cut): the second tab of the signed-out login stays open — the harm of ⑤', silent);
   const deaf = await pipedSignOut({ paMod: cut('src/server/piped-auth.js', '      else if (m && m.op === \'signin-ended\') this.#endedLine(m);\n', '', 'the hub does not answer') });
   ok(deaf.out === 200 && !!deaf.line && !deaf.a2Gone, 'U2 RED «the hub does not answer» (its answer cut): told, and the tab still stays', deaf);

@@ -72,6 +72,9 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
   const asksCode = () => !!first && first.asks && !enabled(), guarded = () => enabled() || asksCode();   // as the plain form's two getters (src/auth.js)
   const way = () => { let w = null; try { w = firstIn.way && firstIn.way(); } catch { } return w || { how: 'folder', cmd: FO.FOLDER_CMD }; };
   const firstCode = () => { const c = asksCode() ? first.code() : null; return c ? { code: FO.codeShown(c), link: FO.codeLinkOf(c, { port, host: firstIn.host }), cmd: way().cmd } : {}; };
+  /** the addresses that another computer opens, as the plain form's: but for one that is published, which the hub alone knows */
+  const openAt = (req, secure) => { try { return firstIn.at ? firstIn.at(ownOriginOf(req.headers || {}, { encrypted: !!secure })) : []; } catch { return []; } };
+  const notKept = async () => (first && !await first.kept() ? { notKept: true } : {});   // what was said of the code holds until the next start alone: its record is not on disk
   const openFromBefore = () => !!first && !guarded() && !held && !first.off;
   const changed = () => { const line = stateLine(); for (const fn of listeners) { try { fn(line); } catch { } } };
   function stateLine() { return { op: 'signin-state', enabled: enabled(), password: passwordEnabled(), sso: sso(), code: asksCode(), held: held ? held.why : null }; }
@@ -233,6 +236,9 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     const d = T.tokenDigest(token);
     return Object.prototype.hasOwnProperty.call(state.tokens, d) ? { d, rec: state.tokens[d] } : null;
   }
+  /** the name this VibeSpace keeps its logins under in a browser, the logins that a head carries, and the one of them that is alive in THIS table: the plain form's rule (src/auth.js cookieToken, src/signin-table.js cookieNameOf) */
+  const cookieName = () => (first && first.first && facts && facts.instance ? T.cookieNameOf(facts.instance.id) : T.TOKEN_COOKIE), loginsIn = (req) => T.cookieLoginsOf(req.headers.cookie, cookieName());
+  const tokenOf = (req) => T.cookieTokenOf(req.headers.cookie, { own: cookieName(), alive: (t) => { const l = loginOf(t); return !!l && T.loginAlive(l.rec, now()); } }), loginLine = (token, req, maxAgeS = IDLE_S) => T.loginCookie(token, maxAgeS, req.headers, cookieName());
   /** a use of the cookie's login → its digest when alive (sliding it when `slide`), else null */
   function use(token, slide) {
     if (shut()) return null;
@@ -247,17 +253,17 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
   }
   const originOk = (req, secure) => crossSiteVerdict({ method: req.method, headers: req.headers || {} }, ownOriginOf(req.headers || {}, { encrypted: !!secure })).ok;
   /** the plain form's requestAuthed: this instance's own page AND (no sign-in, or a live login) */
-  const authed = (req, secure) => !shut() && originOk(req, secure) && (!guarded() || !!use(T.cookieTokenOf(req.headers.cookie), true));
+  const authed = (req, secure) => !shut() && originOk(req, secure) && (!guarded() || !!use(tokenOf(req), true));
   /** the cookie line a slid login's next page answer carries (once), or [] */
   function slideLines(req, d) {
     if (!d || !slid.delete(d)) return [];
-    const token = T.cookieTokenOf(req.headers.cookie), l = loginOf(token);
-    return l ? ['Set-Cookie', T.loginCookie(token, T.cookieMaxAge(l.rec, now()), req.headers)] : [];
+    const token = tokenOf(req), l = loginOf(token);
+    return l ? ['Set-Cookie', loginLine(token, req, T.cookieMaxAge(l.rec, now()))] : [];
   }
   /** EVERY OTHER HEAD: the stamp's fact, and the answer's extra lines (the slide's cookie on a page answer) */
   function head(req, facts = {}, { upgrade = false } = {}) {
     if (!guarded()) return { fact: 'off', lines: [] };
-    const token = T.cookieTokenOf(req.headers.cookie);
+    const token = tokenOf(req);
     if (!token) return { fact: null, lines: [] };
     const page = !upgrade && doorClassOf({ method: req.method, path: pathOf(req.url), headers: req.headers, encrypted: !!facts.secure }, { enabled: true }).kind === 'page';
     const d = use(token, page || (upgrade && originOk(req, facts.secure)));
@@ -358,13 +364,13 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     if (key === '/api/auth/first-code') {
       req.resume();
       if (!authed(req, facts.secure)) return json(res, 401, { error: 'unauthorized' }, cookies);
-      return json(res, 200, { asked: asksCode(), mayAsk: openFromBefore(), ...firstCode() }, cookies, { 'Cache-Control': 'no-store' });
+      return json(res, 200, { asked: asksCode(), mayAsk: openFromBefore(), at: openAt(req, facts.secure), ...firstCode() }, cookies, { 'Cache-Control': 'no-store' });
     }
     if (key === '/api/logout') {
       req.resume();
-      const token = T.cookieTokenOf(req.headers.cookie), l = shut() ? null : loginOf(token);
-      if (l) { delete state.tokens[l.d]; slid.delete(l.d); tellEnded([l.d]); try { await save(); } catch (e) { return writeFailed(res, e, cookies); } }   // U2: told in the table's own turn
-      return json(res, 200, { success: true }, [T.CLEAR_COOKIE]);
+      const mine = shut() ? [] : loginsIn(req).filter((x) => loginOf(x.token)), ends = [...new Set(mine.map((x) => loginOf(x.token).d))];   // (another VibeSpace's login in this browser is not this one's to end)
+      if (ends.length) { for (const d of ends) { delete state.tokens[d]; slid.delete(d); } tellEnded(ends); try { await save(); } catch (e) { return writeFailed(res, e, cookies); } }   // U2: told in the table's own turn
+      return json(res, 200, { success: true }, T.clearLines(cookieName(), mine));
     }
     const body = await readBody(req);
     if (body === undefined) return;   // over the bound or the page left: its connection is gone (the plain form's)
@@ -376,16 +382,16 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       attempts.delete(ip);
       const { token, written } = issue(req.headers['user-agent']);
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true }, [T.loginCookie(token, IDLE_S, req.headers)]);
+      return json(res, 200, { success: true }, [loginLine(token, req)]);
     }
     if (key === '/api/auth/end-others') {
       if (!authed(req, facts.secure)) return json(res, 401, { error: 'unauthorized' }, cookies);
       if (!guarded()) return json(res, 409, { error: 'nobody signs in here: there is no login to end', code: 'no-login' }, cookies);
-      const mine = loginOf(T.cookieTokenOf(req.headers.cookie)), others = Object.keys((state && state.tokens) || {}).filter((d) => !mine || d !== mine.d);
+      const mine = loginOf(tokenOf(req)), others = Object.keys((state && state.tokens) || {}).filter((d) => !mine || d !== mine.d);
       for (const d of others) { delete state.tokens[d]; slid.delete(d); }
       tellEnded(others); if (asksCode()) first.renew();
       try { await save(); } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true, ended: others.length, ...firstCode() }, cookies);
+      return json(res, 200, { success: true, ended: others.length, ...firstCode(), ...await notKept() }, cookies);
     }
     if (key === '/api/auth/ask-code') {
       if (!authed(req, facts.secure)) return json(res, 401, { error: 'unauthorized' }, cookies);
@@ -393,8 +399,8 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       if (!openFromBefore()) return json(res, 409, { error: 'no code can be asked here', code: 'first-off' }, cookies);
       first.begins(); changed();
       const { token, written } = issue(req.headers['user-agent']);
-      try { await first.kept(); await written; } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true, ...firstCode() }, [T.loginCookie(token, IDLE_S, req.headers)]);
+      try { await written; } catch (e) { return writeFailed(res, e, cookies); }
+      return json(res, 200, { success: true, ...firstCode(), ...await notKept() }, [loginLine(token, req)]);
     }
     if (key === '/api/login') {
       if (asksCode()) return json(res, 401, { error: 'A code is asked here, no password', code: 'first-wrong' }, cookies);
@@ -408,7 +414,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       attempts.delete(ip);
       const { token, written } = issue(req.headers['user-agent']);
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true }, [T.loginCookie(token, IDLE_S, req.headers)]);
+      return json(res, 200, { success: true }, [loginLine(token, req)]);
     }
     if (key === '/api/clerk-login') {
       if (!sso()) return json(res, 404, { error: 'SSO not configured' }, cookies);
@@ -423,7 +429,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       attempts.delete(ip);
       const { token, written } = issue(req.headers['user-agent']);
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }   // the round's should: a failed write is no failed verification (no rateFail, no path in a reply)
-      return json(res, 200, { success: true, email }, [T.loginCookie(token, IDLE_S, req.headers)]);
+      return json(res, 200, { success: true, email }, [loginLine(token, req)]);
     }
     // /api/auth/set-password — WHO MAY SET A PASSWORD, judged by the instance's state (the plain form's route, src/auth.js)
     if (guarded() && !passwordEnabled() && !authed(req, facts.secure)) return json(res, 401, { error: 'unauthorized' }, cookies);
@@ -440,30 +446,30 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       if (remove) {
         if (!passwordEnabled()) return json(res, 200, { success: true, enabled: enabled() }, cookies);
         const off = declared().turnOff; if (off) return json(res, 409, { error: off.code, why: off.why }, cookies);   // the declaration's cell, as the plain form's route
-        const before = Object.keys((state && state.tokens) || {}), me = loginOf(T.cookieTokenOf(req.headers.cookie));
+        const before = Object.keys((state && state.tokens) || {}), me = loginOf(tokenOf(req)), mine = loginsIn(req).filter((x) => loginOf(x.token));
         state = { userSet: true, tokens: {} }; slid.clear();
         if (asksCode()) {   // a code is asked from now on: every login ends but that of the one who took the password away, as the plain form's
           const { token, written } = issue(req.headers['user-agent']); changed();
           tellEnded(before.filter((d) => !me || d !== me.d), me ? { from: me.d, to: T.tokenDigest(token) } : null);
           try { await written; } catch (e) { return writeFailed(res, e, cookies); }
           writeWitnesses();
-          return json(res, 200, { success: true, enabled: false, asksCode: true }, [T.loginCookie(token, IDLE_S, req.headers)]);
+          return json(res, 200, { success: true, enabled: false, asksCode: true }, [loginLine(token, req)]);
         }
         if (enabled()) tellEnded(before);   // U2: under single sign-on every password login ended; sign-in turned off ends nothing (L4)
         const w = save(); changed();
         try { await w; } catch (e) { return writeFailed(res, e, cookies); }
         writeWitnesses();   // the sign-in turned off: its witness removed at once, as the plain form's (off the loop)
-        return json(res, 200, { success: true, enabled: enabled() }, [T.CLEAR_COOKIE]);   // single sign-on may keep sign-in on
+        return json(res, 200, { success: true, enabled: enabled() }, T.clearLines(cookieName(), mine));   // single sign-on may keep sign-in on
       }
       const pw = String(newPassword ?? '');
       if (pw.length < 4) return json(res, 400, { error: 'Password must be at least 4 characters' }, cookies);
       try { await setPassword(pw, { userSet: true }); } catch (e) { if (e && e.code === 'signin-busy') throw e; return writeFailed(res, e, cookies); }   // the hash, then its write landed
-      const was = loginOf(T.cookieTokenOf(req.headers.cookie)), before = Object.keys((state && state.tokens) || {});
+      const was = loginOf(tokenOf(req)), before = Object.keys((state && state.tokens) || {});
       revokeAll();
       const { token, written } = issue(req.headers['user-agent']);
       tellEnded(before.filter((d) => !was || d !== was.d), was ? { from: was.d, to: T.tokenDigest(token) } : null);   // U2 (L3): the changer moved to its fresh login, every other login ended
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true, enabled: true }, [T.loginCookie(token, IDLE_S, req.headers)]);
+      return json(res, 200, { success: true, enabled: true }, [loginLine(token, req)]);
     } catch (e) { if (e && e.code === 'signin-busy') return busy(res, cookies); throw e; }
   }
 
@@ -481,7 +487,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     if (d.kind === 'refused') { req.resume(); logCrossSite(req, d.verdict); json(res, 403, { error: 'cross-site', origin: d.verdict.origin, own: d.verdict.own }); return true; }
     let cookies = null;
     if (d.kind === 'page') {   // the plain form's gate: a live login, or the login form / 401
-      const token = T.cookieTokenOf(req.headers.cookie), dg = use(token, true);
+      const token = tokenOf(req), dg = use(token, true);
       if (!dg) { req.resume(); if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) redirect(req, res, '/login'); else json(res, 401, { error: 'unauthorized' }); return true; }
       cookies = slideLines(req, dg).slice(1);
     }

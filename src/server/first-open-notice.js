@@ -5,8 +5,8 @@
  */
 const i18nKey = (s) => s;   // a DECLARED human-visible string (scripts/i18n-extract.mjs)
 const ITEM_KEY = 'signin', TYPE = 'no-sign-in';
-const TEXT = i18nKey('This VibeSpace has no password: whoever can open it can use it');
-const DETAIL = i18nKey('Anyone who reaches this computer over the network can open VibeSpace, read your conversations and run commands. You can set a password. Or let VibeSpace ask every other browser for a code the first time, as a newly installed one does; you see the code here. Neither shuts out this browser. If you press neither, it goes on as it was.');
+const TEXT = i18nKey('No password is set for this VibeSpace');
+const DETAIL = i18nKey('Anyone who can reach this computer over the network can open VibeSpace, read your conversations and run commands. Set a password, or require an access code that other browsers enter the first time they open VibeSpace. The access code is in ⚙ → System → “Other browsers…”. This browser does not have to sign in either way. If you do neither, VibeSpace still opens without a password.');
 
 /** `auth`: this hub's own (openFromBefore, guarded, firstTold) · `todos()`: the For-you store, or null → the look: asked once the store is there, and at every move of the sign-in */
 function create({ auth, todos, log = () => { } }) {

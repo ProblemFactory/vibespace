@@ -17,22 +17,23 @@ function copyLine(text, cls) {
   row.querySelector('button').onclick = () => { copyText(text); showToast(t('Copied!')); };
   return row;
 }
-const REACH = { lan: () => t('works in the same network'), tailscale: () => t('works on your Tailscale') };
+const REACH = { lan: () => t('Available on the same network'), tailscale: () => t('Available on your Tailscale network') };
 /** THE TWO LINES: the address to open there, and the code it asks for the first time (none while a password is on) */
 export function wayIn(w) {
   const box = el('div', 'way-in'), at = (w && w.at) || [];
   if (at.length) {
-    box.append(el('p', 'way-in-say', t('In another browser or on another computer, open:')));
+    box.append(el('p', 'way-in-say', t('Address for other browsers and computers:')));
     for (const a of at) { const r = copyLine(a.base, 'is-address'); if (at.length > 1 && REACH[a.kind]) r.append(el('span', 'way-in-note', REACH[a.kind]())); box.append(r); }
   }
-  if (w && w.code) box.append(el('p', 'way-in-say', at.length ? t('The first time, it asks for this code:') : t('Another browser is asked for this code the first time it opens VibeSpace:')), copyLine(w.code, 'is-code'));
+  if (w && w.code) box.append(el('p', 'way-in-say', at.length ? t('Access code, entered once in each browser:') : t('Access code for other browsers, entered once in each:')), copyLine(w.code, 'is-code'));
   return box;
 }
 
 /** from now on every browser is asked for a code, this one stays in → true: it is so */
 async function beginToAsk(app) {
   const r = await post('/api/auth/ask-code');
-  if (!r || r.error) { showToast(t('VibeSpace could not begin to ask for a code: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return false; }
+  if (!r || r.error) { showToast(t('Could not turn on the access code: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return false; }
+  if (r.notKept) showToast(t('This setting could not be saved to disk, so no access code is required after VibeSpace restarts. Free up disk space, then select “Sign out other browsers”.'), { type: 'error' });
   app._asksCode = true; app._settingsUI?.redrawOpen?.(); openBrowsersDialog(app); return true;   // (the open Settings says whether a sign-in is off)
 }
 
@@ -41,20 +42,21 @@ export async function openBrowsersDialog(app) {
   if (raised) body.textContent = '';   // what it showed may be over: asked again
   const draw = (w) => {
     body.textContent = '';
-    if (!w || w.error) { body.append(el('p', 'cfg-err', t('VibeSpace did not answer. Close this and open it again.'))); return; }
+    if (!w || w.error) { body.append(el('p', 'cfg-err', t('VibeSpace is not responding. Close this window and open it again.'))); return; }
     const on = !!app._authEnabled, sso = !!app._ssoEnabled;
     /** one thing that can be done, what it does beside its press */
     const act = (words, label, cls, fn) => { const row = el('div', 'browsers-act'), b = el('button', cls, label); b.type = 'button'; b.onclick = async () => { b.disabled = true; try { await fn(); } finally { b.disabled = false; } }; row.append(el('span', 'browsers-act-words', words), b); body.append(row); };
     body.append(wayIn(w));
-    if (!w.asked) body.append(el('p', 'way-in-say', on ? (sso ? t('They get in by the sign-in of your organization.') : t('They get in by the password.')) : t('VibeSpace asks for no password and no code here: whoever can open it can use it.')));
+    if (!w.asked) body.append(el('p', 'way-in-say', on ? (sso ? t('Other browsers sign in with your organization’s single sign-on.') : t('Other browsers sign in with the password.')) : t('No password or access code is set. Anyone who can open this VibeSpace can use it.')));
     const setPassword = () => { close(); app._showPasswordDialog(); };
-    if (!on && w.mayAsk) act(t('Each browser is then asked once for a code. This one stays in.'), t('Ask each browser for a code from now on'), 'btn-create', () => beginToAsk(app));
-    if (!on) act(w.asked ? t('With a password they get in by it, and this code is over.') : t('With a password they get in by it.'), t('Set password…'), w.mayAsk ? 'btn-cancel' : 'btn-create', setPassword);
+    if (!on && w.mayAsk) act(t('Other browsers need an access code the first time. This browser stays signed in.'), t('Require access code'), 'btn-create', () => beginToAsk(app));
+    if (!on) act(w.asked ? t('After you set a password, other browsers have to sign in with it, and the access code stops working. This browser stays signed in.') : t('After you set a password, other browsers have to sign in with it. This browser stays signed in.'), t('Set password…'), w.mayAsk ? 'btn-cancel' : 'btn-create', setPassword);
     if (w.asked || on) {
-      act(w.asked ? t('Other browsers are then asked for a new code. This browser stays in.') : t('Other browsers then have to sign in again. This browser stays in.'), t('Sign out all other browsers'), 'btn-cancel cfg-danger', async () => {
+      act(w.asked ? t('All other browsers are signed out and need a new access code to open VibeSpace again. This browser stays signed in.') : t('All other browsers are signed out and have to sign in again. This browser stays signed in.'), t('Sign out other browsers'), 'btn-cancel cfg-danger', async () => {
         const r = await post('/api/auth/end-others');
-        if (!r || r.error) { showToast(t('The other browsers could not be signed out: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
-        showToast(r.ended ? t('Other browsers signed out: {n}', { n: r.ended }) : t('No other browser was signed in.'));
+        if (!r || r.error) { showToast(t('Could not sign out other browsers: {why}', { why: (r && r.error) || t('no answer') }), { type: 'error' }); return; }
+        showToast(r.ended ? t('Other browsers signed out: {n}', { n: r.ended }) : t('No other browsers are signed in.'));
+        if (r.notKept) showToast(t('The new access code could not be saved to disk, so the previous one works again after VibeSpace restarts. Free up disk space, then select “Sign out other browsers” again.'), { type: 'error' });   // whoever was put out knows the old one
         draw(await firstCodeNow());
       });
     }

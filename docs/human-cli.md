@@ -35,7 +35,7 @@ vibespace status [--json]              each hub (up / frozen / stopped / down), 
 vibespace attach <session> [--take]    a TERMINAL session's live screen — detach with Ctrl-\ (the session keeps running)
 vibespace chat <session> [-n N]        a CHAT session: its last N messages (20), then type a line + Enter to send it;
                                        Esc or /stop = Stop the running turn · Ctrl-C = leave (the session keeps running)
-vibespace code [--json]                the code that a browser is asked for the first time it opens VibeSpace, and the address that carries it
+vibespace code [--json]                the access code that a browser needs the first time it opens VibeSpace, and the address that includes it
 ```
 
 `<session>` is its id (or the end of it) or its exact name. At a terminal it can also be its number in `vibespace ls`
@@ -59,8 +59,8 @@ or a unique part of its name — the command then shows the name and asks before
   the messages says how old they are; if the log answers only after the first 2 s, what it holds beyond them is shown
   then. Your own line is shown once, when you send it; a line someone else sent with the same words is still shown.
 
-- **code** reads the record that the hub keeps in its data folder, so it works while the hub is down too. It says «No code is asked here
-  now» while a password or single sign-on is on, and on a VibeSpace from before the codes. Before the first start, run it from the
+- **code** reads the record that the hub keeps in its data folder, so it works while the hub is down too. It says «No access code is
+  required here now» while a password or single sign-on is on, and on a VibeSpace from before access codes. Before the first start, run it from the
   VibeSpace folder: `node data/bin/vibespace code`.
 
 ## Over ssh

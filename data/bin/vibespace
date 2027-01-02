@@ -38,8 +38,8 @@ const USAGE = `vibespace — your sessions on THIS machine, with or without the 
                                          the hub is down or frozen; while it runs, --take (its own view may miss output)
   vibespace chat <session> [-n N]        a CHAT session: its last N messages (20), then type a line + Enter to send it;
                                          Esc or /stop = Stop the running turn · Ctrl-C = leave (the session keeps running)
-  vibespace code                         the code that a browser is asked for when it opens VibeSpace for the first time,
-                                         and the address that carries it (none while a password or single sign-on is on)
+  vibespace code                         the access code that a browser needs to open VibeSpace for the first time, and the
+                                         address that includes it (none while a password or single sign-on is on)
   echo "…" | vibespace chat <id> [--wait S]   a script's line (the reply printed for S more seconds)
 
   <session> = its id (or the end of it) or its exact name — at a terminal also its number in \`vibespace ls\` (the name
@@ -871,9 +871,9 @@ async function cmdCode(opts) {
   (shown.length ? shown : rows).forEach((x, i, all) => {
     if (i) say('');
     if (all.length > 1) say(`${tildeOf(x.root || '?')}:`);
-    if (x.code) { say(`Open this address on this computer. It carries the code:\n  ${C(x.link)}`); say(`On another computer, open VibeSpace by its own address and type the code:\n  ${C(x.code)}`); }
-    else if (x.none) say('No code is asked here now: VibeSpace has a password or single sign-on, or it was here before the codes. A VibeSpace that is not running yet makes its code when it starts.');
-    else say(x.late ? `its folder did not answer in ${PROBE_MS / 1000} s — it sits on a mount that is not answering` : 'the code cannot be read: run this as the account that VibeSpace runs as');
+    if (x.code) { say(`Open this address on this computer (it includes the access code):\n  ${C(x.link)}`); say(`On another computer, open the address of VibeSpace there and enter the access code:\n  ${C(x.code)}`); }
+    else if (x.none) say('No access code is required here now: VibeSpace has a password or single sign-on, or it was installed before access codes. A VibeSpace that is not running yet creates its access code when it starts.');
+    else say(x.late ? `its folder did not answer in ${PROBE_MS / 1000} s — it sits on a mount that is not answering` : 'the access code cannot be read: run this as the account that VibeSpace runs as');
   });
   return rows.some((x) => x.code || x.none) ? 0 : 1;
 }

@@ -4,18 +4,19 @@ How to run VibeSpace for a team: password auth + Docker.
 
 ## Password authentication
 
-A newly installed VibeSpace has no password. **Each browser is asked once for a code**, the first time it opens VibeSpace; after that it is remembered, as after a password. Give the server a password and every browser gets in by the password instead. Either way everything (pages, APIs, WebSockets, the embedded browser proxy) asks for that login.
+A newly installed VibeSpace has no password. **Each browser needs an access code once**, the first time it opens VibeSpace; after that it stays signed in, as after a password. Give the server a password and browsers sign in with the password instead. Either way everything (pages, APIs, WebSockets, the embedded browser proxy) requires that sign-in.
 
-### The code of the first opening
+### The access code
 
-- **On the computer that runs VibeSpace**, open the address that the terminal prints at the start, such as `http://localhost:3456/code#K7QM-3XPD`. It carries the code, so there is nothing to type. The code leaves the address as soon as the page opens; it is in no log and goes to no other site. Whoever types `localhost` by hand is asked for the code like everybody else.
-- **In another browser or on another computer**, open VibeSpace by its own address and type the code. Small letters and a missing dash are fine.
-- **To see the code again:** `~/.vibespace/local/bin/vibespace code` on the computer that runs VibeSpace, whether it runs in a terminal or as a service. For a container of your own: `docker exec NAME sh -c "~/.vibespace/local/bin/vibespace code"`. In a browser that is already in: ⚙ → System → **Other browsers…**.
-- **To put every other browser out:** ⚙ → System → Other browsers… → **Sign out all other browsers**. They then need a new code.
-- Five wrong codes lock an address for a minute; fifty from anywhere, and it is another code.
-- A password or single sign-on ends the code. Remove the password again, and a new code is asked; the browser that removed it stays in.
-- Doors with a key of their own are not asked for a code: paired machines, webhooks, WebDAV, shared pages.
-- **A VibeSpace from before the codes** that has no password goes on as it was. It is told so once in For you, where it can set a password or begin to ask for a code.
+- **On the computer that runs VibeSpace**, open the address that the terminal prints at the start, such as `http://localhost:3456/code#K7QM-3XPD`. It includes the access code. The code leaves the address as soon as the page opens; it is in no log and goes to no other site. Whoever types `localhost` by hand needs the access code like everybody else.
+- **In another browser or on another computer**, open VibeSpace by its own address and enter the access code. Small letters and a missing dash are fine.
+- **To show the access code again:** `~/.vibespace/local/bin/vibespace code` on the computer that runs VibeSpace, whether it runs in a terminal or as a service. For a container of your own: `docker exec NAME sh -c "~/.vibespace/local/bin/vibespace code"`. In a browser that is signed in: ⚙ → System → **Other browsers…**.
+- **To sign out every other browser:** ⚙ → System → Other browsers… → **Sign out other browsers**. They then need a new access code.
+- Five wrong codes lock an address for a minute; after fifty from anywhere, a new access code is made.
+- A password or single sign-on replaces the access code. Remove the password again, and a new access code is required; the browser that removed it stays signed in.
+- Several VibeSpaces on one computer, or behind tunnels to `localhost`, keep their own sign-in in one browser.
+- Doors with a key of their own need no access code: paired machines, webhooks, WebDAV, shared pages.
+- **A VibeSpace from before access codes** that has no password goes on as it was. It is told so once in For you, where it can set a password or require an access code.
 - **Your own gate in front.** If a sign-in of your own stands in front of VibeSpace and you want none here, start it with `VIBESPACE_SIGNIN=open`. Use it only then: without such a gate, whoever reaches the port can read your conversations and run commands on that computer. The start says so in its log.
 
 ### A password
@@ -31,12 +32,12 @@ A newly installed VibeSpace has no password. **Each browser is asked once for a 
 
 **Behavior:**
 - Login sessions are HttpOnly cookies backed by server-side tokens (`data/auth.json`), valid 180 days, surviving server restarts.
-- **With no password and no code** (a VibeSpace from before the codes, or `VIBESPACE_SIGNIN=open`), **VibeSpace opens only by names that no website can use:** its addresses in figures, `localhost`, names without a dot, names that exist only inside a house or an office (`.local`, `.lan`, `.home`, `.internal` and the like), `*.ts.net`, and the machine's own name. A website could point its own name at your machine, and with nobody signing in its page would pass for VibeSpace's own. A name of your own works by itself once you opened VibeSpace by it over https, through a proxy of yours (see the note on reverse proxies below). If you open it by a name of your own over plain http and want no password, tell it so: `VIBESPACE_PUBLIC_URL=https://vibespace.example.com`, or Settings → *This instance's public address*. It is then also the address VibeSpace gives to your machines and puts into links it shares: paired machines may move to it by themselves (Settings → *Move machines to a ws link automatically*; turn that off where a proxy asks for a sign-in of its own, which a machine cannot give). With a password on, every name works.
+- **With no password and no access code** (a VibeSpace from before access codes, or `VIBESPACE_SIGNIN=open`), **VibeSpace opens only by names that no website can use:** its addresses in figures, `localhost`, names without a dot, names that exist only inside a house or an office (`.local`, `.lan`, `.home`, `.internal` and the like), `*.ts.net`, and the machine's own name. A website could point its own name at your machine, and with nobody signing in its page would pass for VibeSpace's own. A name of your own works by itself once you opened VibeSpace by it over https, through a proxy of yours (see the note on reverse proxies below). If you open it by a name of your own over plain http and want no password, tell it so: `VIBESPACE_PUBLIC_URL=https://vibespace.example.com`, or Settings → *This instance's public address*. It is then also the address VibeSpace gives to your machines and puts into links it shares: paired machines may move to it by themselves (Settings → *Move machines to a ws link automatically*; turn that off where a proxy asks for a sign-in of its own, which a machine cannot give). With a password on, every name works.
 - Failed logins are rate-limited per IP (5 wrong → 60s lock). The set-password endpoint is rate-limited the same way.
 - Unauthenticated WebSocket upgrades are rejected; browser tabs whose token expires bounce to `/login` automatically.
 - Sign out from the toolbar ⚙ menu (revokes the token server-side).
-- **Changing (or setting) the password in-app logs out every other device** — only the browser that made the change keeps a fresh token. Changing it requires the current password; removing it (⚙ → Change password… → Remove) brings back the code of the first opening; on a VibeSpace from before the codes it disables auth entirely.
-- **Precedence:** a password set (or removed) in-app is marked user-set and always wins — `VIBESPACE_PASSWORD` / `VIBESPACE_GENERATE_PASSWORD` only apply while the state was never touched from inside the app. Delete `data/auth.json` to reset everything: every browser is then asked for the code again.
+- **Changing (or setting) the password in-app logs out every other device** — only the browser that made the change keeps a fresh token. Changing it requires the current password; removing it (⚙ → Change password… → Remove) brings back the access code; on a VibeSpace from before access codes it disables auth entirely.
+- **Precedence:** a password set (or removed) in-app is marked user-set and always wins — `VIBESPACE_PASSWORD` / `VIBESPACE_GENERATE_PASSWORD` only apply while the state was never touched from inside the app. Delete `data/auth.json` to reset everything: every browser then needs the access code again.
 
 ## HTTPS on the same port (Tailscale)
 

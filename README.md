@@ -132,7 +132,7 @@ cd ~/vibespace
 npm start
 ```
 
-Open the address that the terminal prints. It carries a code, so your browser gets in with one press and is remembered. Any other browser is asked for that code once, the first time it opens VibeSpace; `~/.vibespace/local/bin/vibespace code` shows it again. You can set a password instead: ⚙ → System → Set password….
+Open the address that the terminal prints. It includes an access code, so your browser is signed in at once and stays signed in. Any other browser needs that code the first time it opens VibeSpace; `~/.vibespace/local/bin/vibespace code` shows it again. You can set a password instead: ⚙ → System → Set password….
 
 ### Options
 

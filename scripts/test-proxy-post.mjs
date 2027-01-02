@@ -630,7 +630,7 @@ ok('unblocker still mounted AFTER auth (no open proxy)', unblockerAt >= 0 && sv.
   ok('B-9d93 U2: with single sign-on ON the provider\'s cookie names (base and suffixed) go with the hub\'s token; a name that only starts like one stays', cut(TBL, true) === '__session_abc=w; site=1', cut(TBL, true));
   ok('B-9d93 U2: with single sign-on OFF only the hub\'s own token goes', cut(TBL, false) === '__session=s; __client_uat_AbCd12-_=u; __session_abc=w; __clerk_db_jwt=d; __clerk_handshake_Zz9-_aB0=h; clerk_active_context=a; site=1', cut(TBL, false));
   const MUTT = mutantCopies('sso-names-u2', REPO);
-  const TRED = MUTT.load('src/signin-table.js', anchored(fs.readFileSync(path.join(REPO, 'src/signin-table.js'), 'utf8'), "return n === TOKEN_COOKIE || (!!ssoOn() && SSO_COOKIE_RE.test(n));", 'return n === TOKEN_COOKIE;', 'the provider\'s names'), 'no-sso');
+  const TRED = MUTT.load('src/signin-table.js', anchored(fs.readFileSync(path.join(REPO, 'src/signin-table.js'), 'utf8'), "return n === TOKEN_COOKIE || OWN_NAME_RE.test(n) || (!!ssoOn() && SSO_COOKIE_RE.test(n));", 'return n === TOKEN_COOKIE;', 'the provider\'s names'), 'no-sso');
   ok('RED CONTROL (a table that knows the hub\'s token only, in a copy): with single sign-on on, the provider\'s session cookie still rides out', cut(TRED, true).includes('__session=s'), cut(TRED, true));
   // a proxied site's answer that sets a cookie bearing a sign-in name (single sign-on on): dropped; its own cookie kept
   const TD = require(path.join(REPO, 'src/server/tailnet-door.js'));

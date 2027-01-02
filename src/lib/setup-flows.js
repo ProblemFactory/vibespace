@@ -198,7 +198,7 @@ export function installSetupFlows(App) {
       err.textContent = '';
       const cur = form.querySelector('#pw-cur')?.value || '';
       if (!cur) { err.textContent = t('Enter the current password first'); return; }
-      const ok = await showConfirmDialog({ title: t('Remove password?'), message: this._codeWithoutPassword ? t('No password is asked from then on. A browser that opens VibeSpace for the first time is asked for a code; this one stays in, all others are signed out.') : t('Auth will be disabled — anyone who can reach this server gets full access.'), confirmText: t('Remove'), danger: true });
+      const ok = await showConfirmDialog({ title: t('Remove password?'), message: this._codeWithoutPassword ? t('Browsers that open VibeSpace for the first time then need an access code. This browser stays signed in, and all others are signed out.') : t('Auth will be disabled — anyone who can reach this server gets full access.'), confirmText: t('Remove'), danger: true });
       if (!ok) return;
       try {
         const res = await fetch('/api/auth/set-password', {
@@ -211,7 +211,7 @@ export function installSetupFlows(App) {
         this._authEnabled = false;
         this._settingsUI?.redrawOpen?.();   // lane setting-doors f1: the open Settings redraws — its sign-in line is true again
         close();
-        if (this._asksCode) { showToast(t('Password removed — other browsers are asked for a code')); this._openBrowsers(); }
+        if (this._asksCode) { showToast(t('Password removed. Other browsers need an access code.')); this._openBrowsers(); }
         else showToast(t('Password removed — auth disabled'));
       } catch { err.textContent = t('Failed'); }
     });
@@ -398,9 +398,9 @@ export function installSetupFlows(App) {
         // step, nor the SSO sentence it carried (lane door-day-one-landing: it followed a password sign-in on every pod)
         const protectedAlready = !!this._authEnabled, byCode = !protectedAlready && !!this._asksCode;   // row B-bc56: a code is asked already: what the step says is how another browser gets in
         content.innerHTML = `
-          <h1>${byCode ? t('Opening VibeSpace from another computer') : t('Protect this workspace')}</h1>
+          <h1>${byCode ? t('Open VibeSpace on another computer') : t('Protect this workspace')}</h1>
           <p class="ob-sub">${protectedAlready ? t('Password auth is already enabled ✓') : byCode ? '' : t('Optional — anyone who can reach this server gets full shell access. A password gates pages, APIs, and terminals.')}</p>
-          ${byCode ? `<div class="ob-way-in"></div><p class="ob-sub ob-sub-or">${t('Or set a password: every browser then gets in by it, and nobody looks up a code.')}</p>` : ''}
+          ${byCode ? `<div class="ob-way-in"></div><p class="ob-sub ob-sub-or">${t('Or set a password. Other browsers then sign in with it instead of the access code.')}</p>` : ''}
           ${protectedAlready ? '' : `
           <div class="ob-pass">
             <input type="password" id="ob-pw" placeholder="${t('Password (min 4 chars)')}" autocomplete="new-password">
@@ -419,7 +419,7 @@ export function installSetupFlows(App) {
         content.querySelector('#ob-back').onclick = () => { step = 1; render(); };
         // Managed deployments arrive with a preset password (env) — the wizard
         // is where a new user should be able to change it to their own.
-        if (byCode) firstCodeNow().then((w) => { const at = content.querySelector('.ob-way-in'); if (!at || !w || !w.code) return; at.replaceChildren(wayIn(w)); if (!(w.at || []).length) content.querySelector('h1').textContent = t('Opening VibeSpace in another browser'); });   // no address of it is open to another computer
+        if (byCode) firstCodeNow().then((w) => { const at = content.querySelector('.ob-way-in'); if (!at || !w || !w.code) return; at.replaceChildren(wayIn(w)); if (!(w.at || []).length) content.querySelector('h1').textContent = t('Open VibeSpace in another browser'); });   // no address of it is open to another computer
         content.querySelector('#ob-chpw')?.addEventListener('click', () => this._showPasswordDialog());
         content.querySelector('#ob-import').onclick = (e) => { e.preventDefault(); this._showTransferDialog('import'); };
         const pwInput = content.querySelector('#ob-pw');

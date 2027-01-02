@@ -46,7 +46,7 @@ cd ~/vibespace
 npm start
 ```
 
-Open the address that the terminal prints, such as **http://localhost:3456/code#K7QM-3XPD**. It carries the code that VibeSpace asks each browser for the first time; your browser is remembered from then on. To open VibeSpace from another computer, type that code there once ([how to see it again, or set a password](deployment.md#password-authentication)). On startup, a loading screen is displayed while the workspace restores your previous session layout. It fades away once all windows are created.
+Open the address that the terminal prints, such as **http://localhost:3456/code#K7QM-3XPD**. It includes the access code that each browser needs the first time; your browser stays signed in from then on. To open VibeSpace on another computer, enter that access code there once ([how to see it again, or set a password](deployment.md#password-authentication)). On startup, a loading screen is displayed while the workspace restores your previous session layout. It fades away once all windows are created.
 
 ### Environment variables
 

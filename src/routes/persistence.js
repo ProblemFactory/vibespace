@@ -2951,8 +2951,7 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             // enables auth + revokes all tokens; keep THIS caller logged in
             auth.importPasswordRecord(sens.vsPassword);
             const token = auth.issueToken(req.headers['user-agent']);
-            const secure = req.secure || req.headers['x-forwarded-proto'] === 'https' ? ' Secure;' : '';
-            res.setHeader('Set-Cookie', `vs_token=${token}; HttpOnly; Path=/; Max-Age=${180 * 24 * 3600}; SameSite=Lax;${secure}`);
+            res.setHeader('Set-Cookie', auth.loginLine(token, req));
             did('vsPassword');
           }
           return theAnswer();

@@ -45,6 +45,8 @@ const { doorClassOf } = require('./door.js');   // THE DOOR CLASS: one pure func
 function sayOnce(said, k, line) { if (said.has(k)) return; said.add(k); try { console.warn(line); } catch { } }
 /** how long a page that was open before the first password, or the first code, keeps its socket: the answer of that press is out by then */
 const OPEN_END_MS = 400;
+/** head → the login that the gate found alive for it: kept with the head, for whoever asks later who sent it (signInHandle) */
+const CHOSEN = new WeakMap();
 /** the classes the gate lets through WITHOUT a cookie — named, so the gate FAILS CLOSED: a class nobody named here (a sixth one
  *  added to the door class later, a typo) is refused by name, never let in by default (B3a's round wtyy237tl) */
 const PASSES = Object.freeze(new Set(['door', 'open', 'login']));
@@ -52,7 +54,7 @@ const PD = require('./path-dot-segment.js'); // PURE (r1317): a path with a dot 
 const { replaceShredding } = require('./secret-file.js');
 // THE TABLE'S SHARED LAW (src/signin-table.js, the separation's B3b-1): the cookie, the ages, the digest, the held judgement and words
 const { TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, heldWords, heldCause, tokenDigest, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, hashSync, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, rateCheck, rateFail } = require('./signin-table.js');
+  heldJournal, HELD_UPGRADE, hashSync, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearLines, cookieNameOf, cookieLoginsOf, rateCheck, rateFail } = require('./signin-table.js');
 const { loginHtml } = require('./login-page.js');   // the sign-in page, one for both holders
 const SW = require('./signin-witness.js');   // B-dc3f (1): the data folder's own id inside it, the witness outside it (the plain form)
 const FO = require('./first-open.js'), { codePageHtml } = require('./first-open-page.js');   // while nobody has a password here: the code a browser is asked for at its first opening, and the page that asks
@@ -506,7 +508,7 @@ class Auth {
   /** what the start says of it (server.js prints it) → the text, or null */
   firstWords({ tty = false } = {}) {
     if (this.asksCode) { const code = this._first.code(); return code ? FO.startWords({ code, port: this.port, host: this._firstIn.host, tty, cmd: this._firstWay().cmd }) : null; }
-    return !this.guarded && this._first && this._first.off === 'open' ? `  ${FO.ENV}=open: nobody is asked for a password or a code here. Whoever reaches this port can run commands on this computer, unless a gate of your own stands in front of it\n` : null;
+    return !this.guarded && this._first && this._first.off === 'open' ? `  ${FO.ENV}=open: no password or access code is required here. Whoever reaches this port can run commands on this computer, unless a gate of your own stands in front of it\n` : null;
   }
   /** nobody signs in here and no code is asked, on a VibeSpace from before the codes: may it be told (once), and may it begin to ask? */
   get firstTold() { return !!this._first && this._first.told; }
@@ -768,7 +770,7 @@ class Auth {
   _slideCookie(req, res, token) {
     const rec = this._login(token), d = token ? tokenDigest(token) : null;
     if (!rec || !this._slid || !this._slid.delete(d) || !res || typeof res.append !== 'function') return;
-    res.append('Set-Cookie', loginCookie(token, Auth.cookieMaxAge(rec), req.headers));
+    res.append('Set-Cookie', this.loginLine(token, req, Auth.cookieMaxAge(rec)));
   }
 
   revokeToken(token) {
@@ -796,7 +798,16 @@ class Auth {
     return rec && Auth.loginAlive(rec) ? { ua: String(rec.ua || '') } : null;
   }
 
-  static cookieToken(req) { return cookieTokenOf(req.headers.cookie); }   // the table's shared reader (src/signin-table.js)
+  /** THE LOGIN OF THIS HEAD: a browser may carry those of other VibeSpaces on the same host name beside it (src/signin-table.js cookieNameOf), and the one that is alive in THIS table is meant → its token, or null */
+  cookieToken(req) { const hit = this._loginsIn(req).find((x) => this._isLive(x.token)); if (hit) CHOSEN.set(req, hit.token); return hit ? hit.token : Auth.cookieToken(req); }
+  _loginsIn(req) { return cookieLoginsOf(req.headers.cookie, this.cookieName); }
+  _isLive(token) { return Auth.loginAlive(this._login(token)); }
+  /** …as whoever judged this head found it (a route behind the gate has no table at hand). Nobody found one: what stands under the name that every version knows, never another VibeSpace's own */
+  static cookieToken(req) { return CHOSEN.get(req) || (cookieLoginsOf(req.headers.cookie).find((x) => x.name === TOKEN_COOKIE) || { token: null }).token; }   // the table's shared reader (src/signin-table.js)
+  /** the name this VibeSpace keeps its logins under in a browser */
+  get cookieName() { const f = this._facts; return this._first && this._first.first && f && f.instance ? cookieNameOf(f.instance.id) : TOKEN_COOKIE; }
+  /** a login's cookie line (the slide's 30 days: each use re-sets it) · Secure only behind an https INGRESS (no http door to that host): the hub's own https (src/server/tls.js) shares ONE port and host with http, and a Secure cookie set over it would lock the http origin out */
+  loginLine(token, req, maxAgeS = Math.floor(TOKEN_IDLE_MS / 1000)) { return loginCookie(token, maxAgeS, req.headers, this.cookieName); }
 
   /** THE SAME-ORIGIN RULE for this request (src/write-origin.js): a write or a WebSocket handshake that rides the
    *  cookie must come from this instance's own page — its own origin as the reverse proxies forward it */
@@ -821,7 +832,7 @@ class Auth {
   holdSocket(req, socket) {
     if (this.shut || !req || !socket) return false;
     if (!this.guarded) { if (!req.headers || !req.headers.authorization) this.sockets.keepOpen(socket); return false; }   // nobody signs in: no login's — ended once a browser needs one here (_signInMoved)
-    const t = Auth.cookieToken(req);
+    const t = this.cookieToken(req);
     return t ? this.sockets.keep(socket, tokenDigest(t)) : false;
   }
 
@@ -862,7 +873,7 @@ class Auth {
     const v = this.originVerdict(req);
     if (!v.ok) { this._logCrossSite(req, v); return false; }
     if (!this.guarded) return !this.strangerName(req);   // every socket, /proxy/ and private page of an instance nobody signs in to
-    return this.checkToken(Auth.cookieToken(req));
+    return this.checkToken(this.cookieToken(req));
   }
 
   /** Express middleware guarding everything except the login flow — server.js mounts it BEFORE every router */
@@ -888,7 +899,7 @@ class Auth {
       if (d.kind === 'stranger') { this._logStranger(req, d.stranger); return this._answerStranger(req, res, other ? { ...d.stranger, other } : d.stranger, req.path); }
       if (PASSES.has(d.kind)) return next();   // a door, the open instance, the login flow
       if (d.kind !== 'page') { console.warn(`[auth] refused a request of a door class nobody named («${String(d.kind).slice(0, 40)}») — the gate fails closed`); return res.status(500).json({ error: 'unclassed', kind: String(d.kind).slice(0, 40) }); }
-      { const tok = Auth.cookieToken(req); if (this.checkToken(tok)) { this._noteProven(req, true); this._slideCookie(req, res, tok); return next(); } }
+      { const tok = this.cookieToken(req); if (this.checkToken(tok)) { this._noteProven(req, true); this._slideCookie(req, res, tok); return next(); } }
       // Browsers navigating to pages get the login form; API calls get 401
       const wantsHtml = req.method === 'GET' && (req.headers.accept || '').includes('text/html');
       if (wantsHtml) return res.redirect('/login');
@@ -899,10 +910,7 @@ class Auth {
   /** Issue a login token + set the cookie (shared by password + Clerk login). */
   _grantSession(req, res) {
     const token = this.issueToken(req.headers['user-agent']);
-    // Secure only behind an https INGRESS (no http door to that host): the hub's own https (src/server/tls.js) shares ONE
-    // port + host with http, and a Secure cookie set over it would lock the http origin out (Chrome: an insecure origin
-    // never reads or overwrites a Secure cookie) — lane https-tailscale, cookies as before (req.secure was never true)
-    res.setHeader('Set-Cookie', loginCookie(token, Math.floor(TOKEN_IDLE_MS / 1000), req.headers));   // the slide's 30 days (each use re-sets it)
+    res.setHeader('Set-Cookie', this.loginLine(token, req));
     return token;
   }
 
@@ -966,11 +974,13 @@ class Auth {
     const inHere = (req, res, next) => (this.requestAuthed(req) ? next() : res.status(401).json({ error: 'unauthorized' }));
     app.get('/api/auth/first-code', inHere, (req, res) => { res.set('Cache-Control', 'no-store'); let at = []; try { at = (this.openAt && this.openAt(req)) || []; } catch { } res.json({ asked: this.asksCode, mayAsk: this.openFromBefore, at, ...(this.firstCode() || {}) }); });   // `at`: the addresses that another computer opens (src/open-address.js openAddresses)
     // EVERY OTHER BROWSER OUT: their logins end with their live pages, and where a code is asked it is another one from now on
+    // answered once the code's record is on disk, or is not: then what was said of the code holds until the next start alone, and the answer says so (`notKept`)
+    const said = (res, a) => { Promise.resolve(this._first ? this._first.kept() : true).then((kept) => res.json({ success: true, ...a, ...(this.firstCode() || {}), ...(kept ? {} : { notKept: true }) })); };
     app.post('/api/auth/end-others', express_json_lite, inHere, (req, res) => {
       if (!this.guarded) return res.status(409).json({ error: 'nobody signs in here: there is no login to end', code: 'no-login' });
-      const ended = this.revokeAllTokens(Auth.cookieToken(req));
+      const ended = this.revokeAllTokens(this.cookieToken(req));
       if (this.asksCode) this._first.renew();
-      res.json({ success: true, ended, ...(this.firstCode() || {}) });
+      said(res, { ended });
     });
     // A VIBESPACE FROM BEFORE THE CODES begins to ask for one, by the person's press: this browser stays in
     app.post('/api/auth/ask-code', express_json_lite, inHere, (req, res) => {
@@ -979,7 +989,7 @@ class Auth {
         this._first.begins(); this._signInMoved();
         this._grantSession(req, res);
       }
-      res.json({ success: true, ...(this.firstCode() || {}) });
+      said(res, {});
     });
 
     app.post('/api/login', express_json_lite, (req, res) => {
@@ -998,9 +1008,9 @@ class Auth {
     });
 
     app.post('/api/logout', (req, res) => {
-      const token = Auth.cookieToken(req);
-      if (token) this.revokeToken(token);
-      res.setHeader('Set-Cookie', CLEAR_COOKIE);
+      const mine = this._loginsIn(req).filter((x) => this._login(x.token));   // (another VibeSpace's login in this browser is not this one's to end)
+      for (const x of mine) this.revokeToken(x.token);
+      res.setHeader('Set-Cookie', clearLines(this.cookieName, mine));
       res.json({ success: true });
     });
 
@@ -1034,10 +1044,10 @@ class Auth {
       if (remove) {
         if (!this.passwordEnabled) return res.json({ success: true, enabled: this.enabled });
         const off = this._turnOffNo(req); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
-        const was = Auth.cookieToken(req);
+        const was = this.cookieToken(req), mine = this._loginsIn(req).filter((x) => this._login(x.token));
         this.removePassword({ keepSocketsOf: this._first && this._first.asks ? was : null });
         if (this.asksCode) { const token = this._grantSession(req, res); if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); return res.json({ success: true, enabled: false, asksCode: true }); }   // a code is asked from now on: the one who took the password away stays in
-        res.setHeader('Set-Cookie', CLEAR_COOKIE);
+        res.setHeader('Set-Cookie', clearLines(this.cookieName, mine));
         return res.json({ success: true, enabled: this.enabled }); // Clerk may keep auth on
       }
       const pw = String(newPassword ?? '');
@@ -1045,7 +1055,7 @@ class Auth {
       this.setPassword(pw, { userSet: true });
       // B-2c22 U1 (L3): every other login ends with its sockets; THE CHANGER's OWN PAGE STAYS — its sockets (every tab of this browser: one
       // cookie jar) are spared by the revoke and re-keyed to its fresh login in this same turn, so a later sign-out of that login ends them
-      const was = Auth.cookieToken(req);
+      const was = this.cookieToken(req);
       let token = null;
       try {
         this.revokeAllTokens(null, { keepSocketsOf: was });
@@ -1053,7 +1063,7 @@ class Auth {
       } finally {   // 主开发 r10036 (f): the move happens whatever threw — moved to the fresh login, or (none made) ended with the old one
         if (was) { if (token) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); else this.sockets.revokeOne(tokenDigest(was)); }
       }
-      res.setHeader('Set-Cookie', loginCookie(token, Math.floor(TOKEN_IDLE_MS / 1000), req.headers)); // Secure behind an https ingress only — the hub's own https shares the host with http (above)
+      res.setHeader('Set-Cookie', this.loginLine(token, req));
       res.json({ success: true, enabled: true });
     });
   }

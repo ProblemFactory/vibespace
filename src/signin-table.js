@@ -137,8 +137,12 @@ const heldPage = (held, lang, w) => `<!doctype html><html lang="${lang}"><head><
 const heldJson = (held, lang, w) => ({ error: 'signin-held', reason: held.kind || 'file', why: w.why, fix: w.fix, lang, detail: held.why });   // `reason` B-dc3f (1)
 /** THE LOGIN COOKIE: HttpOnly, the whole site, SameSite=Lax — Secure only behind an https INGRESS (`x-forwarded-proto`): the
  *  hub's own https shares ONE port and host with http, and a Secure cookie set over it would lock the http origin out */
-const loginCookie = (token, maxAgeS, headers = {}) => `${TOKEN_COOKIE}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeS}; SameSite=Lax;${headers['x-forwarded-proto'] === 'https' ? ' Secure;' : ''}`;
-const CLEAR_COOKIE = `${TOKEN_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
+const loginCookie = (token, maxAgeS, headers = {}, name = TOKEN_COOKIE) => `${name}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeS}; SameSite=Lax;${headers['x-forwarded-proto'] === 'https' ? ' Secure;' : ''}`;
+const clearCookie = (name = TOKEN_COOKIE) => `${name}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
+/** THE NAME A LOGIN IS KEPT UNDER (row B-bc56). A browser keeps cookies by the host name alone, whatever the port: under one name for all, two VibeSpaces on one computer, or behind two tunnels to localhost, would put each other's browser out. So one
+ *  that was new with a version that asks for a code has a name of its own, made of its folder's id (never the id itself); one from before, and one whose id cannot be read, keep the name that every version knows. `id`: data/instance.json's → the name */
+const OWN_NAME_RE = new RegExp(`^${TOKEN_COOKIE}_[0-9a-f]{12}$`), LOGINS_READ = 24;
+const cookieNameOf = (id) => (id ? `${TOKEN_COOKIE}_${crypto.createHash('sha256').update(`the sign-in of ${id}`).digest('hex').slice(0, 12)}` : TOKEN_COOKIE);
 /** B-9d93 (主开发 r11743 / r11746): THE SIGN-IN's NAMES — the cookies that ARE this hub's sign-in: its own token always; and, while
  *  this hub signs in through single sign-on (Clerk: auth.js hands the table its live state), every cookie bearing a name of that
  *  provider's own cookies, as its pages give them (clerk.com/docs/guides/development/sdk-development/terminology: «__session» —
@@ -160,7 +164,7 @@ let ssoOn = () => false;
 /** auth.js hands its live single-sign-on state (a person may turn it on or off while the hub runs) */
 function useSsoState(fn) { ssoOn = typeof fn === 'function' ? fn : () => false; }
 /** is `name` a cookie of this hub's sign-in now? */
-function isSignInName(name) { const n = String(name || '').trim(); return n === TOKEN_COOKIE || (!!ssoOn() && SSO_COOKIE_RE.test(n)); }
+function isSignInName(name) { const n = String(name || '').trim(); return n === TOKEN_COOKIE || OWN_NAME_RE.test(n) || (!!ssoOn() && SSO_COOKIE_RE.test(n)); }
 /** B-9d93 U1 (主开发 r11743): THE HUB's OWN SIGN-IN NEVER LEAVES THE HUB. A request the hub FORWARDS for a page (the embedded browser's
  *  proxy and its socket, a /svc mount and its socket) goes out WITHOUT this hub's sign-in — cut after the auth layer has read it,
  *  before the forwarder is handed the request. Only the sign-in's names go (isSignInName); a site's or a service's own cookies travel
@@ -197,11 +201,15 @@ function headCookies(head, fix) {
   for (const l of lines) { if (!isSet(l)) out.push(l); else if (!put) { put = true; for (const v of kept) out.push(`Set-Cookie: ${v}`); } }
   return out.join('\r\n');
 }
-/** the login token a Cookie header carries, or null */
-function cookieTokenOf(cookieHeader) {
-  const m = String(cookieHeader || '').match(new RegExp('(?:^|;\\s*)' + TOKEN_COOKIE + '=([a-f0-9]+)'));
-  return m ? m[1] : null;
+/** EVERY LOGIN A COOKIE HEADER CARRIES, this VibeSpace's or another one's on the same host name → [{ name, token }]: `own` first (cookieNameOf), then the name that every version knows, then the rest. Whose each one is, the holder's table alone says */
+function cookieLoginsOf(cookieHeader, own = TOKEN_COOKIE) {
+  const out = []; for (const p of String(cookieHeader || '').split(';')) { const m = /^\s*([^=\s]+)\s*=\s*([a-f0-9]+)/.exec(p); if (m && (m[1] === TOKEN_COOKIE || OWN_NAME_RE.test(m[1]))) out.push({ name: m[1], token: m[2] }); }
+  const rank = (x) => (x.name === own ? 0 : x.name === TOKEN_COOKIE ? 1 : 2); return out.sort((a, b) => rank(a) - rank(b)).slice(0, LOGINS_READ);
 }
+/** the login token a Cookie header carries, or null: the first that `alive` finds in the holder's table, else the first */
+function cookieTokenOf(cookieHeader, { own, alive = null } = {}) { const all = cookieLoginsOf(cookieHeader, own), hit = (alive && all.find((x) => alive(x.token))) || all[0]; return hit ? hit.token : null; }
+/** A SIGN-OUT's lines: this VibeSpace's own name, and any other one that carried a login of its table (`mine`); another VibeSpace's stay → the Set-Cookie lines */
+const clearLines = (own, mine = []) => [...new Set([own, ...mine.map((x) => x.name)])].map(clearCookie);
 /** THE WRONG-PASSWORD COUNTERS (per address, in memory only — a restart resets them): RATE_FAILS fails lock the address for
  *  RATE_LOCK_MS. `map` is the holder's own Map. */
 const RATE_FAILS = 5, RATE_LOCK_MS = 60000;
@@ -216,5 +224,5 @@ function rateFail(map, ip, now) {
 module.exports = {
   heldOf,
   TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, MAX_TOKENS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, DECLARE_ENV, heldWords, heldCause, escHtml, tokenDigest, DIGEST_RE, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, CLEAR_COOKIE, cookieTokenOf, withoutSignIn, dropSignIn, isSignInName, useSsoState, setCookiesWithoutSignIn, headCookies, SSO_COOKIE_RE, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
+  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearCookie, clearLines, cookieNameOf, cookieLoginsOf, cookieTokenOf, withoutSignIn, dropSignIn, isSignInName, useSsoState, setCookiesWithoutSignIn, headCookies, SSO_COOKIE_RE, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
 };

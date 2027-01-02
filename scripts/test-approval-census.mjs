@@ -311,6 +311,14 @@ const ROWS = [
     c: [pin('src/foryou-actions.js', /\{ type: 'urgent-many', identity: 'cid', producer: 'src\/server\/urgent-watch\.js',/, 'THE registry row: one producer, one identity (the conversation), one press'), pin('src/server/urgent-watch.js', /key = `\$\{MANY\}:\$\{cid\}`/, 'ONE item a conversation (its itemKey)')],
     d: [decl('no agent wrote words here to be read and approved: a count and two names in fixed sentences')],
     gate: [['scripts/test-urgent-notices.mjs', 'past thirty in an hour one item names what most of them came from'], ['scripts/test-urgent-notices.mjs', 'one press takes the word away there']] },
+  // row B-bc56: a VibeSpace from before the codes, without a password — ONE item, said once in its life, two presses that make it ask
+  { id: 'no-sign-in', surface: 'a VibeSpace without a password — "No password is set for this VibeSpace" (Set password… / Ask each browser for a code from now on in For you; one item, once)',
+    doors: [['A', 'src/server/first-open-notice.js', /^no-sign-in$/]],
+    a: [pin('src/server/first-open-notice.js', /text: TEXT, detail: DETAIL, i18n: \{ text: \{ key: TEXT \}, detail: \[\{ key: DETAIL \}\]/, 'two fixed sentences of the hub\'s own: nothing that anybody wrote stands there')],
+    b: [pin('src/auth.js', /app\.post\('\/api\/auth\/ask-code', express_json_lite, inHere,/, 'the press is judged as it comes: a page of this VibeSpace\'s own, and a browser that is in'), pin('src/auth.js', /if \(!this\.openFromBefore\) return res\.status\(409\)/, '…and only where nobody signs in yet; it narrows who gets in and never widens it')],
+    c: [pin('src/foryou-actions.js', /\{ type: 'no-sign-in', identity: null, producer: 'src\/server\/first-open-notice\.js',/, 'THE registry row: one producer, no identity (this VibeSpace is meant)'), pin('src/server/first-open-notice.js', /if \(!auth\.openFromBefore \|\| auth\.firstTold\) return;/, 'once in its life; the item goes as soon as a browser needs a login here')],
+    d: [decl('no agent wrote words here to be read and approved')],
+    gate: [['scripts/test-first-open.mjs', 'it is told so once, in For you, and not again at the next start']] },
   // row B-1c52: a Claude terminal that has stood at a permission or a question for a minute — ONE item per wait, its only door opens that terminal's window
   { id: 'terminal-waits', surface: 'a terminal that waits for the person — "<name> is waiting for you: its terminal asks for a permission / needs an answer" (Open the terminal in For you; one item per wait, gone when the terminal goes on)',
     doors: [['A', 'src/terminal-says.js', /^terminal-waits$/]],

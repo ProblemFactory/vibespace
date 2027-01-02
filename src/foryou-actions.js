@@ -372,8 +372,8 @@ const ROWS = Object.freeze([
   // row B-bc56: a VibeSpace from before the codes, without a password (src/server/first-open-notice.js): said once, its two presses; it goes by itself once a browser needs a login here
   { type: 'no-sign-in', identity: null, producer: 'src/server/first-open-notice.js', waits: false, answer: 'buttons', card: 'row', handled: true, chat: true, kind: 'check', scope: 'group',
     buttons: Object.freeze([
-      Object.freeze({ answer: 'password', label: i18nKey('Set password…'), title: i18nKey('Every browser then gets in by the password'), door: 'no-sign-in' }),
-      Object.freeze({ answer: 'code', label: i18nKey('Ask each browser for a code from now on'), title: i18nKey('A browser that opens VibeSpace for the first time is then asked for a code that this computer shows. This browser stays in.'), door: 'no-sign-in' }),
+      Object.freeze({ answer: 'password', label: i18nKey('Set password…'), title: i18nKey('Browsers then sign in with the password'), door: 'no-sign-in' }),
+      Object.freeze({ answer: 'code', label: i18nKey('Require access code'), title: i18nKey('Browsers that open VibeSpace for the first time then need an access code. This browser stays signed in.'), door: 'no-sign-in' }),
     ]) },
   // ── an app on the desktop ──
   { type: 'desktop-app-notify', identity: null, producer: 'src/server/desktop-app-keeper.js', waits: false, answer: 'reply', card: 'inbox-window', handled: true, chat: true, kind: 'check', scope: 'group' },

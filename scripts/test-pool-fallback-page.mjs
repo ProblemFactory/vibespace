@@ -599,7 +599,7 @@ console.log('— ⑨ the conversation\'s own press in its status strip (r3918)')
   const factUsers = tracked.filter((f) => read(f).split('\n').some((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && /\bfallbackFactOf\s*\(/.test(l)));   // a CALL (or its definition) on a code line — a comment naming it is no reader
   ok(SRV.includes("poolPin: poolPinFactOf(s), poolFallback: (() => { try { return fallbackFactOf(id, Date.now(), { shown: true }); } catch { return null; } })(),")
     && eqA(callers.sort(), ['server.js', 'src/ws-handler.js']) && SRV.includes("const msg = JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() });") && WSH.includes("ws.send(JSON.stringify({ type: 'active-sessions', sessions: activeSessionsPayload() }));")
-    && SRV.includes("if (pathname === '/ws') {\n    if (!auth.requestAuthed(req)) return deny();") && read('src/auth.js').includes('return this.checkToken(Auth.cookieToken(req));')
+    && SRV.includes("if (pathname === '/ws') {\n    if (!auth.requestAuthed(req)) return deny();") && read('src/auth.js').includes('return this.checkToken(this.cookieToken(req));')
     && eqA(factUsers.sort(), ['server.js', 'src/server/account-usage-routes.js', 'src/server/usage-pool-engine.js']),
     '⑨ (r3918 (e)) WHO SEES THE FACT: the live payload is built only for the page\'s /ws (its broadcast and its first frame — the only two callers in the tree), and /ws admits only the person\'s page (the same-origin verdict and the owner\'s cookie, never a bearer); the fact is read nowhere else but the engine and the routes\' own one-conversation checks — no agent, job or automation read carries it', { callers, factUsers });
 }

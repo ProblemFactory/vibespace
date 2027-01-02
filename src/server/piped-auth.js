@@ -119,6 +119,8 @@ class PipedAuth extends Auth {
     if (++w.n > 5) { w.muted++; return; }
     try { this.#say.warn?.('[auth] refused a head whose sign-in fact names another login than the cookie it carries — the interface\'s word is recomputed here (law 4)'); } catch { }
   }
+  /** …so of the logins that this head carries the one the interface found alive is meant */
+  _isLive(token) { const f = this._fact(); return !!f && typeof f.alive === 'string' && hashMatches(tokenDigest(token), f.alive); }
   _slideCookie() { }   // the interface appends the slide's cookie to the answer
   middleware() {
     const gate = super.middleware();

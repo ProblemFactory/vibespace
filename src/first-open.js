@@ -50,11 +50,11 @@ function read(dir, fsx = fs) {
  * @param {() => void} o.onMove                it is another code now, or none is asked any more (whoever shows it: the terminal)
  */
 function create({ dir, write, now = () => Date.now(), bytes = crypto.randomBytes, onMove = () => { }, log = () => { }, fsx = fs }) {
-  let doc = null, off = null, wrong = 0, kept = Promise.resolve();
+  let doc = null, off = null, wrong = 0, kept = Promise.resolve(true);
   const moved = () => { try { onMove(); } catch { } };
   function save() {
     let p; try { p = write(path.join(dir, FILE), JSON.stringify(doc)); } catch (e) { p = Promise.reject(e); }
-    kept = Promise.resolve(p).catch((e) => log(`the code of the first opening could not be kept on disk (${(e && e.code) || 'an error'}): this one holds until the next start`));
+    kept = Promise.resolve(p).then(() => true, (e) => { if (e && e.landed) return true; log(`the code of the first opening could not be kept on disk (${(e && e.code) || 'an error'}): this one holds until the next start`); return false; });
   }
   return {
     /** AT THE START, before the folder gets its id. `seen`: look()'s word, taken before this start wrote anything · `id`: the folder's own id, as it was read ({ first } | null) · `mode`: modeOf · `throwaway`: a copy that is thrown away */
@@ -86,7 +86,7 @@ function create({ dir, write, now = () => Date.now(), bytes = crypto.randomBytes
     /** was the person told once that this VibeSpace has neither? */
     get told() { return !!(doc && doc.told); },
     tells() { doc = { ...(doc || { v: V, asks: false, code: null, at: now() }), told: now() }; save(); },
-    /** the last write, landed or said */
+    /** the last write → did it land? One that did not is in the log too, and whoever pressed is told: behind the next start the code before it holds again */
     kept: () => kept,
   };
 }
@@ -99,8 +99,8 @@ function wayOf({ bin = HOME_BIN, container = false, tty = false } = {}) {
 }
 /** WHAT THE START SAYS. The code stands on a person's own screen alone: where no terminal is attached (a service, a container: their output is a log that others read) the line names the command that shows it. → the text */
 function startWords({ code, port, host = null, tty = false, cmd }) {
-  if (!tty) return `  A browser that opens this VibeSpace for the first time is asked for a code. To see the code, run this on this computer: ${cmd}\n`;
-  return `\n  Open this address. It carries the code, so there is nothing to type:\n    ${codeLinkOf(code, { port, host })}\n  A browser on another computer is asked for the code once: ${codeShown(code)}\n  To see it again: ${cmd}\n`;
+  if (!tty) return `  A browser that opens this VibeSpace for the first time needs an access code. To show it, run this on this computer: ${cmd}\n`;
+  return `\n  Open this address (it includes the access code):\n    ${codeLinkOf(code, { port, host })}\n  Access code for other browsers, required the first time: ${codeShown(code)}\n  To show it again: ${cmd}\n`;
 }
 
 /** BEFORE THE FIRST START (scripts/install-service.sh prints it last: a service has no screen of its own): the address to open — with its code where this folder asks for one, made and kept here so the start finds it → the address */

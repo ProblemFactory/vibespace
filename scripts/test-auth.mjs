@@ -687,7 +687,7 @@ console.log('⑦ LOGIN TOKENS AT REST (lane vault-e2e-password-fix-r2, the owner
     ok(cookies.length === 1 && ma === 30 * 86400, 'and the cookie is re-set with the slide\'s 30 days (Max-Age) — a login used every day never expires in the browser before the cap', cookies);
     clock = t0 + 200 * DAY + 175 * DAY;
     ok(A.Auth.cookieMaxAge(JSON.parse(fs.readFileSync(file, 'utf8')).tokens[A.tokenDigest(tok3)], clock) === 5 * 86400, 'near the cap the cookie\'s Max-Age is what is LEFT of the 180 days (5 days), never the full 30');
-    ok(gateOf(/loginCookie\(token, Math\.floor\(TOKEN_IDLE_MS \/ 1000\), req\.headers\)/.test(readRepo(AUTH))) && !/Math\.floor\(TOKEN_TTL_MS/.test(readRepo(AUTH)), 'a sign-in sets the 30-day cookie (never the 180-day one)');   // the cookie's text is the table's shared law (src/signin-table.js loginCookie, the separation's B3b-1)
+    ok(gateOf(/loginLine\(token, req, maxAgeS = Math\.floor\(TOKEN_IDLE_MS \/ 1000\)\) \{ return loginCookie\(token, maxAgeS, req\.headers, this\.cookieName\); \}/.test(readRepo(AUTH))) && !/Math\.floor\(TOKEN_TTL_MS/.test(readRepo(AUTH)), 'a sign-in sets the 30-day cookie (never the 180-day one)');   // the cookie's text is the table's shared law (src/signin-table.js loginCookie, the separation's B3b-1)
     // THE MIGRATION: a plaintext map an older build wrote is hashed at the first start — every login inside the cap stays valid once
     clock = realNow();
     const d2 = path.join(DIR, `rest-${++seq}`); fs.mkdirSync(d2, { recursive: true });

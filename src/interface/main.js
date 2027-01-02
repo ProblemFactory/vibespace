@@ -178,7 +178,8 @@ async function witnessFor(signin, handed = null) {
 
 /** the code of a first opening (src/first-open.js), for a line that names the data folder: `first` is the supervisor's VIBESPACE_SIGNIN ('open' | 'code'), and whether the folder was ever used is asked here, before this process writes into it. A LIMIT, until a
  *  supervisor exists: it must start the interface before the hub, or the hub's first files make a new folder look used */
-const firstFor = (signin, places) => (signin && signin.folder !== undefined && places ? { seen: FO.look(places.folder), mode: signin.first || null, throwaway: signin.throwaway === true, host: listenAt(process.env).host, way: () => FO.wayOf({}) } : null);
+const firstFor = (signin, places) => (signin && signin.folder !== undefined && places ? { seen: FO.look(places.folder), mode: signin.first || null, throwaway: signin.throwaway === true, host: listenAt(process.env).host, way: () => FO.wayOf({}),
+  at: (origin) => require('../open-address.js').openAddresses({ origin, hostname: os.hostname(), interfaces: os.networkInterfaces(), port: listenAt(process.env).port, bind: listenAt(process.env).host }) } : null);
 
 /** → { iface, ready: Promise<{ port, link }>, stop() } — `pipe` = a suite's stream handed in AS the start pipe (else the
  *  descriptor VIBESPACE_START_FD names); `exit(code)` ends the process (a suite hands a spy); `startMs` the start line's bound. */
