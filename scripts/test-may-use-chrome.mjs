@@ -46,7 +46,7 @@ import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r13965: 
 import { mintRoot, startHub } from './hub-boot.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so the browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-may-use-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -459,7 +459,7 @@ console.log('— ㉕ B-96a4: a Task Group that is archived still leaves its conv
   const chan = await j('PUT', `/api/channels/adapters/${encodeURIComponent(A2.id)}/access`, { base: await baseOf(`/api/channels/adapters/${encodeURIComponent(A2.id)}/access`), access: [{ principal: { kind: 'everyone', id: '*' }, authority: 'draft' }], except: [{ kind: 'group', id: NIGHT }] });
   const prof = await j('POST', '/api/browser/profiles', { label: 'Team browser', use: { mode: 'all', except: [{ kind: 'task', id: NIGHT }] } }), PID = prof.json && (prof.json.id || (prof.json.profile && prof.json.profile.id));
   check('㉕ a Task Group holds the conversation; an account and an agent browser are shared with all agents but that group, each through its own route', !!NIGHT && bound.status === 200 && chan.status === 200 && !!PID, { NIGHT, bound: bound.status, chan, prof });
-  const WORDS = { en: { left: 'left out through the archived Task Group “Night crew”', living: 'left out — Except: Night crew', chip: 'Night crew (archived)' }, zh: { left: '经已归档的任务组「Night crew」被排除', chip: 'Night crew （已归档）' }, ja: { left: 'アーカイブ済みのタスクグループ「Night crew」により除外', chip: 'Night crew （アーカイブ済み）' } };
+  const WORDS = { en: { left: 'left out through the archived Task Group “Night crew”', living: 'left out — Except: Night crew', chip: 'Night crew (archived)' }, zh: { left: zhClause('left out through the archived Task Group “{name}”: an archived group gives nothing and still leaves out its conversations and those of the groups under it. Take it out of this grant’s Except list to let them in; the group stands at the end of the Task Groups list, marked archived.', 0, { name: 'Night crew' }), chip: 'Night crew （已归档）' }, ja: { left: 'アーカイブ済みのタスクグループ「Night crew」により除外', chip: 'Night crew （アーカイブ済み）' } };
   const reopen = async (lang) => {
     await evalJs(lang === 'en' ? `(() => { localStorage.removeItem('vibespace.lang'); return true; })()` : `(() => { localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); return true; })()`);
     await cdp('Page.navigate', { url: `${BASE}/` });

@@ -253,13 +253,13 @@ else await (async () => {
     await P1.shot('dialog-second-tile-zh');
     const deskWords = await P1.ev(`[...document.querySelectorAll('.lh-desk')].map((b) => [b.textContent, b.title])`);
     const w0650 = await P1.ev(`(() => { const b = document.querySelector('${deskBtn}'); return b ? [b.textContent, b.title] : null; })()`);
-    ok(gateOf(w0650) && gateOf(/^个人 12/.test(w0650[0])) && w0650[1] === '只恢复「个人」', '④ the 06:50 row\'s button says the desktop and its count («个人 12 …»), its title «只恢复「个人」»', { w0650, all: deskWords });
-    ok(gateOf(await P1.click(`document.querySelector('${deskBtn}')`)) && verdictOf(await until(() => P1.ev(`[...document.querySelectorAll('button')].some((b) => b.textContent === '只恢复「个人」')`), 5000)), '④ the press asks first: «只恢复「个人」…？» (the other desktops stay as they are now)');
+    ok(gateOf(w0650) && gateOf(/^个人 12/.test(w0650[0])) && w0650[1] === zhSays('Restore only “{desktop}”', { desktop: '个人' }), '④ the 06:50 row\'s button says the desktop and its count («个人 12 …»), its title «只恢复「个人」»', { w0650, all: deskWords });
+    ok(gateOf(await P1.click(`document.querySelector('${deskBtn}')`)) && verdictOf(await until(() => P1.ev(`[...document.querySelectorAll('button')].some((b) => b.textContent === ${JSON.stringify(zhSays('Restore only “{desktop}”', { desktop: '个人' }))})`), 5000)), '④ the press asks first: «只恢复「个人」…？» (the other desktops stay as they are now)');
     await P1.shot('confirm-zh');
     const reloads = (X) => X.ev('window.__lswMark = 1; true');
     await reloads(P1); await reloads(P2);
     const jAt = journal.length; // the hub's own lines from the press on (④'s facts below)
-    ok(verdictOf(await P1.click(`[...document.querySelectorAll('button')].find((b) => b.textContent === '只恢复「个人」')`)), '④ the confirm is pressed');
+    ok(verdictOf(await P1.click(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(zhSays('Restore only “{desktop}”', { desktop: '个人' }))})`)), '④ the confirm is pressed');
     ok(verdictOf(await until(async () => (await api('/api/layouts')).desktops['desk-p'].autoSave.windows.length === 12, 8000)), '④ the server\'s 个人 is the point\'s TWELVE', (await api('/api/layouts')).desktops['desk-p'].autoSave.windows.map((w) => w.winId));
     const after = await api('/api/layouts');
     ok(after.desktops['desk-w'].autoSave.windows.length === 2 && after.desktops['desk-r'].autoSave.windows.length === 1, '④ …工作 and 研究 as they are NOW (2 / 1 — the point held 工作 three)', { w: after.desktops['desk-w'].autoSave.windows.length, r: after.desktops['desk-r'].autoSave.windows.length });

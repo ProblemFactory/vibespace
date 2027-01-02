@@ -938,7 +938,7 @@ try {
     };
     const facts1 = (o) => !!o && o.cmd && o.cmdWraps && o.cmdInside && !o.prose && !o.sideways && J3(o.rows) === J3(['hosts!', 'program', 'folder', 'secrets']) && o.fold === 'closed';
     const answers1 = (o) => !!o && !!o.once && o.once.primary && Number(o.once.opacity) === 1 && !o.once.disabled && !!o.deny && o.deny.neutral && !o.always && !!o.hint && o.hintBeside;
-    const HEAD = { zh: 'ops watch 想用「Router 账号」运行 router-api.sh', en: 'ops watch wants to run router-api.sh with “Router 账号”', ja: 'ops watch が「Router 账号」を使って router-api.sh を実行しようとしています' };
+    const HEAD = { zh: zhSays('{who} wants to run {tool} with “{entries}”', { who: 'ops watch', entries: 'Router 账号', tool: 'router-api.sh' }), en: 'ops watch wants to run router-api.sh with “Router 账号”', ja: 'ops watch が「Router 账号」を使って router-api.sh を実行しようとしています' };
     const facts = LV.ops;
     const look7 = {};
     let lateItem7 = null;
@@ -1002,7 +1002,7 @@ try {
         gateOf(all.every((o) => !!o && !!o.deadline && o.dlState === 'late' && !!o.once && o.once.primary && !!o.deny && !o.always)) && (l !== 'en' || verdictOf(all.every((o) => o.deadline === LATE9.en))), all);
     }
     await lang(A, 'zh', false); await A.front(); await quiet(A);
-    const clip = [['2973', LV['clip-2973'], '命令共 2973 个字符，这里只显示前 2000 个 — 完整命令在「技术细节」里。'],   // r11: the producer's long commands (cmd, cmdCut, cmdFull — r23)
+    const clip = [['2973', LV['clip-2973'], zhSays('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: 2973, m: 2000, fold: '技术细节' })],   // r11: the producer's long commands (cmd, cmdCut, cmdFull — r23)
       ['5037', LV['clip-5037'], '命令超过 4096 个字符，完整命令未保存 — 请在保险库窗口查看运行记录。这里只显示前 2000 个。']];
     for (const [name, f, line] of clip) {
       const it = await runCard(f);
@@ -1089,7 +1089,7 @@ try {
       const itP = await runCard(null);
       const fp = itP.facts || {};
       const entry = [...new Set((fp.secrets || []).map((x) => String(x.name || '').split(' · ')[0]))].join('、');
-      const want = `${fp.who} 想用「${entry}」运行 ${(fp.tool || {}).name}`;
+      const want = zhSays('{who} wants to run {tool} with “{entries}”', { who: fp.who, entries: entry, tool: (fp.tool || {}).name });
       await A.waitFor(`!!document.querySelector('${CARD7(itP.id)}')`, 15000); await unfold(A, CARD7(itP.id)); await A.evalJs(`document.querySelector('${CARD7(itP.id)}')?.scrollIntoView({ block: 'center' }); true`); await sleep(500);
       const pl = await A.evalJs(LOOK7(CARD7(itP.id))); await A.shot('r11-zh-1280-producer.png');
       check(`r11 ⑩ THE REAL PRODUCER (shot r11-zh-1280-producer.png): the door's own facts (v ${fp.v}, who «${fp.who}», ${(fp.secrets || []).length} secret(s) «${entry}») drawn as they are — «${pl && pl.headline}»; nothing the renderer read elsewhere`,

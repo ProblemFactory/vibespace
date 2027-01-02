@@ -293,7 +293,7 @@ console.log('① – ⑥ zh');
   ok(verdictOf(await asked(p)), '④ the vault LOCKED: reopened ⇒ the dialog');
   const f4 = await dialogFacts(p);
   ok(gateOf(f4) && f4.locked === '保险库已锁定——先解锁后可自动登录' && f4.keep === null && f4.said === 'WIN-DESK1 需要它的 VNC 密码。VibeSpace 不会保存。', '④ 「保险库已锁定——先解锁后可自动登录」, no tick, 「不会保存」', f4);
-  ok(gateOf(f4) && f4.where === '页面顶部的「解锁…」；「待你处理」里写明了在等它的事', '④ …and the two facts (where to unlock, For you) on their own line beside it — the words stay verbatim (test-vault-words)', f4);
+  ok(gateOf(f4) && f4.where === zhSays('Unlock… at the top of the page; For you names what is waiting on it'), '④ …and the two facts (where to unlock, For you) on their own line beside it — the words stay verbatim (test-vault-words)', f4);
   await p.shot('signin-locked.png', `${DLG}`);
   await type(p, PW2);
   ok(verdictOf(await connected(p)), '④ typed ⇒ 已连接');

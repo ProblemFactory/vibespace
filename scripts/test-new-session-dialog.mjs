@@ -1590,7 +1590,7 @@ try {
     await shot('k6-chan-1280');
     await evalJs(`(() => { app.sidebar._allSessions = app.sidebar._allSessions.filter((s) => s.sessionId !== 'k-q3'); return true; })()`);
     // K7 zh / ja
-    for (const [lang, words] of [['zh', { title: zhSays('New Session'), term: '终端', tg: '任务组', none: zhSays('No Task Group: listed only under «Sessions», with its own folder and context'), tui: '终端界面', nameHint: '也是「由名字」推荐文件夹的那个名字' }], ['ja', { title: '新規セッション', term: 'ターミナル', tg: 'タスクグループ', none: 'タスクグループに入れない：「セッション」にだけ並び、自分のフォルダと文脈を使います', tui: 'ターミナル画面', nameHint: 'フォルダの「名前から」提案にも使う名前' }]]) {
+    for (const [lang, words] of [['zh', { title: zhSays('New Session'), term: '终端', tg: '任务组', none: zhSays('No Task Group: listed only under «Sessions», with its own folder and context'), tui: '终端界面', nameHint: zhSays('also the name the folder suggestions are built from') }], ['ja', { title: '新規セッション', term: 'ターミナル', tg: 'タスクグループ', none: 'タスクグループに入れない：「セッション」にだけ並び、自分のフォルダと文脈を使います', tui: 'ターミナル画面', nameHint: 'フォルダの「名前から」提案にも使う名前' }]]) {
       await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
       await cdp('Page.reload'); await waitApp(); await sleep(800); await stubCreate();
       await openNs(); await sleep(600);

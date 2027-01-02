@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const CF = require(path.join(REPO, 'src/conversation-facts.js'));
@@ -589,10 +590,10 @@ console.log('⑤ the words and the census of stopReason readers');
   const p = SW.stoppedWhyOf({ status: 'stopped', stopReason: 'ended', stoppedAt: Date.now(), endedBy: { kind: 'person', name: null } });
   ok(/^Terminated by «Manager» at .+\.$/.test(a) && /^Terminated by hand at .+\.$/.test(p), 'the window\'s sentence names who ended it: «Terminated by «Manager» at …» / «Terminated by hand at …»', [a, p]);
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
-  ok(zh.includes('"Terminated by «{name}» at {time}.": "{time} 由「{name}」终止。"') && zh.includes('"Terminated by hand at {time}.": "{time} 手动终止。"') && ja.includes('"Terminated by «{name}» at {time}.": "{time} に「{name}」が終了しました。"') && ja.includes('"Terminated by hand at {time}.": "{time} に手動で終了しました。"')
-    && zh.includes('"Ended mid-task by «{name}» at {time}.": "{time} 由「{name}」在任务中途结束。"') && ja.includes('"Ended mid-task by «{name}» at {time}.": "{time} に「{name}」が作業の途中で終了しました。"'), 'all the sentences in three languages — the four dictionary entries asserted, and the forced pair');
+  ok(zh.includes(`"Terminated by «{name}» at {time}.": "${zhSays('Terminated by «{name}» at {time}.', { time: '{time}', name: '{name}' })}"`) && zh.includes('"Terminated by hand at {time}.": "{time} 手动终止。"') && ja.includes('"Terminated by «{name}» at {time}.": "{time} に「{name}」が終了しました。"') && ja.includes('"Terminated by hand at {time}.": "{time} に手動で終了しました。"')
+    && zh.includes(`"Ended mid-task by «{name}» at {time}.": "${zhSays('Ended mid-task by «{name}» at {time}.', { time: '{time}', name: '{name}' })}"`) && ja.includes('"Ended mid-task by «{name}» at {time}.": "{time} に「{name}」が作業の途中で終了しました。"'), 'all the sentences in three languages — the four dictionary entries asserted, and the forced pair');
   const BAN = /\b(sleep|asleep|hibernat\w*|suspend\w*|paus\w*)\b|睡眠|休眠|挂起|暂停|スリープ|休止/i;
-  ok(![a, p, '{time} 由「{name}」终止。', '{time} 手动终止。', '{time} に「{name}」が終了しました。', '{time} に手動で終了しました。'].some((w) => BAN.test(w)), 'the words never say sleep');
+  ok(![a, p, zhSays('Terminated by «{name}» at {time}.'), '{time} 手动终止。', '{time} に「{name}」が終了しました。', '{time} に手動で終了しました。'].some((w) => BAN.test(w)), 'the words never say sleep');
   // the census: every src file that reads a SESSION's stopReason is a row; the model's own stop reason is another meaning
   const SESSION_READERS = ['src/server/boot-restore.js', 'src/sessions-assemble.js' /* int411 moved the kept-stopped merge out of src/routes/sessions.js (B-891e) */, 'src/lib/stopped-why.js', 'src/lib/session-card.js', 'src/lib/sidebar-status.js' /* 主开发 r19525: a card whose reason is another one has the list drawn whole */, 'src/lib/chat-view.js', 'src/server/conversation-facts.js', 'src/lib/layout.js',
     // the manager design's piece 7: how an ENDED conversation ended, read through piece 4's reader (resume-line keptFacts hands it) by the delivery's gate

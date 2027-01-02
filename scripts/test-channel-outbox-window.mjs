@@ -280,7 +280,7 @@ ok(gateOf(m1) && m1.win.height <= 602 && m1.kids.length === 2 && gateOf(/jobs-to
   `① the window keeps its 600 px and is the toolbar over ONE list (the list ${m1 && m1.list.height} px, overflow-y auto) — no section beside it`, m1 && { win: m1.win, kids: m1.kids, list: m1.list });
 ok(gateOf(m1) && m1.first === PEND.id && gateOf(m1.pendIn) && gateOf(m1.pendVisible) && gateOf(m1.hit) && m1.msgRows === 1,
   '① 「待审批」: the waiting message is the FIRST row, on screen with no scroll and no resize, and a press at its 「批准…」 lands on it', m1 && { first: m1.first, visible: m1.pendVisible, hit: m1.hit, rows: m1.msgRows });
-ok(gateOf(m1) && m1.apiRows.length === 0 && gateOf(m1.apiFolded) && m1.allWords === '在「全部」里看' && m1.apiHeadWords === 'API 调用 · 0 个等你决定 · 共 20 个',
+ok(gateOf(m1) && m1.apiRows.length === 0 && gateOf(m1.apiFolded) && m1.allWords === zhSays('See them in All') && m1.apiHeadWords === 'API 调用 · 0 个等你决定 · 共 20 个',
   '① the API section (nothing of it waits) is ONE folded line «API 调用 · 0 个等你决定 · 共 20 个» + 「在「全部」里看」 — no executed or refused row under 「待审批」', m1 && { rows: m1.apiRows.slice(0, 3), folded: m1.apiFolded, words: m1.apiHeadWords });
 ok(verdictOf(await p1.shot('outbox-awaiting-zh.png')), 'outbox-awaiting-zh.png');
 // ② the action is reachable: 「批准…」 opens the card under its row, the keyboard on its Approve

@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
 import { scratch, deadPort, anchored } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DEAD_CDP = await deadPort(); // the stub's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -370,7 +371,7 @@ console.log('— B-0bc7: the engine card\'s «Download kernel» door');
   const ph = (k) => (k.match(/\{\w+\}/g) || []);
   const missing = KEYS.flatMap((k) => [['zh', zhK], ['ja', jaK]].filter(([, d]) => !(typeof d[k] === 'string' && d[k] !== k && ph(k).every((x) => d[k].includes(x)))).map(([l]) => `${l}: ${k}`));
   ok(missing.length === 0, `B-0bc7: every new word (${KEYS.length}) in zh AND ja, its placeholders kept`, missing);
-  ok(gateOf(BMk.engineNote(R0.engines[3], tOf(zhK), { door: true }).endsWith('按「下载内核」重新获取')) && gateOf(BMk.engineNote(R0.engines[3], tOf(jaK), { door: true }).endsWith('「カーネルをダウンロード」を押すと取得し直します')) && BMk.kernelDownloadWords({ ok: false, code: 'install_running' }, tOf(zhK)) === '它的内核正在下载',
+  ok(gateOf(BMk.engineNote(R0.engines[3], tOf(zhK), { door: true }).endsWith(zhSays('press «Download kernel» to fetch it again'))) && gateOf(BMk.engineNote(R0.engines[3], tOf(jaK), { door: true }).endsWith('「カーネルをダウンロード」を押すと取得し直します')) && BMk.kernelDownloadWords({ ok: false, code: 'install_running' }, tOf(zhK)) === '它的内核正在下载',
     'B-0bc7: …said in zh / ja through the real dictionaries');
   // the Settings row's wiring (DOM-free here; the drawn row is the integrator's heavy read): the doors drawn with EVERY answer of the
   // engines, the person's POST, the row asked again while a kernel downloads (by the LINE's own tick), each door's answer beside it

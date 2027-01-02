@@ -1139,7 +1139,7 @@ const fn = (m, k) => !!(CL && CL[m] && typeof CL[m][k] === 'function');
   const css = fs.readFileSync(path.join(REPO, 'public/style.css'), 'utf8');
   const tipM = /t\('Re-mint it with «([^»]*)» on this line\.'/.exec(SPS), btnM = /b\.textContent = t\('([^']*)', \{ name: x\.name \|\| '\?' \}\)/.exec(SPS);
   const tipKey = tipM && `Re-mint it with «${tipM[1]}» on this line.`, vv = (k) => VALUES.get(k) || {};
-  const quoted = tipM && btnM && tipM[1] === btnM[1] && ['zh', 'ja'].every((l) => { const lab = vv(btnM[1])[l], s = vv(tipKey)[l]; return typeof lab === 'string' && typeof s === 'string' && (s.includes(lab) || s.includes(lab.replace('「{name}」', '『{name}』'))); });
+  const quoted = tipM && btnM && tipM[1] === btnM[1] && ['zh', 'ja'].every((l) => { const lab = vv(btnM[1])[l], s = vv(tipKey)[l]; return typeof lab === 'string' && typeof s === 'string' && (s.includes(lab) || [['「{name}」', '『{name}』'], ['“{name}”', '‘{name}’']].some(([a, b]) => s.includes(lab.replace(a, b)))); });
   console.log('    B-8703 follow, the «On resume» row: ' + JSON.stringify({ buttons: two.children.map((c) => c.textContent), cls: two.className, none: [none.children.length, none.className], quoted }));
   ok(!!loopM && two.children.length === 2 && /\bsp-doors\b/.test(two.className) && none.children.length === 0 && !/\bsp-doors\b/.test(none.className || '')
     && /\.session-props \.session-detail-row\.sp-doors \{ flex-wrap: wrap;/.test(css),

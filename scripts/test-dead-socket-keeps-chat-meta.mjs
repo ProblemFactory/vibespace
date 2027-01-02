@@ -55,6 +55,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
 import { NONE_BODY } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -893,7 +894,7 @@ await section('§11 B-a5a4 follow-up (主开发\'s reading of b4e2af305): one pr
     && SWm.resumeAccountOf('agy-ffffffffffff', [], 'antigravity', UUID(8), { bound: true }) === 'agy-ffffffffffff' && SWm.resumeAccountOf(undefined, [{ ...hrow, accountId: 'subscription' }], 'antigravity', UUID(8), { bound: true }) === 'subscription',
     '§11 (2) r2: bound ⇒ the row\'s account over a stale saved pick (a logged-in stale pick had no bar and no door — refused on every press); no row ⇒ the saved pick; not bound ⇒ as before; the machine\'s own login held ⇒ it', '');
   const ZH = read('src/lib/i18n-zh.js'), JA = read('src/lib/i18n-ja.js');
-  ok(gateOf(ZH.includes(`  "${RS.BOUND_ELSEWHERE}": "这个对话在账号「{name}」自己的存储里 — 只能在那个账号上恢复",`)) && verdictOf(JA.includes(`  "${RS.BOUND_ELSEWHERE}": "この会話はアカウント「{name}」自身の保存先にあります — そのアカウントでのみ再開できます",`)),
+  ok(gateOf(zhSays(RS.BOUND_ELSEWHERE).includes('{name}') && ZH.includes(`  "${RS.BOUND_ELSEWHERE}": ${JSON.stringify(zhSays(RS.BOUND_ELSEWHERE))},`)) && verdictOf(JA.includes(`  "${RS.BOUND_ELSEWHERE}": "この会話はアカウント「{name}」自身の保存先にあります — そのアカウントでのみ再開できます",`)),
     '§11 (2) …in zh and ja, the name kept as {name}');
   // (2) the Resume bar's switch offers no account the server refuses: a conversation held by ONE account's own store
   const RA = require(path.join(REPO, 'src/resume-account.js')), RASRC0 = read('src/resume-account.js');

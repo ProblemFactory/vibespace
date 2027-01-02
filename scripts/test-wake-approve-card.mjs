@@ -1186,9 +1186,9 @@ try {
     }
   }
   const z1 = look['zh/hosts-unknown'], z2 = look['zh/hosts-known-always'], z3 = look['zh/config-reads'], W1 = V['hosts-unknown'].who, D3 = V['config-reads'].always.directive;
-  ok(!!z1 && z1.headline === `${W1} 想用「Router 账号」运行 router-api.sh` && gateOf(z1.order) && z1.rows === 4 && z1.first === 'hosts' && z1.warn === 'hosts' && J(z1.answers) === J(['once', 'deny']) && gateOf(z1.primary) && z1.hint === '不提供「总是允许」：发往何处未知' && gateOf(z1.bodyClean) && verdictOf(z1.foldHas),
+  ok(!!z1 && z1.headline === zhSays('{who} wants to run {tool} with “{entries}”', { who: W1, entries: 'Router 账号', tool: 'router-api.sh' }) && gateOf(z1.order) && z1.rows === 4 && z1.first === 'hosts' && z1.warn === 'hosts' && J(z1.answers) === J(['once', 'deny']) && gateOf(z1.primary) && z1.hint === zhSays('No «Always»: {why}', { why: '发往何处未知' }) && gateOf(z1.bodyClean) && verdictOf(z1.foldHas),
     `the owner's card, zh: the headline «${W1} 想用「Router 账号」运行 router-api.sh» → the command in its own box → 4 fact rows, «发往» FIRST in the warning accent → 允许一次 (the primary accent) · 拒绝 with «不提供「总是允许」：发往何处未知» in the same row → «技术细节» holding the references, the full path, the masking sentence; the body holds none of them`, z1);
-  ok(!!z2 && J(z2.answers) === J(['once', 'always', 'deny']) && z2.hint === '' && z2.warn === null && !!z3 && z3.hint === `不提供「总是允许」：它会读取一个本卡片无法显示的配置文件|${D3}|` && z3.warn === 'hosts' && verdictOf(z3.foldHas),
+  ok(!!z2 && J(z2.answers) === J(['once', 'always', 'deny']) && z2.hint === '' && z2.warn === null && !!z3 && z3.hint === `${zhSays('No «Always»: {why}', { why: '它会读取一个本卡片无法显示的配置文件' })}|${D3}|` && z3.warn === 'hosts' && verdictOf(z3.foldHas),
     'the other two variants: hosts known + «Always» offered ⇒ three verbs, no hint, nothing marked; config-reads ⇒ the hint names the reason and its directive (monospace), «发往» (its config decides) marked, the template in the fold', { z2, z3 });
   const l3 = ['en', 'ja'].map((l) => look[`${l}/hosts-unknown`]);
   ok(gateOf(l3.every((x) => x && x.order && x.rows === 4 && x.warn === 'hosts' && x.bodyClean && x.foldHas)) && l3[0].headline === `${W1} wants to run router-api.sh with “Router 账号”` && l3[1].headline === `${W1} が「Router 账号」を使って router-api.sh を実行しようとしています` && l3[0].hint === 'No «Always»: where it sends what it reads is unknown',
@@ -1324,7 +1324,7 @@ try {
     const h = ROW3.runFactsHtml(it, Z);
     const body = (/<pre class="ut-run-cmd">([^<]*)<\/pre>/.exec(h) || [])[1] || '', whole = (/<pre class="ut-run-cmd ut-run-cmd-full">([^<]*)<\/pre>/.exec(h) || [])[1] || '';
     const cutLine = (/<div class="ut-run-cut">([^<]*)</.exec(h) || [])[1] || null;
-    ok(body.length === 2001 && gateOf(body.endsWith('…')) && whole.length === 2973 && cutLine === '命令共 2973 个字符，这里只显示前 2000 个 — 完整命令在「技术细节」里。' && h.indexOf('ut-run-cut') < h.indexOf('ut-run-facts') && h.indexOf('ut-run-cmd-full') > h.indexOf('ut-run-fold'),
+    ok(body.length === 2001 && gateOf(body.endsWith('…')) && whole.length === 2973 && cutLine === zhSays('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: 2973, m: 2000, fold: '技术细节' }) && h.indexOf('ut-run-cut') < h.indexOf('ut-run-facts') && h.indexOf('ut-run-cmd-full') > h.indexOf('ut-run-fold'),
       `the card: the body's box holds the first 2 000 drawn with «…»; under it «${cutLine}»; the «技术细节» fold holds the whole 2 973 reassembled (its own scrolling box)`, J({ body: body.length, whole: whole.length, cutLine }));
     // r8 — THE DOOR'S v 2 (vault-agent-own r23 0cc421d4): every fixture variant files BYTE-IDENTICAL; a long command in its chunked
     // fold too; its template text (`textFull`) reassembled, its `reason` and `env` in the fold; a late card after a RESTART
@@ -1404,11 +1404,11 @@ try {
     ok(whole.length === 5037 && J((a.facts.cmdFull || []).map((c) => c.length)) === J([2000, 2000, 96]) && J(a.facts.cut) === J(['cmdFull'])
       && gateOf(va) && gateOf(va.cut) && va.cut.text === '命令超过 4096 个字符，完整命令未保存 — 请在保险库窗口查看运行记录。这里只显示前 2000 个。' && va.cut.n === null && va.cut.whole === false
       && gateOf(vb) && gateOf(vb.cut) && vb.cut.text === va.cut.text && vb.cut.n === null   // r12: a `cmdLen` no producer emits is no fact — read nowhere
-      && gateOf(/命令（前 4096 个字符）/.test(JSON.stringify(va))) && !/完整命令在「技术细节」里/.test(JSON.stringify(va)),
+      && gateOf(/命令（前 4096 个字符）/.test(JSON.stringify(va))) && !new RegExp(zhClause('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', 1, { fold: '技术细节' })).test(JSON.stringify(va)),
       `(a) A STORE NEVER STATES A LENGTH IT CANNOT PROVE: the fold cut at 4 096 ⇒ «${va && va.cut && va.cut.text}»; a hand-built \`cmdLen\` (r12: no producer emits one) changes nothing; the fold is titled «命令（前 4096 个字符）» (db19b0a2: «命令共 4096 个字符 … 完整命令在「技术细节」里。» — 941 characters nowhere)`, J({ a: va && va.cut, b: vb && vb.cut, foldA }));
     const c = file({}, 3), whole2 = whole.slice(0, 2973), d = m.get(m.add('claude:r9-q4', { text: 'quotes 4', origin: 'vault', action: { type: 'vault-run-ask', askId: '4'.repeat(32) }, facts: { ...base9, cmd: whole2.slice(0, 2000), cmdCut: true, cmdFull: chunks(whole2) } }).id);
     const vd = FA.runCardOf(d, { t: Z });
-    ok(!!c && gateOf(vd) && gateOf(vd.cut) && vd.cut.text === '命令共 2973 个字符，这里只显示前 2000 个 — 完整命令在「技术细节」里。', '(a) CONTROL (green on both trees): a WHOLE fold (nothing cut, no cmdLen) states the chunks\' sum — the r8 line, unchanged', vd && vd.cut);
+    ok(!!c && gateOf(vd) && gateOf(vd.cut) && vd.cut.text === zhSays('The command is {n} characters long; the card shows its first {m} — the whole command is under “{fold}”.', { n: 2973, m: 2000, fold: '技术细节' }), '(a) CONTROL (green on both trees): a WHOLE fold (nothing cut, no cmdLen) states the chunks\' sum — the r8 line, unchanged', vd && vd.cut);
   } finally { done(); }
 } catch (e) { ok(false, '⑰ (a) threw on this tree: ' + ((e && e.stack) || e)); }
 try {
@@ -1620,7 +1620,7 @@ try {
     const arIt = m.get(m.add('claude:r12-ref', { text: 'ref', origin: 'vault', action: { type: 'vault-run-ask', askId: '4'.repeat(32) }, facts: ar }).id);   // r13: THROUGH the store (r12 drew it from the raw facts — the store's depth-4 walk cut it there)
     const va = FA.runCardOf(arIt, { t: tt3 }), why = va.fold.find((x) => x.label === 'Why it asks');
     ok(J(it.facts) === J(f) && J(arIt.facts) === J(ar) && f.folderCut === true && f.tool.pathCut === true && f.tool.pathTail === 'run.sh' && !('pathFull' in f.tool) && gateOf(folderWhole.endsWith('/evil-tail')) && gateOf(pathWhole.endsWith('/evil-tail/run.sh'))
-      && fr[0].mono === f.folder + '…' && gateOf(fr[1]) && fr[1].aside === '（已截短 — 完整路径在「技术细节」里）' && pr[0].mono === 'run.sh'
+      && fr[0].mono === f.folder + '…' && gateOf(fr[1]) && fr[1].aside === zhSays('(shortened — the whole path is under “{fold}”)', { fold: '技术细节' }) && pr[0].mono === 'run.sh'
       && gateOf(fb) && fb.cmd === folderWhole && gateOf(pb) && pb.cmd === pathWhole && gateOf(html.includes(`<pre class="ut-run-cmd ut-run-cmd-full">${pathWhole}</pre>`))
       && ar.reason.away[0].refCut === true && refWhole.length === 2100 && gateOf(why) && verdictOf(why.lines.some((l) => l[0].mono === refWhole)),
       `(c) THE FOLDER AND THE PATH FOLDED (both through the store): a ${folderWhole.length}-character folder — the face «${fr[0].mono.slice(0, 16)}…${fr[0].mono.slice(-12)} ${fr[1] && fr[1].aside}», the program row «${pr[0].mono}» (relative to the WHOLE folder), the fold «${fb && fb.label}» + «${pb && pb.label}» WHOLE (…/evil-tail/run.sh); a ${refWhole.length}-character reason reference whole on its line (1ad060a82 + the train's producer: a 2 000-character folder, no «…», no tail)`, J({ face: [fr[0].mono.length, pr[0].mono], boxes: [fb && fb.cmd.length, pb && pb.cmd.length] }));

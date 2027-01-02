@@ -2092,8 +2092,8 @@ if (fs.existsSync('/proc/self')) {
   // person types between «…» (the look-first sentences tell a person «ps -p PID -o args»: B-0bd4 U2's refusals, their zh / ja rows),
   // and no code writes a call there, so each «…» span is blanked before the line is judged. Whatever stands OUTSIDE them on the same
   // line is still read: a real call in a plain string, or beside a quoted command, stays stray (the red controls by the sweep).
-  // The Chinese and Japanese rows quote the same command in their own marks, 「…」 (B-55ac's Tailscale sentences): one rule, both pairs.
-  const wordsOut = (line) => String(line).replace(/«[^»]*»|「[^」]*」/g, '«»');
+  // The Japanese rows quote the same command in their own marks, 「…」, and the Chinese ones in “…” (B-55ac's Tailscale sentences; r20204): one rule, the three pairs.
+  const wordsOut = (line) => String(line).replace(/«[^»]*»|「[^」]*」|“[^”]*”/g, '«»');
   const namesPsP = (line) => { const l = wordsOut(line); return l.includes('ps -p') || PS_ARGV_JS.test(l); };
   // The line scanner, used against BOTH files on disk and the shell text a
   // builder composes at RUNTIME (leg (k) — a source scan cannot see a probe
@@ -2198,7 +2198,7 @@ if (fs.existsSync('/proc/self')) {
   const wBeside = scanPsP('x.js', "say('«ps -p 7 -o args» shows it'); execSync('ps -p ' + pid);", []);
   const wJs = scanPsP('x.js', "t('«ps -p {pid} -o args»'); const r = spawnSync('ps', ['-p', String(pid)]);", []);
   const wWords = scanPsP('x.js', "const wayOutOf = (p) => 'On this machine, «ps -p ' + p + ' -o args» shows what it is';", []);
-  const wOwn = scanPsP('x.js', "  'k': '在这台机器上，「ps -p {pid} -o args」可以看它是什么',", []);
+  const wOwn = scanPsP('x.js', "  'k': 'この端末で「ps -p {pid} -o args」を実行', 'z': '运行“ps -p {pid} -o args”可以看它是什么',", []);
   const wOwnBeside = scanPsP('x.js', "say('「ps -p 7 -o args」'); execSync('ps -p ' + pid);", []), wOpen = scanPsP('x.js', "say('「'); execSync('ps -p ' + pid);", []);
   ok(wPlain.stray.length === 1 && wBeside.stray.length === 1 && wJs.stray.length === 1 && wWords.stray.length === 0 && wOwn.stray.length === 0 && wOwnBeside.stray.length === 1 && wOpen.stray.length === 1,
     'THE WORDS RULE (r8599): a `ps -p` a person reads between «…» or 「…」 is no call; a real call in a plain string, one beside a quoted command (either marks), one behind a mark that never closes, and the JS spelling beside one each stay STRAY', { plain: wPlain.stray, beside: wBeside.stray, js: wJs.stray, words: wWords.stray, own: wOwn.stray, ownBeside: wOwnBeside.stray, open: wOpen.stray });

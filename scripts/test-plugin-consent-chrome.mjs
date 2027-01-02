@@ -56,6 +56,7 @@ import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-plugin-consent-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -226,7 +227,7 @@ await step('②', async () => {
   await shot('consent');
   judge('consent:', m);
   const eng = m?.lis.find((l) => l.id === 'plugin-cap-browser-engine')?.text || '';
-  check('⑥ the browser-engine bullet (zh) names the program VibeSpace starts as a profile\'s browser', verdictOf(eng.includes('它指定一个程序，由 VibeSpace 作为浏览器档案的浏览器来启动')), eng);
+  check('⑥ the browser-engine bullet (zh) names the program VibeSpace starts as a profile\'s browser', verdictOf(eng.includes(zhClause("Can be chosen as the agent browser: it names the program VibeSpace starts as a profile's browser, outside the plugin sandbox.", 1))), eng);
 });
 await step('⑦', async () => {
   const cancel = await evalJs(`(() => { const b = document.querySelector('#plugin-consent-dialog .plugin-consent-actions .mounts-btn:not(.plugin-consent-accept)'); if (b) b.dataset.pc = 'cancel'; return !!b; })()`);

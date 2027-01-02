@@ -1699,8 +1699,8 @@ ok(race.bars >= 3 && race.barsParsed === race.bars && race.parsed === race.start
   })()`);
   // ckpt61 hosted cure (2aa089967): inside the Reach & policy dialog the refusal names the Sending policy ROW above it — the refusal
 // words AND that pointer required together; the dead alternatives (不可用, 直接发送功能在这里不可用) gone, so only the shipped words pass
-const policyNote = (note) => /这里不提供直接发送/.test(note) && /要允许直接发送，请修改上方的「发送策略」/.test(note);
-ok(!policyNote('这里不提供直接发送: 这个频道要求任何东西发出前先经审批 — 可见性与策略') && !policyNote('要允许直接发送，请修改上方的「发送策略」。') && !policyNote('直接发送功能在这里不可用') && verdictOf(policyNote('这里不提供直接发送: 这个频道要求任何东西发出前先经审批 — 要允许直接发送，请修改上方的「发送策略」。')),
+const policyNote = (note) => /这里不提供直接发送/.test(note) && zhLike('to allow it, change the Sending policy above.').test(note);
+ok(!policyNote('这里不提供直接发送: 这个频道要求任何东西发出前先经审批 — 可见性与策略') && !policyNote(zhSays('to allow it, change the Sending policy above.')) && !policyNote('直接发送功能在这里不可用') && verdictOf(policyNote(`这里不提供直接发送: 这个频道要求任何东西发出前先经审批 — ${zhSays('to allow it, change the Sending policy above.')}`)),
   'POLICY DOOR RED CONTROL: the release\'s pointer (the dialog\'s own name), the pointer without the refusal, and a dead alternative are each refused; the shipped note passes');
 ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send') && verdictOf(policyNote(pd.before.note)), 'POLICY DOOR: under review section 2 offers draft only, and the refusal names where to change it — the Sending policy row above, inside this dialog', JSON.stringify(pd).slice(0, 600));
   ok(!pd.fail && pd.after.mode === 'direct' && pd.after.source === 'account' && gateOf(pd.after.same) && gateOf(pd.after.radios.includes('send')) && verdictOf(pd.woken), 'POLICY DOOR: Direct picked ⇒ saved on the account and 可以直接回复 is offered IN THE SAME dialog (no reopen); section 3 is the Notify door', JSON.stringify(pd && pd.after));

@@ -409,7 +409,7 @@ console.log('\n── ⑤ BLUR COMMITS (a relative path, the selected group\'s f
   await type('Q3-董事会材料');
   await until(async () => /投资者关系/.test(await under()), 4000);
   const line = await under();
-  ok('the line: = ~/work/investor-relations/Q3-董事会材料 · 相对任务组「投资者关系」', gateOf(/= ~\/work\/investor-relations\/Q3-董事会材料/.test(line)) && verdictOf(/相对任务组「投资者关系」/.test(line)), line);
+  ok('the line: = ~/work/investor-relations/Q3-董事会材料 · 相对任务组「投资者关系」', gateOf(/= ~\/work\/investor-relations\/Q3-董事会材料/.test(line)) && verdictOf(new RegExp(String.raw`相对${zhLike('Task Group «{group}»', { as: { group: '投资者关系' } }).source}`).test(line)), line);
   await press('#other');
   const c = await until(async () => (await log()).find((x) => x.ev === 'commit'), 4000);
   ok('leaving the field commits it (how blur), the text kept as typed', gateOf(c) && c.how === 'blur' && c.path === HOME + '/work/investor-relations/Q3-董事会材料' && (await cwd()) === 'Q3-董事会材料', [c, await cwd()]);
@@ -454,7 +454,7 @@ console.log('\n── ⑧ «不存在 — 创建？» ──');
   await until(async () => /不存在 — 创建？/.test(await under()), 4000);
   await press('#other');
   const u = await until(async () => { const t = await under(); return /未生效/.test(t) ? t : null; }, 4000);
-  ok('a missing folder, left without the tick: not taken, 未生效 says tick 「创建会话时新建这个文件夹」', !!u && gateOf(u.includes(`勾上「${zhSays('Create this folder when the session starts')}」`)) && !(await log()).some((x) => x.ev === 'commit'), u);
+  ok('a missing folder, left without the tick: not taken, 未生效 says tick 「创建会话时新建这个文件夹」', !!u && gateOf(zhLike('{path} does not exist — tick «{create}» and leave the field, or pick another.', { as: { create: zhSays('Create this folder when the session starts') } }).test(u)) && !(await log()).some((x) => x.ev === 'commit'), u);
   await press('.pf-under input[data-act="tick"]');
   const c = await until(async () => (await log()).find((x) => x.ev === 'commit'), 4000);
   ok('ticked ⇒ committed with create (exists false)', gateOf(c) && c.create === true && c.exists === false && c.path === HOME + '/work/新项目', c);
@@ -595,7 +595,7 @@ console.log('\n── ⑨ two Task Groups + a name ⇒ one 新建 per group ─�
   const seq2 = (r2 || []).map((x) => x.path);
   const a = seq2.indexOf('~/work/payments'), b = seq2.indexOf('~/work/investor-relations/payments'), c = seq2.indexOf('~/work/compute-deal/payments'), d = seq2.indexOf('~/payments');
   ok('② = the same-name folder, <IR>/payments, <算力>/payments, ~/payments — selection order', a >= 0 && a < b && b < c && c < d, seq2);
-  ok('…the 新建 rows say 新建 + 任务组「X」', gateOf((r2 || []).find((x) => x.path === '~/work/compute-deal/payments')?.chips.join('|').includes('新建')) && verdictOf((r2 || []).find((x) => x.path === '~/work/compute-deal/payments')?.chips.some((t) => t.includes('任务组「算力合同谈判」'))), r2);
+  ok('…the 新建 rows say 新建 + 任务组「X」', gateOf((r2 || []).find((x) => x.path === '~/work/compute-deal/payments')?.chips.join('|').includes('新建')) && verdictOf((r2 || []).find((x) => x.path === '~/work/compute-deal/payments')?.chips.some((t) => t.includes(zhSays('Task Group «{group}»', { group: '算力合同谈判' })))), r2);
   const chips = await ev(`[...document.querySelectorAll('#cwd-recent .cwd-name-chip')].map((c) => c.textContent)`);
   ok('the chips row under the field: one name chip per selected group + home', chips.length === 3 && gateOf(/investor-relations\/payments/.test(chips[0])) && gateOf(/compute-deal\/payments/.test(chips[1])) && verdictOf(/~\/payments/.test(chips[2])), chips);
   await shot('09-two-groups');
@@ -617,14 +617,14 @@ console.log('\n── ⑨b setDerived + the live 由名字 chips (lane new-sessi
   const dirReplies = () => ev(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/dir-complete')).length`);
   const pfState = () => ev(`(() => { const w = document.querySelector('.path-field'); return { line: document.querySelector('.pf-under').innerText, pending: !!(w && w.dataset.pending), state: w && w.dataset.state, verdict: window.pf.verdict(), dirReplies: performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/dir-complete')).length }; })()`);
   const held = holdPath('/api/dir-complete'), before = await dirReplies();
-  await ev(`window.sel = ['g-ir']; window.pf.refresh(); window.pf.setDerived(${JSON.stringify(IR)}, { note: '（来自任务组「投资者关系」）' }); true`);
+  await ev(`window.sel = ['g-ir']; window.pf.refresh(); window.pf.setDerived(${JSON.stringify(IR)}, { note: ${JSON.stringify(zhSays('(from Task Group «{name}»)', { name: '投资者关系' }))} }); true`);
   const askedOut = await until(() => ev(`!!document.querySelector('.path-field')?.dataset.pending`), 8000);   // the field's ask is out — held
   const during = await pfState(), tickDuring = await ev(`!!document.querySelector('.pf-under input[data-act="tick"]')`);
   ok('⑨b HELD (the stall placed in the listing\'s reply): the line says «正在问这台机器…» — no «不存在», no raw absolute path, no create tick (LAW 1)', !!askedOut && gateOf(zhLike('Asking the machine…').test(during.line)) && !/不存在/.test(during.line) && !during.line.includes(HOME) && !tickDuring, { askedOut, during, tickDuring });
   held.open();
   const landed = await until(async () => (await dirReplies()) > before && !(await ev(`!!document.querySelector('.path-field')?.dataset.pending`)), 30000);
   const u1 = await under();
-  ok('setDerived fills the field and its line says «= ~/work/investor-relations（来自任务组「投资者关系」）» with its facts — judged once the machine answered', (await cwd()) === IR && !!landed && gateOf(u1.includes('= ~/work/investor-relations（来自任务组「投资者关系」）')) && verdictOf(u1.includes('个文件')), { line: u1, landed: !!landed, state: await pfState() });   // (B-d833: the field's state printed whole, green or red)
+  ok('setDerived fills the field and its line says «= ~/work/investor-relations（来自任务组「投资者关系」）» with its facts — judged once the machine answered', (await cwd()) === IR && !!landed && gateOf(u1.includes(`= ~/work/investor-relations${zhSays('(from Task Group «{name}»)', { name: '投资者关系' })}`)) && verdictOf(u1.includes('个文件')), { line: u1, landed: !!landed, state: await pfState() });   // (B-d833: the field's state printed whole, green or red)
   ok('…the list did not pop, nothing was committed', !(await listOpen()) && !(await log()).some((x) => x.ev === 'commit'), await log());
   const c1 = await ev('window.pf.commit().then((i) => i && { path: i.path, derived: i.derived, how: i.how })');
   ok('a commit of that untouched text says derived: true', !!c1 && c1.derived === true && c1.path === IR, c1);
@@ -792,7 +792,7 @@ console.log('\n── ⑨c the home\'s first read FAILS once (B-ckpt61 LAW 2) �
   await load();
   homeFailsLeft = 1;
   const b2 = await dirReplies();
-  await ev(`window.sel = ['g-ir']; window.pf.setDerived(${JSON.stringify(IR)}, { note: '（来自任务组「投资者关系」）' }); true`);
+  await ev(`window.sel = ['g-ir']; window.pf.setDerived(${JSON.stringify(IR)}, { note: ${JSON.stringify(zhSays('(from Task Group «{name}»)', { name: '投资者关系' }))} }); true`);
   const sawLines = [];
   const landed = await until(async () => { sawLines.push(await under()); return (await dirReplies()) > b2 && !(await pending()); }, 30000);
   const u3 = await under();
@@ -1422,7 +1422,7 @@ console.log('\n── ⑫ IME ──');
   ok('a composing Enter (keyCode 229) never picks / commits', !(await log()).some((x) => x.ev === 'commit'), await log());
   await cdp('Input.insertText', { text: '合同' });
   const r = await until(async () => { const x = await rows(); return x.length && x[0].path === '~/work/contracts' ? x : null; }, 5000);
-  ok('the composed word (合同) finds ~/work/contracts by its link alias ~/合同', !!r && verdictOf(r[0].chips.some((c) => /别名「合同」/.test(c))), r || (await rows()));
+  ok('the composed word (合同) finds ~/work/contracts by its link alias ~/合同', !!r && verdictOf(r[0].chips.some((c) => /别名.合同./.test(c))), r || (await rows()));
   await key('Escape'); await reset();
 }
 

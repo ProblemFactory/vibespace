@@ -16,6 +16,7 @@ import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, 
 import { buildClientBundleApi } from './client-bundle.mjs';
 import { launchChrome, waitBrowserTarget } from './cdp-page-target.mjs'; import { loadPage } from './cdp-page-load.mjs';
 import { ownSocketBase } from './lib/hub-socket-base.mjs';   // 主开发 r15610: the hub under test keeps its browser sockets in the run's own folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 export { sceneWords } from './scratch.mjs';   // a suite prints a page's scene (pageSceneSource) in the door's words
 const require = createRequire(import.meta.url);
 export const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -316,7 +317,7 @@ export const machineRowCensusJs = (hostId) => `(() => {
  *  → '' once its row stands in view, or the step that was not there */
 export async function rowByAgents(P, hostId) {
   await P.evalJs(`(() => { localStorage.setItem('vibespace.agentsTab', 'accounts'); localStorage.setItem('vibespace.agentsMachine', ${JSON.stringify(hostId)}); app._showAgentsDialog({ forceModal: true }); return true; })()`);
-  const dots = `[...document.querySelectorAll('#agents-dialog-overlay .mach-line .mach-more')].find((b) => b.offsetParent)`, line = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].find((x) => /Its page in Remote|「远程」里看它|リモート/.test(x.textContent))`;
+  const dots = `[...document.querySelectorAll('#agents-dialog-overlay .mach-line .mach-more')].find((b) => b.offsetParent)`, line = `[...document.querySelectorAll('.context-menu.row-more-menu .context-menu-item')].find((x) => /Its page in Remote|リモート/.test(x.textContent) || ${zhLike('Its page in Remote…')}.test(x.textContent))`;
   if (!await P.waitFor(`!!(${dots})`, 12000)) return 'that machine has no «…» in the line of machines';
   await sleep(300); if (!await P.realClick(`(${dots})`)) return 'its «…» could not be pressed';
   if (!await P.waitFor(`!!(${line})`, 4000)) return 'the «…» has no way to Remote'; await P.realClick(`(${line})`);

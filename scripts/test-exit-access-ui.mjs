@@ -174,7 +174,7 @@ try {
   ok(verdictOf(await P.waitFor(`!!${exitIcon}`, 15000)), 'the machine row\'s summary line IS the door "谁能把 … 当出口使用…" (B-cb72: a button, no strip icon)');
   ok(verdictOf(await P.evalJs(`/^出口：网络 — 没有人 · 命令 — 没有人$/.test(${rowOf}.querySelector('.mounts-exit-line')?.textContent || '')`)), 'the row says 出口：网络 — 没有人 · 命令 — 没有人 (the migration default: nobody)');
   ok(verdictOf(await P.evalJs(`!${exitIcon}.classList.contains('mounts-exit-door-open') && !${rowOf}.querySelector('.mounts-row-actions button[title*="出口"], .mounts-row-actions button[title*="as an exit"]')`)), 'B-cb72: nobody ⇒ the door at rest (no accent), and no strip icon carries the exit title any more');
-  ok(verdictOf(await P.evalJs(`${exitIcon}.getAttribute('aria-label') === '谁能把 "exmac" 当出口使用：出口：网络 — 没有人 · 命令 — 没有人'`)), 'B-cb72 cure: the NAME a screen reader hears says what the door opens AND its status (谁能把 "exmac" 当出口使用：出口：网络 — 没有人 · 命令 — 没有人)', await P.evalJs(`${exitIcon}.getAttribute('aria-label')`));
+  ok(verdictOf(await P.evalJs(`${exitIcon}.getAttribute('aria-label') === ${JSON.stringify(zhSays('Who can use "{name}" as an exit: {summary}', { name: 'exmac', summary: '出口：网络 — 没有人 · 命令 — 没有人' }))}`)), 'B-cb72 cure: the NAME a screen reader hears says what the door opens AND its status (谁能把 "exmac" 当出口使用：出口：网络 — 没有人 · 命令 — 没有人)', await P.evalJs(`${exitIcon}.getAttribute('aria-label')`));
   // ① the row's copy HELD stale: the page stops repainting the panel, the server's list moves on
   await P.evalJs(`(() => { const s = app.sidebar; s.__realRender = s._renderMounts; s._renderMounts = async () => {}; return true; })()`);
   const w1 = await W.api('PATCH', `/api/hosts/${HOST}/exit-access`, { base: await exitBase(), use: { mode: 'everyone' } });
@@ -611,7 +611,7 @@ try {
     ok(way5 === '' && verdictOf(await P.evalJs(`/Linux/.test(${rowOf}?.querySelector('.mounts-dial-state')?.textContent || '')`)), 'Manage agents → the machine\'s row in Remote, which names the platform', way5);
     ok(verdictOf(await P.evalJs(`/Linux/.test(document.querySelector('#agents-dialog-overlay .mach-pick[data-m=${JSON.stringify(HOST)}]')?.title || '')`)), '…and so does its chip on Manage agents');
     await P.evalJs(`document.querySelector('#agents-dialog-overlay .dialog-close')?.click(); true`);
-    ok(verdictOf(await P.realClick(`(${rowOf}?.querySelector('.mounts-row-actions button[title^="在 exmac 上运行过的命令"]') || null)`)), 'a click on the row\'s list of commands');
+    ok(verdictOf(await P.realClick(`(${rowOf}?.querySelector('.mounts-row-actions button[title^="${zhSays('Commands run on {machine}', { machine: 'exmac' })}"]') || null)`)), 'a click on the row\'s list of commands');
     ok(verdictOf(await P.waitFor(`document.querySelectorAll('#exit-runs-dialog .exit-runs-row').length >= 3`, 8000)), 'it opens the same list');
     await P.evalJs(`document.querySelector('#exit-runs-dialog .dialog-close')?.click(); true`);
     // the CLI's `runs`: the conversation's OWN runs, the same heads
@@ -683,7 +683,7 @@ try {
       'the desktop builds the rail beside a CLOSED sidebar: its main pane not drawn, the rail\'s Remote item drawn (what a person sees after widening the page)', await P.evalJs(`({ cls: document.getElementById('sidebar').className, rail: !!document.querySelector(${JSON.stringify(railRemote)}) })`));
     ok(verdictOf(await P.realClick(railRemote)), 'a real click on the rail\'s Remote item');
     ok(verdictOf(await P.waitFor(`!!document.querySelector('.mounts-panel')?.offsetParent && !!${rowOf}?.getClientRects().length`, 5000)), '…the Remote panel is DRAWN, the machine row in it');
-    const listIcon = `(${rowOf}?.querySelector('.mounts-row-actions button[title^="在 exmac 上运行过的命令"]') || null)`;
+    const listIcon = `(${rowOf}?.querySelector('.mounts-row-actions button[title^="${zhSays('Commands run on {machine}', { machine: 'exmac' })}"]') || null)`;
     ok(verdictOf(await P.realClick(listIcon)), 'a real click on the machine row\'s Commands icon (在 exmac 上运行过的命令…)');
     ok(verdictOf(await P.waitFor(`document.querySelectorAll('#exit-runs-dialog .exit-runs-row').length >= 3`, 8000)), '…opens the machine\'s command list in ONE click');
     const c12 = await P.evalJs(`(() => { const r = [...document.querySelectorAll('#exit-runs-dialog .exit-runs-row')].find((x) => (x.querySelector('.exit-runs-cmd-all')?.textContent || '').startsWith('echo line-0')); if (!r) return null; r.open = true; return { whole: r.querySelector('.exit-runs-cmd-all').textContent, titles: r.querySelectorAll('[title]').length, copy: r.querySelector('.exit-runs-copy')?.textContent }; })()`);

@@ -45,7 +45,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DF = createRequire(import.meta.url)(path.join(REPO, 'src/dial-facts.js'));
 
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -239,7 +239,7 @@ try {
   ok(verdictOf(await P.waitFor(`!!document.querySelector('#device-pair-dialog .device-pair-cmd')`, 10000)), 'Generate ⇒ the new command');
   ok(mints(P).length === b2 + 1 && (await W.hostRow('uimac')).dial.generation === 2, 'ONE POST, generation 2');
   const genHead = await P.evalJs(`document.querySelector('#device-pair-dialog .device-pair-head').textContent`);
-  ok(genHead === '"uimac" 的新命令 — 之前生成的那条现在已失效。在设备上运行这条：', 'the sentence: the previous command stops working now', genHead);
+  ok(genHead === zhSays('A new command for "{id}" — the one you generated before stops working now. Run this on the device:', { id: 'uimac' }), 'the sentence: the previous command stops working now', genHead);
   await P.evalJs(`document.querySelector('#device-pair-dialog .dialog-close').click(); true`);
   // ── ③ a daemon with the RETIRED token (generation 1) ⇒ refused, by name, on the row + the Machines card ──
   console.log('③ a device holding the retired command — the row and the Machines card say refused (token mismatch)');
@@ -484,7 +484,7 @@ try {
     const e2 = await view(E);
     const r2 = await W.hostRow('racemac');
     ok(JSON.parse(mints(E).at(-1).body).expect === 'existing' && gateOf(/^A new command for "racemac" — the device that was connected has been disconnected/.test(e2.head)) && r2.dial.generation === 2, 'A1: the knowing Replace sends expect=existing and re-pairs (generation 2; the connected device is cut and the head says so)', { head: e2.head, gen: r2.dial.generation });
-    ok(verdictOf(await P.waitFor(`/^这条命令已经失效 — .* 又为 "racemac" 生成了一条更新的/.test(document.querySelector('#device-pair-dialog .device-pair-replaced')?.textContent || '') && !!document.querySelector('#device-pair-dialog .device-pair-replaced').offsetParent`, 6000)), 'A1: window 1\'s command sheet now says 这条命令已经失效 — a newer one was generated (pre-fix: it kept showing "Paired as" with a dead command)', await view(P));
+    ok(verdictOf(await P.waitFor(`${zhLike('This command no longer works — a newer one was generated for "{id}" at {time} (another window, or another user). Use the newest command.', { as: { id: 'racemac' } })}.test(document.querySelector('#device-pair-dialog .device-pair-replaced')?.textContent || '') && !!document.querySelector('#device-pair-dialog .device-pair-replaced').offsetParent`, 6000)), 'A1: window 1\'s command sheet now says 这条命令已经失效 — a newer one was generated (pre-fix: it kept showing "Paired as" with a dead command)', await view(P));
     for (const Q of [P, E]) await Q.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
     stopAgent(rootR);
     // the route alone (an older client, the API): expect=new on a paired name ⇒ 409, nothing minted
@@ -517,7 +517,7 @@ try {
     await P.evalJs(`document.querySelector('#device-pair-dialog .device-pair-name').focus(); true`);
     await P.type('UIMAC');
     const a3 = await P.evalJs(`({ note: document.querySelector('#device-pair-dialog .device-pair-exists')?.textContent || '', shown: !!document.querySelector('#device-pair-dialog .device-pair-exists')?.offsetParent, go: document.querySelector('#device-pair-dialog .device-pair-go').textContent })`);
-    ok(gateOf(a3.shown) && a3.note === '"UIMAC" 和已配对的设备 "uimac" 只差大小写 — VibeSpace 把它们当成同一个名字。请换一个名字，或者用 "uimac" 那一行上的配对图标给它一条新命令。' && a3.go === '创建配对', 'A3: typing "UIMAC" beside the paired "uimac" says they are one name (zh), before Create', a3);
+    ok(gateOf(a3.shown) && a3.note === zhSays('"{name}" differs from the paired device "{twin}" only in upper / lower case — VibeSpace treats them as one name. Pick another name, or give "{twin}" a new command from the pairing icon on its row.', { name: 'UIMAC', twin: 'uimac' }) && a3.go === '创建配对', 'A3: typing "UIMAC" beside the paired "uimac" says they are one name (zh), before Create', a3);
     const bA3 = mints(P).length, genA3 = (await W.hostRow('uimac'))?.dial?.generation;
     await P.realClick('#device-pair-dialog .device-pair-go');
     await P.waitFor(`/只差大小写/.test(document.querySelector('#device-pair-dialog .device-pair-err')?.textContent || '')`, 8000);
@@ -535,7 +535,7 @@ try {
     const w1 = await typeName('办公室uimac');
     const w2 = await typeName('我的电脑');
     const w3 = await typeName('uimac');
-    ok(w1.will === '它会以 "uimac" 配对 — 设备名只保留字母、数字、- 和 _。' && gateOf(/^"uimac" 已经配对过/.test(w1.note)) && w2.will === '这个名字里没有字母、数字、- 或 _ — 会用一个随机名字（dev-…）配对。' && w3.will === '', 'A2: "办公室uimac" ⇒ "它会以 "uimac" 配对…" beside the replace note; "我的电脑" ⇒ the random-name line; a clean name ⇒ no line', { w1, w2, w3 });
+    ok(w1.will === zhSays('It will be paired as "{id}" — a device name keeps only letters, digits, - and _.', { id: 'uimac' }) && gateOf(/^"uimac" 已经配对过/.test(w1.note)) && w2.will === '这个名字里没有字母、数字、- 或 _ — 会用一个随机名字（dev-…）配对。' && w3.will === '', 'A2: "办公室uimac" ⇒ "它会以 "uimac" 配对…" beside the replace note; "我的电脑" ⇒ the random-name line; a clean name ⇒ no line', { w1, w2, w3 });
     await P.evalJs(`document.querySelector('#device-pair-dialog .dialog-close')?.click(); true`);
   }
   // ── verify-r4 F7: a paired device's "Generate a new command" comes in ITS OS's form — the daemon states its OS on every

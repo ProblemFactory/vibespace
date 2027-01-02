@@ -30,6 +30,7 @@ import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out sa
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-attention-policy-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -464,7 +465,7 @@ console.log('⑨ lane attention-predicate-shared (decision 4): 「需要我」 b
   await bp.ev(`(window.__settings.set('attention.band.waiting', false), true)`);
   const b1 = await waitFor(bp, NEEDS, (v) => v && v.off.length);
   const rs1 = await bp.ev(ROWS);
-  ok(gateOf(b1) && !b1.bands.some((x) => x.startsWith('2:')) && gateOf(b1.bands.some((x) => x.startsWith('5:'))) && b1.off.length === 1 && b1.off[0] === 'waiting|「有人在等」已关闭——其中 2 条排在「其余的问」里' && gateOf(has(rs1, 'im/c6')) && verdictOf(has(rs1, 'im/c3')),
+  ok(gateOf(b1) && !b1.bands.some((x) => x.startsWith('2:')) && gateOf(b1.bands.some((x) => x.startsWith('5:'))) && b1.off.length === 1 && b1.off[0] === `waiting|${zhSays('{band} is switched off — {n} of its rows sit with Other questions', { band: '有人在等', n: 2 })}` && gateOf(has(rs1, 'im/c6')) && verdictOf(has(rs1, 'im/c3')),
     `attention.band.waiting OFF ⇒ live: 有人在等 is gone, its two rows sit in 其余的问, and the band says so ONCE under 其余的问 (${JSON.stringify(b1)})`);
   await bp.ev(`(window.__settings.set('attention.band.waiting', true), true)`);
   const b2 = await waitFor(bp, NEEDS, (v) => v && !v.off.length && v.bands[0] === '2:2');

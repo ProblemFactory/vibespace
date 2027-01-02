@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''}`); } };
@@ -111,16 +112,16 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
     && gateOf(c.message.includes('2 of them were pinned to another member')) && gateOf(c.message.includes('1 already pinned here.')) && gateOf(c.message.includes('1 stay: they run on another provider')) && !/pin-|_unread|code/.test(c.message),
     'THE CONFIRM SAYS FIRST, in plain words: now · at the next restart · waiting and why · pinned elsewhere (the clear will not bring it back) · here · stays — no verdict code name', c);
   const cz = M.pinAllConfirmWords(plan, tZh, { poolName: 'Team', memberName: 'Member U' });
-  ok(cz.title === '把「Team」的所有对话移到「Member U」？' && gateOf(cz.message.endsWith('以后也一直用它，用完了才临时换别的。')) && gateOf(cz.message.includes('2 个现在就移过去。')) && gateOf(cz.message.includes('个等到它能服务时再移')) && verdictOf(cz.message.includes('「恢复自动」不会恢复那个固定')), 'the confirm in zh (every part a dictionary row)', cz);
+  ok(cz.title === zhSays('Move every conversation of “{pool}” to “{name}”?', { pool: 'Team', name: 'Member U' }) && gateOf(cz.message.endsWith('以后也一直用它，用完了才临时换别的。')) && gateOf(cz.message.includes('2 个现在就移过去。')) && gateOf(cz.message.includes('个等到它能服务时再移')) && verdictOf(cz.message.includes(zhClause('{n} of them were pinned to another member — «Back to automatic» will not bring that pin back.', 1))), 'the confirm in zh (every part a dictionary row)', cz);
   const none = M.pinAllConfirmWords({ ok: true, now: 0, restart: 0, waits: {}, here: 2, provider: 0, remote: 1, elsewhere: 0 }, tEn, { poolName: 'Team', memberName: 'Member U' });
   ok(none.ask === false && verdictOf(/^No conversation of “Team” to move to “Member U”\. 2 already pinned here\. 1 stay: they run on another machine\.$/.test(none.text)), 'nothing to pin: no confirm, the sentence says why', none);
   const done = M.pinAllWords({ ok: true, now: 3, restart: 0, waits: { 'pin-recovering': 1 }, here: 0, provider: 0, remote: 0, elsewhere: 1, refused: { pin_not_saved: 1 } }, tEn, { poolName: 'Team', memberName: 'Member U' });
   ok(done.type === 'error' && gateOf(done.text.startsWith('4 conversation(s) of “Team” pinned to Member U.')) && gateOf(done.text.includes('1 wait until it can serve them: its quota is not back yet.')) && gateOf(done.text.includes('1 could not be pinned: its record could not be saved — try again.')) && !/pin_not_saved/.test(done.text),
     'the answer in the same plain counts; one that could not be pinned is said with its plain why, never its code (r5294 should)', done);
   ok(M.pinAllWords({ ok: true, now: 6, restart: 0, waits: {}, elsewhere: 0, refused: {} }, tEn, { poolName: 'Team', memberName: 'Member U' }).text === '6 conversation(s) of “Team” moved to “Member U”.'
-    && M.pinAllWords({ ok: true, now: 6, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === '「Team」的 6 个对话已移到「Member U」。', 'every one of them is there: one sentence, in the word of the menu (en, zh)');
+    && M.pinAllWords({ ok: true, now: 6, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === zhSays('{n} conversation(s) of “{pool}” moved to “{name}”.', { pool: 'Team', n: 6, name: 'Member U' }), 'every one of them is there: one sentence, in the word of the menu (en, zh)');
   ok(M.pinClearWords({ ok: true, cleared: 3, refused: {} }, tEn, { poolName: 'Team', memberName: 'Member U' }).text === '3 conversation(s) of “Team” are placed automatically again.'
-    && M.pinClearWords({ ok: true, cleared: 0, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === '「Team」没有固定在 Member U 上的对话。', 'the clear\'s answer (en, zh)');
+    && M.pinClearWords({ ok: true, cleared: 0, refused: {} }, tZh, { poolName: 'Team', memberName: 'Member U' }).text === zhSays('No conversation of “{pool}” was pinned to {name}.', { pool: 'Team', name: 'Member U' }), 'the clear\'s answer (en, zh)');
 
   // r5294 MUST 1 — THE MONEY, ONE PLAIN SENTENCE BEFORE THE ACT: the plan's `pays` (the target's paying facts) said first, in en / zh / ja
   const P0 = { ok: true, now: 44, restart: 0, waits: {}, here: 0, provider: 0, remote: 0, unread: 0, elsewhere: 0, refused: {} };
@@ -148,7 +149,7 @@ console.log('B-2083 unit B — THE MEMBER ROW\'s ONE PRESS «Move every conversa
       i18n: { key: 'Pool "{pool}": {n} conversation(s) pinned to {member} by one press.', params: { pool: 'Team', n: 6, member: 'Member B' },
         then: [{ key: '{n} move there now.', params: { n: 5 } }, { key: '{n} wait until it can serve them: {why}.', params: { n: 1, why: { key: 'out of quota' } } }] } };
     ok(NW.noticeWords(frame, tEn) === 'Pool "Team": 6 conversation(s) pinned to Member B by one press. 5 move there now. 1 wait until it can serve them: out of quota.'
-      && NW.noticeWords(frame, tZh) === '账号池「Team」：一次操作把 6 个对话固定到 Member B。5 个现在就移过去。1 个等到它能服务时再移：额度用完。',   // r8329: no space after 。
+      && NW.noticeWords(frame, tZh) === `${zhSays('Pool "{pool}": {n} conversation(s) pinned to {member} by one press.', { pool: 'Team', n: 6, member: 'Member B' })}${zhSays('{n} move there now.', { n: 5 })}${zhSays('{n} wait until it can serve them: {why}.', { n: 1, why: '额度用完' })}`,   // r8329: no space after 。
       'the pool press\'s notice in the page\'s words: the head, then ONLY its parts (a list of `then` sentences, a why said as words) — en, zh', [NW.noticeWords(frame, tEn), NW.noticeWords(frame, tZh)]);
     ok(NW.noticeWords({ text: 'plain English', i18n: null }, tZh) === 'plain English' && NW.noticeWords({ text: 'x', i18n: { key: 'it was refused', then: { key: 'Move them' } } }, tEn) === 'it was refused Move them',
       'a notice with no key says its English; a single `then` object (the older form) is still one sentence after the head');
@@ -388,7 +389,7 @@ console.log('§P THE PROVIDER: the owner\'s card for a move to ANOTHER provider 
   const TEXT = 'Moving "{title}" to {member} ({provider}) needs your OK — it restarts the conversation and its model becomes {model}';
   const LINE = 'Switched from {from} ({fromProvider}) to {to} ({toProvider}) — model {model} → {toModel}';
   const p = { title: 'Fix the build', member: 'DeepSeek row', provider: 'DeepSeek', model: 'deepseek-chat' };
-  ok(tZh(TEXT, p) === '把「Fix the build」切到 DeepSeek row（DeepSeek）需要你同意——会重启对话，模型改为 deepseek-chat' && gateOf(tJa(TEXT, p).includes('deepseek-chat')) && tJa(TEXT, p) !== TEXT, 'the card\'s words in zh / ja (names, provider and the new model kept)', [tZh(TEXT, p), tJa(TEXT, p)]);
+  ok(tZh(TEXT, p) === zhSays('Moving "{title}" to {member} ({provider}) needs your OK — it restarts the conversation and its model becomes {model}', { title: 'Fix the build', member: 'DeepSeek row', provider: 'DeepSeek', model: 'deepseek-chat' }) && gateOf(tJa(TEXT, p).includes('deepseek-chat')) && tJa(TEXT, p) !== TEXT, 'the card\'s words in zh / ja (names, provider and the new model kept)', [tZh(TEXT, p), tJa(TEXT, p)]);
   const lp = { from: 'Member A', fromProvider: 'Anthropic subscription', to: 'Member B', toProvider: 'DeepSeek', model: 'sonnet', toModel: 'deepseek-chat' };
   ok(tZh(LINE, lp) === '已从 Member A（Anthropic subscription）切到 Member B（DeepSeek）——模型 sonnet → deepseek-chat' && tJa(LINE, lp) !== LINE, 'the line in the conversation, zh / ja', [tZh(LINE, lp), tJa(LINE, lp)]);
   ok(tZh('Always for this pool') === '一直（这个池）' && tJa('Always for this pool') === '常に（このプール）', 'the Always word names the POOL (the setting it writes), zh / ja');
@@ -401,7 +402,7 @@ console.log('§U A DELETED ACCOUNT\'s conversation, UNPLACED (lane pool-provider
   const OFFER = '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it.', OFFER_ANSWERS = 'Allow once moves it to {offer} ({offerProvider}) — it restarts and its model becomes {model}. Always for this pool lets the pool move a conversation to another provider by itself from now on, with a line in the conversation each time. Deny leaves it where it is — add or sign in a {provider} account and it moves there.';   // r6706 (lane bl-vault, law 9): the offer is TWO lines — each under the For-you store's bound
   const NONE = '{member} ({provider}) was deleted and no other {provider} account in pool "{pool}" can take this conversation, so nothing moved it — and no other provider in the pool serves its model. Add or sign in a {provider} account and it moves there.';
   const p = { title: 'Fix the build', provider: 'DeepSeek', member: 'DS key 1', pool: 'Main', offer: 'Router', offerProvider: 'OpenRouter', model: 'deepseek-chat' };
-  ok(tZh(TEXT, p) === '账号已删，「Fix the build」需要你选一个 DeepSeek 账号', 'the card\'s line in zh is the owner\'s own sentence 「账号已删，<对话> 需要你选一个 <provider> 账号」', tZh(TEXT, p));
+  ok(tZh(TEXT, p) === zhSays('Account deleted — "{title}" needs you to pick a {provider} account', { title: 'Fix the build', provider: 'DeepSeek' }), 'the card\'s line in zh is the owner\'s own sentence 「账号已删，<对话> 需要你选一个 <provider> 账号」', tZh(TEXT, p));
   ok(tJa(TEXT, p) !== TEXT && gateOf(tJa(TEXT, p).includes('Fix the build')) && gateOf(tJa(TEXT, p).includes('DeepSeek')) && tEn(TEXT, p) === 'Account deleted — "Fix the build" needs you to pick a DeepSeek account', 'the line in ja / en (the conversation and its provider kept)', [tJa(TEXT, p), tEn(TEXT, p)]);
   for (const [k, n, names] of [[OFFER, 'with a move to offer', ['DS key 1', 'DeepSeek', 'Main']], [OFFER_ANSWERS, 'with a move to offer, its answers', ['Router', 'OpenRouter', 'deepseek-chat', 'DeepSeek']], [NONE, 'with none', ['DS key 1', 'DeepSeek', 'Main']]]) {
     const z = tZh(k, p), j = tJa(k, p);

@@ -68,6 +68,7 @@ import { scratchDir, anchored, REAL_CLI_ALLOW, fencedProgram, fencedVerdict } fr
 import { mutantCopies } from './mutant-copy.mjs';
 import { LEGS, FILES, trackLegs, judge, controls } from './lib/agy-harness-legs.mjs';   // B-7e49 (主开发 r2347): the ONE table of this suite's legs and its twin's
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const WRAPPER = path.join(REPO, 'data/bin/agy-wrapper.js');
@@ -395,7 +396,7 @@ console.log('— ㉝ B-2063: THE UNPICKED MODE — its words hold the vendor\'s 
   const [ZH, JA] = await Promise.all([path.join(REPO, 'src/lib/i18n-zh.js'), path.join(REPO, 'src/lib/i18n-ja.js')].map((f) => import(pathToFileURL(f).href)));
   // what the setting's own line must say, in this order: the SAVED mode first, then Auto by the name the menu gives it, where it is available, and what happens where it is not (the version it began at, 1.5.7, stands in the fixture and the kb, never in
   // the sentence — 主开发 r15087). The first row of the list itself is short since r19992 and names the mode that is saved there now: scripts/test-own-mode-row.mjs
-  const NEED = { en: ['the one saved in Antigravity counts', 'With none saved there either, it starts in “Never ask, stop what is risky”', 'where Antigravity offers that mode', 'in “Ask every time” where it does not'], zh: ['就用 Antigravity 里保存的那一种', '那里也没保存过', '就用「不问，危险的会拦下」', '要是 Antigravity 没有给你这一种', '就「每次都问」'], ja: ['Antigravity に保存したモードに従います', 'そちらにも保存がなければ', '「聞かない、危険なことは止める」があればそれで始まり', 'なければ「毎回聞く」になります'] };
+  const NEED = { en: ['the one saved in Antigravity counts', 'With none saved there either, it starts in “Never ask, stop what is risky”', 'where Antigravity offers that mode', 'in “Ask every time” where it does not'], zh: zhSays('With no mode picked here, the one saved in Antigravity counts. With none saved there either, it starts in “Never ask, stop what is risky” where Antigravity offers that mode, and in “Ask every time” where it does not.').split(/[。，；]/).filter(Boolean), ja: ['Antigravity に保存したモードに従います', 'そちらにも保存がなければ', '「聞かない、危険なことは止める」があればそれで始まり', 'なければ「毎回聞く」になります'] };
   const saidBy = (W) => { const key = ((DECLARED.rowOf(W.withWords(DECLARED.HARNESS_SETTINGS.antigravity), 'defaultPermissionMode') || {}).details || []).join(' '); return { en: key, zh: ZH.default[key], ja: JA.default[key] }; };   // (in the row's «Details»: three readers of three stumbled over it in the line itself)
   const lacks = (said) => Object.entries(NEED).flatMap(([lang, parts]) => parts.filter((p, i) => { const s = String(said[lang] || ''), at = s.indexOf(p); return at < 0 || (i > 0 && at < s.indexOf(parts[i - 1])); }).map((p) => `${lang}: ${p}`));
   const said = saidBy(require(path.join(REPO, WORDS_REL))), since = CHANGES.unpickedMode;

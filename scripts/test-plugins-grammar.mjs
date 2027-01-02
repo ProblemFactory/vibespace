@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time too (a dynamic import) — the re-home comes before any of its code
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -180,7 +181,7 @@ console.log('⑥ the consent dialogs open with their own body text (.dialog-intr
   const f = fence(now, read('public/style.css'));
   ok(verdictOf(holds(f)), `⑥ both consent bodies open with ${JSON.stringify(f.intros)}; .plugin-caps-list { padding-left ${f.listPad}px, margin 0: ${f.listMargin0}, ${f.listFs}px } = .dialog-intro's ${f.introFs}px, not --text-dim`);
   const zh = read('src/lib/i18n-zh.js').split('\n').find((l) => l.includes('"Can be chosen as the agent browser: it names the program')) || '';
-  ok(verdictOf(zh.includes('它指定一个程序，由 VibeSpace 作为浏览器档案的浏览器来启动')), '⑥ the browser-engine capability in zh names the program VibeSpace starts as a profile\'s browser');
+  ok(verdictOf(zh.includes(zhClause("Can be chosen as the agent browser: it names the program VibeSpace starts as a profile's browser, outside the plugin sandbox.", 1))), '⑥ the browser-engine capability in zh names the program VibeSpace starts as a profile\'s browser');
   const bu = at('160045063', 'src/lib/plugins-ui.js'), bc = at('160045063', 'public/style.css');
   if (bu && bc) { const fb = fence(bu, bc); ok(!holds(fb), `⑥ RED CONTROL: the base 160045063 fails the same fence (${JSON.stringify(fb.intros)}, list rule ${fb.listPad == null ? 'absent' : fb.listPad + 'px'})`); }
   else console.log('  SKIP ⑥ RED CONTROL — the base object 160045063 is not in this clone');

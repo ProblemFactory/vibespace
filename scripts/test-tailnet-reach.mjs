@@ -38,7 +38,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies } from './mutant-copy.mjs';
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -204,7 +204,7 @@ function suite(TR0, tag = '') {
   const rowOff = ['en', 'zh', 'ja'].map((lang) => M('https://peer-alpha:8006/', { ...UP, mode: 'kernel', browsers: false }, { cause: 'ERR_PROXY_CONNECTION_FAILED', launched: { ...PAC, mode: 'kernel' }, lang }));
   r.rowOff = okT(t('⑤ r4 N1 + r5 m4 — a device opened while «Reach tailnet hosts from browsers» is off (a browser launched with the PAC, the door closed with the road): «reaching Tailscale devices from browsers is off: turn on «Reach tailnet hosts from browsers» in ⚙ → Plugins → Tailscale» (zh / ja: the same, the row\'s own label) — the person\'s words (no «road» / 路 / 経路), never «is that device online»'),
     () => rowOff.every((m) => m && m.why === 'setting' && !/online|在线|オンライン|road|的路|経路/.test(m.text)) && rowOff[0].text === 'peer-alpha is a Tailscale name — reaching Tailscale devices from browsers is off: turn on «Reach tailnet hosts from browsers» in ⚙ → Plugins → Tailscale'
-      && rowOff[1].text === `peer-alpha 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「${zhSays('Reach tailnet hosts from browsers')}」`
+      && new RegExp(`^peer-alpha 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开.${zhLike('Reach tailnet hosts from browsers').source}.$`).test(rowOff[1].text)
       && rowOff[2].text === 'peer-alpha は Tailscale の名前です — ブラウザーから Tailscale のデバイスへの接続がオフです：⚙ → プラグイン → Tailscale で「ブラウザーから tailnet のマシンに接続」をオンにしてください', () => rowOff.map((m) => m && m.text));
   // r4 N4: a browser's launch stamp as ANY view carries it — {on, mode, why}, never the arg (its PAC url holds the door's token)
   const stampArg = TR.pacArg(40123, TOKEN);

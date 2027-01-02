@@ -55,6 +55,7 @@ import { grainBase } from './grain-base.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): the starts' own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice of lane card-door-in-chat (主开发 r11101 / r11103 / r11112): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-chat-proposal-card'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -315,7 +316,7 @@ try {
   const v1 = await look('toolu_cpc1c', pid1);
   check('the REPLY\'s call row holds the card — in ONE box after its conversation rows (the call row\'s expanded body)', gateOf(got1) && gateOf(v1.box) && v1.n === 1 && gateOf(v1.afterRows) && v1.inChat === 1, v1);
   check('the card is the Outbox\'s own five-line card: awaiting, ONE primary Approve, the agent\'s text', v1.state === 'chan-prop-awaiting-approval' && gateOf(v1.approve) && v1.primaries === 1 && v1.text === 'On it — drafted', v1);
-  check('the chip on the conversation\'s row: «提案 · 在「…」里回复 · 等你审批»', gateOf(/^提案 · 在「.+」里回复 · 等你审批$/.test(v1.chip || '')) && v1.chipState === 'awaiting-approval', v1.chip);
+  check('the chip on the conversation\'s row: «提案 · 在「…」里回复 · 等你审批»', gateOf(new RegExp(String.raw`^提案 · ${zhLike('Reply in {conv}').source} · 等你审批$`).test(v1.chip || '')) && v1.chipState === 'awaiting-approval', v1.chip);
   check('no other call row draws it (the read and the ls have no card)', verdictOf(await evalJs(`!document.querySelector('${CARD('toolu_cpc1a')} .chat-chan-props') && !document.querySelector('${CARD('toolu_cpc1b')} .chat-chan-props .chan-prop')`)));
   for (let i = 0; i < 80 && !/^toolu_cpc1c /m.test(turnsLog()); i++) await sleep(250);   // the card lands with the touch, mid-call; the answer after it
   const said = (turnsLog().split('\n').find((l) => l.startsWith('toolu_cpc1c ')) || '');
@@ -351,7 +352,7 @@ try {
   check('the proposal is SENT and the chat card says so', gateOf(sent) && v3.state === 'chan-prop-sent', { v3, store: (await api('GET', `/api/channels/outbox?ids=${pid1}`)).body?.proposals?.[0]?.state });
   check('PATCHED IN PLACE: the same box (never re-appended), ONE card for the id in the whole chat', v3.boxId === before.boxId && v3.n === 1 && v3.inChat === 1 && verdictOf(v3.afterRows), { before: before.boxId, after: v3.boxId, n: v3.n, inChat: v3.inChat });
   check('decided ⇒ the card folds to its ONE line (the conversation window\'s rule)', gateOf(v3.lined) && gateOf(v3.shut) && verdictOf(/已发送/.test(v3.line)), v3.line);
-  check('the chip says what became of it: «提案 · … · 已发送 · HH:MM»', gateOf(/^提案 · 在「.+」里回复 · 已发送 · \d\d:\d\d$/.test(v3.chip || '')) && v3.chipState === 'sent', v3.chip);
+  check('the chip says what became of it: «提案 · … · 已发送 · HH:MM»', gateOf(new RegExp(String.raw`^提案 · ${zhLike('Reply in {conv}').source} · 已发送 · \d\d:\d\d$`).test(v3.chip || '')) && v3.chipState === 'sent', v3.chip);
   const fold3 = await waitFor(`(() => { const v = ${VIEW(sid)}; const card = document.querySelector('${CARD('toolu_cpc1c')}'); const run = v._runs && v._runs.find((r) => r.members.includes(card)); const h = run && run.header ? run.header.textContent : ''; return /1 条提案/.test(h) && !/待批准/.test(h) ? h : null; })()`, 10000);
   check('the fold head re-words: «· 1 条提案» (nothing waits)', !!fold3, (await look('toolu_cpc1c', pid1)).head);
   await evalJs(`app.openChannel('fake-poll', 'fake-poll-ops'); app.openChannelOutbox(); true`);

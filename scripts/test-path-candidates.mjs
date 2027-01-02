@@ -26,6 +26,7 @@
 import './scratch.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const api = require('../src/path-candidates.js');
 
@@ -122,7 +123,7 @@ const L = localFS(); const G = GROUPS(); const R = RECENT()[''];
 const inputs = (o = {}) => {
   const sel = (o.groups || (o.group ? [o.group] : [])).map((id) => G.find((x) => x.id === id));
   const bases = [];
-  for (const g of sel) api.groupOn(g, L).folders.forEach((f) => bases.push({ path: f, label: `任务组「${g.name}」` }));
+  for (const g of sel) api.groupOn(g, L).folders.forEach((f) => bases.push({ path: f, label: zhSays('Task Group «{group}»', { group: g.name }) }));
   bases.push({ path: '~/work', label: '文件管理器所在' }); bases.push({ path: '~', label: '主目录' });
   return { bases, groups: sel.length ? sel.map((g) => ({ ...g, selected: true })) : G.map((x) => ({ ...x, selected: false })), recent: R, listing: L, name: o.name || '' };
 };
@@ -203,7 +204,7 @@ console.log('\n── ④ a remote machine gets the SAME recommendations, comput
   const ir = view('g-ir'), cd = view('g-cd');
   ok('IR on my-mac: its folder exists there (probe) → offered; the notes folder too', ir.folders.join('|') === '~/work/investor-relations' && ir.context === '~/work/investor-relations/共享资料', [ir.folders, ir.context]);
   ok('算力 on my-mac: the folder declared for it (my-mac::/Users/me/Documents/算力合同) counts; ~/work/compute-deal is ABSENT (kept, greyed)', cd.folders.join('|') === '~/Documents/算力合同' && cd.absent.join('|') === '~/work/compute-deal' && cd.declared.join('|') === '~/Documents/算力合同', [cd.folders, cd.absent, cd.declared]);
-  const inp = { bases: [...ir.folders.map((f) => ({ path: f, label: '任务组「投资者关系」（my-mac）' })), ...cd.folders.map((f) => ({ path: f, label: '任务组「算力合同谈判」（my-mac）' })), { path: '~', label: 'my-mac 的主目录' }], groups: [{ ...ir, selected: true }, { ...cd, selected: true }], recent: RECENT().mac, listing: M, name: 'payments', machine: 'my-mac' };
+  const inp = { bases: [...ir.folders.map((f) => ({ path: f, label: `${zhSays('Task Group «{group}»', { group: '投资者关系' })}（my-mac）` })), ...cd.folders.map((f) => ({ path: f, label: `${zhSays('Task Group «{group}»', { group: '算力合同谈判' })}（my-mac）` })), { path: '~', label: 'my-mac 的主目录' }], groups: [{ ...ir, selected: true }, { ...cd, selected: true }], recent: RECENT().mac, listing: M, name: 'payments', machine: 'my-mac' };
   const m = api.rankCandidates('', inp);
   const s1 = m.sections.find((s) => s.sec === 1).rows;
   ok('① = IR folder + notes (my-mac 上有), 算力 declared (为 my-mac 声明), then the absent one greyed 「在 my-mac 上不存在 · 新建？」', s1.map((r) => r.path + (r.absent ? '(absent)' : '')).join('|') === '~/work/investor-relations|~/work/investor-relations/共享资料|~/Documents/算力合同|~/work/compute-deal(absent)' && s1[0].chip.params.on === 'there' && s1[0].chip.params.host === 'my-mac' && s1[2].chip.params.on === 'declared' && s1[3].why.key === 'absent' && s1[3].why.params.host === 'my-mac', s1.map((r) => [r.path, r.chip, r.why]));

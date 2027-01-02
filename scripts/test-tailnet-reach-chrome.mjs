@@ -385,7 +385,7 @@ console.log('④ LAW 2\'s page in the in-page browser (/proxy) AFTER the ordinar
     lang = l;
     const r = await br.open(`http://127.0.0.1:${EMB}/proxy/https://peer-alpha:8006/`);
     const size = await br.shot(path.join(SHOTS, `embedded-row-off-${l}.png`));
-    ok(`r5 — the in-page browser, the person's own device with «Reach tailnet hosts from browsers» OFF (${l}): «${rowOff[l]}» — the row by its own label, no jargon, never «online»; the error's own text under it (screenshotted)`, gateOf(r.text.startsWith(rowOff[l])) && gateOf(r.text.includes('ENOTFOUND')) && !/road|的路|経路|online|在线|オンライン/.test(r.text.split('\n')[0]) && size > 1000, r);
+    ok(`r5 — the in-page browser, the person's own device with «Reach tailnet hosts from browsers» OFF (${l}): «${rowOff[l]}» — the row by its own label, no jargon, never «online»; the error's own text under it (screenshotted)`, gateOf(r.text.replace(/[「」“”]/g, '"').startsWith(rowOff[l].replace(/[「」“”]/g, '"'))) && gateOf(r.text.includes('ENOTFOUND')) && !/road|的路|経路|online|在线|オンライン/.test(r.text.split('\n')[0]) && size > 1000, r);
   }
   lang = 'en';
   reach = { ...UP, mode: 'userspace' };

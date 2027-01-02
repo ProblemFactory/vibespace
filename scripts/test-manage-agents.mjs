@@ -26,6 +26,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { addOffers, installPageDom, pageCtx } from './lib/page-dom.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -491,7 +492,7 @@ console.log('⑥ B-4373 unit C: an Antigravity pool on the roster');
     // r15289 (b): «Move without asking» says what happens there with Auto-continue on and off, in each language; the row under «Ask me first» promises nothing
     const T = async (l) => { const d = l === 'en' ? {} : (await import(path.join(REPO, `src/lib/i18n-${l}.js`))).default; return (k) => d[k] || k; }, esc = (x) => String(x);
     const said = async (m, l, boundMove) => (/<div class="usage-note pool-bound-note">([\s\S]*?)<\/div>/.exec(m.boundMoveRowHtml({ bound: true, boundMove }, await T(l), esc)) || [])[1] || '';
-    const SAYS = { en: 'With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.', zh: '「自动继续」开着时，它会在那里自己继续；否则你输入之前不会发送任何内容。', ja: '自動続行がオンなら、そこで自動で続行します。オフなら、入力するまで何も送信しません。' };
+    const SAYS = { en: 'With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.', zh: zhSays('Allow once moves it to {to} now. With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.').split('。').slice(1).join('。'), ja: '自動続行がオンなら、そこで自動で続行します。オフなら、入力するまで何も送信しません。' };
     const wordsOf = async (m) => { const o = {}; for (const l of Object.keys(SAYS)) o[l] = (await said(m, l, 'allow')).includes(SAYS[l]) && !(await said(m, l, 'ask')).includes(SAYS[l]); return o; };
     const both = await wordsOf(MA), OLD_WORDS = await wordsOf(await imp(editAnchor(SRC, 'With Auto-continue on, it goes on there by itself; otherwise nothing is sent until you type.', 'It is ready there, and nothing is sent until you type.', 'src/lib/manage-agents.js'), 'bound-row-old-words'));
     ok('«Move without asking»: with Auto-continue on it goes on there by itself, otherwise nothing is sent until you type (English, Chinese, Japanese)', both.en && both.zh && both.ja, JSON.stringify(both));

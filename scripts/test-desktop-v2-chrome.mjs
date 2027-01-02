@@ -480,7 +480,7 @@ console.log('⑫ – ⑭ the pointer at the picture\'s scale (DPR 2) + the HDR c
   const h1 = await hdr();
   await seg(p, '全部'); await sleep(300);
   const hAll = await hdr();
-  ok(gateOf(h2) && gateOf(h2.shown) && h2.text === 'HDR 已开 · 画面会偏白' && h2.title === 'Windows 的 HDR 画面被 TightVNC 原样抓取、没有色调映射；远程期间在 Windows 设置 › 显示 关闭"使用 HDR"（或按 Win+Alt+B 切换）' && gateOf(h1) && !h1.shown && gateOf(hAll) && verdictOf(hAll.shown),
+  ok(gateOf(h2) && gateOf(h2.shown) && h2.text === 'HDR 已开 · 画面会偏白' && h2.title === zhSays('Windows HDR is captured by TightVNC as it is, with no tone mapping; while you work remotely, turn off "Use HDR" in Windows Settings › Display (or press Win+Alt+B)') && gateOf(h1) && !h1.shown && gateOf(hAll) && verdictOf(hAll.shown),
     '⑭ HDR: display 2 (hdr 1) shows 「HDR 已开 · 画面会偏白」 with the remedy; display 1 (hdr 0) nothing; 全部 (an HDR screen in it) shows it', { h2, h1, hAll });
   vnc.st.cursor = null;
   p.close();

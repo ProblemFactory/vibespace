@@ -88,6 +88,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { scratch, landedFile } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const VR = require(path.join(REPO, 'src/vault-run.js'));
@@ -339,7 +340,7 @@ for (const K of ['local', 'cluster']) {
     const html = drawnHtml(drawn, tZH), v = drawn && FA.runCardOf(drawn, { t: tZH });
     ok(answersIn(html).join() === 'once,window,deny' && gateOf(/允许一次/.test(textOf(html))) && gateOf(/允许 1 小时/.test(textOf(html))) && verdictOf(/拒绝/.test(textOf(html))), 'Ⓐb the tray / chat row (中文) draws THREE answers — 允许一次 · 允许 1 小时 · 拒绝', { answers: answersIn(html), text: textOf(html).slice(0, 400) });
     const row = changeRowIn(html);
-    ok(!!(row && clockRe`「允许 1 小时」：到 ${f.until} 为止，这个对话可以在任何运行中使用“TTS API key”。`.test(row) && textOf(html).includes('1 小时内这个对话用这把密钥不再问你；每次使用都会弹一条提示（不进「待你处理」）；到期后再问。') && v && v.window && v.window.offered === true), 'Ⓐc its OWN row above the answers says what the press writes («到 HH:MM 为止 … 在任何运行中使用“TTS API key”»), the words beside it («1 小时内 … 每次使用都会弹一条提示（不进「待你处理」）…») — and the base\'s «No «Always»: why» stays', { row, text: textOf(html).slice(0, 600) });
+    ok(!!(row && zhLike('«Allow for 1 hour»: this conversation will be able to use “{entry}” in any run until {until}.', { as: { entry: 'TTS API key', until: FA.clockWordsPattern(f.until) } }).test(row) && textOf(html).includes(zhSays('For 1 hour this conversation uses this secret without asking; each use shows a notice (never filed in For you); then it asks again.')) && v && v.window && v.window.offered === true), 'Ⓐc its OWN row above the answers says what the press writes («到 HH:MM 为止 … 在任何运行中使用“TTS API key”»), the words beside it («1 小时内 … 每次使用都会弹一条提示（不进「待你处理」）…») — and the base\'s «No «Always»: why» stays', { row, text: textOf(html).slice(0, 600) });
     const lay = LAYOUT && LAYOUT.itemView ? LAYOUT.itemView(drawn, {}) : null;
     const acts = lay && Array.isArray(lay.actions) ? lay.actions : (LAYOUT && typeof LAYOUT.paneView === 'function' ? (LAYOUT.paneView(drawn, {}) || {}).actions : null);
     ok(!!(acts && acts.includes('hub-once') && acts.includes('shape-window') && acts.includes('hub-deny') && !acts.includes('shape-always')), 'Ⓐd the For-you window\'s action row: Allow once · Allow for 1 hour · Deny (its verdict, inbox-window-layout)', acts);
@@ -479,7 +480,7 @@ for (const K of ['local', 'cluster']) {
     const it = cB && w.userTodos.get(cB.id);
     const face1 = it && changeRowIn(drawnHtml(it, tZH));
     const still = windowsOf(memberRaw(w))[0];
-    ok(!!(aA && aA.ok && aB1 && aB1.code === 'ask_redrawn' && still && wA && still.until === wA.until && it && it.status === 'open' && face1 && /^已于 \S+ 重新绘制/.test(face1) && clockRe`「允许 1 小时」会替换这个对话在“TTS API key”上到 ${wA.until} 为止的 1 小时授权`.test(face1) && face1 !== face0), 'Ⓖa card B drawn before A\'s window was written: its press writes NOTHING (ask_redrawn), the card is drawn again — marked, its row naming the window it would replace', { aA, aB1, face0, face1 });
+    ok(!!(aA && aA.ok && aB1 && aB1.code === 'ask_redrawn' && still && wA && still.until === wA.until && it && it.status === 'open' && face1 && /^已于 \S+ 重新绘制/.test(face1) && zhLike('«Allow for 1 hour» replaces the 1-hour approval this conversation holds on “{entry}” until {when}: it then runs until {until}.', { as: { entry: 'TTS API key', when: FA.clockWordsPattern(wA.until) } }).test(face1) && face1 !== face0), 'Ⓖa card B drawn before A\'s window was written: its press writes NOTHING (ask_redrawn), the card is drawn again — marked, its row naming the window it would replace', { aA, aB1, face0, face1 });
     const aB2 = cB && await w.door.answer(cB.action.askId, { answer: 'window', reauthed: true, person: true });
     const now2 = windowsOf(memberRaw(w));
     ok(!!(aB2 && aB2.ok && now2.length === 1 && now2[0].until === w.now() + WINDOW_MS), 'Ⓖb the next press writes — ONE window, its end the new press + 1 h', { aB2, now2 });
@@ -596,7 +597,7 @@ for (const K of ['local', 'cluster']) {
     const c = await runAnswered(w, SHELL(w.e.ref), { answer: 'window' });
     const f = c.drawn && c.drawn.facts && c.drawn.facts.window;
     const html = c.drawn && drawnHtml(c.drawn, tZH);
-    const LINE = '不提供「允许 1 小时」：你在保险库窗口里把这个对话排除在“TTS API key”之外了。';
+    const LINE = zhSays('«Allow for 1 hour» is not offered: you excluded this conversation from “{entry}” in the Vault window.', { entry: 'TTS API key' });
     ok(!!(put && put.ok && c.card && c.drawn.action.window === undefined && f && f.offered === false && Array.isArray(f.excepted) && f.excepted[0] === 'TTS API key' && !answersIn(html).includes('window') && textOf(html).includes(LINE)), `Ⓝa the conversation the owner excepted from the entry's Task Group grant: its card offers NO «Allow for 1 hour» and says why — «${LINE}»`, { put, action: c.drawn && c.drawn.action, window: f, answers: html && answersIn(html), text: html && textOf(html).slice(-300) });
     const row = rowOf(w);
     ok(!!(c.a && c.a.ok === false && c.a.code === 'window_not_offered' && row && (row.except || []).some((x) => x.key === CID) && !memberRaw(w)), 'Ⓝb the door refuses the press (window_not_offered) — nothing written, the exception stays', { a: c.a, except: row && row.except });

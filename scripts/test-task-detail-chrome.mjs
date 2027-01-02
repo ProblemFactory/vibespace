@@ -953,7 +953,7 @@ try {
     const restored = await until(async () => { const t = await winText(D); return typeof t === 'string' && t.includes(HOLD) ? t : null; }, 60000, 300);
     check('held · restore: a reload RESTORES the window from the layout and it says the hold (never closed as «deleted elsewhere»)', !!restored, await winText(D));
     const board = await until(() => D.ev(`(() => { const sb = app.sidebar; sb._tabTouched = true; sb._activeTab = 'tasks'; sb._boardView = 'groups'; sb._updateTabs(); sb._render(); const h = document.querySelector('.task-board-unread'); return h ? { hold: h.textContent, add: !!document.querySelector('.task-board-addrow'), none: document.body.textContent.includes('暂无任务组') } : null; })()`), 15000, 300);
-    check('held · board: the Tasks board says the hold where it said no groups, and offers no create / import over it', !!board && board.hold === '任务组暂时无法读取——原因见「待你处理」' && board.add === false && board.none === false, board);   // «暂无任务组» = «No Task Groups yet»
+    check('held · board: the Tasks board says the hold where it said no groups, and offers no create / import over it', !!board && board.hold === zhSays('Task Groups cannot be read right now — For you says why') && board.add === false && board.none === false, board);   // «暂无任务组» = «No Task Groups yet»
     await D.ev('(window.__toasts = [], true)');
     await D.ev(`(app.openTaskDetail(${JSON.stringify(ir.id)}), true)`);
     await sleep(600);

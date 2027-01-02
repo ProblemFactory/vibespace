@@ -33,6 +33,7 @@ import { armWatchdog } from './suite-watchdog.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-mayrun-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -169,7 +170,7 @@ try {
 
   console.log('③ the same in Chinese');
   await openPage('zh');
-  const ZH = `未停止：${MACHINE} 上的进程 ${PID} 可能仍在运行这个对话——在 ${MACHINE} 上，«ps -p ${PID} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill ${PID}» 会结束它。然后再按“恢复”。如果是别的程序，请不要动它：那个进程不在了以后，“恢复”就会被接受。如果 ${MACHINE} 永远不会回来，这个对话的记录也随之不在，什么也无法恢复它。`;
+  const ZH = zhSays("Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it.", { machine: MACHINE, pid: PID });
   const ZH_RE = new RegExp('^' + ZH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const zh = await scene('zh', String(ZH_RE));
   check('③ 中文: the row and the window say «未停止：…然后再按“恢复”。»', zh.row === true && zh.rowText === ZH && zh.pressed && zh.opened && !!zh.note && zh.note.text.startsWith(ZH), { rowText: zh.rowText, note: zh.note, shown: zh.shown });

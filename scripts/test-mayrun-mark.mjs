@@ -32,6 +32,7 @@ import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { checker } from './lib/check.mjs';
 import { noProcessPid } from './lib/no-process.mjs';   // 主开发 r11152 / r11210: a stand-in's process number no process can hold
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BR = require(path.join(REPO, 'src/server/boot-restore.js'));
@@ -299,7 +300,7 @@ console.log('⑤ the words agree: the stopped row and the refused Resume');
   ok(bad.length === 0 && cardSrc.includes(JSON.stringify(CHIP_KEY)) && wgSrc.includes(HELD_KEY), `⑤ LOOK FIRST on every surface (${Object.keys(surfaces).join(', ')}): no «end it» before the look, none unconditional`, bad);
   const RELEASE_WORDS = ["Not stopped: this conversation's agent CLI may still be running on its machine — find it there among its processes (for example with «ps -ef») and end it. Then press Resume again.", 'it was not stopped: its agent CLI may still be running on its machine — end it there, then resume it'];   // stale-pins: kept (a red plants the release's text back)
   ok(RELEASE_WORDS.every((w) => !lookFirst(w)), 'RED: the chip\'s and the held delivery\'s words as they stood («find it … and end it», «end it there») fail the look-first read');
-  const ZH_WAY = '——在 {machine} 上，«ps -p {pid} -o args» 会显示它是什么；如果它是这个对话的智能体 CLI，«kill {pid}» 会结束它。然后再按“恢复”。如果是别的程序，请不要动它：那个进程不在了以后，“恢复”就会被接受。';
+  const ZH_WAY = /——在 [^]*就会被接受。/.exec(zhSays("Not stopped: pid {pid} on {machine} may still be running this conversation — on {machine}, «ps -p {pid} -o args» shows what it is, and if it is this conversation's agent CLI, «kill {pid}» ends it. Then press Resume again. If it is another program, leave it: Resume is admitted once that pid is gone. If {machine} is gone for good, so is this conversation's transcript, and nothing can resume it."))[0];
   const JA_WAY = ' — {machine} で «ps -p {pid} -o args» を実行すると正体がわかります。この会話のエージェント CLI なら «kill {pid}» で終了します。その後、もう一度「再開」を押してください。別のプログラムなら、そのままにしてください：その pid がなくなれば「再開」は受け付けられます。';
   ok(zh[ROW_KEY].includes('{machine} 上的进程 {pid} 可能仍在') && zh[ROW_KEY].includes(ZH_WAY) && zh[WS.SWEEP_BLOCK_KEY].endsWith(ZH_WAY)
     && ja[ROW_KEY].includes('{machine} の pid {pid} がまだこの会話を') && ja[ROW_KEY].includes(JA_WAY) && ja[WS.SWEEP_BLOCK_KEY].endsWith(JA_WAY),

@@ -818,7 +818,7 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     if (giveUp) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
     const said = (await p.until(`/${zhSays('A hand-over rides the stream, and the stream is not playing: {why}').split('，')[0]}/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
     const dlg = await p.ev(`!!document.querySelector('.machine-desktop-handover')`);
-    ok(gateOf(giveUp) && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
+    ok(gateOf(giveUp) && !!said && /.打开设置和访达./.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
     if (mode === 'regrant-ok') { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-give.png', WIN); await wordShots(p, 'mac-regrant-give', { notice: false, toast: false, note: true }); }
     await p.close();
   }

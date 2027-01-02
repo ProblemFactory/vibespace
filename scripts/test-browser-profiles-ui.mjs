@@ -47,6 +47,7 @@ import { endId } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite 
 import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { createHeld, endHeld, verdict, verdictJudged, REAL_PROC , socketPlaces } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9638): the end holds what the run starts
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop names for the server this suite boots (test-architecture §57)
 const require = createRequire(import.meta.url);
 const { WebSocket } = require('ws');
@@ -581,7 +582,7 @@ out({ success: false, error: 'fake: unknown verb ' + argv.join(' ') }); process.
       await until(() => ev(`(document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]') || {}).textContent?.includes('这里拒绝过') || false`), 8000, 100);
       await click(`.bprof-profile[data-profile-id=${J(DOOM)}] .bprof-chev`); await frame(); await frame();
       const rr = await ev(`(() => { const r = document.querySelector('.bprof-profile[data-profile-id=${J(DOOM)}]'), n = document.querySelector('.bprof-profile[data-profile-id=${J(OD)}]'); const wl = r && r.querySelector('.bprof-refused-where'); return r && n ? { all: r.textContent, face: (r.querySelector('.bprof-state .bprof-l2') || {}).textContent || '', where: wl ? wl.textContent : null, doors: wl ? wl.querySelectorAll('button').length : 0, img: r.querySelectorAll('img').length, pwn: !!window.__pwn, none: n.textContent, noneWhere: !!n.querySelector('.bprof-refused-where') } : null; })()`);
-      ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）'   /* 主开发 r12729: the row's FACE, its second line, before its why */ && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes('它的列表是「Sites it may visit」') && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
+      ok(gateOf(rr) && rr.face === '这里拒绝过：cdn.example-shop.com（不在它的列表里）, <img src=x onerror=window.__pwn=1>.example（它的列表读不出来）'   /* 主开发 r12729: the row's FACE, its second line, before its why */ && rr.img === 0 && !rr.pwn && gateOf(rr.where) && rr.where.includes(zhSays('Its list is «{setting}»', { setting: 'Sites it may visit' })) && rr.doors === 1 && !rr.none.includes('这里拒绝过') && !rr.noneWhere,
         'B-ae8c: the row with two refusals says them on its face, newest first, each reason in the page\'s words; a site holding markup is drawn as its characters (no element, nothing run); its fold names the list\'s setting with the house\'s settings door beside it; the row with none says nothing', rr && { face: rr.face, where: rr.where, doors: rr.doors, img: rr.img, pwn: rr.pwn });
       // 主开发 r12692 (2): THE PICTURE WAITS FOR THE WHOLE ROW — scrolled into the list's view, its height settled across frames, then read
       // whole inside the list's visible box, every fold value's full text height equal to its drawn height (nothing cut in its cell)

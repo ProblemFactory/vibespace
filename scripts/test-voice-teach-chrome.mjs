@@ -46,6 +46,7 @@ import { freePort, scratchDir, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chr
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scratchDir('stmp-voice-teach-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -383,12 +384,12 @@ try {
   const p = await page(1280, 860);
   ok('the page is a secure, non-loopback origin (https://hub.test); the plugin is OFF and nothing is connected', gateOf(await p.ev('window.isSecureContext && location.hostname === "hub.test"')) && rec.enabled === false && !client.connected());
   const chip0 = await rowDoor(p);
-  ok('the Plugins row: the chip is THE DOOR — a button reading 用 Fish Audio 连接 (primary tone), its title names the key\'s place; no switch until it is connected (lane ui-controls-and-bugs: never a greyed one)', gateOf(isRowDoor(chip0)) && gateOf(chip0.title.includes('或在「集成」里粘贴 Dropline 密钥')) && verdictOf(chip0.noSwitch), chip0);
+  ok('the Plugins row: the chip is THE DOOR — a button reading 用 Fish Audio 连接 (primary tone), its title names the key\'s place; no switch until it is connected (lane ui-controls-and-bugs: never a greyed one)', gateOf(isRowDoor(chip0)) && gateOf(chip0.title.includes(zhSays('or paste a Dropline key in Integrations'))) && verdictOf(chip0.noSwitch), chip0);
   await p.shot('door-row.png', '#plugins');
   await p.clickSel(`${ROW} .plugin-chip`);
   const sheet = await p.until('!!document.querySelector("#voice-sheet .oauth-connect-btn") && !!document.querySelector("#voice-sheet .oauth-connect-key")', 6000);
   const sf = sheet ? await p.ev('(() => { const s = document.getElementById("voice-sheet"); const b = s.querySelector(".oauth-connect-btn"), k = s.querySelector(".oauth-connect-key"); return { btn: b.textContent, key: k.textContent, after: !!(b.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) }; })()') : null;
-  ok('a press on the chip opens the Voice sheet: Connect first, then ONE line to the key — 已有 Dropline 密钥？到「集成」里粘贴', !!sf && sf.btn === '用 Fish Audio 连接' && sf.key === '已有 Dropline 密钥？到「集成」里粘贴' && verdictOf(sf.after), sf || await p.ev('document.body.innerText.slice(0, 400)'));
+  ok('a press on the chip opens the Voice sheet: Connect first, then ONE line to the key — 已有 Dropline 密钥？到「集成」里粘贴', !!sf && sf.btn === '用 Fish Audio 连接' && sf.key === zhSays('Have a Dropline key? Paste it in Integrations') && verdictOf(sf.after), sf || await p.ev('document.body.innerText.slice(0, 400)'));
   await p.shot('door-sheet.png', '#voice-sheet .dialog');
   await p.clickSel('#voice-sheet .oauth-connect-key');
   const onCard = await p.until(`!document.getElementById('voice-sheet') && !!document.querySelector('${CARD}.integ-focus')`, 6000);
