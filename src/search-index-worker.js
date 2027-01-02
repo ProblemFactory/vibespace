@@ -166,6 +166,9 @@ function open() {
     hasMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // row B-07ae: the table's own key answers it, no words read
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
+    rename: db.prepare('UPDATE msg SET mid = ?, ts = ? WHERE id = ?'),   // row B-333c: the same message under its other name
+    byHash: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= 'h:' AND mid < 'h;'"),
+    byNumber: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid GLOB '????????.[0-9]*'"),
     countNamed: db.prepare('SELECT COUNT(*) AS n FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // row B-a417: the table's own key alone answers it
     namedBetween: db.prepare('SELECT id, mid FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ? AND ts >= ? AND ts <= ?'),   // …no words read
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
@@ -327,9 +330,33 @@ function nameBare(book, mid, ts, sum) {
   for (const r of own) { dropRow(r.id); book.named.delete(r.mid); }
   if (own.length) book.at.set(ts, same.filter((r) => !own.includes(r)));
 }
+/** ONE MESSAGE, TWO NAMES (row B-333c). Of a program whose lines are ours a window's list names a card by the digest of its line (`h:…`), and the record, which is shown once no window runs it, by the line's own number (`<run>.<n>`). The index meets a message under both: as it is
+ *  said, and as the record is read; or read first, and then in the list of a window that goes on with it. NO ROW GOES FOR THAT: the row that stands takes the name by which the message is known now, so that a press finds its card. Whose row it is: the same role, the same sender, the
+ *  same words, and at most SAME_MS apart (the hub draws a typed message a moment before its wrapper writes it); of several the nearest, and each row once. So of two messages that say the same, of which one alone is met again, the other keeps its row. A secret that was taken
+ *  out of a line as its run was kept: the row that still has it is that line's too, and goes for the one without it. The caller holds the transaction */
+const NUMBERED = /^[0-9a-z]{8}\.\d+(?:\.\d+)?$/, SAME_MS = 60000, TAKEN_OUT = /\[vault:[^\]]*\]|«redacted»/;
+const keyOf = (role, who, body) => sumOf(`${role}\n${who || ''}\n${body}`);
+/** the rows of this conversation that stand under the other kind of name, as the first card that looks for one meets them; a list's card looks only where a record was ever read */
+function otherNames(sid, host, backend, numbered) {
+  const by = new Map(), all = []; if (!numbered && !S.cursor.get(keptAs(backend, sid))) return { by, all };
+  for (const r of (numbered ? S.byHash : S.byNumber).iterate(sid, host)) { if (r.alone || (!numbered && !NUMBERED.test(r.mid))) continue; const k = keyOf(r.role, r.who, r.body), x = { id: r.id, ts: r.ts, role: r.role, who: r.who || null, taken: false }, l = by.get(k); all.push(x); if (l) l.push(x); else by.set(k, [x]); }
+  return { by, all };
+}
+/** is `body` what `was` says, a secret taken out of it: every word around it, in the same order, from the first to the last. Where nearly nothing stands around it nobody can say so, and both rows stay */
+const AROUND = 12, withoutSecret = (body, was) => {
+  const p = body.split(TAKEN_OUT), end = p[p.length - 1]; if (p.length < 2 || p.join('').trim().length < AROUND || !was.startsWith(p[0])) return false;
+  let at = p[0].length; for (const x of p.slice(1, -1)) { const i = was.indexOf(x, at); if (i < 0) return false; at = i + x.length; } return was.length - end.length >= at && was.endsWith(end);
+};
+/** → true: a row that stood has this card's name now */
+function takesName(book, mid, ts, role, who, body) {
+  const nearest = (l, is = () => true) => { let its = null; for (const r of l || []) { const d = Math.abs(r.ts - ts); if (!r.taken && d <= SAME_MS && (!its || d < Math.abs(its.ts - ts)) && is(r)) its = r; } return its; };
+  const r = nearest(book.by.get(keyOf(role, who, body))); if (r) { r.taken = true; S.rename.run(mid, ts, r.id); return true; }
+  if (TAKEN_OUT.test(body)) { const x = nearest(book.all, (y) => y.role === role && y.who === (who || null) && withoutSecret(body, (S.bodyOf.get(y.id) || {}).body || '')); if (x) { x.taken = true; dropRow(x.id); } }
+  return false;
+}
 /** Rows (normalized cards) → inserted rows; a mid already indexed is skipped (UNIQUE). `named`: takes the name of every card that has words */
 function insertMessages(sid, host, backend, msgs, named = null) {
-  let n = 0, book = null;
+  let n = 0, book = null, listed = false; const other = {};
   for (const m of msgs) {
     const mid = coreMid(m.mid || m.id);
     const grp = groupOfCard(m);
@@ -339,10 +366,13 @@ function insertMessages(sid, host, backend, msgs, named = null) {
     if (partial) insertedWhilePartial++;
     const bare = M.bareMid(mid), ts = Number(m.ts) || 0, sum = bare ? sumOf(body) : '';
     if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, sum);
+    const numbered = NUMBERED.test(mid);
+    if ((numbered || mid.startsWith('h:')) && !S.hasMsg.get(sid, host || '', mid) && takesName(other[numbered] || (other[numbered] = otherNames(sid, host || '', backend, numbered)), mid, ts, m.role, whoOf(m), body)) { listed = listed || !numbered; continue; }
     const r = S.insMsg.run(sid, host || '', backend || null, mid, Number(m.ts) || 0, m.role, body, grp, whoOf(m));
     if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, sum }); }
     if (m.alone === true) S.setAlone.run(sid, host || '', mid);   // also on the row that stood already: an older hub wrote it without the word
   }
+  if (listed) S.putCursor.run(keptAs(backend, sid), sid, host || '', 0, 'm', 0, 'reading');   // (rows that the record had named are a list's now: once no window runs it the record is read again, though not one word came to it)
   return n;
 }
 

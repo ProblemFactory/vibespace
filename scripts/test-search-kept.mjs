@@ -4,6 +4,8 @@
 //   ② read from a file first and from our copy once that is gone: the same rows, not one twice
 //   ③ A LONG ONE, a portion at a time; the hub ends in the middle: the next one goes on there, and no message has two rows. It went on meanwhile: read as it is then. RED of both
 //   ④ a conversation that stands as it did costs one look; one that has more is read again
+//   ⑥ ONE MESSAGE HAS ONE ROW, BY WHICHEVER NAME: said while a window ran it, read of its record, gone on with in a window: each time the row takes the name its card has now. Said twice and read once: the other one still stands. RED of each
+//   ⑦ the same by chance: lists that missed some, readings of a part, the same words seconds apart
 //   ⑤ nothing of it where there is nothing to read, or not now: another machine's, one that a window runs, a deleted one, a file nobody can say of whether it stands
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +23,8 @@ HS.register({ ...H, id: 'acme-agent', label: 'Acme', settings: null, store: { ..
 let own = begin(), nth = 0;
 
 /** an index of its own in a folder of its own, over these conversations; `ask` and `mod` stand for the product's own */
-const index = (list, { dir = path.join(DIR, `ix-${++nth}`), mod = SI, ask, workerFile } = {}) => {
-  fs.mkdirSync(dir, { recursive: true }); const ix = mod.create({ dataDir: dir, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, activeSessions: () => live, listConversations: async () => list, ...(ask ? { keptOf: ask } : {}), ...(workerFile ? { workerFile } : {}) }); ix.start();
+const index = (list, { dir = path.join(DIR, `ix-${++nth}`), mod = SI, ask, workerFile, live: soon = 0 } = {}) => {
+  fs.mkdirSync(dir, { recursive: true }); const ix = mod.create({ dataDir: dir, homeDir: HOME, log: quiet, exitHook: false, bootDelayMs: 1e9, activeSessions: () => live, listConversations: async () => list, ...(ask ? { keptOf: ask } : {}), ...(soon ? { liveDebounceMs: soon } : {}), ...(workerFile ? { workerFile } : {}) }); ix.start();
   const file = () => path.join(SI.indexDirFor(dir, HOME).dir, 'search.db');
   return { ix, dir, walk: () => ix.backfill({ reason: 'test' }), rows: async (sid) => { await ix.close(); const db = new DatabaseSync(file(), { readOnly: true }); try { return db.prepare('SELECT mid, role, body FROM msg WHERE sid = ? ORDER BY id').all(sid); } finally { db.close(); } }, found: async (q) => (await ix.search({ q })).total, end: () => ix.close({ final: true }) };
 };
@@ -88,6 +90,55 @@ console.log('⑤ NOT THIS ONE, OR NOT NOW');
   ok(await K.keptOf(row('opencode', 'oc-1', { host: 'm1' }), 'no-reader') === null && await K.keptOf(row('opencode', 'nobody'), 'no-reader') === null && await K.keptOf(row('claude', ID(77)), 'no-transcript') === null && await K.keptOf(row('shell', 's-1'), 'no-reader') === null, 'of another machine\'s conversation, one of which nothing is kept, and a terminal there is nothing', null);
   live.set('w-1', { backend: 'opencode', mode: 'chat', backendSessionId: 'oc-1' }); const a = counted(), x = index([row('opencode', 'oc-1')], { ask: a.ask }); await x.walk(); ok(a.asked.length === 0 && (await x.rows('oc-1')).length === 0, 'one that a window runs comes by its own list', a.asked); live.clear();
   const stands = REC.standsSomewhere, was = HS.get('claude').store.standsAt; HS.get('claude').store.standsAt = async () => undefined; await LINES.keepCopy; const k = await K.keptOf(row('claude', C2), 'no-transcript'); ok(!!k && (k.made > 0 || k.no === 'storage'), 'its drive is away: what stands of it is read, and nothing is made anew', k && { made: k.made, no: k.no }); HS.get('claude').store.standsAt = was; void stands; await x.end();
+}
+
+console.log('⑥ ONE MESSAGE, TWO NAMES');
+{
+  const until = async (fn) => { for (let i = 0; i < 400; i++) { const x = await fn(); if (x) return x; await new Promise((r) => setTimeout(r, 10)); } return null; }, walked = async (s, x) => { await until(() => s._searchIx && s._searchIx.heal === false); await x.ix.call('status', {}); }, NUM = /^[0-9a-z]{8}\.\d+/, kinds = (rows) => [rows.filter((r) => NUM.test(r.mid)).length, rows.filter((r) => r.mid.startsWith('h:')).length, rows.length];
+  for (const [program, conv, recs, what] of [['opencode', 'both-1', words(talk(41, 40), 6, 'efghijkl'), 'OpenCode'], ['antigravity', AGY.replace(/^1/, '2'), words(agyTalk(6, 40, { run: 'agyrun06', conv: AGY.replace(/^1/, '2'), cwd: CWD, more: true }), 7, 'agyrun06'), 'Antigravity, with other agents\' messages']]) {
+    const runs = (w) => { const mm = N.createMessageManager(program, w, { threadId: conv }); mm.convertHistory(recs); return { backend: program, mode: 'chat', backendSessionId: conv, host: null, _normalizer: mm }; }, s = runs('w-1'), mm = s._normalizer, want = saidIn(mm.messages), x = index([row(program, conv)], { live: 5 });
+    live.set('w-1', s); x.ix.noteLive(s); await walked(s, x); const a = await x.rows(conv); live.clear();
+    await ran(program, conv, recs); await x.walk(); const b = await x.rows(conv), found = await x.found(program === 'opencode' ? 'quokka6' : 'quokka7');
+    const s2 = runs('w-2'); live.set('w-2', s2); x.ix.noteLive(s2); await walked(s2, x); const c = await x.rows(conv); live.clear(); await x.walk(); const d = await x.rows(conv);
+    ok(want.length > 40 && J([a, b, c, d].map(kinds)) === J([[0, want.length, want.length], [want.length, 0, want.length], [0, want.length, want.length], [want.length, 0, want.length]]) && [a, b, c, d].every((r) => !apart(plain(r), want)) && found === 1, `${what}: ${want.length} messages heard live, read of the record, gone on with in a window, and read again: one row each time, by the name that its card has then`, { want: want.length, kinds: [a, b, c, d].map(kinds), off: [a, b, c, d].map((r) => apart(plain(r), want)), found });
+    await x.end();
+  }
+  // by hand: what a list tells, what a record tells, and what stands then
+  const T0 = Date.UTC(2027, 0, 1), card = (mid, at, words, more = {}) => ({ id: `x:${mid}`, ts: T0 + at * 1000, role: 'user', content: [{ type: 'text', text: words }], ...more }), stand = async (workerFile, ...steps) => {
+    const x = index([], { ...(workerFile ? { workerFile } : {}) }); for (const [op, ...msgs] of steps) await (op === 'live' ? x.ix.call('appendMessages', { sid: 'c-1', host: '', backend: 'opencode', msgs }) : x.ix.call('indexKept', { sid: 'c-1', backend: 'opencode', mark: `m${++nth}`, next: null, msgs })); const r = (await x.rows('c-1')).map((y) => `${y.mid} ${y.body}`); await x.end(); return r; };
+  const A = card('h:aaa:9', 10, 'go on'), B = card('h:aaa:9.1', 40, 'go on'), kA = card('abcdefgh.3', 10.04, 'go on'), kB = card('abcdefgh.9', 40.04, 'go on');
+  const two = { 'both live, the later one read back': await stand(null, ['live', A, B], ['kept', kB]), 'the earlier one': await stand(null, ['live', A, B], ['kept', kA]), 'both read back': await stand(null, ['live', A, B], ['kept', kA, kB]), 'both read, one of them in the list of a window': await stand(null, ['kept', kA, kB], ['live', B]), 'one live, both read back': await stand(null, ['live', B], ['kept', kA, kB]) };
+  ok(J(two) === J({ 'both live, the later one read back': ['h:aaa:9 go on', 'abcdefgh.9 go on'], 'the earlier one': ['abcdefgh.3 go on', 'h:aaa:9.1 go on'], 'both read back': ['abcdefgh.3 go on', 'abcdefgh.9 go on'], 'both read, one of them in the list of a window': ['abcdefgh.3 go on', 'h:aaa:9.1 go on'], 'one live, both read back': ['abcdefgh.3 go on', 'abcdefgh.9 go on'] }), 'the same words said twice: where one of them alone is met again, the other one still stands under its own name; never three rows, never one', two);
+  const apart2 = [await stand(null, ['live', A], ['kept', card('abcdefgh.3', 200, 'go on')]), await stand(null, ['live', A], ['kept', card('abcdefgh.3', 10, 'go on', { who: 'peer' })]), await stand(null, ['live', A], ['kept', card('abcdefgh.3', 10, 'go on', { role: 'assistant' })]), await stand(null, ['live', A], ['kept', card('abcdefgh.3', 10, 'go on then')]), await stand(null, ['live', card('m:msg_1', 10, 'go on')], ['kept', kA])];
+  ok(apart2.every((r) => r.length === 2), 'three minutes apart, by another sender, of the other side, in other words, under a name of another kind: two messages', apart2);
+  const key = ['sk-', 'ant-'].join('') + 'a1B2c3D4e5F6g7H8i9J0', secret = await stand(null, ['live', card('h:bbb:9', 10, `the key is ${key}, take it`), A], ['kept', card('abcdefgh.3', 10, 'the key is sk-«redacted», take it')]); ok(J(secret) === J(['h:aaa:9 go on', 'abcdefgh.3 the key is sk-«redacted», take it']), 'a secret that was taken out of the kept line: the row that had it goes for the one without it, and no other does', secret);
+  const bare = await stand(null, ['live', card('h:ccc:9', 8, 'a word of its own'), card('h:bbb:9', 10, key)], ['kept', card('abcdefgh.3', 10, 'sk-«redacted»')]); ok(bare.length === 3 && bare[0] === 'h:ccc:9 a word of its own', 'a message that was nothing but a secret: nobody can say whose row it is, and none goes', bare.length);
+  const w = fs.readFileSync(at('src/search-index-worker.js'), 'utf8'), red = (from, to, tag) => MC.write('src/search-index-worker.js', anchored(w, from, to, tag), tag), NONE = red('&& takesName(other[numbered]', '&& false && takesName(other[numbered]', 'each name has a row'), ONCE = red('if (r) { r.taken = true;', 'if (r) {', 'a row is taken twice'), FAR = red('SAME_MS = 60000', 'SAME_MS = Infinity', 'however far apart');
+  const reds = { none: await stand(NONE, ['live', A, B], ['kept', kA, kB]), once: await stand(ONCE, ['live', B], ['kept', kA, kB]), far: await stand(FAR, ['live', A], ['kept', card('abcdefgh.3', 200, 'go on')]) }; ok(reds.none.length === 4 && reds.once.length === 1 && reds.far.length === 1, 'RED: where each name has a row of its own two messages are four; where a row is taken more than once, or however far apart, one of two is lost', reds);
+}
+
+console.log('⑦ BY CHANCE');
+{
+  // messages of a few words and two senders, some of them seconds apart; lists that missed some of them, readings of all or of a part, in any order. `met`: every message that one of them told; `last`: the name it was told by last
+  const dice = (seed) => { let x = seed >>> 0; return (n) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return Math.floor((x / 4294967296) * n); }; }, WORDS = ['go on', 'yes', 'go on', 'and the other one?', 'stop'], SEEDS = 150;
+  const play = async (workerFile) => {
+    const x = index([], { ...(workerFile ? { workerFile } : {}) }), worlds = [];
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const d = dice(seed), n = 3 + d(12), its = [], by = new Map(); let t = Date.UTC(2027, 0, 1); for (let i = 0; i < n; i++) { t += [300, 5000, 40_000, 70_000, 600_000][d(5)]; const w = WORDS[d(5)], who = d(5) ? null : 'peer', h = by.get(w + who) || 0; by.set(w + who, h + 1); its.push({ t, w, who, role: d(4) ? 'user' : 'assistant', list: `h:${w.length}${who ? 'p' : 'm'}:${w.length}${h ? `.${h}` : ''}`, num: `abcdefgh.${i * 3 + 1}` }); }
+      const card = (m, name, ms) => ({ id: `x:${name}`, ts: m.t + ms, role: m.role, content: [{ type: 'text', text: m.w }], who: m.who }), met = new Map(), whole = d(3) === 0; let all = false, told = [];
+      for (let k = 2 + d(4); k > 0; k--) { const num = k % 2 === 0, some = its.filter(() => (whole && !met.size) || d(6) > 0 || (num && d(2) > 0)); if (!met.size) all = some.length === n; for (const m of some) met.set(m, num ? m.num : m.list); told = some.map((m) => met.get(m)); await x.ix.call(num ? 'indexKept' : 'appendMessages', num ? { sid: `s-${seed}`, backend: 'opencode', mark: `k${k}`, next: null, msgs: some.map((m) => card(m, m.num, 0)) } : { sid: `s-${seed}`, host: '', backend: 'opencode', msgs: some.map((m) => card(m, m.list, -d(900))) }); }
+      const near = its.some((a, i) => its.some((b, j) => j > i && a.w === b.w && a.who === b.who && a.role === b.role && b.t - a.t < 62_000)); worlds.push({ seed, met, near, all, told });
+    }
+    const out = { clear: 0, close: 0, whole: 0, wrong: [] };
+    for (const w of worlds) {
+      const rows = (await x.rows(`s-${w.seed}`)).map((r) => r.mid), want = [...w.met.values()], off = (why) => out.wrong.push({ seed: w.seed, why, rows, want }); if (new Set(rows).size !== rows.length || rows.length > want.length) off('more rows than messages'); if (w.told.some((m) => !rows.includes(m))) off('one that was told last has no row');
+      if (!w.near) { out.clear++; if (J(rows.slice().sort()) !== J(want.slice().sort())) off('not each by its last name'); } else { out.close++; if (w.all) { out.whole++; if (rows.length !== want.length) off('one of them is lost'); } }
+    }
+    await x.end(); return out;
+  };
+  const now = await play(), w = fs.readFileSync(at('src/search-index-worker.js'), 'utf8'), ONCE = await play(MC.write('src/search-index-worker.js', anchored(w, 'if (r) { r.taken = true;', 'if (r) {', 'a row is taken twice'), 'a row is taken twice'));
+  ok(!now.wrong.length && now.clear > 20 && now.whole > 10, `${SEEDS} conversations: in ${now.clear} nobody said the same twice within a minute: each message that was told has one row, by its last name; in ${now.close} somebody did: never more rows than messages, each that was told last has its own, and in the ${now.whole} that were heard whole none is lost`, { wrong: now.wrong.slice(0, 3), n: now.wrong.length, clear: now.clear, whole: now.whole });
+  ok(ONCE.wrong.length > 0, 'RED (a row is taken more than once): a seed meets it', ONCE.wrong.length);
 }
 
 await anew.end(); await own.stop(); report();
