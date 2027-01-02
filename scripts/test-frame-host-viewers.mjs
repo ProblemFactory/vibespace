@@ -167,7 +167,7 @@ async function frameWhere(test, ms = 15000) {
 const HELPERS = `window.__fh = {
   win() { const w = [...app.wm.windows.values()]; return w.length ? w[w.length - 1] : null; },
   el() { return this.win()?.element || null; },
-  at(f) { return (f.getAttribute('src') || '').replace(/&w=[0-9a-f]{24}$/, ''); },   // the builder's address, without the mark of this one write (src/lib/frame-host.js)
+  at(f) { return (f.__frameAt || '').replace(/&w=[0-9a-f]{24}$/, ''); },   // the builder's address, without the mark of this one write (src/lib/frame-host.js)
   closeAll() { for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id); },
   async openFile(p, name, ready) {
     this.closeAll(); await new Promise((r) => setTimeout(r, 200));

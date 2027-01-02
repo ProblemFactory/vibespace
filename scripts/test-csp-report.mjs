@@ -1104,13 +1104,13 @@ console.log('⑦ the frame host — a frame the page makes gets its OWN policy, 
   // scripts/test-frame-writes.mjs
   const fakeFrame = () => {
     const ls = [], sent = [];
-    return { sent, src: '', contentWindow: { postMessage: (m, o) => sent.push([m, o]) },
+    return { sent, src: '', led: [], get contentWindow() { const f = this; return f.win ||= { postMessage: (m, o) => sent.push([m, o]), location: { replace: (u) => f.led.push(u) } }; },
       addEventListener(type, fn, cap) { ls.push({ type, fn, cap: cap === true || !!(cap && cap.capture) }); }, dispatchEvent(e) { this.fire(e.type); },
       fire(type) { let stop = false; const e = { type, currentTarget: this, stopImmediatePropagation() { stop = true; } }; for (const l of [...ls.filter((x) => x.cap), ...ls.filter((x) => !x.cap)]) { if (l.type !== type) continue; l.fn(e); if (stop) break; } } };
   };
   const CLIENT = readRepo('src/lib/frame-host.js');
-  const writerAt = (src) => { const ear = []; return { says: (f, m) => { for (const fn of ear) fn({ source: f.contentWindow, data: m }); }, writeFrame: new Function('addEventListener', `${src.replace(/^export /gm, '')}\nreturn writeFrame;`)((t, fn) => { if (t === 'message') ear.push(fn); }) }; };
-  const markIn = (f) => (/^\/frame-host\?kind=design&w=([0-9a-f]{24})$/.exec(f.src) || [])[1] || '';
+  const writerAt = (half) => { const ear = []; return { says: (f, m) => { for (const fn of ear) fn({ source: f.contentWindow, data: m }); }, writeFrame: new Function('window', 'location', `${half.replace(/^export /gm, '')}\nreturn writeFrame;`)({ addEventListener: (t, fn) => { if (t === 'message') ear.push(fn); } }, { href: 'https://vs.example/' }) }; };
+  const markIn = (f) => (/^\/frame-host\?kind=design&w=([0-9a-f]{24})$/.exec(f.__frameAt) || [])[1] || '';
   const handshake = (W) => {
     const f = fakeFrame(); let callerLoads = 0;
     f.addEventListener('load', () => { callerLoads++; });   // the canvas's order: its listener first, the writer's later
@@ -1120,12 +1120,12 @@ console.log('⑦ the frame host — a frame the page makes gets its OWN policy, 
     const afterHost = { sent: f.sent.slice(), callerLoads };
     W.says(f, { vsFrameTaken: mark }); f.fire('load'); W.says(f, { vsFrameShown: mark });   // the WRITTEN document loaded
     const g = fakeFrame(); W.writeFrame(g, '<p>1</p>', DCM.FRAME_HOST); const one = markIn(g); W.writeFrame(g, '<p>2</p>', DCM.FRAME_HOST); W.says(g, { vsFrameReady: one }); const late = g.sent.length; W.says(g, { vsFrameReady: markIn(g) });
-    return { mark, before, afterHost, callerLoads, sentAfter: f.sent.length, kept: f.__frameDoc, late, twice: g.sent };
+    return { mark, before, afterHost, callerLoads, sentAfter: f.sent.length, kept: f.__frameDoc, late, twice: g.sent, first: f.src === f.__frameAt, led: g.led[0] === `https://vs.example${g.__frameAt}` && g.src.includes(one) };
   };
   const h = handshake(writerAt(CLIENT));
-  ok(h.mark.length === 24 && h.before === 0 && h.afterHost.sent.length === 1 && JSON.stringify(h.afterHost.sent[0]) === JSON.stringify([{ vsFrameDoc: 1, html: '<p>A</p>' }, '*']) && h.afterHost.callerLoads === 0, 'writeFrame: src = the builder\'s address with the mark of this write; the HOST asks by it and is handed the document once, and the caller\'s load listener never sees the host\'s load', h);
-  ok(h.callerLoads === 1 && h.sentAfter === 1 && h.kept === '<p>A</p>' && h.late === 0 && h.twice.length === 1 && h.twice[0][0].html === '<p>2</p>', '…the WRITTEN document\'s load is the caller\'s, told once (nothing posted again); the element keeps the document (what srcdoc held); of two writes the host of the first is handed nothing, the second\'s the second', h);
-  const cutStop = CLIENT.replace('if (!e.currentTarget.__frameSays) e.stopImmediatePropagation();', '');
+  ok(h.mark.length === 24 && h.first && h.before === 0 && h.afterHost.sent.length === 1 && JSON.stringify(h.afterHost.sent[0]) === JSON.stringify([{ vsFrameDoc: 1, html: '<p>A</p>' }, '*']) && h.afterHost.callerLoads === 0, 'writeFrame: src = the builder\'s address with the mark of this write; the HOST asks by it and is handed the document once, and the caller\'s load listener never sees the host\'s load', h);
+  ok(h.callerLoads === 1 && h.sentAfter === 1 && h.kept === '<p>A</p>' && h.late === 0 && h.led && h.twice.length === 1 && h.twice[0][0].html === '<p>2</p>', '…the WRITTEN document\'s load is the caller\'s, told once (nothing posted again); the element keeps the document (what srcdoc held); the second write leads the frame on by `replace`, which adds no step to the browser\'s Back; the host of the first is handed nothing, the second\'s the second', h);
+  const cutStop = anchored(CLIENT, 'if (!e.currentTarget.__frameSays) e.stopImmediatePropagation();', '', 'the writer that keeps nothing');
   const hm = handshake(writerAt(cutStop));
   ok(cutStop !== CLIENT && hm.afterHost.callerLoads === 1, 'MUTANT (the writer without stopImmediatePropagation) ⇒ RED: the caller takes the host\'s load for its document\'s (the canvas would say its mode to an empty host)', hm.afterHost);
   const vm = require('node:vm');
@@ -1147,7 +1147,7 @@ console.log('⑦ the frame host — a frame the page makes gets its OWN policy, 
   ok(JSON.stringify(H.said) === JSON.stringify([`vsFrameReady,${W24}`, `vsFrameTaken,${W24}`, `vsFrameShown,${W24}`]), 'it asks by the mark in its own address, says that it has taken the document and, when that one has loaded, that it is shown', H.said);
   const U = host(FH.HOST_JS, { framed: false }); U.say(U.parent, { vsFrameDoc: 1, html: '<p>top</p>' });
   ok(U.writes.length === 0 && U.said.length === 0, 'opened top-level (its parent is itself) the host asks nobody and writes nothing');
-  const noSource = FH.HOST_JS.replace('e.source!==up', 'false');
+  const noSource = anchored(FH.HOST_JS, 'e.source!==up', 'false', 'the host that asks no source');
   const HM = host(noSource); HM.say({ tag: 'another-window' }, { vsFrameDoc: 1, html: '<p>evil</p>' });
   ok(noSource !== FH.HOST_JS && verdictOf(HM.writes.includes('<p>evil</p>')), 'MUTANT (the host without its source check) ⇒ RED: another window\'s document is written', HM.writes);
   const FM = load(path.join(REPO, 'src/server/frame-host.js'), readRepo('src/server/frame-host.js').replace("return `sandbox allow-scripts allow-modals; ${ANCESTORS}`;", 'return ANCESTORS;'));

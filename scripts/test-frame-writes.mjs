@@ -20,7 +20,7 @@ const CLIENT = read('src/lib/frame-host.js'), { HOST_JS } = createRequire(import
 const once = (src, from, to) => { if (src.split(from).length !== 2) throw new Error(`the anchor stands ${src.split(from).length - 1} times: ${from.slice(0, 80)}`); return src.replace(from, () => to); };
 
 /** The two halves, ready to be put into as many worlds as one likes. */
-const clientOf = (src) => new Function('addEventListener', 'crypto', 'Event', 'WeakRef', src.replace(/^export /gm, '') + '\nreturn writeFrame;');
+const clientOf = (src) => new Function('window', 'crypto', 'Event', 'WeakRef', 'location', src.replace(/^export /gm, '') + '\nreturn writeFrame;');
 const hostOf = (js) => new Function('window', 'parent', 'location', 'document', 'addEventListener', js);
 const NOW = { client: clientOf(CLIENT), host: hostOf(HOST_JS) };
 const OLD = {   // (both halves as they were until 2027-01-02, by letter)
@@ -46,7 +46,7 @@ function world({ client, host }, { stops = false, swallows = false, listens = tr
   const tasks = []; let now = 0, seq = 0;
   const at = (ms, run) => tasks.push({ at: now + ms, seq: seq++, run });
   const own = [], page = { postMessage: (data) => at(HOP, () => { for (const fn of own) fn({ data, source: f.proxy }); }) };
-  const ls = []; let src = '', nav = null, arriving = null, doc = null, inPage = true; const been = [];
+  const ls = []; let src = '', nav = null, arriving = null, doc = null, inPage = true, steps = [], on = -1;   // (the browser's history of this frame: its addresses, and which one stands)
   const fire = (ev) => { let stop = false; ev.currentTarget = f; ev.stopImmediatePropagation = () => { stop = true; }; for (const l of [...ls.filter((x) => x.cap), ...ls.filter((x) => !x.cap)]) { if (l.type === ev.type) l.fn(ev); if (stop) return; } };
   const loads = (d, ms) => { const turn = ++d.turn; at(ms, () => { if (doc !== d || d.turn !== turn) return; d.loaded = true; for (const l of [...d.ls]) if (l.type === 'load') l.fn({}); fire({ type: 'load' }); }); };
   /** a document that is there: the host (its line runs) or, by `script`, somebody else's page */
@@ -56,22 +56,22 @@ function world({ client, host }, { stops = false, swallows = false, listens = tr
     script(win, page, { search: url.includes('?') ? url.slice(url.indexOf('?')) : '' }, document, (type, fn) => d.ls.push({ type, fn }));
     if (d.shows === null) loads(d, HOST_LOAD);
   };
-  const begins = (url = src) => { if (arriving && swallows) return; const mine = nav = { url }; at(f.answers(), () => { if (nav !== mine) return; nav = null; arriving = mine; at(ARRIVES, () => { if (arriving !== mine) return; arriving = null; been.push(mine.url); comes(mine.url, host); }); }); };
+  const begins = (url = src, how = 'push') => { if (arriving && swallows) return; const mine = nav = { url }; at(f.answers(), () => { if (nav !== mine) return; nav = null; arriving = mine; at(ARRIVES, () => { if (arriving !== mine) return; arriving = null; if (how === 'push' || on < 0) { steps = [...steps.slice(0, on + 1), url]; on++; } else if (how === 'replace') steps[on] = url; else on += how; comes(mine.url, host); }); }); };
   const f = {
     answers: () => 0, slow: () => 5,
-    proxy: { postMessage: (data) => { const d = doc; at(HOP, () => { if (!d || doc !== d) return; d.got.push(data); for (const l of [...d.ls]) if (l.type === 'message') l.fn({ data, source: page }); }); } },
+    proxy: { location: { replace: (u) => { if (inPage) begins(u.replace('https://vs.example', ''), 'replace'); } }, postMessage: (data) => { const d = doc; at(HOP, () => { if (!d || doc !== d) return; d.got.push(data); for (const l of [...d.ls]) if (l.type === 'message') l.fn({ data, source: page }); }); } },
     get contentWindow() { return inPage ? f.proxy : null; },
     get src() { return src; }, set src(v) { src = v; if (inPage) begins(); },
     addEventListener: (type, fn, cap) => ls.push({ type, fn, cap: cap === true }), dispatchEvent: (e) => fire({ type: e.type }),
   };
-  const writes = client((type, fn) => { if (type === 'message' && listens) own.push(fn); }, globalThis.crypto, Event, WeakRef);
+  const writes = client({ addEventListener: (type, fn) => { if (type === 'message' && listens) own.push(fn); } }, globalThis.crypto, Event, WeakRef, { href: 'https://vs.example/' });
   const told = []; f.addEventListener('load', () => told.push(doc && doc.shows));
   let last = null;
   return {
-    f, told, at, pages: () => been.length, write: (html) => { last = html; writes(f, html, '/frame-host?kind=preview'); }, doc: () => doc, comes,
-    out() { inPage = false; nav = arriving = doc = null; }, back() { inPage = true; begins(); },
-    /** the browser's own Back: the address before this one */
-    before() { begins(been[been.length - 2]); },
+    f, told, at, write: (html) => { last = html; writes(f, html, '/frame-host?kind=preview'); }, doc: () => doc, comes,
+    out() { inPage = false; nav = arriving = doc = null; steps = []; on = -1; }, back() { inPage = true; begins(); },
+    /** the browser's own Back: the address before this one → false: there is none, and the page itself is left */
+    before() { if (on <= 0) return false; begins(steps[on - 1], -1); return true; },
     run() { for (let n = 0; tasks.length; n++) { if (n > 5000) return 'no end'; tasks.sort((a, b) => a.at - b.at || a.seq - b.seq); const x = tasks.shift(); now = x.at; x.run(); } return ''; },
     /** '' = the page written last is drawn, and its load is the last the caller heard, no other page's among them after it */
     wrong() { const end = this.run(); if (end) return end; if (!doc || doc.shows !== last) return !doc || doc.shows === null ? 'white' : 'an older page'; if (!doc.loaded) return 'never loaded'; if (told.includes(null)) return 'the empty host was told as a page'; return told.length && told[told.length - 1] === last ? '' : 'its load was not told'; },
@@ -104,19 +104,22 @@ ok(meets(NOW, false) === '' && meets(NOW, true) === '', 'the second write in the
 /** the answer is there, the page arrives, and the second write falls into that moment */
 const falls = (halves) => { const w = world(halves, { swallows: true }); w.f.answers = () => 290; w.write('one'); w.at(300, () => w.write('two')); return w.wrong(); };
 ok(falls(NOW) === '', 'answered after 290 ms, written again after 300: swallowed, and it goes again when the first host asks', falls(NOW));
-const back = (halves) => { const w = world(halves); w.write('one'); w.run(); w.write('two'); w.run(); w.before(); return w.wrong(); }; ok(back(NOW) === '', 'the browser\'s Back brings the host of an older write into the frame: the page comes back', back(NOW));
+/** written five times, then Back until the page is left: how often, and what stood there on the way */
+const back = (halves) => { const w = world(halves), seen = []; for (const n of '12345') { w.write(n); w.run(); } while (w.before()) { w.run(); seen.push(w.doc().shows); if (seen.length === 20) return 'never left'; } return `${seen.length} · ${seen.some((x) => x === null) ? 'white' : 'drawn'}`; };
+ok(back(NOW) === '0 · drawn', 'written five times, the browser\'s Back leaves the page at the first press: no drawing is a step of its own', back(NOW));
+const put = world(NOW); put.write('one'); put.run(); put.write('two'); put.run(); put.out(); put.back(); ok(put.wrong() === '' && put.f.src !== put.f.__frameAt, 'a frame that is taken out and put back begins at its first address, and shows the newest', put.doc());
 
 console.log('③ seeded worlds');
 const seeded = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const worlds = (halves, N) => { const bad = []; for (let s = 1; s <= N; s++) { const r = seeded(s), upTo = (n) => Math.floor(r() * (n + 1)), w = world(halves, { stops: r() < 0.5, swallows: r() < 0.5 }); w.f.answers = () => upTo(r() < 0.5 ? 8 : 300); w.f.slow = () => upTo(r() < 0.5 ? 4 : 120);
   let t = 0; w.write('0'); for (let i = 1, n = 1 + upTo(3); i <= n; i++) { t += upTo(r() < 0.5 ? 12 : 320); w.at(t, () => w.write(String(i))); if (r() < 0.2) { w.at(t + 1, () => w.out()); w.at(t + 1 + upTo(40), () => w.back()); } }
-  if (r() < 0.2) w.at(t + 700, () => { if (w.pages() > 1) w.before(); });
+  if (r() < 0.2) w.at(t + 700, () => { w.before(); });
   const no = w.wrong(); if (no) bad.push(`seed ${s}: ${no}`); } return bad; };
 const ws = worlds(NOW, 4000); ok(ws.length === 0, '4000 worlds: the page written last is drawn in each', ws.slice(0, 5));
 
 console.log('④ who asks gets nothing without the mark');
 /** another site's page in the frame, asking in every way it can think of → what it was handed */
-const stranger = (halves) => { const w = world(halves); w.write('<p>mine'); w.run(); const mark = new URLSearchParams(w.f.src.split('?')[1]).get('w');
+const stranger = (halves) => { const w = world(halves); w.write('<p>mine'); w.run(); const mark = new URLSearchParams(w.f.__frameAt.split('?')[1]).get('w');
   w.comes('https://other.example/', (win, up, location, document, on) => { on('message', () => {}); for (const m of ['', 'x', true, 1, {}, null, mark && mark.slice(1)]) up.postMessage({ vsFrameReady: m }); up.postMessage('vsFrameReady'); up.postMessage(null); up.postMessage({ vsFrameTaken: 'x' }); up.postMessage({ vsFrameShown: 'x' }); });
   const other = w.doc(), told = w.told.length; w.run(); return { got: other.got, mark, told: w.told.length - told, url: w.doc().url }; };
 const st = stranger(NOW); ok(st.got.length === 0 && st.told <= 1 && (st.url === 'https://other.example/' || st.url.startsWith('/frame-host?')), 'a page of another site in the frame asks nine ways and is handed nothing (one that names a mark is sent away: the frame goes back to our page)', st);
@@ -144,7 +147,8 @@ const old = grid(OLD); ok(old.wrong > 0 && old.bad.white > 0, `the halves as the
 const w290 = world(OLD); w290.f.answers = () => 290; w290.f.slow = () => 15; w290.write('one'); w290.at(300, () => w290.write('two')); ok(w290.wrong() === 'white', 'and the one the person met: the host answers in 290 ms, the editor writes again after 300 ms');
 const GOES = 'if (d.vsFrameReady || (d.vsFrameTaken && !f.__frameTaken)) go(f); return;', noTake = { client: clientOf(once(CLIENT, GOES, 'if (d.vsFrameReady) go(f); return;')), host: NOW.host }, noAsk = { client: clientOf(once(CLIENT, GOES, 'if (d.vsFrameTaken && !f.__frameTaken) go(f); return;')), host: NOW.host };
 ok(meets(noTake, true) === 'an older page' && meets(noTake, false) === '', 'without the second go when an overtaken page is taken ⇒ RED: it stays where its writing stopped the navigation', meets(noTake, true));
-ok(falls(noAsk) === 'white' && back(noAsk) === 'white', 'without the second go when an overtaken host asks ⇒ RED: white where the navigation was swallowed, and behind a Back', [falls(noAsk), back(noAsk)]);
+ok(falls(noAsk) === 'white', 'without the second go when an overtaken host asks ⇒ RED: white where the navigation was swallowed', falls(noAsk));
+const bySrc = { client: clientOf(once(CLIENT, 'const w = f.__frameUp && f.contentWindow;', 'const w = null;')), host: NOW.host }; ok(back(bySrc) === 'never left' && back(OLD) === '4 · white', 'every address by `src` ⇒ RED: Back never leaves the page, for each older host pushes the newest on top again (the halves as they were: four times white, then left)', [back(bySrc), back(OLD)]);
 const gives = { client: clientOf(once(CLIENT, 'if (w !== f.__frameMark) {', 'if (w !== f.__frameMark && !d.vsFrameReady) {')), host: NOW.host }, gg = stranger(gives); ok(gg.got.length > 0 && verdictOf(gg.got[0].html === '<p>mine'), 'without the mark ⇒ RED: another site\'s page is handed the document', gg);
 ok(JSON.stringify(editor(once(EDITOR, 'this._previewBlind && this._previewBody.clientWidth', 'this._previewBody.clientWidth'))) !== JSON.stringify(ed), 'the editor that draws at each size ⇒ RED');
 report();

@@ -71,6 +71,7 @@
   "test-feedback-model",
   "test-fleet-release-rights",
   "test-fold-posture",
+  "test-frame-writes",
   "test-gmail-sync",
   "test-hover-at-once",
   "test-inbox-window-ui-pins",
