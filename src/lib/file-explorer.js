@@ -1,5 +1,5 @@
 import { hostParam } from './file-download.js';
-import { formatSize, attachPopoverClose, createPopover, createModalShell, showContextMenu, getStateSync, copyText, escHtml, frontTruncate, uploadFilesBatched, showInputDialog, showConfirmDialog, showToast, collectDroppedFiles, uiScale, storeHeldWords } from './utils.js';
+import { fillDevices, formatSize, attachPopoverClose, createPopover, createModalShell, showContextMenu, getStateSync, copyText, escHtml, frontTruncate, uploadFilesBatched, showInputDialog, showConfirmDialog, showToast, collectDroppedFiles, uiScale, storeHeldWords } from './utils.js';
 import { installExplorerUploads } from './file-explorer-uploads.js';
 import { installExplorerOps, fsErrorText, ATTENDED_HEADERS } from './file-explorer-ops.js';
 import { listingAndProbe } from './explorer-listing.js'; // B-23e5 r336: the listing, then its probe only when owed (never after a storage refusal)
@@ -78,7 +78,7 @@ class FileExplorer {
     this._hostSelect = document.createElement('select');
     this._hostSelect.className = 'file-host-select';
     this._hostSelect.title = t('Browse files on this machine or a remote host');
-    this._hostSelect.innerHTML = `<option value="">${escHtml(t('Local'))}</option>`;
+    fillDevices(this._hostSelect, t('Local'));
     this._hostSelect.onchange = () => this.setHost(this._hostSelect.value);
     this._refreshHostOptions();
     this.winInfo._onHostRenamed = (r) => this._hostRenamed(r);   // the machine rename's follow (主开发 r11541 G5): its picker, bookmarks and title follow a rename
@@ -660,14 +660,8 @@ class FileExplorer {
     try {
       const r = await fetch('/api/hosts'); const d = await r.json();
       const cur = this._host;
-      this._hostSelect.innerHTML = `<option value="">${escHtml(t('Local'))}</option>`;
-      this._hostNames = {};
-      for (const h of d?.hosts || []) {
-        const o = document.createElement('option');
-        o.value = h.id; o.textContent = h.name;
-        this._hostSelect.appendChild(o);
-        this._hostNames[h.id] = h.name;
-      }
+      fillDevices(this._hostSelect, t('Local'), (d?.hosts || []).map((h) => [h.id, h.name]));
+      this._hostNames = Object.fromEntries((d?.hosts || []).map((h) => [h.id, h.name]));
       this._hostSelect.value = cur;
       this._renderBookmarks(); // host names may resolve after first render
     } catch {}

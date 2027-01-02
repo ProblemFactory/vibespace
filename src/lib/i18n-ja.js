@@ -23007,4 +23007,6 @@ export default {
   "That label is there already": "そのラベルはもうあります",
   "It is in charge of another label already, and one is in charge of one label": "すでに別のラベルの担当です。担当できるのは一つだけです",
   "It stands there already": "もうそこにあります",
+  "The device VibeSpace runs on": "VibeSpace を実行しているマシン",
+  "Other devices": "ほかのマシン",
 };

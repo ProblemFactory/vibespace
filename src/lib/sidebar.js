@@ -1,5 +1,5 @@
 import { Resizer } from './resizer.js';
-import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, showContextMenu, showToast, driveAwayWords } from './utils.js';
+import { agoText, escHtml, createPopover, hostStateChip, hubSays, sessionMatchesFilter, showContextMenu, showToast, driveAwayWords } from './utils.js';
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
@@ -892,7 +892,7 @@ class Sidebar {
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = this._hostFilter.size === 0 || this._hostFilter.has(hid);
-        const lbl = document.createElement('span'); lbl.textContent = label;
+        const lbl = document.createElement('span'); lbl.textContent = label; if (hid === 'local') { const s = document.createElement('small'); s.className = 'status-filter-says'; s.textContent = hubSays(); lbl.appendChild(s); }
         cb.onchange = () => {
           const next = this._hostFilter.size === 0 ? new Set(all) : new Set(this._hostFilter);
           if (cb.checked) next.add(hid); else next.delete(hid);

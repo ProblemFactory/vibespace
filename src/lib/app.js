@@ -26,7 +26,7 @@ import { Resizer } from './resizer.js';
 import { createHeldKeeper } from './jobs-held.js';   // B-360d unit 3: the held digest, kept once a page
 import { cutWords } from './too-long.js'; // r19123: what an import cut to its bound
 import { openOatDoor } from './oat-door.js';   // B-8703 (r4586): the identity check's door — PURE
-import { heldWordsOf, optionHome, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
+import { heldWordsOf, optionHome, fillDevices, anchorFixedPopup, drawnAnchorRect, api, configureToasts, registerSettingLinks, createPopover, createModalShell, fetchJson, initStateSync, installLongPressContextMenu, frontTruncate, escHtml, showContextMenu, showToast, showConfirmDialog, showInputDialog, applyUiPrefs, uiScale, setInstanceUrl, markTyped, wasTyped, announceModal } from './utils.js';
 import { lateFocus, startNow, asksByItself, itselfWord, byAgent } from './late-focus.js'; // B-c87d: a go-to that lands after an await asks THE door (the keyboard stays where the person last put it)
 import { askTails, withTails, olderList, credentialDoorWords } from './account-tails.js'; // B-ba7d: the accounts list carries no key tail — the person's read lays it on
 import { t, tc, resolveLang } from './i18n.js';
@@ -2587,13 +2587,8 @@ class App {
         if (opening !== this._nsOpening) return;   // an opening begun since asks for its own: this one's machine, landing late, moved that form to it and its account to Default
         const was = hostSel.value;
         this._nsHosts = d?.hosts || []; // account row reads name/transport from here
-        hostSel.innerHTML = `<option value="">${t('Local')}</option>`;
-        for (const h of d?.hosts || []) {
-          const o = document.createElement('option');
-          // dial devices have no user@host — show them as a device
-          o.value = h.id; o.textContent = h.transport === 'dial' ? `${h.name} (${t('device')})` : `${h.name} (${h.user ? h.user + '@' : ''}${h.host})`;
-          hostSel.appendChild(o);
-        }
+        // dial devices have no user@host — show them as a device
+        fillDevices(hostSel, t('Local'), (d?.hosts || []).map((h) => [h.id, h.transport === 'dial' ? `${h.name} (${t('device')})` : `${h.name} (${h.user ? h.user + '@' : ''}${h.host})`]));
         // the B-f276 remainder's cure (主开发 23:20Z): a HELD list keeps the machine this open names (and the person's pick) as an
         // option worded as unread — never a silent This machine; the create meets the hold by name while it lasts
         if (d && d.unread) for (const id of new Set([hostId, was].filter(Boolean))) { const o = document.createElement('option'); o.value = id; o.textContent = `${id} (${t('cannot be read right now')})`; hostSel.appendChild(o); }

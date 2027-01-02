@@ -4,14 +4,19 @@
 //  ② over every Chinese sentence of the product (the dictionary, the card page, the sentences inside the code): after the rules no older name is left that no exception explains, and a second run changes nothing
 //  ③ what is written: until the one run that gives the names, the product holds thousands of the older ones and this leg only says so; from that run on not one may come back
 //  ④ the exceptions are alive: each names a sentence the product has, and words that stand in it
+//  ⑥ every list of devices says which one VibeSpace runs on: «Hub» alone tells nobody who never saw the page
 //  ⑤ the red copies: without the rule by the English, without the exceptions, and with one older name written back
 import './scratch.mjs';   // FIRST of the lib imports (B-ba47); nothing is started here
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
+import { trackedFiles } from './tracked-files.mjs';
 import { zhName, olderIn, places, renamed, rehashed, sentences, RULES } from './zh-names.mjs';
 import { SAY, KEEP, READ, ON_HUB } from './zh-names-exceptions.mjs';
 
-const { ok, report } = checker({ whole: true }), { STORED_WORDS_LEGACY } = createRequire(import.meta.url)('../src/foryou-actions.js');
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), { ok, report } = checker({ whole: true }), { STORED_WORDS_LEGACY } = createRequire(import.meta.url)('../src/foryou-actions.js');
 
 console.log('① the rules, a scene a name');
 const SCENES = [
@@ -105,6 +110,17 @@ ok(Object.values(KEEP).every((v) => v.why && v.words.length) && Object.values(SA
 
 const uneven = rows.filter((r) => { const now = zhName(r.en, r.zh); return (now.match(/“/g) || []).length !== (now.match(/”/g) || []).length || (now.match(/‘/g) || []).length !== (now.match(/’/g) || []).length || /[「」『』«»]/.test(now); });
 ok(uneven.length === 0, 'every quote closes, and none of another kind is left', uneven.slice(0, 8).map((r) => [r.file, zhName(r.en, r.zh).slice(0, 120)]));
+
+console.log('⑥ a list of devices says which one VibeSpace runs on (r20212: «Hub» alone told three first readers nothing)');
+const E = (tag) => ({ tagName: tag.toUpperCase(), children: [], appendChild(c) { this.children.push(c); return c; }, replaceChildren() { this.children = []; }, get lastElementChild() { return this.children.at(-1) || null; } });
+globalThis.document = { createElement: E, documentElement: E('html'), body: E('body'), addEventListener() {}, removeEventListener() {} }; globalThis.window = globalThis.window || new EventTarget();
+const { fillDevices, hubSays } = await import('../src/lib/utils.js'), drawn = (others) => { const s = E('select'); fillDevices(s, 'Hub', others); return s.children.map((g) => [g.tagName, g.label, g.children.map((o) => [o.value, o.textContent])]); };
+const two = JSON.stringify(drawn([['h1', 'my-mac']])), one = JSON.stringify(drawn([]));
+ok(two === '[["OPTGROUP","The device VibeSpace runs on",[["","Hub"]]],["OPTGROUP","Other devices",[["h1","my-mac"]]]]' && one === '[["OPTGROUP","The device VibeSpace runs on",[["","Hub"]]]]' && hubSays() === 'The device VibeSpace runs on', 'a select lists it first under a small heading that says what it is, the others under theirs; alone, it says so all the same', [two, one]);
+const LIB = trackedFiles(REPO, 'src/lib').filter((f) => /\.js$/.test(f)).map((f) => [f, fs.readFileSync(path.join(REPO, f), 'utf8')]), bareOption = (s) => /<option[^>]*>\$\{[^}]*\bt(?:r|c)?\('(?:Local|This machine|This computer)'\)/.test(s), USERS = LIB.filter(([, s]) => /\bfillDevices\(|\bhubSays\(\)/.test(s)).map(([f]) => path.basename(f, '.js')).sort();
+ok(LIB.length > 300 && LIB.every(([, s]) => !bareOption(s)), 'no list of devices draws its bare name as an option of its own', LIB.filter(([, s]) => bareOption(s)).map(([f]) => f));
+ok(USERS.join() === 'app,file-explorer,sidebar,sidebar-rail,sidebar-workbench,toolbar-fold,utils', 'who says it: New Session, Files, the list\'s filter, the ports and the processes, a list of recent conversations, the terminal\'s menu', USERS);
+ok(bareOption("sel.innerHTML = `<option value=\"\">${escHtml(tr('This machine'))}</option>`"), 'RED: an option with the bare name is found');
 
 console.log('⑤ the red copies');
 const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);

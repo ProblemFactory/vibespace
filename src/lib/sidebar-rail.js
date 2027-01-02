@@ -18,7 +18,7 @@ import { renderChannelsPanel } from './channels-panel.js';
 import { channelsBadge, attentionPolicy, signinAccounts } from '../channel-focus.js';
 import { needsMe, settingsPolicy } from '../attention-model.js';
 import { takeoverBadge } from '../browser-takeover-request.js'; // lane browser-takeover-queue: the Browser badge = the waiting takeover requests in bands 1–4 (PURE)
-import { copyText, createPopover, escHtml, showToast, fetchJson, showContextMenu, showConfirmDialog, showInputDialog, absUrl, latestRender } from './utils.js';
+import { copyText, createPopover, escHtml, fillDevices, hubSays, showToast, fetchJson, showContextMenu, showConfirmDialog, showInputDialog, absUrl, latestRender } from './utils.js';
 import { registerMenuItem } from './contributions.js';
 import { pluginProvides, pluginState, relayRefusalWords } from './plugins-ui.js';
 import { registerWindowType } from './window-types.js';
@@ -754,7 +754,7 @@ export function installSidebarRail(Sidebar) {
       if (hostsList.length) {
         const sel = document.createElement('select');
         sel.className = 'sys-host-sel';
-        sel.innerHTML = `<option value="">${escHtml(tr('This machine'))}</option>` + hostsList.map((h) => `<option value="${escHtml(h.id)}"${h.id === this._railSysHost ? ' selected' : ''}>${escHtml(h.name || h.host || h.id)}</option>`).join('');
+        fillDevices(sel, tr('This machine'), hostsList.map((h) => [h.id, h.name || h.host || h.id])); sel.value = this._railSysHost || ''; if (sel.selectedIndex < 0) sel.value = '';
         sel.onchange = () => {
           this._railSysHost = sel.value;
           live.innerHTML = `<div class="empty-hint">${escHtml(tr('Loading…'))}</div>`;
@@ -1288,7 +1288,7 @@ export function installSidebarRail(Sidebar) {
           ms.className = 'ports-machine';
           const head = document.createElement('div');
           head.className = 'usage-section-title ports-machine-head';
-          head.innerHTML = `<span>${escHtml(m.name)}</span>`;
+          head.innerHTML = `<span>${escHtml(m.name)}${m.id === '__local__' ? `<small class="ports-machine-says">${escHtml(hubSays())}</small>` : ''}</span>`;
           const scan = document.createElement('button');
           scan.className = 'mounts-btn';
           scan.textContent = tr('Scan ports');

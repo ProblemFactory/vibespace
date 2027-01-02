@@ -23008,4 +23008,6 @@ export default {
   "That label is there already": "这个标签本来就在",
   "It is in charge of another label already, and one is in charge of one label": "它已经在负责另一个标签了，一个组员只能负责一个",
   "It stands there already": "它已经在那里了",
+  "The device VibeSpace runs on": "运行 VibeSpace 的设备",
+  "Other devices": "其他设备",
 };

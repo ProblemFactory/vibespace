@@ -11,7 +11,7 @@
 import { t as tr, tc } from './i18n.js'; // sidebar cluster convention
 import { folderKeyOf, folderGroupOf, recentFolderOf } from '../user-state-ops.js'; // the rename's U1 + its follow: a project's color and its folder mark by the machine's id + the bare folder (PURE CJS)
 import { staleZoneText, errorZoneText, errorChipText, failedRowText } from './stale-words.js'; // B-5278 (r951): a machine that replied is never called unreachable
-import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
+import { agoText, escHtml, fillDevices, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';
 import { namedRow } from '../session-name.js'; // another machine's rows are called as this one's
 import { passesAgentKindFilter } from './agent-meta.js';
 import { statusThere } from './window-standing-view.js'; // row B-9a0f: a conversation that a terminal of ours over there holds open
@@ -289,12 +289,7 @@ export function installSidebarWorkbench(Sidebar) {
       const sel = document.createElement('select');
       sel.className = 'wb-recent-host';
       sel.title = 'Show sessions from this machine or a remote host';
-      sel.innerHTML = `<option value="">${tr('Local')}</option>`;
-      for (const hh of this._hostsData?.hosts || []) {
-        const o = document.createElement('option');
-        o.value = hh.id; o.textContent = hh.name;
-        sel.appendChild(o);
-      }
+      fillDevices(sel, tr('Local'), (this._hostsData?.hosts || []).map((hh) => [hh.id, hh.name]));
       sel.value = value;
       sel.onclick = (e) => e.stopPropagation();
       sel.onchange = () => onchange(sel.value);

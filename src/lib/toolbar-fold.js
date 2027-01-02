@@ -17,7 +17,7 @@
 //     style.css) so each one can be dragged; Done re-folds.
 import { createBarFold, FOLDED } from './bar-fold.js';
 import { registerCommand, registerMenuItem, menuItems, runCommand, hasCommand } from './contributions.js';
-import { showContextMenu, fetchJson } from './utils.js';
+import { showContextMenu, fetchJson, hubSays } from './utils.js';
 import { t } from './i18n.js';
 import { UI_ICONS } from './icons.js';
 import { openDesktopPicker } from './desktop-picker.js'; // lane desktop-v2-entry: the Desktop button is a picker
@@ -38,7 +38,7 @@ async function openTerminalFrom(app, anchor) {
   const at = shownEl(anchor) ? anchor : document.getElementById('toolbar-more');
   const r = shownEl(at) ? at.getBoundingClientRect() : { left: 8, bottom: 40 };
   showContextMenu(r.left, r.bottom + 4, [
-    { label: t('Local'), action: () => app.openShellTerminal() },
+    { label: t('Local'), action: () => app.openShellTerminal() }, { caption: hubSays() },
     ...hostsList.map((h) => ({ label: h.name, action: () => app.openShellTerminal(undefined, { hostId: h.id }) })),
     ...(held ? [{ caption: t('Your paired machines cannot be read right now — nothing is lost; they come back here when they read.') }] : []),   // a fact: a caption row
   ]);

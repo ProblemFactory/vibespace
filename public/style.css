@@ -802,6 +802,7 @@ html, body {
   color: var(--text); transition: background var(--transition);
 }
 .status-filter-item:hover { background: var(--bg-hover); }
+.status-filter-says { display: block; font-size: 11px; color: var(--text-dim); }
 .status-filter-item input[type="checkbox"] { width: 13px; height: 13px; accent-color: var(--accent); }
 .status-filter-item input[type="checkbox"]:not(:checked) { appearance: none; margin: 3px 3px 3px 4px; border: 1px solid var(--text-dim); border-radius: 2px; background: transparent; }   /* (on a dark ground the browser's own empty box is a white square: nobody could tell whether it was ticked) */
 .icon-btn {
@@ -7450,6 +7451,7 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .ports-proc { color: var(--text-dim); font-size: 10px; }
 .ports-machine { margin-top: 10px; }
 .ports-machine-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ports-machine-says { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; color: var(--text-dim); }   /* what «Hub» is, under its name */
 .ports-pub { font-size: 10px; }
 
 .rail-badge { position: absolute; top: 2px; right: 2px; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; pointer-events: none; }

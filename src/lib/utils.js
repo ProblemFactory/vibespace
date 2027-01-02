@@ -1608,6 +1608,15 @@ export function optionHome(select, opt) {
   select.appendChild(g);
   return g;
 }
+/** What the device VibeSpace runs on is, said beside its name in every list of devices: «Hub» alone told three people who had never seen the page nothing (r20212). */
+export const hubSays = () => t('The device VibeSpace runs on');
+/** A select that lists devices: the one VibeSpace runs on (value '') under its own small heading, the others ([id, name] each) under theirs. */
+export function fillDevices(select, hubName, others = []) {
+  select.replaceChildren();
+  const add = (group, value, name) => { const o = document.createElement('option'); o.value = value; o.textContent = name; optionHome(select, { group }).appendChild(o); };
+  add(hubSays(), '', hubName);
+  for (const [id, name] of others) add(t('Other devices'), id, name);
+}
 /**
  * Create a positioned popover, removing any existing one with the same class. Returns the popover element for the
  * caller to populate. When the one removed hung off the SAME anchor (the anchor pressed while its popover is open) the
