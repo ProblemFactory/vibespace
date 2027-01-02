@@ -53,7 +53,7 @@ export function quotes(s0) {
 /** A Latin word stands off from Chinese by a blank; the Chinese name that takes its place does not. */
 const TIGHT = ['智能体程序', '(?:管理|子)?智能体', '设备服务', '(?:自动化)?密钥', '浏览器配置'].map((name) => new RegExp(`(?<=[${HAN}，。；：、（「“」”]) (?=${name})|(?<=${name}) (?=[${HAN}，。；：、）」”「“])`, 'g'));
 /** The device VibeSpace runs on is «Hub» in a list and «Hub 所在的设备» in a sentence (主开发 r20212): on a phone 本机 reads as the phone. What VibeSpace keeps or counts itself is the hub's own: «Hub». */
-const HUB_ITSELF = /\b(?:this|the) hub\b|\b(?:saved|stored) here\b|\bsaved (?:results|message|copy)\b|\brequests here\b/i, ON_HUB_SET = new Set(ON_HUB);
+const HUB_ITSELF = /\b(?:this|the) hub\b|\b(?:saved|stored) here\b|\bsaved (?:results|message|copy)\b|\b(?:requests|copied) here\b/i, ON_HUB_SET = new Set(ON_HUB);
 /** What is said to stand on the hub, without its device being named. */
 const ON_THE_HUB = 'CLI|Claude|DNS|PATH|VNC|strace|全局|登录(?!照)|锁|解析器|托管|磁盘|新版本|另一个|绝对路径|路径|共享|终端|用户 systemd|浏览器配置|凭据目录|localhost|\ue000';
 /** A Latin word and a Chinese one beside it stand off by a blank. */
