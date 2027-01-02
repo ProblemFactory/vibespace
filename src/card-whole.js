@@ -31,10 +31,10 @@ async function ofRollouts(q) {
       for (const i of owed) { const c = (by.get(keyOf(wants[i], wants[i].native)) || []).find((x) => isIt(x, wants[i])); if (c) { cards[i] = c; owed.delete(i); } }
       if (!owed.size) break; most = FAR;
     }
-    if (!moved) return owed.size === wants.length ? { no: 'other' } : { cards };
+    if (!owed.size || (!moved && !place)) return owed.size === wants.length ? { no: 'other' } : { cards };
   } catch (e) { if (e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) return { no: 'no-file' }; throw e; } finally { if (src) src.close(); letGo(); }
-  // what comes behind says that something in front of that place was told again: it is read from its beginning, by the same bounds
-  const r = place ? await ofRollouts({ ...q, place: null }) : { no: 'moved' }; return r.cards ? { cards: cards.map((c, i) => c || r.cards[i]) } : owed.size < wants.length ? { cards } : r;
+  // what comes behind says that something in front of that place was told again, or a card looks otherwise from there (an answer whose call stands in front of it): those are read from the beginning, by the same bounds
+  const left = [...owed], r = place ? await ofRollouts({ ...q, wants: left.map((i) => wants[i]), place: null }) : { no: 'moved' }; if (r.cards) left.forEach((i, k) => { cards[i] = r.cards[k]; }); return r.cards || left.length < wants.length ? { cards } : r;
 }
 const BY = { rollout: ofRollouts };
 /** `by`: how the program's files are read (its store's `recordBy`) → { cards: one for each of `wants`, null: that one cannot be had } | { no: why none of them can } */
