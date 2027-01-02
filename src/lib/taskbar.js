@@ -11,7 +11,7 @@ import { visualTabOrder } from './chain-layout.js'; // the chooser lists a group
 import { registerCommand, registerMenuItem, menuItems as contribMenuItems } from './contributions.js';
 import { moreHolds } from '../phone-head.js'; // PURE (主开发 2026-11-18 23:09Z): the bar's ⋯ stands only when the window's menu holds a row
 import { otherDesktopWindows, windowSign, loudest } from '../desktop-switch.js'; // lane desktop-switch-phone: the ⧉ list's «Other desktops» group (PURE)
-import { paintTileNow, tileHover, tileLabel, tilesHearNow, waitLines } from './tile-now.js'; // row B-5418: what a window's conversation does now, on its tile
+import { paintTileNow, tileHover, tileLabel, tilesHearNow, sayWhy } from './tile-now.js'; // row B-5418: what a window's conversation does now, on its tile
 import { wearSign } from './mute-marks.js';
 import { wheelWhileIn } from './drag-feed.js'; // the wheel is listened for only while the pointer is in the pane
 import { warmthDrawn, warmthRows, paintTile, paintOverflowChip, paintListRow, byRowTimeLeft, tileIds } from './warmth-chrome.js'; // lane cache-warmth-band (q-059 r1b): the rings, the «+N» dot, the lists' bands
@@ -442,7 +442,7 @@ function _rebuildTaskbarItems(app, container, entries) {
     paintTaskbarText(app, item, { win, starPrefix, group: null });
     paintTile(app, item); // lane cache-warmth-band: the tile's warmth ring (before the icon), from the tick's map
     paintTileNow(app, item, sessionForWin); // row B-5418: what its conversation does now, at the tile's end
-    item._why = (w) => waitLines(app, w, sessionForWin); item.addEventListener('pointerenter', () => { const w = app.wm.windows.get(id); if (w) item.title = tileHover(item, w); }); // …and why it blinks, read as the pointer comes: who waits changes while the tile blinks on
+    sayWhy(app, item, sessionForWin); // …and why it blinks, at the pointer
     // Draggable: allow dropping onto desktop previews
     item.draggable = true;
     item.addEventListener('dragstart', (e) => {

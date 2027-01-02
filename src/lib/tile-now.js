@@ -16,6 +16,8 @@ export function waitLines(app, win, rowOf) {
   const l = app.wm.whoWaits?.(win) || [], line = (w) => { const s = rowOf(app, w), asks = !!(w._asks || w._waitWhy?.has('ask')); return t('{name}: {why}', { name: nameOfConv(app.sidebar, s) || w.title, why: (asks && s && app.sessionAsks?.line?.(s)) || (asks ? tc('task', 'waiting for your answer') : t('finished')) }); };
   return [...l.slice(0, 3).map(line), ...(l.length > 3 ? [t('+{n} more', { n: l.length - 3 })] : [])];
 }
+/** …read anew as the pointer comes, for who waits changes while the tile blinks on. Only the words: nothing opens at a hover */
+export function sayWhy(app, el, rowOf) { el._why = (win) => waitLines(app, win, rowOf); el.addEventListener('pointerenter', () => { const win = app.wm.windows.get(el.dataset.winId); if (win) el.title = tileHover(el, win); }); }
 /** what the pointer reads on a tile: the whole name of its window, and under it why it blinks (`el._why`: waitLines, asked anew each time) or what its conversation does; on a row of a list, where the name stands, that alone */
 export const tileHover = (el, win) => { const why = el._why && win ? el._why(win) : []; return [el.classList.contains('taskbar-item') && win ? win.title : '', ...(why.length ? why : [el._nowWords])].filter(Boolean).join('\n'); };
 /** …and what a screen reader calls the tile of several windows: its name, the word on it, how many they are (`_label`: taskbar.js paintTaskbarText) */
