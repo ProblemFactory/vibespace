@@ -458,12 +458,12 @@ const standin = (tag, { small = false, premade = !small, own = false } = {}) => 
 };
 // a MUTANT copy of scripts/scratch.mjs: its own scripts folder, scratch-run.mjs and src linked from the checkout
 const SCR_SRC = fs.readFileSync(path.join(REPO, 'scripts/scratch.mjs'), 'utf8');
-const mutant = (tag, needle, repl) => {
+const mutant = (tag, needle, repl, of = SCR_SRC) => {   // of: the text it is cut in (a copy that has another cut already)
   const d = path.join(DIR, 'mut', tag), sd = path.join(d, 'scripts');
   fs.mkdirSync(sd, { recursive: true });
   fs.symlinkSync(path.join(REPO, 'src'), path.join(d, 'src')); fs.symlinkSync(path.join(REPO, 'scripts/scratch-run.mjs'), path.join(sd, 'scratch-run.mjs'));
-  fs.writeFileSync(path.join(sd, 'scratch.mjs'), SM.anchored(SCR_SRC, needle, repl, `mutant scratch.mjs «${tag}»`));   // a gone needle throws by name
-  return { url: pathToFileURL(path.join(sd, 'scratch.mjs')).href, probe: path.join(sd, `test-hv-${tag}.mjs`), present: SCR_SRC.split(needle).length === 2 };
+  fs.writeFileSync(path.join(sd, 'scratch.mjs'), SM.anchored(of, needle, repl, `mutant scratch.mjs «${tag}»`));   // a gone needle throws by name
+  return { url: pathToFileURL(path.join(sd, 'scratch.mjs')).href, probe: path.join(sd, `test-hv-${tag}.mjs`), present: of.split(needle).length === 2 };
 };
 const runA1 = (s, url = SCRATCH_URL, file = path.join(DIR, `test-hv-a1-${path.basename(s.seam)}.mjs`), kids = true, o = {}) => start(file, { ...s.env, ...(kids ? { HV_KIDS: '1' } : {}), ...(o.env || {}) }, A1_PROBE(url), { exec: o.exec || s.node, clean: true, cwd: o.cwd });
 // planted at the name before the child runs: a valid node folder made by hand, then broken one way each
@@ -1219,13 +1219,13 @@ console.log('— ⑨ the shared scenes (scripts/lib): none lays anything under a
   const named = files.filter((f) => first(text(f))), loose = unruled(files, text), idle = Object.keys(ROWS).filter((f) => !files.includes(f) || !first(text(f)) || /=$/.test(first(text(f)))), planted = unruled(['one.mjs', 'two.mjs'], (f) => (f === 'one.mjs' ? "const HOME = os.homedir();\nfs.mkdirSync(HOME + '/x');\n" : "process.env.HOME = scratchHome('x');\nconst HOME = os.homedir();\n"));
   ok(named.length > 5 && !loose.length && !idle.length && planted.join() === 'one.mjs', `of ${files.length} files ${named.length} name the home: each gives the process one of its own first, or is a row with its reason; one that lays files there takes it from sceneHome(); RED (a planted one that does neither)`, { loose, idle, planted });
   // …and they refuse, loaded from a main file that is neither a suite nor a debug script
-  const SCENES = files.filter((f) => /^(?:export )?const\b.*\bsceneHome\(\)/m.test(text(f))), seam = path.join(BASE, 'scenes'), homeOf = (k) => { const h = path.join(seam, k); fs.mkdirSync(h, { recursive: true }); return h; }, FREE = mutant('m20', '  if (v.rehome) throw new Error(`sceneHome(): ', '  if (false) throw new Error(`sceneHome(): ');
+  const SCENES = files.filter((f) => /^(?:export )?const\b.*\bsceneHome\(\)/m.test(text(f))), seam = path.join(BASE, 'scenes'), homeOf = (k) => { const h = path.join(seam, k); fs.mkdirSync(h, { recursive: true }); return h; }, ON = SM.anchored(SCR_SRC, 'if (OUTSIDE) stopOutside();', '', 'a program from outside goes on'), HELD = mutant('sceneheld', 'if (OUTSIDE) stopOutside();', ''), FREE = mutant('scenefree', '  if (v.rehome) throw new Error(`sceneHome(): ', '  if (false) throw new Error(`sceneHome(): ', ON);   // sceneHome()'s own word is asked of a copy whose import lets such a program go on: in the module as it is the import ends it first (53ed04c98e)
   const homed = (h, more = {}) => ({ HOME: h, ...more });
   const asks = (url) => `const S = await import(${JSON.stringify(url)}); let no = null, home = null; try { home = S.sceneHome(); } catch (e) { no = e.message; } console.log(JSON.stringify({ home, no }));`, on = (k, src) => start(path.join(DIR, `hv-scene-${k}.mjs`), homed(homeOf(k), { [SM.NOT_TEMP_ENV]: seam }), src);
-  const [free, held, own, ...got] = await Promise.all([on('free', asks(FREE.url)), on('held', asks(SCRATCH_URL)), start(path.join(DIR, 'hv-scene-own.mjs'), homed(LANE), asks(SCRATCH_URL)), ...SCENES.map((f, i) => on(`s${i}`, `await import(${JSON.stringify(pathToFileURL(path.join(LIB, f)).href)}); console.log('LOADED');`))]);
-  const wrong = SCENES.map((f, i) => ({ f, status: got[i].status, out: got[i].out.slice(0, 80), said: /sceneHome\(\): hv-scene-\S+ runs on a home under no temp root/.test(got[i].err), made: fs.readdirSync(homeOf(`s${i}`)) })).filter((x) => x.status === 0 || x.out || !x.said || x.made.length);
-  ok(SCENES.length >= 3 && !wrong.length, `${SCENES.length} scenes that lay their files under the home: loaded from a script of another name on a home under no temp root, each ends with that word, and the home is as empty as it was`, { SCENES, wrong });
-  ok(!!held.j && held.j.home === null && /nothing was made/.test(held.j.no) && !!own.j && own.j.home === LANE && own.j.no === null && FREE.present && !!free.j && free.j.home === homeOf('free'), 'a scratch home is handed out as it is; RED (not judged): the home of no temp root is handed out', { held: held.j, own: own.j, free: free.j, err: free.err.slice(-200) });
+  const [free, held, own, ...got] = await Promise.all([on('free', asks(FREE.url)), on('held', asks(HELD.url)), start(path.join(DIR, 'hv-scene-own.mjs'), homed(LANE), asks(SCRATCH_URL)), ...SCENES.map((f, i) => on(`s${i}`, `await import(${JSON.stringify(pathToFileURL(path.join(LIB, f)).href)}); console.log('LOADED');`))]);
+  const wrong = SCENES.map((f, i) => ({ f, status: got[i].status, out: got[i].out.slice(0, 80), said: /\[scratch\] hv-scene-\S+: STOPPED\. .*its home is the real one/.test(got[i].err), made: fs.readdirSync(homeOf(`s${i}`)) })).filter((x) => x.status === 0 || x.out || !x.said || x.made.length);
+  ok(SCENES.length >= 3 && !wrong.length, `${SCENES.length} scenes that lay their files under the home: loaded from a script of another name on a home under no temp root, each ends at its import of scratch.mjs, by that word, and the home is as empty as it was`, { SCENES, wrong });
+  ok(!!held.j && held.j.home === null && /nothing was made/.test(held.j.no) && !!own.j && own.j.home === LANE && own.j.no === null && HELD.present && FREE.present && !!free.j && free.j.home === homeOf('free'), 'a scratch home is handed out as it is; RED (not judged): the home of no temp root is handed out', { held: held.j, own: own.j, free: free.j, err: free.err.slice(-200) });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
