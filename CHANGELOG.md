@@ -2,6 +2,52 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2027.1.3 — 2027-01-02
+
+### Added
+- A team can use pay-per-use accounts within an amount and an expiration you set. Work stops as soon as the limit is reached, and you are told.
+- A team's Settings begin with what applies to everyone: asking before acting, models, use per day, how many work at once; each says who set it.
+- A team's Settings have a change history: who changed what, day by day, with a link to each setting.
+- The top of a team's window shows who used how much: by label, member or task, for today, 7 or 30 days; real payments stand apart.
+- Under a team's chart you can see the team as it was on recent evenings, or play them day by day. On the first day after the update there is one.
+- A team's window can start a new member, or bring in a conversation you already have.
+- In Ports, a service at the same address as VibeSpace has a mark; press it to read what that means.
+- A new conversation with Claude gets a short name after its first answer, for one very small request. You can turn this off in Settings; a name you set stays.
+- Full search covers Antigravity, OpenCode, ACP agents and conversations whose file is gone; it lists what it could not search, and why.
+- A conversation on another device opens at once, from a copy or its newest messages there, and says how recent it is; over 64 MB works too.
+
+### Changed
+- A new VibeSpace without a password asks each browser for an access code once; `vibespace code` shows it. One already in use stays as it was.
+- In Usage, “By project” names the device of a folder that is on another one; point at a folder or press it for its three largest conversations.
+- The history of a stopped Codex conversation opens in under a second and is complete, whatever its length.
+- When you rename a conversation, the new name appears everywhere at once: notifications, groups, tasks and messages between agents.
+- VibeSpace now creates its copies of your conversations in the background, starting with those that Claude or Codex will delete soonest.
+- A conversation of another device, once opened here, stays available with that device off or the original deleted; old copies are compressed.
+- On a phone, a small arrow stands for the open windows; the number that looked like a count of results is gone.
+- In Chinese, each thing now has one name on every page.
+- In a team's account list, accounts are grouped by agent program.
+- In a team's window, “Messages only” and “Full process” now apply only to the conversation you are in.
+- Searching or filtering the Task Groups list shows only groups and teams with a match; one line says how many were left out.
+
+### Fixed
+- A maximized window goes back to its earlier place and size with “Restore” after the page was opened again, and no longer fills the workspace.
+- A window placed by a layout button or a shortcut gets its size back when you drag it out; one you resized by its edge keeps that size.
+- What you write while handing a browser back to another VibeSpace's agent is no longer lost if the connection drops; you see whether it arrived.
+- On the first start after an update, the page no longer stands still for some seconds after it opens.
+- A member's permission mode that you gave back to the lead no longer returns at the next start; the page says which mode is in use until then.
+- A message to a member by name, written at the moment it has just stopped, is no longer sent back now and then; the member is started and gets it.
+- The text shown at the pointer no longer stays on the screen after what it described is gone.
+- Renaming a branch before its first message no longer renames the conversation it was created from.
+- A name that you removed from a Claude conversation no longer comes back when the conversation is opened again.
+- Search results mark messages that are no longer part of the conversation because it was rewound.
+- In a narrow sidebar, “Scan ports” stays on one line and port numbers show in full; in Settings, the button that restores a default stays inside its row.
+- After the first answer of a new conversation, the list shows “At rest” at once instead of staying on “Working”.
+- In Antigravity conversations, messages from other agents are no longer shown as your own when the conversation is opened again or shown in the team view.
+- A team's window no longer flashes in the taskbar while it is in front; point at its tile to see who is waiting and for what.
+- In your conversation with a team, the same message no longer appears twice.
+- An HTML preview no longer appears and then turns white. Resizing its window keeps your place and what you typed.
+- The sidebar no longer flickers while a team is being reorganized: a run of changes is drawn together, at most once a second.
+
 ## 2027.1.2 — 2027-01-01
 
 ### Added
