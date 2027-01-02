@@ -10,6 +10,7 @@
 //   ② who it lets in is not turned away: asked only where nothing comes of it (a GET that the row calls a read)
 //   ③ the roads of a socket: with no sign-in no road of the page opens, with it one does
 //   ④ where the answer is «no such thing» or «what do you mean» before it is «not you»: at the addresses of EARLY below and at no other, so a door with a number in it whose guard is gone is named
+//   ⑤ a new hub with no password, which asks a browser for an access code (src/first-open.js): each address and each road by who has not entered it; RED: its gate asks for a password or single sign-on alone
 //   RED: two rows turned round (a door of the page said to be anybody's who is signed in, and the other way): each is met by the same knocks; and a hub of its own where one door with a number has lost its guard
 // NOTHING IS DONE HERE. An act is never asked for by somebody its row lets in, and the count of those is printed: that they work is for the suites of each part. The
 // bodies are empty, the ids are of nothing, the hub is a throwaway with a home of its own.
@@ -136,6 +137,20 @@ ok(roads.length >= 5 && inRoad.length === 0 && mine === 'open', `③ no road of 
 
 const late = calls().slice(before0); ok(late.length === 0, 'none of it made the hub start a program of an agent, fetch, install or reach out: a program was asked for its version at most', late);
 console.log(`    asked of the stand-ins, the hub's own start with it: ${fs.existsSync(called) ? Object.entries(fs.readFileSync(called, 'utf8').split('\n').filter(Boolean).reduce((a, l) => ({ ...a, [l.slice(0, 80)]: (a[l.slice(0, 80)] || 0) + 1 }), {})).map(([l, n]) => `${l} ×${n}`).join(' · ') : 'nothing'}`);
+
+// ⑤ an access code alone is asked, and nobody has entered it. As for somebody signed out, page marks or not
+const byCode = async (name, before = null, only = null) => {
+  const C = await bootWorld(name, { ...HUB, env: { ...HUB.env, VIBESPACE_SIGNIN: 'code' }, ...(before ? { before } : {}) }), h = `127.0.0.1:${C.PORT}`, dress = { nobody: { host: h }, 'a wrong token': { ...CALLERS['a wrong token'], host: h }, 'another site': { host: h, origin: 'https://elsewhere.example', 'sec-fetch-site': 'cross-site' }, 'our own page, no code entered': { host: h, origin: `http://${h}`, 'sec-fetch-site': 'same-origin' }, 'a login that is none': { host: h, origin: `http://${h}`, 'sec-fetch-site': 'same-origin', cookie: `${cookie.split('=')[0]}=${'0'.repeat(64)}` } };
+  const list = [], roads = [], own = new http.Agent({ keepAlive: true, maxSockets: 12 }); for (const r of addresses) if (!only || r.at === only) for (const m of r.at.startsWith('ALL ') ? ['GET', 'POST'] : r.at.startsWith('USE ') ? ['GET'] : [r.at.split(' ')[0]]) if (letsIn(r, 'nobody', m === 'GET', gatedOf(r.at)) === false) for (const [who, headers] of Object.entries(dress)) list.push({ r, m, who, p: M.sampleOf(r.at, M.FILLS[2]).path + NAMED, headers });
+  for (let i = 0; i < 160 && (await ask('GET', '/api/agent/jobs', dress.nobody, { port: C.PORT, agent: own })).status === 503; i++) await sleep(250);   // the jobs' engine is up: until then its doors say so to anybody
+  const first = await ask('GET', '/', { host: h, accept: 'text/html' }, { port: C.PORT, agent: own }), page = await ask('GET', '/code', { host: h, accept: 'text/html' }, { port: C.PORT, agent: own });
+  const todo = [...list]; await Promise.all(Array.from({ length: 12 }, async () => { for (let k; (k = todo.pop());) k.a = await ask(k.m, k.p, k.headers, { port: C.PORT, agent: own }); }));
+  if (!only) for (const r of rows.filter((x) => x.at.startsWith('UPGRADE ') && M.PAGE_WORDS.includes(x.who))) for (const [who, { host: h_, ...headers }] of Object.entries(dress)) if (await open(M.sampleOf(r.at, M.FILLS[2]).path.replace(/\/abcdefghijklmnopqrstuvwx\/y$/, '/x'), headers, h) === 'open') roads.push(`${r.at} · ${who}`);
+  own.destroy(); C.cleanup(); const asNobody = (x) => { const e = EARLY[x.r.at]; return !!e && e[0] === x.a.status && e[1].includes('nobody'); };
+  return { n: list.length, asks: login(first) && page.status === 200, roads, in_: list.filter((x) => !(REFUSED.has(x.a.status) || login(x.a) || asNobody(x))).map(said) };
+};
+{ const c = await byCode('doors-knock-code'); ok(c.n > 4000 && c.asks && c.in_.length === 0 && c.roads.length === 0, `⑤ an access code alone is asked: nobody gets in who has not entered it, in any dress, at any address or road (${c.n} knocks)`, [...c.in_, ...c.roads, `a code is asked: ${c.asks}`]);
+  const at = 'GET /api/accounts', w = await byCode('doors-knock-old-word', (wt) => { const f = path.join(wt, 'src/auth.js'); fs.writeFileSync(f, anchored(fs.readFileSync(f, 'utf8'), 'get guarded() { return this.enabled || this.asksCode; }', 'get guarded() { return this.enabled; }', 'the gate asks for a password or single sign-on alone')); }, at); ok(w.in_.length > 0, `RED ⑤: a gate that asks for a password or single sign-on alone lets them in (${at})`, w.in_); }
 
 // red
 const turned = (at, to) => against((r) => (r.at === at ? { ...r, ...to } : r));
