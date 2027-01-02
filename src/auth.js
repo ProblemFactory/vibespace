@@ -242,6 +242,7 @@ class Auth {
   _afterLoad() {
     if (this._held) return;
     this._beginFirst();   // before the folder gets its id: that id says for good that this VibeSpace asks
+    if (this._first && this.enabled) this._first.drop();   // (single sign-on came in between: a code from before opens nothing, and none is shown)
     if (!this._witnessCfg) return;
     const f = this._startFacts();
     if (!f) return;
@@ -485,8 +486,8 @@ class Auth {
   _turnOffNo(req = null) {
     const off = this._declared().turnOff; if (off) return off;
     if (this._clerk?.enabled) return null;
-    // row B-e978: without a sign-in the name this very press came by would be a stranger's, and the person shut out by it, from the door that sets a password too
-    const byName = () => (req && strangerIn(req.headers, this._names()) ? { code: 'signin-name', why: 'this VibeSpace was opened by a name that it answers to only while a sign-in is on: remove the password at localhost, or first write this address in Settings (agentd.publicUrl)' } : null);
+    // row B-e978: without a sign-in the name this very press came by would be a stranger's, and the person shut out by it, from the door that sets a password too (where an access code is asked then, no name is)
+    const byName = () => (!this.codeWithoutPassword && req && strangerIn(req.headers, this._names()) ? { code: 'signin-name', why: 'this VibeSpace was opened by a name that it answers to only while a sign-in is on: remove the password at localhost, or first write this address in Settings (agentd.publicUrl)' } : null);
     if (typeof this.published !== 'function') return byName();
     let up = null; try { up = this.published(); } catch { }
     return up === false ? byName() : up === 'owed' ? { code: 'signin-published-owed', why: 'the relay has not confirmed yet that this VibeSpace\'s public address is down (Ports says why): its password stays until it does' } : up ? { code: 'signin-published', why: 'this VibeSpace has a public address: unmap it first (Ports), then remove the password' } : { code: 'signin-published-unknown', why: 'it cannot be told whether this VibeSpace has a public address (Ports says why): try again in a few minutes; if it stays so, restart VibeSpace, or publish it once and unmap it again' };
@@ -920,6 +921,7 @@ class Auth {
   registerRoutes(app) {
     // THE PAGE THAT ASKS FOR THE CODE (src/first-open.js): at its own address, which the start prints with the code behind the «#», and at the sign-in page's, where the gate sends every browser without a login
     const askCode = (req, res) => {
+      this._first.code();   // it is there before the page names the command that shows it
       const nonce = crypto.randomBytes(16).toString('base64');
       res.set(appCsp.HEADER, appCsp.loginPolicy({ nonce, clerkHost: '' }));
       res.set(...appCsp.FRAMED_HERE);

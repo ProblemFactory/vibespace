@@ -76,8 +76,8 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
   const openAt = (req, secure) => { try { return firstIn.at ? firstIn.at(ownOriginOf(req.headers || {}, { encrypted: !!secure })) : []; } catch { return []; } };
   const notKept = async () => (first && !await first.kept() ? { notKept: true } : {});   // what was said of the code holds until the next start alone: its record is not on disk
   const openFromBefore = () => !!first && !guarded() && !held && !first.off;
-  const changed = () => { const line = stateLine(); for (const fn of listeners) { try { fn(line); } catch { } } };
-  function stateLine() { return { op: 'signin-state', enabled: enabled(), password: passwordEnabled(), sso: sso(), code: asksCode(), held: held ? held.why : null }; }
+  const changed = () => { if (asksCode()) first.code(); const line = stateLine(); for (const fn of listeners) { try { fn(line); } catch { } } };
+  function stateLine() { return { op: 'signin-state', enabled: enabled(), password: passwordEnabled(), sso: sso(), code: asksCode(), codeAfter: !!first && first.asks, held: held ? held.why : null }; }
 
   // ── THE ONE WRITER: one write in flight, the newest table coalesced behind it ──
   let writing = null, batch = null;
@@ -175,7 +175,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       const out = T.migrateTokens(state.tokens, now());   // a plaintext token map becomes its digests (once)
       if (out) { state.tokens = out; await save().catch((e) => { try { log.warn?.(`[interface] an older build's plaintext login map could not be re-keyed on disk (${(e && e.code) || 'error'}) — it is re-keyed in memory`); } catch { } }); }
     }
-    if (!held && first) { const f0 = factsNow(); first.begin({ seen: firstIn.seen, id: f0 && f0.instance, mode: firstIn.mode, throwaway: firstIn.throwaway }); await first.kept(); }   // before the folder gets its id: that id says for good that this VibeSpace asks
+    if (!held && first) { const f0 = factsNow(); first.begin({ seen: firstIn.seen, id: f0 && f0.instance, mode: firstIn.mode, throwaway: firstIn.throwaway }); if (enabled()) first.drop(); await first.kept(); }   // before the folder gets its id: that id says for good that this VibeSpace asks
     changed();
     if (!held) { factsNow(); await startWrites(); }   // B-dc3f (1): the id and the witness, BEFORE the interface listens (main.js awaits load)
   }
@@ -348,6 +348,7 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
 
   /** the page that asks for the code, as the plain form serves it */
   function codePage(req, res, cookies) {
+    first.code();   // it is there before the page names the command that shows it
     const nonce = crypto.randomBytes(16).toString('base64');
     return answer(res, 200, codePageHtml({ nonce, lang: landingLang(req.headers['accept-language']), ...way() }),
       { [appCsp.HEADER]: appCsp.loginPolicy({ nonce, clerkHost: '' }), [appCsp.FRAMED_HERE[0]]: appCsp.FRAMED_HERE[1], 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Type': 'text/html; charset=utf-8' }, cookies);

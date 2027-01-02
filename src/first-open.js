@@ -54,7 +54,7 @@ function create({ dir, write, now = () => Date.now(), bytes = crypto.randomBytes
   const moved = () => { try { onMove(); } catch { } };
   function save() {
     let p; try { p = write(path.join(dir, FILE), JSON.stringify(doc)); } catch (e) { p = Promise.reject(e); }
-    kept = Promise.resolve(p).then(() => true, (e) => { if (e && e.landed) return true; log(`the code of the first opening could not be kept on disk (${(e && e.code) || 'an error'}): this one holds until the next start`); return false; });
+    kept = Promise.resolve(p).then(() => true, (e) => { if (e && e.landed) return true; log(`the record of the access code could not be written to disk (${(e && e.code) || 'an error'}), so \`vibespace code\` cannot show the code that is asked for now. Free up space in ${dir} or make it writable, then restart VibeSpace`); return false; });
   }
   return {
     /** AT THE START, before the folder gets its id. `seen`: look()'s word, taken before this start wrote anything · `id`: the folder's own id, as it was read ({ first } | null) · `mode`: modeOf · `throwaway`: a copy that is thrown away */
@@ -63,8 +63,9 @@ function create({ dir, write, now = () => Date.now(), bytes = crypto.randomBytes
       const r = read(dir, fsx), fresh = () => ({ v: V, asks: true, code: null, at: now() }); doc = r.doc || null;
       if (off === 'throwaway') return false;   // such a copy keeps no record either
       if (r.unread) { doc = fresh(); log(`the record of the first opening cannot be read (${r.unread}): a code is asked, a new one`); }
-      else if (!doc && (mode === 'code' || seen === 'new' || (id && id.first))) { doc = fresh(); save(); }
+      else if (!(doc && doc.asks) && (mode === 'code' || (id && id.first) || (!doc && seen === 'new'))) { doc = { ...fresh(), ...(doc && doc.told ? { told: doc.told } : {}) }; save(); }   // (also over a record that says «not asked»: one from before that was told of it has such a one, and the person's own word, or the folder's id, stands above it)
       else if (!doc && seen === 'unread' && !id) doc = fresh();   // nothing of the folder can be read: nothing is open, and nothing is written for good
+      if (off === 'open' && doc && doc.code) { doc = { ...doc, code: null, at: now() }; save(); }   // none is asked now: `vibespace code` shows none
       return this.asks;
     },
     /** is a code asked here, where no password and no single sign-on stands? */

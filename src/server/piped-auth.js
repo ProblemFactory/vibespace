@@ -53,7 +53,7 @@ class PipedAuth extends Auth {
   #bad = { at: 0, n: 0 };            // unreadable lines said, at most five a minute
   #oldSaid = false;                  // an interface that cannot tell an ended login: said once
   constructor(dataDir, opts = {}) {
-    super(dataDir, opts);   // its _load (below) opens nothing
+    super(dataDir, { ...opts, first: null });   // its _load (below) opens nothing; and the record of the access code is the interface's alone: two writers would make two codes
     this.#say = opts.log || console;
     this.#revoke = typeof opts.revoke === 'function' ? opts.revoke : signinRevokeAll;              // the revoke line (a suite hands its own)
     this.#pending = typeof opts.revokePending === 'function' ? opts.revokePending : revokePending;
@@ -98,6 +98,10 @@ class PipedAuth extends Auth {
   /** the interface asks a browser for a code at its first opening, and nobody has a password there (src/first-open.js) */
   _codeTold() { return !!this.#told && this.#told.code === true && !this.#told.enabled; }
   get asksCode() { return this._codeTold() && this._fact() !== 'off'; }
+  /** …and would it ask for one, once the password is taken away */
+  get codeWithoutPassword() { return !!this.#told && this.#told.codeAfter === true; }
+  firstCode() { return null; }   // the interface shows it, and its start names the command
+  firstWords() { return null; }
   get ssoEnabled() { return this.#told ? !!this.#told.sso : !!this._clerk?.enabled; }
   bootLine() { return '  Password auth: in the interface (the piped form) — it holds the sign-in table; this hub opens no file'; }
   /** a head's login: the interface's fact, HONOURED only when the digest recomputed here from `token` (the head's own cookie) is
@@ -127,6 +131,8 @@ class PipedAuth extends Auth {
     return (req, res, next) => this.#run(req, () => gate(req, res, next));
   }
   requestAuthed(req) { return this.#run(req, () => super.requestAuthed(req)); }
+  /** kept under the login that the interface found alive in THIS head: some roads keep a socket before they judge it (server.js) */
+  holdSocket(req, socket) { return this.#run(req, () => super.holdSocket(req, socket)); }
   /** the road is the interface's: a head of it never reaches this hub — if one did, it is refused by name */
   registerRoutes(app) {
     for (const [m, p] of ROAD) app[m](p, (req, res) => res.status(503).json({ error: IN_INTERFACE, why: 'the interface answers the sign-in road' }));
