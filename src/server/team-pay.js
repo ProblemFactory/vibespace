@@ -40,7 +40,7 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   const store = () => { const tk = tasks(); return tk && !tk.isHeldUnread() ? tk : null; }, names = (s, cid) => [cid, s && keyOf(s), s && s._webuiId ? `webui:${s._webuiId}` : null].filter(Boolean).map(String), agentOf = (key) => key.slice(0, key.indexOf(':'));
   const mine = (tk, T) => tk.ledOf(T) || { pays: [], limits: null }, any = (team) => !!team && ((team.pays || []).length > 0 || PAY.oldOf(team.limits).length > 0);
   const counted = (T) => { const s = sums.get(T); return s && s.by && !s.stale ? s : null; }, spentOf = (T) => (r) => (r.old ? 0 : ((x) => (x ? x.by.get(PAY.idOf(r)) || 0 : null))(counted(T)));
-  const liveIn = (tk, T) => { const here = tk.get(T).sessions || [], out = []; for (const [id, s] of sessions()) { const k = s && !s.isTmuxView && keyOf(s), key = k && here.find((x) => is(x, k)); if (key) out.push({ key, id, s }); } return out; };
+  const liveIn = (tk, T) => { const here = tk.get(T).sessions || [], out = []; for (const [id, s] of sessions()) guarded(`${T}: whose the run ${id} is could not be asked`, () => { const k = s && !s.isTmuxView && keyOf(s), key = k && here.find((x) => is(x, k)); if (key) out.push({ key, id, s }); }); return out; };
   /** which team, and who of it, is meant */
   function teamOf(all) { const tk = store(); if (!tk || !all.length) return null; for (const T of new Set(all.flatMap((k) => tk.teamsWith(k)))) { const team = mine(tk, T); if (!any(team)) continue; const key = (tk.get(T).sessions || []).find((x) => all.some((k) => is(x, k))); if (key) return { T, key, team }; } return null; }
   /** a model of which nobody knows a price cannot be held to an amount */
@@ -75,13 +75,14 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   /** WHOEVER IS HELD NO MORE GOES ON: what waited at the gate, and one whose turn was stopped is told that it may */
   function look() { guarded('who waits for it could not be looked at', look1); }
   function look1() {
-    const tk = store(); if (closed || !tk) return; const go = [], of = new Set(); for (const k of unsure) if (sureNow(k)) { unsure.delete(k); if (!tk.teamsWith(k).length && waiting.delete(k)) go.push(`${PLACE}${k}`); } for (const k of waiting) { const in1 = tk.teamsWith(k); if (in1.length && freeNow(k)) { waiting.delete(k); if (asked.delete(k)) for (const T of in1) of.add(T); go.push(`${PLACE}${k}`); } } for (const T of of) onState(T);
-    for (const T of tk.teams()) { const team = mine(tk, T), here = tk.get(T).sessions || [], all = [...new Set((team.pays || []).flatMap((r) => r.cut || []))], on = all.filter((k) => here.some((x) => is(x, k)) && freeNow(k)); for (const k of all) if (here.some((x) => is(x, k))) outOf.delete(k); else if (!outOf.has(k)) { outOf.add(k); if (roads) roads.waits(k, null); } if (on.length) goesOn(tk, T, on); }
+    const tk = store(); if (closed || !tk) return; const go = [], of = new Set(); for (const k of unsure) if (sureNow(k)) { unsure.delete(k); if (!tk.teamsWith(k).length && waiting.delete(k)) go.push(`${PLACE}${k}`); } for (const k of waiting) { const in1 = tk.teamsWith(k);   // (each by itself: one that cannot be asked keeps nobody behind it)
+      if (in1.length && freeNow(k)) { waiting.delete(k); if (asked.delete(k)) for (const T of in1) of.add(T); go.push(`${PLACE}${k}`); } } for (const T of of) onState(T);
+    for (const T of tk.teams()) guarded(`${T}: who may go on there could not be looked at`, () => { const team = mine(tk, T), here = tk.get(T).sessions || [], all = [...new Set((team.pays || []).flatMap((r) => r.cut || []))], on = all.filter((k) => here.some((x) => is(x, k)) && freeNow(k)); for (const k of all) if (here.some((x) => is(x, k))) outOf.delete(k); else if (!outOf.has(k)) { outOf.add(k); if (roads) roads.waits(k, null); } if (on.length) goesOn(tk, T, on); });
     if (go.length) gateFree(go);
   }
   function goesOn(tk, T, keys) {
-    const as = Object.assign({}, ...(mine(tk, T).pays || []).map((r) => r.cutAs || {})); tk.writeLed(T, ACT, (led) => PAY.cutOff(led, keys, is)); for (const key of keys) { cuts.delete(key); if (!roads) continue; roads.waits(key, null); const hit = liveOf(key), [was, now1] = WAS[as[key]] || ['you might not go on with an account billed by use then', 'You may now'], words = `You were stopped because ${was}. ${hit && !paysByUse(hit.s) ? OTHER_ACCOUNT : now1}: go on where you stopped.`;
-      if (hit) Promise.resolve(roads.wakes(key, words)).catch((e) => log(`${T}: that it goes on could not be told (${(e && (e.code || e.name)) || 'an error'})`)); else roads.waits(key, words); } onState(T);
+    const as = Object.assign({}, ...(mine(tk, T).pays || []).map((r) => r.cutAs || {})); tk.writeLed(T, ACT, (led) => PAY.cutOff(led, keys, is)); for (const key of keys) guarded(`${T}: that ${key} goes on could not be told`, () => { cuts.delete(key); lost.delete(key); if (!roads) return; roads.waits(key, null); const hit = liveOf(key), [was, now1] = WAS[as[key]] || ['you might not go on with an account billed by use then', 'You may now'], other = ((s) => { try { return !!s && !paysByUse(s); } catch { return false; } })(hit && hit.s), words = `You were stopped because ${was}. ${other ? OTHER_ACCOUNT : now1}: go on where you stopped.`;
+      if (hit) Promise.resolve(roads.wakes(key, words)).catch((e) => log(`${T}: that it goes on could not be told (${(e && (e.code || e.name)) || 'an error'})`)); else roads.waits(key, words); }); onState(T);
   }
 
   // ── the sums ──
@@ -112,7 +113,7 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     c.t = setTimeout(() => { c.t = null; c.on = true; let was = false; line = line.then(() => { was = darkLong(T); return count(T, every); }).catch((e) => { log(`${T}: what was spent by use could not be counted (${(e && (e.code || e.name)) || 'an error'})`); const s = sums.get(T); if (!s || !s.by) sums.set(T, { failed: true, at: now() }); else s.stale = true; light(T, false); }).then(() => { c.on = false; const more = c.more; c.more = null; if (closed) return; enforce(T); look(); if (darkLong(T) !== was) onState(T); if (more !== null) soon(T, more, every); watch(T); }); }, ms); c.t.unref?.();
   }
   /** who of a team spends now on a right that can end → its rows */
-  function spending(tk, T) { const team = mine(tk, T); return liveIn(tk, T).filter((m) => runs(m.s) && paysByUse(m.s)).map((m) => PAY.coverOf(team, m.key, { agent: agentOf(m.key), is })).filter((r) => r && !r.off && (r.most !== PAY.NONE || r.till !== PAY.NEVER)); }
+  function spending(tk, T) { const team = mine(tk, T); return liveIn(tk, T).filter((m) => { try { if (!runs(m.s)) return false; } catch { return false; } try { return paysByUse(m.s); } catch { return true; } }).map((m) => PAY.coverOf(team, m.key, { agent: agentOf(m.key), is })).filter((r) => r && !r.off && (r.most !== PAY.NONE || r.till !== PAY.NEVER)); }
   /** THE CLOCK, while somebody spends, or was stopped and may spend on by a helper, or waits for a count that fails */
   function watch(T) { guarded('who spends by use could not be looked at', () => watch1(T), () => soon(T, pace ? pace(null) : PAY.AGAIN_MS, PAY.CLOSE_MS)); }   // (the clock goes on behind a look that failed)
   function watch1(T) {
@@ -123,14 +124,24 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
   // ── the stop ──
   function enforce(T) { guarded('who spends by use could not be looked at', () => enforce1(T)); }
   /** (one look that fails is said, once a minute at most, and the next one goes on: what is thrown in it would end the hub, or the press that it came with) */
-  const saidAt = new Map(); function guarded(what, run, behind = null) { try { run(); } catch (e) { if (behind) behind(); if (now() - (saidAt.get(what) || 0) < 60e3) return; saidAt.set(what, now()); log(`${what} (${(e && (e.code || e.name)) || 'an error'})`); } }
+  const saidAt = new Map(), sayOnce = (what, e) => { if (now() - (saidAt.get(what) || 0) < 60e3) return; if (saidAt.size > 500) saidAt.clear(); saidAt.set(what, now()); log(`${what} (${(e && (e.code || e.name)) || 'an error'})`); }; function guarded(what, run, behind = null) { try { run(); } catch (e) { if (behind) behind(); sayOnce(what, e); } }
+  /** OF ONE THAT CANNOT BE ASKED (who pays for it, its model): it is as one whose spending nobody can count. For ten minutes of looks that failed its turn goes on, then it is stopped and the person hears of it. Each is looked at by itself, or one such would keep everybody behind it from being stopped */
+  const lost = new Map(), lostLong = (key) => { const d = lost.get(key); return !!d && d.last - d.since >= DARK_MS; };
+  function ofOne(T, team, m) {
+    try { const h = paysByUse(m.s) ? heldOf(T, team, m.key, m.s) : null; if (lost.has(m.key)) { const was = lostLong(m.key); lost.delete(m.key); if (was) onState(T); } return h; }
+    catch (e) { sayOnce(`${T}: what ${m.key} spends could not be asked`, e); const o = { agent: agentOf(m.key), is }, r = PAY.coverOf(team, m.key, o), d = lost.get(m.key), was = lostLong(m.key); if (!r || (r.most === PAY.NONE && r.till === PAY.NEVER && !PAY.heldBy(team, m.key, { ...o, now: now() }))) return null; lost.set(m.key, { T, since: d && now() - d.last <= GAP_MS ? d.since : now(), last: now() }); if (!lostLong(m.key)) return null; if (!was) onState(T); return { row: r, is: 'uncounted' }; }
+  }
   function enforce1(T) {
     const tk = store(); if (closed || !tk || !tk.get(T)) return; const team = mine(tk, T); if (!any(team)) return;
-    for (const m of liveIn(tk, T)) { const h = paysByUse(m.s) ? heldOf(T, team, m.key, m.s) : null; if (!h || !STOPS.includes(h.is)) { whose.delete(m.key); continue; } const c = cuts.get(m.key), run = runs(m.s), by = run ? typed(m.s) : false;
+    const on1 = liveIn(tk, T); for (const [k, d] of lost) if (d.T === T && !on1.some((m) => m.key === k)) { const was = lostLong(k); lost.delete(k); if (was) onState(T); }
+    for (const m of on1) guarded(`${T}: ${m.key} could not be looked at`, () => enforceOne(tk, T, team, m));
+  }
+  function enforceOne(tk, T, team, m) {
+    const h = ofOne(T, team, m); if (!h || !STOPS.includes(h.is)) { whose.delete(m.key); return; } const c = cuts.get(m.key), run = runs(m.s), by = run ? typed(m.s) : false;
       // (a turn that the person typed goes on behind a stop, and costs: that is nobody's spending on by itself, so the time of the stop goes along with it, up to its end)
       if (c && (by === true || (!run && c.typed))) { c.at = now(); c.typed = by === true; }
-      if (by !== null) whose.delete(m.key); else { if (!whose.has(m.key)) whose.set(m.key, now()); if (now() - whose.get(m.key) < WHOSE_MS) { soon(T, pace ? 8 : 2000); continue; } }
-      if (run && by !== true) { if (!c || now() - c.at >= (pace ? 0 : AGAIN_CUT_MS)) stop(tk, T, m, h, c); } else if (c && !run && !c.ended && (counted(T) ? counted(T).last.get(m.key) || 0 : 0) > c.at + HELPERS_MS) over(T, m, c); }
+      if (by !== null) whose.delete(m.key); else { if (!whose.has(m.key)) whose.set(m.key, now()); if (now() - whose.get(m.key) < WHOSE_MS) { soon(T, pace ? 8 : 2000); return; } }
+      if (run && by !== true) { if (!c || now() - c.at >= (pace ? 0 : AGAIN_CUT_MS)) stop(tk, T, m, h, c); } else if (c && !run && !c.ended && (counted(T) ? counted(T).last.get(m.key) || 0 : 0) > c.at + HELPERS_MS) over(T, m, c);
   }
   /** the turn that runs there is stopped; one that begins again and again by itself, or spends on, is ended */
   function stop(tk, T, m, h, had) {
@@ -156,17 +167,18 @@ function create({ tasks, sessions = () => new Map(), keyOf = () => null, ledger 
     const tk = store(), team = tk && tk.ledOf(T); if (!team) return []; if ((team.pays || []).length && (!counted(T) || now() - counted(T).at > SHOWN_MS)) soon(T, 0, PAY.CLOSE_MS);   // (whoever looks at it has it anew: where nobody spends under a limit no clock runs)
     const rows = (team.pays || []).filter((r) => !(r.free > 0 && r.from === r.off)), last = rows.filter((r, i) => PAY.stands(r) || !rows.slice(i + 1).some((x) => x.to === r.to)), s = counted(T);
     const here = tk.get(T).sessions || [], outs = (r) => (r.to === PAY.TEAM ? [...PAY.outs(r), ...here.map((k) => PAY.shutOf(rows, k, is)).filter((x) => x && !PAY.outs(r).some((e) => is(e.key, x.to))).map((x) => ({ key: x.to, at: x.off === true ? now() : x.off, ...(x.shut === 'left' ? { left: true } : {}) }))] : []), cuts1 = rows.flatMap((r) => r.cut || []), open = (r) => (PAY.stands(r) && r.most !== PAY.NONE ? here.filter((k) => { if (![...cuts1, ...waiting, ...asked.keys()].some((x) => is(x, k))) return false; try { const hit = liveOf(k), h = hit && !paysByUse(hit.s) ? null : heldOf(T, team, k, hit && hit.s); return !!h && h.is === 'unpriced' && PAY.idOf(h.row) === PAY.idOf(r); } catch { return false; } }) : []);
-    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...((l) => (l.length ? { except: l } : {}))(outs(r)), ...((l) => (l.length ? { unpriced: l } : {}))(open(r)), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off, ...((l) => (l.length ? { held: l } : {}))(here.filter((k) => { const h = PAY.heldBy(team, k, { agent: agentOf(k), is, now: now() }); return !!h && !!h.row.off && h.row.to === r.to; })) } : {}) }), old = PAY.oldOf(team.limits);
+    const one = (r) => ({ to: r.to, most: r.most, till: r.till, from: r.from, at: r.at, ...(r.why ? { why: r.why } : {}), by: 'you', ...((l) => (l.length ? { except: l } : {}))(outs(r)), ...((l) => (l.length ? { unpriced: l } : {}))(open(r)), ...((l) => (l.length ? { uncounted: l } : {}))(PAY.stands(r) ? here.filter((k) => lostLong(k) && ((c) => !!c && PAY.idOf(c) === PAY.idOf(r))(PAY.coverOf(team, k, { agent: agentOf(k), is }))) : []), is: ((x) => (x === 'unknown' && darkLong(T) ? 'uncounted' : x))(PAY.standsAt(r, s ? s.by.get(PAY.idOf(r)) || 0 : null, now())), paid: s ? Math.round((s.by.get(PAY.idOf(r)) || 0) * 100) / 100 : null, cut: r.cut || [], ...(r.off ? { ended: r.off === true ? r.at : r.off, ...((l) => (l.length ? { held: l } : {}))(here.filter((k) => { const h = PAY.heldBy(team, k, { agent: agentOf(k), is, now: now() }); return !!h && !!h.row.off && h.row.to === r.to; })) } : {}) }), old = PAY.oldOf(team.limits);
     return [...last.map(one), ...(old.length && !rows.some((r) => PAY.stands(r) && r.to === PAY.TEAM) ? [{ to: PAY.TEAM, most: PAY.NONE, till: PAY.NEVER, by: 'you', is: 'open', paid: null, cut: [], old: true, agents: old }] : [])];
   }
   /** by which right whoever opens one there puts it on such an account → null, none | how it stands (src/team-pay.js opens). `by`: who opens it; whom the person lets spend nothing puts nobody else there */
   const mayOpen = (T, agent, by = null) => { const tk = store(), team = tk && tk.ledOf(T), h = team && by ? PAY.heldBy(team, by, { agent, is, now: now() }) : null; return h && h.is === 'none' ? { is: 'none', most: 0 } : team ? PAY.opens(team, { agent, spentOf: spentOf(T), now: now() }) : null; };
 
   /** the sessions, a turn, or the team changed */
-  function moved(T = null) { const tk = store(); if (closed || !tk) return; for (const k of sums.keys()) if (!tk.get(k)) sums.delete(k); for (const id of T ? [T] : tk.teams()) { const team = mine(tk, id); if (!(team.pays || []).length) { sums.delete(id); continue; } if (!sums.has(id) || team.pays.some((r) => r.off === true)) soon(id, 0); enforce(id); watch(id); } look(); }
+  function moved(T = null) { const tk = store(); if (closed || !tk) return; for (const k of sums.keys()) if (!tk.get(k)) sums.delete(k); for (const id of T ? [T] : tk.teams()) guarded(`${id}: who spends by use there could not be looked at`, () => { const team = mine(tk, id); if (!(team.pays || []).length) { sums.delete(id); return; } if (!sums.has(id) || team.pays.some((r) => r.off === true)) soon(id, 0); enforce(id); watch(id); }); look(); }
   /** the person gave a model a price, or changed one: all of it is counted anew, also where nobody works */
   function priced() { const tk = store(); if (!closed && tk) for (const T of tk.teams()) if ((mine(tk, T).pays || []).length) soon(T, 0); }
-  function ended(session) { const t = teamOf(names(session, null)); if (t && paysByUse(session) && (t.team.pays || []).length) soon(t.T, pace ? 0 : 1000, PAY.CLOSE_MS); }
+  function ended(session) { guarded('whose turn ended could not be looked at', () => ended1(session)); }
+  function ended1(session) { const t = teamOf(names(session, null)); let pays = true; try { pays = paysByUse(session); } catch { } if (t && pays && (t.team.pays || []).length) soon(t.T, pace ? 0 : 1000, PAY.CLOSE_MS); }
   function shut() { closed = true; if (again1) clearTimeout(again1); again1 = null; for (const c of clocks.values()) clearTimeout(c.t); clocks.clear(); waiting.clear(); sums.clear(); }
   return { heldNow, notAsked, waits, moved, priced, ended, look, act, shown, mayOpen, stop: shut, settled: () => line, lineOf: (T) => { const tk = store(), t = tk && tk.get(T); return t && waiting.size ? [...waiting].map((k) => (t.sessions || []).find((x) => is(x, k))).filter(Boolean) : []; } };
 }

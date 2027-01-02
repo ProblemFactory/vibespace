@@ -30,7 +30,7 @@ function create({ tasks, pays, userTodos, nameOf = (k) => k, now = () => Date.no
   function draw(T) {
     const u = userTodos(), P = pays(), tk = tasks(); if (!u || !P || !tk || tk.isHeldUnread() || later(u)) return; const group = tk.get(T), led = group && tk.ledOf(T), its = of(u, T);
     try {
-      const over = led ? P.shown(T).map((r) => (r.is === 'open' && r.unpriced ? { ...r, is: 'unpriced', cut: r.unpriced } : r)).filter((r) => !r.ended && !r.old && ['used', 'over', 'uncounted', 'unpriced'].includes(r.is)) : [], ids = new Set(over.map((r) => idOf(T, r)));
+      const over = led ? P.shown(T).map((r) => (r.is === 'open' && r.uncounted ? { ...r, is: 'uncounted', cut: r.uncounted } : r.is === 'open' && r.unpriced ? { ...r, is: 'unpriced', cut: r.unpriced } : r)).filter((r) => !r.ended && !r.old && ['used', 'over', 'uncounted', 'unpriced'].includes(r.is)) : [], ids = new Set(over.map((r) => idOf(T, r)));
       for (const it of its) if (it.status === 'open' && !ids.has(it.action.pay)) { const r = led && P.shown(T).find((x) => idOf(T, x) === it.action.pay); if (r && r.is === 'unknown') continue;   // (not counted yet, as a hub begins: it stands)
         u.resolveAnswered([it.id], !r || r.ended ? 'over' : ['uncounted', 'unpriced'].includes(it.action.is) ? 'goes' : 'given'); }
       for (const r of over) {
