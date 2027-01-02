@@ -842,7 +842,7 @@ const STORAGE = {
   'src/lib/nav-log.js|sessionStorage|NAV_LOG_KEY': ['telemetry', 'lane phone-back-reload: the tab\'s navigation diary — entry shapes, back verdicts, navigation types, versions; never a URL, a title or words'],
   'src/lib/nav-log.js|sessionStorage|EXIT_INTENT_KEY': ['ids', 'lane phone-back-reload round 2: the exit\'s intent — a time, a hop count, 8 chars of the browser\'s random key for the entry it left; never a URL'],
   'src/lib/appearance-panel.js|localStorage|\'termFontSize\'': ['pref', 'terminal font size'],
-  'src/lib/chat-said.js|localStorage|SHOWS': ['pref', 'row B-5418: what a talk with a team shows on this device, the talk or the whole process ("said" / "all", never a record\'s words)'],
+  'src/lib/chat-said.js|localStorage|SHOWN': ['ids', 'row B-5418: which talks with a team show the whole process on this device: [the id of its room, the id of its conversation], 200 at most, never a record\'s words'],
   'src/lib/new-session-form.js|localStorage|FOLD_KEY': ['pref', 'lane new-session-form: the New Session form\'s «More options» fold open on this device (a "1" / "0" flag, never a record\'s words)'],
   'src/lib/appearance-panel.js|localStorage|\'termFontFamily\'': ['pref', 'terminal font'],
   'src/lib/appearance-panel.js|localStorage|key': ['pref', 'a UI pref percentage (scale / font size)'],

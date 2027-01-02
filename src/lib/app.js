@@ -43,6 +43,7 @@ import { appendChangelog, versionSaid } from './changelog-entry.js'; // the chan
 import { installUsageMeter } from './usage-meter.js';
 import { installSessionLifecycle } from './session-lifecycle.js';
 import { gone as conversationGone } from './conversation-delete.js';
+import { forgetTalks } from './chat-said.js';
 import { installWindowStanding } from './window-standing-view.js'; // row B-0848: a terminal whose program went on with another conversation
 import { installSetupFlows } from './setup-flows.js';
 import { MobileNav } from './mobile-nav.js';
@@ -459,7 +460,7 @@ class App {
       if (msg.type === 'pool-bound-moved' && msg.backendSessionId) { try { this._poolBoundRestart(msg); } catch {} }
       // B-f698: a conversation exited unexpectedly while working and the server picked THIS client (exactly one)
       // to resume it once — the sidebar Resume's own path; nothing is sent into it (src/server/unexpected-exit.js)
-      if (msg.type === 'conversation-deleted') { try { conversationGone(this, msg); } catch (e) { console.warn('[deleted] a window of a deleted conversation could not be closed:', (e && e.code) || 'an error'); } }   // row B-333c: on whichever page it was
+      if (msg.type === 'conversation-deleted') { if (msg.file !== 'stays') forgetTalks(msg.ids); try { conversationGone(this, msg); } catch (e) { console.warn('[deleted] a window of a deleted conversation could not be closed:', (e && e.code) || 'an error'); } }   // row B-333c: on whichever page it was
       if (msg.type === 'unexpected-exit-respawn' && msg.session) { try { this._respawnAfterExit(msg.session); } catch {} }
       if (msg.type === 'layout-restored') {
         // Another client restored a rollback point. Without this our stale

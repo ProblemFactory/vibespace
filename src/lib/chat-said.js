@@ -157,11 +157,21 @@ export function saidIn(view, { app, store, who = null, lead, nameOf, whole, stop
 }
 
 // ── the talk as a part of a chat's window ──
-const SHOWS = 'vibespace.talkShows';   // for this device: 'said' | 'all'
-export const talkShows = () => { try { return localStorage.getItem(SHOWS) === 'all' ? 'all' : 'said'; } catch { return 'said'; } };
+/** WHAT A TALK SHOWS, WHAT WAS SAID OR ALL THAT WAS DONE, IS OF THAT TALK ALONE (the owner, 2027-01-02: switched in one team, it changed in another). This device keeps those that show all of it, [room, conversation id], the last switched at the end; every other one shows what was said. By its room, which stays where the chat is cleared. So many at most, the oldest is forgotten
+ *  first, and so is one whose conversation is deleted. Where the browser keeps nothing this page alone knows it (`own`) */
+const SHOWN = 'vibespace.talkShown', SHOWN_MOST = 200; let own = null;
+const rowsIn = (words) => { try { const l = JSON.parse(words); return Array.isArray(l) ? l.filter((x) => Array.isArray(x) && typeof x[0] === 'string') : []; } catch { return []; } }, shown = () => { if (own) return own; try { return rowsIn(localStorage.getItem(SHOWN)); } catch { return []; } };
+const keep = (l) => { const last = l.slice(-SHOWN_MOST); try { localStorage.setItem(SHOWN, JSON.stringify(last)); own = null; } catch { own = last; } };
+export const talkShows = (room) => (shown().some(([r]) => r === room) ? 'all' : 'said');
+export function forgetTalks(ids) { const l = shown(), rest = l.filter(([, c]) => !(ids || []).includes(c)); if (rest.length < l.length) keep(rest); }
+/** …AND WHAT THIS DEVICE HAD CHOSEN FOR ALL OF THEM AT ONCE, as it did until 2027-01-02: the talks that stand on the screen as the page comes up (`stood`: the layout laid them, and nobody pressed yet) take it over, once, and it is gone */
+const SHOWS = 'vibespace.talkShows', STOOD_MS = 60e3; let once = null; try { once = localStorage.getItem(SHOWS); } catch { /* nothing is kept here */ }
+const drop = () => { try { localStorage.removeItem(SHOWS); } catch { /* nor is it taken away */ } }; if (once !== null) setTimeout(() => { once = null; drop(); }, STOOD_MS).unref?.();
 const ACT_ANSWERED = new Set(['goal-unchanged', 'goal-not-there', 'review-not-started', 'pick-not-told', 'acp-ask-wrong', 'acp-ask-empty', 'acp-ask-late', 'acp-no-pictures', 'line-torn', 'frame-lost']);   // (`says.code` of a row: src/codex-message-manager.js wrapperSays, src/acp-message-manager.js)
 const heard = new Set(); export const onTalkShows = (fn, signal) => { heard.add(fn); signal.addEventListener('abort', () => heard.delete(fn)); };
-export function showTalk(what) { try { localStorage.setItem(SHOWS, what); } catch { /* this page alone knows it then */ } for (const fn of [...heard]) fn(what); }
+const hear = (room, what) => { for (const fn of [...heard]) fn(room, what); };
+export function showTalk(room, what, cid = '') { keep([...shown().filter(([r]) => r !== room), ...(what === 'all' ? [[room, cid]] : [])]); hear(room, what); }
+if (typeof window !== 'undefined') window.addEventListener?.('storage', (e) => { if (e.key !== SHOWN) return; const [was, is] = [e.oldValue, e.newValue].map((x) => new Set(rowsIn(x).map(([r]) => r))); for (const r of new Set([...was, ...is])) if (was.has(r) !== is.has(r)) hear(r, is.has(r) ? 'all' : 'said'); });   // (the same talk in another window of this browser)
 
 /** What a ChatView does with it. The chat's own list stays what it is, hidden meanwhile as behind another tab. */
 export const chatSaid = {
@@ -170,8 +180,12 @@ export const chatSaid = {
     this._container?.classList.toggle('is-of-team', !!spec);   // (chat.css: there the words that it marked for the person say so)
     this._talkEnd?.abort(); this._talkEnd = null; this._talk?.el.remove(); this._talk = null; this._talkBack?.remove(); this._talkBack = null; this._talkTold = spec?.changed || null; if (!spec) { this._talkShown('all'); return null; }
     const ctl = this._talkEnd = new AbortController(); this.winInfo?._listenerCtl?.signal.addEventListener('abort', () => ctl.abort(), { signal: ctl.signal });
-    this._talk = saidIn(this, { ...spec, app: this.app, signal: ctl.signal, whole: (turn) => (spec.elsewhere?.(turn) ? undefined : this.talkWhole(turn)) }); this._messageList.before(this._talk.el); onTalkShows((w) => { this._talkBack?.remove(); this._talkBack = null; this._talkShown(w); }, ctl.signal); this._talkShown(talkShows()); return this._talk;
+    this._talk = saidIn(this, { ...spec, app: this.app, signal: ctl.signal, whole: (turn) => (spec.elsewhere?.(turn) ? undefined : this.talkWhole(turn)) }); this._messageList.before(this._talk.el);
+    const { room, cid = '' } = spec, its = shown().find(([r]) => r === room); this._talkAs = [room, cid]; if (once !== null) { if (once === 'all' && spec.stood && !its) keep([...shown(), [room, cid]]); drop(); } if (its && its[1] !== cid) keep(shown().map((x) => (x[0] === room ? [room, cid] : x)));   // (a chat that was cleared goes on under another id)
+    onTalkShows((r, w) => { if (r !== room) return; this._talkBack?.remove(); this._talkBack = null; this._talkShown(w); }, ctl.signal); this._talkShown(talkShows(room)); return this._talk;
   },
+  /** a press on the switch: for this talk, wherever it stands */
+  talkShow(what) { if (this._talk) showTalk(this._talkAs[0], what, this._talkAs[1]); },
   _talkShown(what) { const on = what === 'said' && !!this._talk; if (this._container.classList.contains('is-said') === on) { if (on) this._talk.draw(); return; } this._container.classList.toggle('is-said', on); this.setHidden('said', on); if (on) { this._talk.draw(); this._talk.end(); } this._talkTold?.(); },
   /** WHAT THE PROGRAM ANSWERS TO AN ACT OF THE PERSON (it refused the goal, an answer to its form did not fit) is a row of the chat's own list and no word of the talk. Where the talk is on show it is said as a message that was refused is: the act was made a moment ago */
   _talkHears(card) {
