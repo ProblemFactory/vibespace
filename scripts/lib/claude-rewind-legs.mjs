@@ -232,6 +232,9 @@ async function scene(label, program, opts, body) {
   const stands = await c.end();
   return { ...facts, formed: facts.formed || null, ...kept, fence: { asked: [...c.refuser.asked], refused: c.refuser.refused(), main: c.mock.reqs.filter((r) => r.main).length, paths: [...new Set(c.mock.paths)], stands } };
 }
+/** the stamp of the message `id`, waited for (null = none came): the request of a turn reaches the mock by the program, the stamp comes back by the
+ *  wrapper, two roads. A hosted run had the request a moment before the stamp, and the scene that read it once was not formed (2027-01-02) */
+const stamped = (c, id) => until(() => c.stamp(id), 10000);
 /** `n` turns are over, none of them in an error, and the program is idle → null, or what is wrong */
 async function overs(c, n) {
   const done = await until(() => c.turns().length >= n && c.idle(), EXPIRES_MS), bad = c.turns().findIndex((t) => t.error);
@@ -266,7 +269,7 @@ const cut = (r) => r.type === 'last-prompt' && r.rewound === true;
 /** three turns, «Rewind to here» on the second (or, `press: false`, no press), then a fourth message */
 export const rewindScene = (program, { press = true, ...opts } = {}) => scene(press ? 'rewind' : 'no-press', program, opts, async (c) => {
   const wrong = await sayEach(c, ['T1', 'T2', 'T3']); if (wrong) return { formed: wrong };
-  const pressed = press ? await pressOn(c, 'm-T2', 'm-T3') : null, stamps = { T2: c.stamp('m-T2'), T3: c.stamp('m-T3') };
+  const pressed = press ? await pressOn(c, 'm-T2', 'm-T3') : null, stamps = { T2: await stamped(c, 'm-T2'), T3: await stamped(c, 'm-T3') };
   if (press && !pressed.plan) return { formed: `no press was made: ${pressed.why}`, press: pressed, stamps };
   if (press) await until(() => c.transcript().some(cut), 5000);
   const rows = c.transcript(), row = rows.filter(cut).pop() || null, at = (id) => rows.findIndex((r) => r.uuid === id);
@@ -283,8 +286,8 @@ export const rewindScene = (program, { press = true, ...opts } = {}) => scene(pr
 export const runningScene = (program, opts = {}) => scene('running', program, opts, async (c) => {
   const wrong = await sayEach(c, ['T1', 'T2']); if (wrong) return { formed: wrong };
   c.say(`HOLD ${WORDS.T3}`, 'm-T3');
-  const held = !!(await until(() => c.mock.reqs.some((r) => r.held), EXPIRES_MS)) && !!c.stamp('m-T2') && !!c.stamp('m-T3');
-  if (!held) return { formed: 'the held turn never reached the mock, or the wrapper stamped no message' };
+  if (!await until(() => c.mock.reqs.some((r) => r.held), EXPIRES_MS)) return { formed: 'the held turn never reached the mock' };
+  if (!await stamped(c, 'm-T2') || !await stamped(c, 'm-T3')) return { formed: 'the wrapper stamped no message' };
   const request = () => ClaudeCodeAdapter.rewindRequest({ targetId: c.stamp('m-T2'), lastSeenUuid: c.stamp('m-T3') });
   const during = await c.ask(request()), overThen = c.turns().length;
   c.mock.release();
@@ -299,7 +302,7 @@ export const filesScene = (program, { switched = true, env = {}, ...opts } = {})
   const wrong = await sayEach(c, ['T1']); if (wrong) return { formed: wrong };
   const before = c.bytes();
   c.say(`EDIT-FILE ${WORDS.T2}`, 'm-T2');
-  const late = await overs(c, 2), edited = c.bytes(), id = c.stamp('m-T2');
+  const late = await overs(c, 2), edited = c.bytes(), id = await stamped(c, 'm-T2');
   if (late || !id) return { formed: late || 'the wrapper stamped no message', file: c.file, before, edited };
   const asked = async (dryRun) => c.ask(ClaudeCodeAdapter.rewindFilesRequest(filesRequestOf(id, { dryRun })));
   const dry = await asked(true), afterDry = c.bytes(), press = await asked(false), afterPress = c.bytes();
