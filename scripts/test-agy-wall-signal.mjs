@@ -26,6 +26,7 @@ import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';   // r6398: the tip's road and the latest-read rule's copies, outside the tree (§51)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhQuoted } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -684,7 +685,7 @@ console.log('⑨b THE TWO ROWS SAY THE TRUTH — one vendor each (the owner 2026
   ok('…Claude\'s «Off» sentence is true in both places: the popup hides its ⟳ under Off, and «Refresh usage» stays and says it is off (its toast names «Claude usage refresh») — the button\'s own word in each language',
     gateOf(C.description.includes('Off: never contacts Anthropic; the popup hides its ⟳, and Refresh usage in Manage agents says it is off.')) && gateOf(/const refreshBtn = odMode === 'off' \? '' :/.test(read('src/lib/usage-meter.js')))
       && gateOf(MA_SRC.includes("showToast(t('Claude usage refresh is off'), { type: 'error', action: settingsDoor(this, 'accounts.onDemandQuotaRefresh', { label: t('Turn on…') }) || undefined });")) && gateOf(/left\.append\(iconButton\(\{ icon: UI_ICONS\.refresh, say: t\('Refresh usage'\), cls: 'agents-refresh-all', tip: t\('Refresh Claude usage'\) \+ /.test(MA_SRC))
-      && gateOf(String(zh[C.description]).includes(`「${zh['Refresh usage']}」`)) && gateOf(String(ja[C.description]).includes(`「${ja['Refresh usage']}」`)) && !!zh['Claude usage refresh is off'] && !!ja['Claude usage refresh is off'],
+      && gateOf(zhQuoted(zh['Refresh usage']).test(String(zh[C.description]))) && gateOf(String(ja[C.description]).includes(`「${ja['Refresh usage']}」`)) && !!zh['Claude usage refresh is off'] && !!ja['Claude usage refresh is off'],
     JSON.stringify([zh['Refresh usage'], ja['Refresh usage']]));
   ok('…and no word anywhere names the old title «On-demand quota refresh» (the explainer, the toast, the pool\'s notice name «Claude usage refresh»)',
     gateOf(['src/lib/usage-meter.js', 'src/lib/manage-agents.js', 'src/server/usage-pool-engine.js'].every((f) => !/On-demand quota refresh/.test(read(f).replace(/\/\/[^\n]*/g, '')))) && verdictOf(Object.keys(zh).every((k) => !/On-demand quota refresh/.test(k))));

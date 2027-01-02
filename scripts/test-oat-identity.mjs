@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gitEnvFrom } from './git-env.mjs';
 import { installPageDom, rowSigns } from './lib/page-dom.mjs';
+import { zhQuoted } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -644,7 +645,7 @@ console.log('§5 the roster words');
   const MAS = read('src/lib/manage-agents.js');
   const namedIn = (text) => [...text.matchAll(/t\('([^']*«([^»]*…)»[^']*)'/g)].map((m) => ({ s: m[1], item: m[2] }));
   const named = namedIn(MAS), missing = named.filter((n) => !MAS.includes(`t('${n.item}')`)).map((n) => n.item);
-  const apartL = named.filter((n) => ![zh, ja].every((D) => typeof D[n.s] === 'string' && typeof D[n.item] === 'string' && D[n.s].includes(`「${D[n.item]}」`))).map((n) => n.s);
+  const apartL = named.filter((n) => ![zh, ja].every((D) => typeof D[n.s] === 'string' && typeof D[n.item] === 'string' && (D === zh ? zhQuoted(D[n.item]).test(D[n.s]) : D[n.s].includes(`「${D[n.item]}」`)))).map((n) => n.s);
   ok(named.length >= 9 && missing.length === 0 && apartL.length === 0, `every menu item a Manage Agents sentence names exists under those words (${[...new Set(named.map((n) => n.item))].join(' · ')}; ${named.length} sentences), and its zh / ja values quote the item's own words`, { missing, apart: apartL });
   const ghost = namedIn(MAS + "\nt('Re-mint it in «Token settings…».')").filter((n) => !MAS.includes(`t('${n.item}')`)).map((n) => n.item);
   ok(ghost.length === 1 && ghost[0] === 'Token settings…', 'CONTROL: a sentence naming a menu item the file does not hold («Token settings…») is named', ghost);

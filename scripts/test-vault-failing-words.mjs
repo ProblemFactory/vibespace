@@ -27,6 +27,7 @@ import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { endAndRemove } from './lib/folder-end.mjs';   // r18421: the folder goes once nothing is owed to it
 import { mutantCopies } from './mutant-copy.mjs';
+import { zhQuoted } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { ok, report } = checker();
@@ -146,12 +147,12 @@ console.log('⑤ THE LAST ANSWER — worded only by the page\'s own vaultWords k
     `the card's worded codes are the page's vaultWords word for word (${Object.keys(VH.FAIL_CODE_WORDS).length}), less the one plain-words debt sentence (${left.join()}: it ${DEBT.corrupt}) — drawn as a code`, { card: VH.FAIL_CODE_WORDS, page, left });
   const coded = VH.failingCardWords({ actor: 'Lane C', by: 'agent', entry: 'secret:x', door: 'run', outcome: 'gone_away', n: 20 }).i18n.detail[2];
   const zh = draw('zh', { text: coded, detail: [] })[0];
-  ok(coded.key === VH.FAIL_CODE_ANY && coded.params.code === 'gone_away' && zh.includes('「gone_away」') && zh !== VH.FAIL_CODE_ANY, 'a code no table words is drawn AS a code («代码「gone_away」»), never as a sentence', zh);
+  ok(coded.key === VH.FAIL_CODE_ANY && coded.params.code === 'gone_away' && zhQuoted('gone_away').test(zh) && zh !== VH.FAIL_CODE_ANY, 'a code no table words is drawn AS a code («代码「gone_away」»), never as a sentence', zh);
   // 主开发 r7849 (the look at the card): a run door code is said by its OWN sentence first, the code after it in brackets, in three languages
   const saidCodes = Object.entries(VH.FAIL_RUN_SAID), badSaid = saidCodes.filter(([c, k]) => !k.endsWith(`(${c}).`) || !String(DICT.zh[k] || '').includes(`（${c}）`) || !String(DICT.ja[k] || '').includes(`（${c}）`));
   const ws = VH.failingCardWords({ actor: 'Lane C', by: 'agent', entry: 'secret:x', door: 'run', outcome: 'entry_not_runnable', n: 20 }).i18n.detail;
   const zs = draw('zh', { text: ws[0], detail: ws.slice(1) });
-  ok(saidCodes.length === 10 && badSaid.length === 0 && ws[2].key === VH.FAIL_ANSWER_LEAD && ws[3].key === VH.FAIL_RUN_SAID.entry_not_runnable && zs.includes(DICT.zh[VH.FAIL_RUN_SAID.entry_not_runnable]) && !zs.some((l) => /代码「entry_not_runnable」/.test(l)),
+  ok(saidCodes.length === 10 && badSaid.length === 0 && ws[2].key === VH.FAIL_ANSWER_LEAD && ws[3].key === VH.FAIL_RUN_SAID.entry_not_runnable && zs.includes(DICT.zh[VH.FAIL_RUN_SAID.entry_not_runnable]) && !zs.some((l) => /代码.entry_not_runnable./.test(l)),
     `r7849: the run door's ${saidCodes.length} codes that can fill the card are each said by the route's own sentence, the code after it in brackets — under the answer's frame, in en, zh and ja`, { badSaid, zs });
   const pw = VH.failingCardWords({ actor: 'someone at 203.0.113.9', by: 'human', entry: VU.VAULT_ENTRY, door: 'unlock', outcome: 'wrong_password', n: 20 });
   ok(pw.pw && pw.i18n.detail.map((l) => l.key).join('|') === [VH.FAIL_DOOR.unlock, VH.FAILING_PW_HINT].join('|') && !JSON.stringify(pw).includes('not the second password'), 'the second password\'s card says «wrong» in its head only (no «That is not the second password» line)', pw.i18n);
@@ -231,7 +232,7 @@ console.log('⑨ 主开发 r7136 — own names only; a worded answer under its f
   const NAME = '{n} <b>Lane</b> Only a person can do this';
   const hw = VH.failingCardWords({ actor: NAME, by: 'agent', entry: 'agent:conv-h/deploy-token', door: 'run', outcome: 'not_granted', n: 20 }), hk = filed(hw);
   const hz = draw('zh', hk ? hk.i18n : hw.i18n), hj = draw('ja', hk ? hk.i18n : hw.i18n);
-  ok(!!hk && hw.i18n.text.params.who === NAME && hz[0].includes(`「${NAME}」`) && hj[0].includes(`「${NAME}」`) && !hz[0].includes(DICT.zh['Only a person can do this'] || '\u0000'),
+  ok(!!hk && hw.i18n.text.params.who === NAME && zhQuoted(NAME).test(hz[0]) && hj[0].includes(`「${NAME}」`) && !hz[0].includes(DICT.zh['Only a person can do this'] || '\u0000'),
     '(5) a name holding «{n}», markup and a dictionary sentence is drawn AS TYPED in zh and ja — never filled, never translated, never markup', { zh: hz[0], ja: hj[0] });
 }
 
@@ -262,7 +263,7 @@ console.log('⑩ 主开发 r7733 — the card names an entry by its NAME, never 
   const named = cards.find((c) => (c.i18n.detail || []).some((l) => l.params && l.params.thing === 'Deploy key'));
   const typed = cards.find((c) => c !== named);
   const zhN = named ? draw('zh', named.i18n) : [], jaN = named ? draw('ja', named.i18n) : [];
-  ok(cards.length === 2 && !!named && zhN.some((l) => l.includes('「Deploy key」')) && jaN.some((l) => l.includes('「Deploy key」')) && ![...zhN, ...jaN].some((l) => (l.includes(NAMED) || /\/\/secrets|vault:/.test(l))),
+  ok(cards.length === 2 && !!named && zhN.some((l) => zhQuoted('Deploy key').test(l)) && jaN.some((l) => l.includes('「Deploy key」')) && ![...zhN, ...jaN].some((l) => (l.includes(NAMED) || /\/\/secrets|vault:/.test(l))),
     '(i) twenty refused runs of an entry that EXISTS: the card names it «Deploy key» (its label) in zh and ja — no address, no id', { zh: zhN, ja: jaN });
   ok(!!named && linksIn([...zhN, ...jaN]).length === 0, '(ii) nothing in the card is drawn as a link by the page\'s own segmenter (src/lib/foryou-links.js segmentText)', linksIn([...zhN, ...jaN]));
   const whole = JSON.stringify(typed || {}), zhT = typed ? draw('zh', typed.i18n) : [];

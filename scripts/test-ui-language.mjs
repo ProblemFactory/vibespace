@@ -426,7 +426,7 @@ const UNITS = new Set(['px', 'ms', 'min', 'max', 'kb', 'mb', 'gb', 'tb', 'cpu', 
 // words the owner's glossary still holds (the walk: «等你定 agent 的叫法») — kept in English on purpose until the word comes
 export const GLOSSARY_PENDING = Object.freeze(['agent', 'agents', 'harness', 'harnesses', 'reset', 'credit', 'credits', 'token', 'tokens']);
 export function englishRow(key, value) {
-  if (typeof value !== 'string' || CJK.test(value)) return false;
+  if (typeof value !== 'string' || CJK.test(value) || value === 'Hub') return false;   // «Hub» is the Chinese page's own name of the device VibeSpace runs on (r20212), no English left standing
   const words = String(key).replace(/^[^:]*::/, '').replace(/\{\w+\}/g, ' ').match(/[A-Za-z][a-z]+/g) || [];
   return words.some((w) => !NAMES.has(w) && !UNITS.has(w.toLowerCase()) && /[a-z]{2,}/.test(w));
 }

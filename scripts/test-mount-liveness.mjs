@@ -19,7 +19,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhQuoted } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -735,7 +735,7 @@ console.log('⑧ r9711 / r9718: a hung root check whose door answered is not dea
   const promise = Object.keys(keys).filter((k) => /by itself|does not help|helps|lets it|catch up|goes on/.test(L.wordsFor(k, 'en', keys[k])));
   const caution = { en: ['stop programs working in it', 'stays on this machine', 'moved aside at the next connect'], zh: ['停止在其中工作的程序', zhSays('A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.').match(/留在[^，]+/)[0], '移到一旁'], ja: ['プログラムを止めて', 'このマシンに残り', '別の場所へ移されます'] };
   const U = (k, lang) => L.wordsFor(k, lang, { min: 16 });
-  const named = ['unanswered', 'unansweredNext'].every((k) => U(k, 'en').includes('Disconnect and Connect') && ['zh', 'ja'].every((lang) => ctl[lang].every((x) => !!x && U(k, lang).includes(`「${x}」`)))
+  const named = ['unanswered', 'unansweredNext'].every((k) => U(k, 'en').includes('Disconnect and Connect') && ['zh', 'ja'].every((lang) => ctl[lang].every((x) => !!x && (lang === 'zh' ? zhQuoted(x).test(U(k, lang)) : U(k, lang).includes(`「${x}」`))))
     && ['en', 'zh', 'ja'].every((lang) => caution[lang].every((x) => U(k, lang).includes(x))));
   ok(filled && named && promise.length === 0 && SBX.includes("tr('Disconnect')") && SBX.includes("tr('Connect')") && !('limitedRoot' in L.WORDS) && L.wordsFor('limited', 'en', {}).includes('so it does not answer for now'),
     `⑧ (i) ${Object.keys(keys).length} sentences in en / zh / ja, every number filled, every English one whole on the row; none promises (${promise.join() || 'none'}); «unanswered» names the row's own controls (${['en', 'zh', 'ja'].map((l) => ctl[l].join('/')).join(' · ')}) and the bare folder's caution; «limited» one sentence: «${L.wordsFor('limited', 'en', {})}»`);
