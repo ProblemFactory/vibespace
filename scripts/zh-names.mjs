@@ -77,6 +77,7 @@ export const RULES = [
   { name: 'on the device of the hub', from: /(?<=[在留])本机(?![上的自之（或])/g, to: beside('Hub 所在的设备上') },
   { name: 'the device of the hub', from: /本机/g, to: beside('Hub 所在的设备') },
   { name: 'the device of the hub, named twice', from: new RegExp(`(?<=Hub 所在的设备[^]*?[${HAN}]) Hub 所在的设备(?: (?=[${HAN}]))?|(?<=Hub 所在的设备[^]*)Hub 所在的设备`, 'g'), to: '那台设备', when: (en) => !/\b(?:that|other|another|the remote) (?:machine|computer|device|host)|\{(?:machine|host)\}/i.test(en) },
+  { name: 'the device of the hub, and something of it', from: /Hub 所在的设备(?:的|(?=无障碍))/g, to: 'Hub 所在设备的' },
   { name: 'its device agent, once', from: /(?<![台此该本])设备的?设备服务/g, to: '设备服务' },
   { name: 'conversation', from: new RegExp(`(?<!(?:${OTHER_SESSION}) ?)会话`, 'g'), to: '对话', when: (en) => !/\bthreads?\b/i.test(en) || /\b(?:session|conversation|chat)s?\b/i.test(en) },
   { name: 'chat session', from: /对话对话|聊天对话/g, to: '对话' },
@@ -91,6 +92,7 @@ export const RULES = [
   { name: 'harness', from: /(?<![\w./-])[Hh]arness(?:es)?(?![\w/-])/g, to: '智能体程序' },
   { name: 'automation key', from: /自动化 ?[Kk]eys?(?![\w/-])/g, to: '自动化密钥' },
   { name: 'automation key, said shortly', from: new RegExp(LATIN_KEY, 'g'), to: '密钥', when: AUTOMATION_KEY },
+  { name: 'key of a service', from: new RegExp(`钥匙(?!串)|(?<!→ |→ API |Access |Secret |“)${LATIN_KEY}(?! =| helper|）|\\.\\w)`, 'g'), to: '密钥', when: (en) => /\bkeys?\b/i.test(en) && !/\blike a key\b|\+ key\b/i.test(en) },
   { name: 'browser profile', from: /(?:浏览器 ?)?(?:档案|(?<!CLI )配置文件(?!夹)|(?<![\w./-])[Pp]rofiles?(?![\w/-]))/g, to: '浏览器配置', when: (en) => /\bprofiles?\b/i.test(en) },
 ];
 /** What an older name looks like, for the check: every one of them, whatever it means. */
