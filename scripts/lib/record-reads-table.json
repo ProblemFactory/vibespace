@@ -347,6 +347,7 @@
   "by a timer, codex, a pool of three · a beat of 30 s, start [auto-resume]": {},
   "by a timer, codex, a pool of three · a timer of 200 ms, (a callback) [wrapper-files]": {},
   "claude, a pool of three · the pools' pass of every 30 seconds, the one of an hour that asks for each transcript counted": {"after":{"calls":27,"reads":{"data/pool-links/<pool>/<conversation>":1,"data/subs/<account>/.claude.json":3,"data/subs/<account>/.credentials.json":3,"data/usage-cache/<account>.json":3,"~/.claude/projects":1,"~/.claude/projects/-made-up-other-work/<another's id>.jsonl":3,"~/.claude/projects/<its folder>/<its id>.jsonl":1,"~/.codex/sessions":1,"~/.codex/sessions/<a day>/rollout-<its start>-<another's id>.jsonl":2}},"doors":["the device agent asked"]},
+  "claude, a pool of three · the spend guard: conversation-name": {"doors":["the person's own stores: ceilingOf","the spend guard: authorize «conversation-name» (no hold)"]},
   "by a timer, claude, a pool of three · a timer of 100 ms, _notifyRowsSoon [accounts]": {"doors":["the list of conversations sent anew"]},
   "by a timer, codex, a pool of three · a timer of 100 ms, _notifyRowsSoon [accounts]": {"doors":["the list of conversations sent anew"]}
 }
