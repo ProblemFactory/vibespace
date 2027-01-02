@@ -440,7 +440,7 @@ try {
   await saveEdit();
   const edited = await untilHere(async () => { const k = (await keysNow()).find((x) => x.name === 'Opener'); return k && k.limits && k.limits.cwdRoots[0] === SUB ? k.limits : null; });
   check('保存 ⇒ the hub holds the edit (the other folder, chat + terminal)', gateOf(edited) && edited.cwdRoots.join() === SUB && edited.modes.join() === 'chat,terminal', edited);
-  check('…and keeps the agent and the number that it has no field for, which the row said', gateOf(bounds) && gateOf(edited) && (edited.agents || []).join() === 'claude' && edited.running === 2 && boundsLine === 'Agents: Claude · 同时最多 2 个在运行', { bounds, edited, boundsLine });
+  check('…and keeps the agent and the number that it has no field for, which the row said', gateOf(bounds) && gateOf(edited) && (edited.agents || []).join() === 'claude' && edited.running === 2 && boundsLine === `${zhSays('Agents')}: Claude · ${zhSays('At most {n} running at a time', { n: 2 })}`, { bounds, edited, boundsLine });
   // the CLI's open outside the limits ⇒ refused naming them; 审计… lists it with its code
   await api('POST', `/api/automation/keys/${opener.id}/grants`, { subjects: [`session:${LIVE_SID}`] });
   const outside = await cli(['conversations', 'open', '--key', 'Opener', '--cwd', '/etc', '--name', 'nope'], { token });

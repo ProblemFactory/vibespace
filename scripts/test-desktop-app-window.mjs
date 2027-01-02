@@ -79,7 +79,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { desktopFilesOf, dropFiles } from './lib/listens-of.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): the answer of an end is read
 import { idOf, endId, endIdsGraced } from './lib/ends-by-identity.mjs';   // 主开发 r5980: a process is signalled only by its pid AND its start time
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const VNC_ENV = await vncEnv(); // per-run singleton-Desktop display + port for every server this suite boots (never the machine-global :7/5901 — test-architecture §57)
 // P8-2 (2026-09-21): xpra is wired and wins the default ladder when installed; this suite drives the noVNC picture, so the
 // worktree server is PINNED to vnc-display through settings `desktop.backendPrefs` (a reorder — nothing falls, the chip reads
@@ -575,7 +575,7 @@ try {
       await p1.evalJs(`(() => { document.querySelector('#desktop-launch-dialog .desktop-launch-seen-sec')?.scrollIntoView({ block: 'start' }); return true; })()`);
       const z = await cardState(S), zb = await cardState(B);
       const vw = await p1.evalJs('innerWidth');
-      check(`zh at 390: the running card reads 「${z && z.sub}」 and its instance row fits the screen`, !!z && gateOf(new RegExp(zhSays('Running on {display} · started by an agent', { display: ':\\d+' }).split(' 启动')[0]).test(z.sub)) && z.runs.length === 1 && z.wrap.r <= vw + 0.5, z);
+      check(`zh at 390: the running card reads 「${z && z.sub}」 and its instance row fits the screen`, !!z && gateOf(zhLike('Running on {display} · started by agent session {name}', { as: { display: ':\\d+' } }).test(z.sub)) && z.runs.length === 1 && z.wrap.r <= vw + 0.5, z);
       check(`zh at 390: the Blink card reads 「${zb && zb.sub}」`, !!zb && verdictOf(/Blink Fixture 刚启动就退出了（code 0）—— 通常是同一程序已在别的显示上运行$/.test(zb.sub)), zb);
       await shot(p1, 'singleton-cards-zh-390x844.png');
       await p1.evalJs(`localStorage.removeItem('vibespace.lang'); document.getElementById('desktop-launch-dialog')?.remove(); true`);
