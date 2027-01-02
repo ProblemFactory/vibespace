@@ -17,7 +17,7 @@ const BEGINS = require('./prompt-begins.js');
 const { judgeImageBase64 } = require('../image-attach-rule.js');
 const { imageLimitsOf } = require('../backend-caps.js');
 
-const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change · cards of a chat a fold is begun from, or a few more: it begins where a turn does
+const TELL_MS = 160, SENDS_MAX = 40, TAIL = 3, TAIL_MOST = 20, FOLD_MAX = 6000;   // the pages are told a chat's change at most so often · messages to several that are remembered · turns that go along with one change, at least and at most · cards of a chat a fold is begun from, or a few more: it begins where a turn does
 const AMONG_AT_ONCE = 4, POSTS = 200, POSTS_PAGES = 5;
 
 /** `talksOf(team)` → { ones, among, here } | null, and `readGroup`: a page of a group (./groups-engine.js) · `eventsOf(team, talks)` → [{ at, event: 'opened' | 'group', from, names, what? }]
@@ -31,20 +31,21 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
   // ── the running fold of a chat ──
   function foldOf(session) {
     const n = session._normalizer, list = n.messages, whole = session._historyLoaded === true, had = folds.get(session), same = !!had && had.n === n && had.list === list && had.whole === whole; if (same && had.fold.n === cardsOf(n)) return had.fold;
-    const from = SAID.startOf(list, list.length - FOLD_MAX), seen = BEGINS.listOf(session), fold = SAID.of(from ? seen.slice(from) : seen, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}` }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
+    const from = SAID.startOf(list, list.length - FOLD_MAX), seen = BEGINS.listOf(session), fold = SAID.of(from ? seen.slice(from) : seen, typeof n.posOf === 'function' ? n.posOf(from) : from); folds.set(session, { n, list, whole, fold, src: same ? had.src : `${born}.${++made}`, told: same ? had.told : null }); return fold;   // (made anew where the list was: a rebuild, a card laid between two others, a chat nobody looked at meanwhile)
   }
   const srcOf = (session) => { foldOf(session); return folds.get(session).src; };   // under which names its turns go: another list has other cards, and a page that holds the former ones asks for them again
   /** THE NEWEST TURNS, for whoever looks: the last ones that run or ran, and each word that waits. Of a list that holds only what came since the hub began, a turn that was running then has no beginning: it is left out (`head`) */
-  const headOf = (s, fold) => (loaded(s) && !inside(s._normalizer, fold) ? [] : SAID.headOf(fold));
+  const headOf = (s, fold) => { if (loaded(s) && !inside(s._normalizer, fold)) return []; const first = SAID.headOf(fold); return loaded(s) ? first : [...first, ...fold.turns.filter((t) => t.headless && !first.includes(t))]; };   // (…and of such a list any turn that begins with no card of the person's: a word that waited as the hub began is run later, and stands in the file alone)
   /** …and so is a turn that a loaded list begins in the middle of: a long chat is opened with its newest part. (One that did begin with that list is asked for in the file as well, and comes as it is: private-rooms.js overPiece) */
   const inside = (n, fold) => n.recordsFromStart === false && fold.from <= (typeof n.posOf === 'function' ? n.posOf(0) : 0);
   /** does the turn without an end in the file run still? Where the chat works, and has begun no other since */
   const runsOn = (s, fold, works) => { const head = headOf(s, fold); return works && fold.turns.every((t) => t.apart || head.includes(t)); };
-  function tailOf(s, fold) { const l = fold.turns, [cut] = headOf(s, fold), i = l.map((t, n) => (t.apart ? -1 : n)).filter((n) => n >= 0).slice(-TAIL)[0] || 0; return l.filter((t, n) => (n >= i || t.apart) && (t.mine || t.said || t.asked || t.failed) && (t !== cut || t.mine)); }
+  /** …from the first on that is not as it was told last (`was`): several may begin within one TELL_MS, and the last words of the one before them belong there too */
+  const formOf = (t) => [t.until, t.seen, t.typed.length, t.said ? `${t.said.at}.${t.said.text.length}.${t.said.text.slice(-24)}` : '', (t.mid || []).length, (t.asked || []).length, !!t.failed, !!t.stopped, !!t.half].join(), formsOf = (fold) => new Map(fold.turns.filter((t) => !t.apart).slice(-TAIL_MOST).map((t) => [t.id, formOf(t)]));
+  function tailOf(s, fold, was = null) { const l = fold.turns, cut = headOf(s, fold), ran = l.map((t, n) => (t.apart ? -1 : n)).filter((n) => n >= 0), i = ran.slice(-TAIL_MOST).find((n) => (was && was.get(l[n].id) !== formOf(l[n])) || n >= ran.slice(-TAIL)[0]) || 0; return l.filter((t, n) => (n >= i || t.apart) && (t.mine || ((t.said || t.asked || t.failed) && !cut.includes(t)))); }
   /** …AND THE FILE BELOW THEM, for a chat whose history nobody read here (the usual state of a member that is talked with from here alone). A turn without an end in its file runs still, where the chat works and has begun no other since. What the fold has as well stands in place of the file's own (talk-said.js `joined`: with the lines that only the file has) */
   function overFile(s, fold, works, turns) {
-    const runs = runsOn(s, fold, works), out = new Set(), more = tailOf(s, fold).map((t) => { const its = SAID.twinOf(turns, t); if (its) out.add(its); return SAID.joined(its, t); });
-    return [...turns.filter((t) => !out.has(t)).map((t) => (t.noEnd && runs ? { ...t, until: null } : t)), ...more].sort((a, b) => a.at - b.at);
+    const runs = runsOn(s, fold, works); return SAID.laid(turns.map((t) => (t.noEnd && runs ? { ...t, until: null } : t)), tailOf(s, fold)).turns;
   }
   const works = (s) => !!s && turnKnown(s) && turnOf(s) !== 'idle';
   /** WHAT STANDS STILL FOR THE PERSON'S YES OR ANSWER, by the program's own cards: an approval, its question, a helper's. What its lead has is none of it (./team-approvals.js stands). No line of For you holds them at first, and in the chat they are cards of what is done: here each goes along whole (`patch`: which files, and what in them, where the question names none and the step's own card does), so it is answered where the talk stands */
@@ -94,7 +95,7 @@ function create({ talksOf, eventsOf = () => [], readGroup, teamOf, privateRooms,
     }
     if (!due.has(session)) { const t = later(() => { due.delete(session); try { told(session, team, cid); } catch (e) { warn(`[team-said] a new word was not told (${(e && (e.code || e.name)) || 'an error'})`); } }, TELL_MS); t?.unref?.(); due.set(session, t); }
   }
-  function told(session, team, cid) { const r = (rooms(team) || []).find((x) => x.cid === cid); if (!r || !listed(session)) return; const src = srcOf(session), f = foldOf(session), n = nowOf(session, f), head = headOf(session, f), e = folds.get(session), anew = !n.works && head.length > 0 && (!e.anew || head.includes(f.turns.filter((t) => !t.apart).pop())); if (anew) e.anew = true; tell(team, { type: 'talk-said', key: r.key, src, turns: allowed(team, r, SAID.leftIn(tailOf(session, f), leftOpen(cid))), ...n, ...(anew ? { anew } : {}) }); }   // (`anew`: how that one ended stands in its file)
+  function told(session, team, cid) { const r = (rooms(team) || []).find((x) => x.cid === cid); if (!r || !listed(session)) return; const src = srcOf(session), f = foldOf(session), n = nowOf(session, f), head = headOf(session, f), e = folds.get(session), anew = !n.works && head.length > 0 && (!e.anew || head.includes(f.turns.filter((t) => !t.apart).pop())); if (anew) e.anew = true; const was = e.told; e.told = formsOf(f); tell(team, { type: 'talk-said', key: r.key, src, turns: allowed(team, r, SAID.leftIn(tailOf(session, f, was), leftOpen(cid))), ...n, ...(anew ? { anew } : {}) }); }   // (`anew`: how that one ended stands in its file)
   /** a turn of this conversation is known to have been left open: whoever looks at it asks for its page again (by then the page may have been read: a start of the hub judges that some seconds later) */
   onLeft((cid) => { const team = looks.size ? teamOf(cid) : null, r = team && looks.has(team) ? (rooms(team) || []).find((x) => x.cid === cid) : null; if (r) tell(team, { type: 'talk-said', key: r.key, anew: true }); });
 

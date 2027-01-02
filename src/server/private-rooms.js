@@ -43,17 +43,19 @@ const causeOf = (x) => ([x, x.refused].some((y) => y && (y.readerCause === NOT_L
 const no = (code, error, i18n = null) => ({ ok: false, code, error, ...(i18n ? { i18n } : {}) });
 
 /** `aloneAt(ref)` → { id, backend, member, name, spans: [[from, to], …], archived, ended: the conversation is put away, ids: [[conversation id, until], …] the newest first } | null and `read(…)`: the message groups' (src/server/groups-engine.js), `roomsFor(by)` and `roomPage(…)` too · `sessions()`: the live ones · `placeOf(backend, conversation id)` → { cwd, host } | null, of one that ended
- *  · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you · `seen(group)`: the person has seen what stands there: who writes there has */
-function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, seen = () => {}, leftOpen = (cid) => require('./turn-log.js').leftOpen(cid), textMax = 16 * 1024, warn = () => {}, now = () => Date.now(), sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }) } = {}) {
+ *  · `speaks(conversation id)`: may it speak to the person unasked? null: nobody can say now · `typeIn()` → the sender of what a person types, `reopen(item, { by })`: the road of a reply in For you · `seen(group)`: the person has seen what stands there: who writes there has */
+function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcripts, sessions, placeOf = async () => null, typeIn = () => null, reopen = null, seen = () => {}, leftOpen = (cid) => require('./turn-log.js').leftOpen(cid), speaks = () => null, textMax = 16 * 1024, warn = () => {}, now = () => Date.now(), sleep = (ms) => new Promise((r) => { setTimeout(r, ms).unref?.(); }) } = {}) {
   // (by the id it may be called by: a copy that has no conversation of its own yet still shows its source's, and is not that one)
   const theirs = (backend, cid) => [...sessions()].filter(([, s]) => s && !s.isTmuxView && (s.backend || 'claude') === backend && addressableId(s) === cid), liveOf = (backend, cid) => (theirs(backend, cid)[0] || [])[1] || null;
   const failed = (cid, e) => { warn(`[private-room] what was said in ${String(cid).slice(0, 8)} could not be read (${(e && (e.code || e.name)) || 'an error'})`); return { turns: [], first: Infinity, floor: -Infinity, unread: 'unreadable' }; };
   const oldest = (list) => list.reduce((a, x) => { const at = Number(x && x.ts); return at > 0 && at < a ? at : a; }, Infinity);
   const cut = (t) => { const own = clipped(t.text, textMax), said = t.said && clipped(t.said.text, textMax); return { ...t, ...own, said: said ? { ...t.said, ...said } : null }; };
 
+  /** WHAT IT MARKED FOR THE PERSON at the end of a turn that somebody else began (../to-user.js) is a message to them on the page of the talk (../talk-said.js isFor), so it stands in what is read of it here as well, as a line of its own → that line | null. One that may not speak to them unasked marks nothing (`marks`: asked once a page) */
+  const markedOf = (t) => (SAID.isFor(t) && !t.said.writes ? { marked: true, at: t.said.at, card: null, text: '', said: t.said, until: t.until || Infinity } : null);
   /** the newest `limit` turns of some cards, `open` at their time and before `before` → { turns: the newest first, first: the oldest time the source holds, floor } */
-  function ofCards(cards, { open, before, limit, late = false }) {
-    const all = ROOM.turnsOf(cards, { late }).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
+  function ofCards(cards, { open, before, limit, late = false, marks = false }) {
+    const own = ROOM.turnsOf(cards, { late }), all = (marks ? [...own, ...SAID.of(cards, 0, Infinity).turns.map(markedOf).filter(Boolean)].sort((a, b) => a.at - b.at) : own).filter((t) => open(t.at) && t.at < before).reverse(), turns = all.slice(0, limit);
     return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity };
   }
   /** …of the list of a chat that runs here: from its end, and no further back than the page needs, or than the talk is the team's (`since`: a member that came with a long chat behind it has few turns in it) */
@@ -91,8 +93,8 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   /** …of a program that keeps no file here: its list, from its end */
   const saidInList = (ref, q) => fromList(ref, q, (cards, from) => turnsHere(SAID.of(cards, from, Infinity), q, cards)), ofList = (ref, q) => fromList(ref, q, (cards) => ofCards(cards, q));
-  /** the newest `limit` turns of a fold, the newest first */
-  function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked || t.failed)).reverse(), turns = all.slice(0, limit); return { turns, first: oldest(cards), floor: all.length > limit ? turns[turns.length - 1].at : -Infinity }; }
+  /** the newest `limit` turns of a fold, the newest first. By their time: a word that waited a while stands in the list behind turns that began after it was typed, and a page says by its floor that all from there on is in it */
+  function turnsHere(s, { open, before, limit }, cards) { const all = s.turns.filter((t) => open(t.at) && t.at < before && (t.mine || t.said || t.asked || t.failed)).reverse(), floor = all.length > limit ? all.map((t) => t.at).sort((a, b) => b - a)[limit - 1] : -Infinity; return { turns: all.filter((t) => t.at >= floor), first: oldest(cards), floor }; }
   /** …OF A CHAT THAT IS LOADED HERE. The hub's running fold keeps its newest part alone (so many turns, out of so many cards: from `from` on), and what stands above that is in the same list: it is folded now, a piece at a time, from where the page is asked for and no further up than it needs. It is not asked of the file:
    *  a program may keep none here, a machine may be away, and two sources would have to be laid together. A piece begins where a turn begins and goes on to where one does, so none of its turns is cut */
   async function turnsLoaded(n, fold, q) {
@@ -111,8 +113,9 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   async function ofFile(ref, q) {
     const g = await fileOf(ref); if (g.no) return g.no; if (g.list) return ofList(ref, q);
-    const found = ROOM.stretches(g.rows, { total: g.total, since: q.since, before: q.before }).filter((t) => q.open(t.at)); let unread = g.far;
+    const span = { total: g.total, since: q.since, before: q.before }, others = q.marks ? SAID.turnsIn(g.rows, span).filter((t) => !t.mine) : [], found = [...ROOM.stretches(g.rows, span), ...others].filter((t) => q.open(t.at)).sort((a, b) => b.at - a.at); let unread = g.far;
     const one = async (t) => {
+      if (t.mine === false) { const said = await lastIn(g, t.line, t.ends); return markedOf({ ...t, typed: [], said: said ? { ...said, card: null, at: said.at || t.at } : null }); }
       const line = await g.stands(t.line, await g.slab(t.line, t.line + 1)), own = line.map(ROOM.typedOn).find(Boolean); if (!line.length) unread = ref.host ? 'machine' : 'unreadable'; if (!own) return null;
       const tail = {}, said = await lastIn(g, t.line, t.ends, tail), stopped = t.stopped || SAID.stoppedIn(tail.cards); return { at: t.at, card: null, ...own, said: said ? { ...said, card: null, at: said.at || t.at } : null, until: t.until, ...(stopped ? { stopped: true } : {}) };
     };
@@ -149,7 +152,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   async function read({ group, before = null, limit = 50, by = null, press = false } = {}) {
     const room = aloneAt(group); if (!room) return null;
     const top = Number(before) > 0 ? Number(before) : Infinity, n = Math.max(2, Math.min(2 * ROOM.TURNS_MAX, Number(limit) || 50)), r = await readGroup({ by: OWNER, group: room.id, before: top === Infinity ? null : top, limit: n }); if (!r.ok) return r;
-    const open = (at) => room.spans.some(([a, b]) => at >= a && at < b), last = room.spans[room.spans.length - 1], q = { open, since: last ? room.spans[0][0] : Infinity, before: last ? Math.min(top, last[1]) : 0, limit: Math.ceil(n / 2) }, turns = [], unread = new Set(); let floor = -Infinity;
+    const open = (at) => room.spans.some(([a, b]) => at >= a && at < b), last = room.spans[room.spans.length - 1], q = { open, since: last ? room.spans[0][0] : Infinity, before: last ? Math.min(top, last[1]) : 0, limit: Math.ceil(n / 2), marks: !(!room.archived && speaks(room.member) === false) }, turns = [], unread = new Set(); let floor = -Infinity;
     for (const [i, [cid, until]] of (last ? room.ids : []).entries()) {
       q.before = Math.min(q.before, until); const x = await ofOne(room.backend, cid, { ...q, limit: q.limit - turns.length }, { by, press }); turns.push(...x.turns); if (x.unread) unread.add(x.unread); if (x.floor > -Infinity) { floor = x.floor; break; }
       q.before = Math.min(q.before, x.first); if (i < room.ids.length - 1 && turns.length >= q.limit) { floor = turns[turns.length - 1].at; break; }

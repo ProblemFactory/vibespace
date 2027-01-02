@@ -108,19 +108,21 @@ function stretches(rows, { total, since = 0, before = Infinity } = {}) {
 }
 /** THE FILE'S TURNS ABOVE A CHAT'S LIST, both the newest first, without those the list has itself: the program, or another machine's clock, may stamp the very same line a little earlier than this hub did. Told by their words, in their order */
 function above(own, rest) {
-  const same = (a, b) => a.text === b.text && Math.abs(a.at - b.at) < SAME_MS;
+  const words = (t) => (t.marked ? `\n${t.said.text}` : t.text), same = (a, b) => words(a) === words(b) && Math.abs(a.at - b.at) < SAME_MS;
   for (let k = Math.min(own.length, rest.length); k > 0; k--) if (rest.slice(0, k).every((t, i) => same(t, own[own.length - k + i]))) return rest.slice(k);
   return rest;
 }
 /** …and which lines are read for one end, the nearest first → [[from, to), …]. `after`: the line behind which they lie */
 function looksFor(after, end) { const near = Math.max(after + 1, end - NEAR), far = Math.max(after + 1, end - FAR); return [[near, end], [far, near]].filter(([a, b]) => b > a); }
 
-/** ONE PAGE, the oldest first, in the form of a group's records. `turns`: whatever sources were read, `reports`: the records of the small group; each `{ list, floor }`, whole down to `floor` (-Infinity: nothing stands before it). Nothing older than what BOTH hold is shown,
+const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+/** ONE PAGE, the oldest first, in the form of a group's records. `turns`: whatever sources were read (`marked`: words that the member marked for the person at the end of a turn that somebody else began, ./to-user.js: a line of its own, as the page of the talk has it), `reports`: the records of the small group; each `{ list, floor }`, whole down to `floor` (-Infinity: nothing stands before it). Nothing older than what BOTH hold is shown,
  *  for a page with a hole in it says that nothing was said there. A turn in which the member reported there shows the report, and its last words `behind` a press; `newest`: nothing came after that turn, so while it runs these are not its last ones yet. → { records, more, next: what the next page is asked `before` } */
 function page({ turns, reports, before = Infinity, person, member }) {
   const floor = Math.max(turns.floor, reports.floor), out = [];
   const line = (id, at, author, text, raw) => ({ id, vendorId: id, at, author, text, mentions: [], raw: { kind: 'message', chat: true, ...raw } });
   for (const t of turns.list) {
+    if (t.marked) { if (!reports.list.some((r) => flat(r.text) === flat(t.said.text) && Math.abs(r.at - t.at) < SAME_MS)) out.push(line(`pm-${t.at.toString(36)}`, t.at, member, t.said.text, { marked: true, ...(t.said.card ? { card: t.said.card } : {}), ...(t.said.cut ? { cut: true } : {}) })); continue; }   // (the same words told both ways stand once, as on the page)
     out.push(line(`pt-${t.at.toString(36)}`, t.at, person, t.text, { ...(t.card ? { card: t.card } : {}), ...(t.quote ? { quote: t.quote } : {}), ...(t.pictures ? { pictures: t.pictures } : {}), ...(t.cut ? { cut: true } : {}), ...(t.stopped && !t.said ? { stopped: true } : {}) }));
     if (t.said) out.push(line(`pw-${t.at.toString(36)}`, Math.max(t.said.at, t.at), member, t.said.text, { words: true, ...(t.said.card ? { card: t.said.card } : {}), ...(t.said.cut ? { cut: true } : {}), ...(t.stopped ? { stopped: true } : {}), ...(reports.list.some((r) => r.at >= t.at && r.at < t.until) ? { behind: true, ...(t.until === Infinity ? { newest: true } : {}) } : {}) }));
   }
