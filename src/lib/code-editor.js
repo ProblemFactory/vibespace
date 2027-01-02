@@ -607,10 +607,10 @@ class CodeEditor {
       this._previewIframe = document.createElement('iframe');
       this._previewIframe.setAttribute('sandbox', 'allow-scripts');
       this._previewIframe.style.cssText = 'width:100%;height:100%;border:none';
-      this._previewIframe.addEventListener('load', () => { this._previewBlind = !this._previewIframe.clientWidth; });
+      this._previewIframe.addEventListener('load', () => { if (!this._previewIframe.clientWidth) this._previewBlind = true; });
       this._previewBody.appendChild(this._previewIframe);
     }
-    this._previewBlind = false;
+    this._previewBlind = !this._previewBody.clientWidth;   // (no width when it is written, or when it has loaded: what its scripts measured was nothing)
     const dir = this._host ? '' : (this.filePath.replace(/\/[^/]*$/, '') || '/');
     writeFrame(this._previewIframe, src, hostAddress('preview', { base: dir }));
   }

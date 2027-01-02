@@ -15,6 +15,9 @@
 //     first load after a write was taken for the host's: where the document before it was just finishing, the new one
 //     went to the page on its way out, and the frame stayed white). The mark is random, for whoever asks gets the
 //     document: a link in there may bring another site's page into the frame, of the same opaque origin;
+//   · A NAVIGATION CAN BE LOST, and an overtaken host that speaks is how one hears of it: Chrome swallows a `src` set in the moment in which the page before it arrives (measured: the hub is never asked), and a document that
+//     was on its way when the newer write began stops a navigation under way by its `document.open` (the HTML standard). So an overtaken host that asks, or that takes its document before the newest is taken, sends the newest address
+//     again; if that one was under way all the same, it only begins anew. (The browser's Back brings an older host into the frame as well: it asks, and the page comes back);
 //   · the caller's `load` listener hears ONE load a write: that of the document written last (`vsFrameShown`). The
 //     browser's own, of the host, of a document that was overtaken, are kept from it here — a capture listener;
 //   · the sandbox is the caller's, on the element BEFORE `writeFrame` (the host's header sandboxes it as well).
@@ -23,18 +26,19 @@
 /** the browser's own loads of a hosted frame tell nothing (above): only the one said below reaches the caller */
 function ownLoad(e) { if (!e.currentTarget.__frameSays) e.stopImmediatePropagation(); }
 
+let hearing = false;
+const hosted = new Set();   // every hosted frame, held weakly (a Word document's stands in a shadow tree, where no look over the page finds it)
+const weak = (f) => (typeof WeakRef === 'function' ? new WeakRef(f) : { deref: () => f });   // (a browser without it keeps the frame)
 const go = (f) => { f.src = f.__frameAt; };
 /** What a hosted frame says to this page: its host asks for the document, has taken it, or what it wrote has loaded. */
 function hear(e) {
   const d = e.data, w = d && typeof d === 'object' ? d.vsFrameReady || d.vsFrameTaken || d.vsFrameShown : ''; if (!w || typeof w !== 'string') return;
   const f = e.source && [...hosted].map((r) => r.deref()).find((x) => x && x.contentWindow === e.source); if (!f) return;
-  if (w !== f.__frameMark) { if (d.vsFrameTaken && !f.__frameTaken) go(f); return; }   // (overtaken. Its document was on the way when the newer write began, and its `document.open` stops a navigation under way: that one goes again)
+  if (w !== f.__frameMark) { if (d.vsFrameReady || (d.vsFrameTaken && !f.__frameTaken)) go(f); return; }   // (overtaken: the newest goes again, for its navigation may be gone — see above)
   if (d.vsFrameReady) f.contentWindow.postMessage({ vsFrameDoc: 1, html: f.__frameDoc }, '*');   // ('*': the host is an opaque origin)
   else if (d.vsFrameTaken) f.__frameTaken = true;
   else { f.__frameSays = true; try { f.dispatchEvent(new Event('load')); } finally { f.__frameSays = false; } }
 }
-let hearing = false;
-const hosted = new Set();   // every hosted frame, by a WeakRef (a Word document's stands in a shadow tree, where no look over the page finds it)
 
 /** The host's address for a FOREIGN document a viewer shows (lane frame-host-preview): `preview` — the code editor's
  *  HTML preview; `base` = the file's LOCAL folder (the hub judges it on this navigation and gives the frame that folder's
@@ -51,7 +55,7 @@ const markOf = () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => 
 /** Hand `html` to the sandboxed frame `f` through the host at `src` (a builder's address). */
 export function writeFrame(f, html, src) {
   if (!hearing) { hearing = true; addEventListener('message', hear); }
-  if (!f.__frameMark) { f.addEventListener('load', ownLoad, true); for (const r of hosted) if (!r.deref()) hosted.delete(r); hosted.add(new WeakRef(f)); }
+  if (!f.__frameMark) { f.addEventListener('load', ownLoad, true); for (const r of hosted) if (!r.deref()) hosted.delete(r); hosted.add(weak(f)); }
   f.__frameMark = markOf(); f.__frameTaken = false;
   f.__frameDoc = String(html == null ? '' : html);
   f.__frameAt = `${src}${src.includes('?') ? '&' : '?'}w=${f.__frameMark}`;
