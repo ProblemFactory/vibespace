@@ -118,6 +118,7 @@ function pairVerdict({ body, pending, now, hash, linkId, from = null } = {}) {
  * `offered` = the asks this side states. → `{ok:true, ask, conversation:{key, name}, profile?, argv?}` | `{ok:false, code, why?}`:
  * `bad_request`, `v_unknown`, `ask_unknown`, `peer_verb_refused` (with the verb table's why).
  */
+const NOTE_ID_RE = /^[0-9a-f]{16}$/, READ_MAX = 8;   // r20201: a hand-back note's name (src/server/peer-link-engine.js noteId), and how many one ask says it read
 const SNAP_SEQ_RE = /^[1-9][0-9]{0,14}$/;   // r10717 (1): a snapshot's sequence as the door hands it (a string of digits)
 function askVerdict({ body, offered = ASKS } = {}) {
   const b = body && typeof body === 'object' && !Array.isArray(body) ? body : null;
@@ -142,7 +143,10 @@ function askVerdict({ body, offered = ASKS } = {}) {
   // r10717 (1): THE ASKER's OWN SNAPSHOT — the slot's sequence the door handed with that asker's last tree, carried by a picture of one
   // part (the door compares it); any other shape is no sequence, and a part asked with none is refused stale by name there
   const snap = typeof b.snap === 'string' && SNAP_SEQ_RE.test(b.snap) ? b.snap : null;
-  return { ok: true, ask: b.ask, conversation, profile: String(b.profile), argv: b.argv.slice(), ...(snap ? { snap } : {}) };
+  // 主开发 r20201: «read» — the names of the hand-back notes that reached this conversation's agent; a side that says it at all (an empty list
+  // too) says what it read, and an older one says nothing: there it is not known. Any other entry is dropped, never a refusal
+  const read = Array.isArray(b.read) ? b.read.filter((x) => typeof x === 'string' && NOTE_ID_RE.test(x)).slice(0, READ_MAX) : null;
+  return { ok: true, ask: b.ask, conversation, profile: String(b.profile), argv: b.argv.slice(), ...(snap ? { snap } : {}), ...(read ? { read } : {}) };
 }
 
 /** 主开发 r9071 (3): THE LINES BOTH SIDES READ — ONE PURE MAKER for each line the owning side writes and the asking side reads, its
@@ -284,5 +288,5 @@ function wordsOf(code) {
 module.exports = {
   V, CODE_PREFIX, LINK_SECRET_PREFIX, CODE_RE, LINK_SECRET_RE, CODE_TTL_MS, PENDING_MAX, NAME_MAX, URL_MAX, PROFILE_ID_RE, ASKS,
   addressOf, mintCode, pendingVerdict, decodeCode, pairVerdict, askVerdict, CODE_WORDS, UNKNOWN_CODE_WORDS, wordsOf, PAUSED_WORDS, PAUSED_NOW_WORDS, pausedWords, LINE_FIELDS, LINE_LIST_MAX, LINE_WORD_MAX, LIMIT_NAMES, lineList, lineLimits, pairLine, statusLine, readPairLine, readStatusLine,
-  PICTURE_FORMS, ASKER_FORMS, STATED_FORMS, FROM_MAX, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
+  PICTURE_FORMS, ASKER_FORMS, STATED_FORMS, FROM_MAX, NOTE_ID_RE, READ_MAX, PICTURE_HEADER, PICTURE_LINE_FIELDS, PICTURE_HEADER_MAX, pictureHeader, readPictureHeader,
 };

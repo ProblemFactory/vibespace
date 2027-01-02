@@ -2181,6 +2181,8 @@ router.post('/api/agent/browser/peer-run', async (req, res) => {
   // row B-98ea unit 2d C4b (主开发 r9191 (10)): A LINKED PICTURE reaches its CLI as its bytes OUTSIDE markOut (no text: no tab id to mark) — the
   // CLI writes them at the path it judged
   if (a && a.ok && Buffer.isBuffer(a.picture)) return res.status(200).type('application/json').send(JSON.stringify({ ok: true, code: 0, picture: a.picture.toString('base64'), width: a.width, height: a.height }));
+  // 主开发 r20201: the owner's hand-back counts as read once this answer reached the agent's command — never where that command was stopped while it waited
+  require('../server/browser-peer-client.js').toldBy(a, req, res);
   res.status(a && a.ok ? 200 : (PEER_STATUS[a && a.code] || 409)).json(a);
 });
 router.post('/api/agent/browser/resolve', async (req, res) => {

@@ -137,13 +137,12 @@ function create({ engine, door, keeper, grants = () => null, authEnabled = () =>
     // row B-98ea unit 3 R7 (主开发 r11206): every JSON answer STATES this side's forms — the asking side learns a form this side gained by its
     // next ask, never only at the pair (a picture's answer is bytes: its form rides the status line it re-reads)
     if (v.ask === 'browser.profiles') return res.json({ ...door.profiles({ link, conversation: v.conversation }), forms: [...PL.STATED_FORMS] });
-    const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv, snap: v.snap || null });   // r10717 (1): a part's own snapshot
-    // r9069 (2): THE HAND-BACK THE ANSWER CARRIES is not lost on the way — put back on the holder's record when the answer cannot be sent
-    // (the asking side's socket already gone); when the socket closes before the answer is finished, its arrival is not known: one line
-    // on the link says so (src/server/peer-link-engine.js noteUnknown)
+    const a = await door.run({ link, conversation: v.conversation, profile: v.profile, argv: v.argv, snap: v.snap || null, read: v.read || null });   // r10717 (1): a part's own snapshot
+    // r9069 (2) / 主开发 r20201: THE HAND-BACK THE ANSWER CARRIES is not lost on the way — it stays on the holder's record until an ask says
+    // that it was read (this side's socket knows only that the system took the answer). An older VibeSpace never says it: its note stays where
+    // that VibeSpace was gone before its answer, and goes once the answer went out, with one line on the link that it is not known
     const told = a && door.TOLD ? a[door.TOLD] : null;
-    if (told && (res.destroyed || (req.socket && req.socket.destroyed))) { try { engine.noteHandback(told.browserKey, told.note); } catch { /* its own write said it */ } }
-    else if (told) { const sock = req.socket; let finished = false; res.on('finish', () => { finished = true; }); res.on('close', () => { if (!finished || (sock && sock.errored)) { try { engine.noteUnknown(told.browserKey, told.note); } catch { /* said in the log */ } } }); }   // 主开发 r9276: Node 22 says 'finish' for an answer whose socket broke mid-write (the write's callback runs before the stream errs out) — the socket's own error says it was not finished, on every Node
+    if (told && !(res.destroyed || (req.socket && req.socket.destroyed))) res.on('close', () => { try { engine.noteNotKnown(told.browserKey, told.id); } catch { /* said in the log */ } });
     // row B-98ea unit 2d C4a (主开发 r9191 (10)): A PICTURE's ANSWER — its PNG as the body, its small line in ONE ASCII header (no note
     // rides it: the door never takes one for a picture)
     if (a && a.ok && Buffer.isBuffer(a.picture)) { res.status(200).set({ 'Content-Type': 'image/png', 'Cache-Control': 'no-store', [PL.PICTURE_HEADER]: PL.pictureHeader(a.line) }); return res.end(a.picture); }

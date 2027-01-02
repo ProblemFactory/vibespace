@@ -144,31 +144,27 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
   /** the 256 KiB cut on a CHARACTER's edge (主开发 r7319 should: never half a character) */
   const cutAt = (text, max) => { const b = Buffer.from(text, 'utf8'); let e = Math.min(max, b.length); while (e > 0 && e < b.length && (b[e] & 0xc0) === 0x80) e--; return b.subarray(0, e).toString('utf8'); };
   /** browser.run: ONE command (argv already judged by the PURE verb table at the door) */
-  /** row B-98ea unit 2c (r8718 line 4): the holder's untold hand-back note rides THIS ask's answer, whatever it is — once (taken from
-   *  the record only once that answer stands, r9069 (2)), with this side's own clock so the asking side says how long ago with no clock of its own */
+  /** row B-98ea unit 2c (r8718 line 4): the hand-back note that waits rides THIS ask's answer, whatever it is, with this side's own clock so
+   *  the asking side says how long ago with no clock of its own. 主开发 r20201: it stays on the record until an ask says that it was read
+   *  (`read`), so an answer that never arrived takes nothing with it; a run that throws carries none. An older VibeSpace says nothing of
+   *  what it read: its answer names the note under TOLD (a symbol: never sent), and the route lets it go once that answer went out */
   async function run(args) {
     const told = { bk: null };
     const ans = await runAsk(args, told);   // a throw here takes nothing: the note stays on the record
-    // r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken off the record only once an answer object stands, put back on a throw; the
-    // answer carries the note's own record under TOLD (a symbol: never sent), so the route puts it back when the answer cannot be
-    // sent and says on the link when its arrival cannot be known
     if (told.picture) return ans;   // row B-98ea 2d C4a (r9077 (1)): a picture carries no person's words — the note waits for an answer with words
-    if (!told.bk || !ans || typeof ans !== 'object' || typeof engine.takeNote !== 'function') return ans;
-    let n = null;
+    if (!told.bk || !ans || typeof ans !== 'object' || typeof engine.noteSaid !== 'function') return ans;
     try {
-      n = engine.takeNote(told.bk);
+      const k = K(), clock = k && typeof k.clock === 'function' ? k.clock() : now(), n = engine.noteSaid(told.bk);
       if (!n) return ans;
-      const k = K();
-      const out = { ...ans, handedBack: { ...n, now: k && typeof k.clock === 'function' ? k.clock() : now() } };
-      Object.defineProperty(out, TOLD, { value: { browserKey: told.bk, note: n }, enumerable: false });
+      const out = { ...ans, handedBack: { ...n, now: clock } };
+      if (!Array.isArray(args.read)) Object.defineProperty(out, TOLD, { value: { browserKey: told.bk, id: n.id }, enumerable: false });
       return out;
     } catch (e) {
-      if (n) { try { engine.noteHandback(told.bk, n); } catch { /* the record's own write said it */ } }
-      log.warn?.(`[peer-link] the hand-back's note was put back — ${e && e.message}`);
+      log.warn?.(`[peer-link] the hand-back's note waits for the next answer — ${e && e.message}`);
       return ans;
     }
   }
-  async function runAsk({ link, conversation, profile: profileId, argv, snap = null }, told = { bk: null }) {
+  async function runAsk({ link, conversation, profile: profileId, argv, snap = null, read = null }, told = { bk: null }) {
     const k = K(); if (!k) return no('browser_unavailable');
     armUse();
     const r = R(); if (!r) return no('peer_unavailable');   // this tree's browser route does not export its bracket
@@ -183,7 +179,8 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     const h = await engine.holderFor(facts);
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
-    told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists
+    told.bk = bk;   // r9069 (2): the note rides in run() once the answer stands — never here, before it exists
+    if (Array.isArray(read) && read.length && typeof engine.noteRead === 'function') { try { engine.noteRead(bk, read); } catch (e) { log.warn?.(`[peer-link] what that conversation read was not kept — ${e && e.message}`); } }   // r20201: whatever becomes of this command
     const pictured = argv[0] === 'screenshot';   // row B-98ea 2d C4a: the viewport picture (the verb table judged it)
     const partRef = pictured && typeof argv[1] === 'string' ? argv[1] : null;   // unit 2e (r10255): one part by its ref (the table judged its shape)
     if (pictured) told.picture = true;

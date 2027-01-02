@@ -20,7 +20,7 @@ const ENDED_MAX = 200;                   // tombstones kept (the oldest leave fi
 const RECENT_MAX = 5;                    // 主开发 r7022: a holder's newest commands kept for its row (the verb and the time only)
 /** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE on the holder record — one a holder (the newest), its typed text bounded; a
  *  holder that ends with one untold leaves one line on its link (at most UNTOLD_MAX), for the owner's row */
-const NOTE_TEXT_MAX = 500, UNTOLD_MAX = 4;
+const NOTE_TEXT_MAX = 500, UNTOLD_MAX = 4, WHYS = Object.freeze(['older', 'newer']);   // r20201: why it is not known, where there is a reason to say (an older VibeSpace says nothing; a newer hand-back took its place)
 /** row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST — per link, the newest ASKED_MAX conversations of the linked VibeSpace that
  *  asked (admitted or refused), each by the key and the name THAT instance states (its own words: cleaned and bounded at the door, escaped
  *  wherever drawn, never matched, never handed to an agent here). Names come ONLY with asks: no roster is fetched, no card is filed.
@@ -40,8 +40,11 @@ function askedOf(e) {
 const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
-/** row B-98ea unit 2c: a hand-back's note as kept — when, how long the owner held the tab, the owner's own text (bounded) or none */
-const noteOf = (n) => ({ at: Number(n && n.at) || 0, heldMs: Math.max(0, Number(n && n.heldMs) || 0), text: n && typeof n.text === 'string' && n.text.trim() ? String(n.text).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, NOTE_TEXT_MAX) : null });
+/** row B-98ea unit 2c: a hand-back's note as kept — when, how long the owner held the tab, the owner's own text (bounded) or none; `sent`
+ *  (主开发 r20201): since when an answer carried it, while the other side has not said that it read it */
+const noteOf = (n) => ({ ...(Number(n && n.sent) > 0 ? { sent: Number(n.sent) } : {}), at: Number(n && n.at) || 0, heldMs: Math.max(0, Number(n && n.heldMs) || 0), text: n && typeof n.text === 'string' && n.text.trim() ? String(n.text).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, NOTE_TEXT_MAX) : null });
+/** r20201: THE NAME A NOTE GOES BY between the two sides — made of what it says and when, so it is the same one behind a restart */
+const noteId = (bk, n) => sha256([bk, n.at, n.heldMs, n.text || ''].join('\n')).slice(0, 16);
 /** A record read back as this release keeps it, or null (a malformed one is dropped and SAID, never trusted) */
 function readDoc(raw) {
   if (!raw || typeof raw !== 'object' || raw.v !== V) return null;
@@ -49,7 +52,7 @@ function readDoc(raw) {
   for (const [id, l] of Object.entries(raw.links || {})) {
     if (!l || !/^pl-[0-9a-f]{8}$/.test(id) || !/^[0-9a-f]{64}$/.test(String(l.proof || ''))) continue;
     out.links[id] = { id, name: String(l.name || '').slice(0, 64), proof: String(l.proof), from: l.from ? String(l.from).slice(0, 120) : null, at: Number(l.at) || 0, lastUsedAt: Number(l.lastUsedAt) || 0 };
-    const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0, ...(u.unknown === true ? { unknown: true } : {}) }));
+    const un = (Array.isArray(l.untold) ? l.untold : []).filter((u) => u && typeof u === 'object').slice(-UNTOLD_MAX).map((u) => ({ name: String(u.name || '').slice(0, 120), at: Number(u.at) || 0, endedAt: Number(u.endedAt) || 0, ...(u.unknown === true ? { unknown: true } : {}), ...(WHYS.includes(u.why) ? { why: u.why } : {}) }));
     if (un.length) out.links[id].untold = un;   // row B-98ea unit 2c: a hand-back note its holder never told
   }
   for (const [id, list] of Object.entries(raw.asked && typeof raw.asked === 'object' ? raw.asked : {})) {   // row B-98ea unit 3: the asked list (a link's own; an entry this release cannot read is dropped)
@@ -193,23 +196,45 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     persist('use');
     return true;
   }
-  /** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE — kept on the holder record (on disk with it) until its next ask tells it
-   *  (takeNote: once, then dropped) or the holder ends (its link keeps one line: «a note was not told, its holder ended first») */
+  /** row B-98ea unit 2c (r8718 line 4): THE HAND-BACK's NOTE — kept on the holder record (on disk with it) UNTIL THE OTHER SIDE SAYS THAT IT
+   *  READ IT (主开发 r20201: an answer handed to the system is not an answer that arrived — a line that broke right then lost the owner's
+   *  words, and nobody was told). Every answer with words carries it meanwhile (noteSaid), always by one name; the next ask says the names
+   *  it read (noteRead) and the note goes. A side that says nothing of it is an older one: told once, and its link says that it is not
+   *  known (noteNotKnown). A holder that ends leaves its line on the link; so does a note with words that a newer hand-back takes the
+   *  place of. */
   function noteHandback(bk, n = {}) {
     const x = st.holders[String(bk || '')];
     if (!x || !st.links[x.link]) return false;
+    if (x.note && x.note.text) untoldOf(bk, now(), 'newer');
     x.note = noteOf({ at: n.at || now(), heldMs: n.heldMs, text: n.text });
     persist('note');
     return true;
   }
-  function takeNote(bk) {
+  /** the note as the answer that goes out now carries it → { id, at, heldMs, text } | null: none waits */
+  function noteSaid(bk) {
     const x = st.holders[String(bk || '')];
     if (!x || !x.note) return null;
-    const n = { ...x.note }; delete x.note;
-    persist('note-told');
-    return n;
+    if (!x.note.sent) { x.note.sent = now(); persist('note-sent'); }
+    const { at, heldMs, text } = x.note;
+    return { id: noteId(bk, x.note), at, heldMs, text };
   }
-  /** r9069 (3): a holder's lease dropped with a note waiting — the note leaves the record and its link says «never told», now */
+  /** the other side says which notes reached its agent → true when the one that waits was among them: it goes */
+  function noteRead(bk, ids) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !x.note || !Array.isArray(ids) || !ids.includes(noteId(bk, x.note))) return false;
+    delete x.note; persist('note-read');
+    return true;
+  }
+  /** an older VibeSpace was handed note `id`, and never says whether it read one: it goes, and its link says that it is not known */
+  function noteNotKnown(bk, id) {
+    const x = st.holders[String(bk || '')];
+    if (!x || !x.note || noteId(bk, x.note) !== id) return false;
+    untoldOf(bk, now(), 'older'); delete x.note;
+    persist('note-unknown');
+    return true;
+  }
+  /** r9069 (3): a holder's lease dropped with a note waiting — the note leaves the record and its link says «never told», or that it never
+   *  said it read it, now */
   function dropNote(bk) {
     const x = st.holders[String(bk || '')];
     if (!x || !x.note) return false;
@@ -217,20 +242,11 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
     persist('note-untold');
     return true;
   }
-  /** r9069 (2): a hand-back handed with an answer whose arrival cannot be known (its socket closed before the answer was finished) —
-   *  one line on the link: «may not have been told» */
-  function noteUnknown(bk, n = {}) {
-    const x = st.holders[String(bk || '')]; const l = x && st.links[x.link];
-    if (!x || !l) return false;
-    l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: Number(n.at) || now(), endedAt: now(), unknown: true }].slice(-UNTOLD_MAX);
-    persist('note-unknown');
-    return true;
-  }
-  /** a holder about to go: its untold note leaves one line on its link (bounded) */
-  function untoldOf(bk, t) {
+  /** a note about to go unread: one line on its link (bounded) — never told, or carried by an answer and not known to be read */
+  function untoldOf(bk, t, why = null) {
     const x = st.holders[String(bk || '')]; const l = x && st.links[x.link];
     if (!x || !x.note || !l) return;
-    l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: x.note.at, endedAt: t }].slice(-UNTOLD_MAX);
+    l.untold = [...(Array.isArray(l.untold) ? l.untold : []), { name: x.name || '', at: x.note.at, endedAt: t, ...(x.note.sent ? { unknown: true } : {}), ...(why ? { why } : {}) }].slice(-UNTOLD_MAX);
   }
   /** row B-98ea unit 3: AN ASK NOTED (the door, after its verdict; never awaited, never a verdict's input) — the asker's key and stated name,
    *  admitted or refused; `from` (the key that same conversation had before its CLI replaced it at a resume that copied it, as that instance
@@ -268,12 +284,12 @@ function create({ dataDir, now = () => Date.now(), log = console, broadcast = ()
   }
   /** the page's list (the owner's own view; every string a linked VibeSpace supplied is its own words, escaped where drawn) */
   function list() {
-    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, asked: (Array.isArray(st.asked[l.id]) ? st.asked[l.id] : []).map((e) => ({ ...e, ...(e.dead ? { dead: { ...e.dead } } : {}) })), untold: Array.isArray(l.untold) ? l.untold.map((u) => ({ ...u })) : [], holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, noteWaits: !!x.note, recent: (x.recent || []).slice() })) }));
+    return Object.values(st.links).map((l) => ({ id: l.id, name: l.name, from: l.from, at: l.at, lastUsedAt: l.lastUsedAt || null, asked: (Array.isArray(st.asked[l.id]) ? st.asked[l.id] : []).map((e) => ({ ...e, ...(e.dead ? { dead: { ...e.dead } } : {}) })), untold: Array.isArray(l.untold) ? l.untold.map((u) => ({ ...u })) : [], holders: Object.entries(st.holders).filter(([, x]) => x.link === l.id).map(([bk, x]) => ({ browserKey: bk, name: x.name, lastUsedAt: x.lastUsedAt, noteWaits: !!x.note, ...(x.note ? { noteAt: x.note.at } : {}), recent: (x.recent || []).slice() })) }));
   }
   const holderOf = (bk) => { const x = st.holders[String(bk || '')]; return x ? { ...x } : null; };
   /** 主开发 r7041: the link ids that STAND — the grants store reads them at each write (a record not read: none stands) */
   const standingIds = () => (state === 'read' ? Object.keys(st.links) : []);
-  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, takeNote, dropNote, noteUnknown, noteAsk, standingIds, file, _state: () => st };
+  return { ready: () => ready, held, mint, pair, linkOf, end, holderFor, heldKey, live, list, holderOf, noteCommand, holderUsed, noteHandback, noteSaid, noteRead, noteNotKnown, dropNote, noteAsk, standingIds, file, _state: () => st };
 }
 
 module.exports = { create, readDoc, HOLDER_IDLE_MS, HOLDERS_PER_LINK, RECENT_MAX, ASKED_MAX, ASKED_LAND_MS, ASKED_NAME_MAX, FILE, sha256 };

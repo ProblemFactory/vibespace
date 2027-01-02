@@ -419,7 +419,7 @@ console.log('⑫ row B-98ea unit 2c (r8718 line 3): THE OWNER\'s DRIVING IS USE 
   ok(e2.live(h2.browserKey, { link: p2.link, key: 'conv-u-2' }) === false, 'RED as it must be (no use noted while the owner drove): the holder is past its bound — ⑫ reads the use', { h2 });
 }
 
-console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the holder record — kept on disk, told once, an untold one said on its link');
+console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the holder record — kept on disk until it is read (主开发 r20201), an untold one said on its link');
 {
   const d = dirOf('note');
   const { e } = await mk('note', { dir: d });
@@ -431,9 +431,10 @@ console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the
   e.noteHandback(h2.browserKey, { at: clock, heldMs: 1000, text: long });
   const waits = (e.list().find((l) => l.id === p.link) || { holders: [] }).holders.filter((x) => x.noteWaits).length;
   const e2 = E.create({ dataDir: d, now, log: quiet, writer: writerOf() }); await e2.ready();   // read back from the disk
-  const told = e2.takeNote(h.browserKey), again = e2.takeNote(h.browserKey), bounded = e2.takeNote(h2.browserKey);
-  ok(kept === true && none === false && waits === 2 && told && told.text === 'pick the blue one' && told.at === clock - 1000 && told.heldMs === 240000 && again === null && bounded && bounded.text.length === 500 && !/\u0007/.test(bounded.text),
-    'the hand-back\'s note is kept on its holder\'s record ON DISK (read back by a new engine), told ONCE, its text bounded (500) and cleaned; an unknown holder keeps nothing', { told, again, waits });
+  const told = e2.noteSaid(h.browserKey), again = e2.noteSaid(h.browserKey), bounded = e2.noteSaid(h2.browserKey), other = e2.noteRead(h.browserKey, ['5eed00000000c001', bounded.id]), read = e2.noteRead(h.browserKey, [told.id]), gone = [e2.noteSaid(h.browserKey), e2.noteRead(h.browserKey, [told.id])];
+  ok(kept === true && none === false && waits === 2 && told && told.text === 'pick the blue one' && told.at === clock - 1000 && told.heldMs === 240000 && /^[0-9a-f]{16}$/.test(told.id) && JSON.stringify(again) === JSON.stringify(told) && other === false && read === true && gone[0] === null && gone[1] === false && bounded && bounded.id !== told.id && bounded.text.length === 500 && !/\u0007/.test(bounded.text),
+    'the hand-back\'s note is kept on its holder\'s record ON DISK (read back by a new engine), handed by one name until that name is said to be read, then gone; its text bounded (500) and cleaned; an unknown holder keeps nothing', { told, again, other, read, gone, waits });
+  const e2b = E.create({ dataDir: d, now, log: quiet, writer: writerOf() }); await e2b.ready(); const after = [e2b.noteSaid(h.browserKey), e2b.noteSaid(h2.browserKey)]; ok(after[0] === null && after[1] && after[1].id === bounded.id, 'behind one more start: the one that was read is gone, the other waits under the same name', after);
   // a holder that ends with its note untold (dropped at the count, idle and with no lease) leaves ONE line on its link
   const d3 = dirOf('note-untold');
   const { e: e3 } = await mk('note-untold', { dir: d3, hasLease: () => false });
@@ -448,18 +449,18 @@ console.log('⑬ row B-98ea unit 2c (r8718 line 4): THE HAND-BACK\'s NOTE on the
   // not known — its own line («may not have been told»)
   const k5 = await e3.holderFor({ link: p3.link, key: 'conv-n-5', name: 'Writer' });
   e3.noteHandback(k5.browserKey, { at: clock, heldMs: 1000, text: 'x' });
-  const dropped = e3.dropNote(k5.browserKey), again5 = e3.dropNote(k5.browserKey), told5 = e3.takeNote(k5.browserKey);
-  const unk = e3.noteUnknown(k5.browserKey, { at: clock });
+  const dropped = e3.dropNote(k5.browserKey), again5 = e3.dropNote(k5.browserKey), told5 = e3.noteSaid(k5.browserKey);
+  e3.noteHandback(k5.browserKey, { at: clock, heldMs: 1000, text: 'y' }); const unk = e3.noteNotKnown(k5.browserKey, e3.noteSaid(k5.browserKey).id);
   const lines = (e3.list().find((l) => l.id === p3.link) || {}).untold || [];
-  ok(dropped === true && again5 === false && told5 === null && unk === true && lines.some((u) => u.name === 'Writer' && !u.unknown) && lines.some((u) => u.name === 'Writer' && u.unknown === true),
-    'r9069: a lease dropped with a note waiting writes its «never told» line at once (the note off the record, said once); an answer whose arrival is not known writes its own line', lines);
+  ok(dropped === true && again5 === false && told5 === null && unk === true && lines.some((u) => u.name === 'Writer' && !u.unknown) && lines.some((u) => u.name === 'Writer' && u.unknown === true && u.why === 'older'),
+    'r9069: a lease dropped with a note waiting writes its «never told» line at once (the note off the record, said once); an older side that never says what it read writes its own line', lines);
   ok(!e3.holderOf(k3.browserKey) && Array.isArray(row.untold) && row.untold.length === 1 && row.untold[0].name === 'Planner' && row.untold[0].endedAt === clock,
     'a holder that ends with its note untold leaves one line on its link (whose, when) — the owner\'s row says the hand-back was never told', row.untold);
   const ESRC = fs.readFileSync(path.join(REPO, 'src/server/peer-link-engine.js'), 'utf8');
   const EN = M.load('src/server/peer-link-engine.js', anchored(ESRC, "    if (h.note && typeof h.note === 'object') out.holders[bk].note = noteOf(h.note);   // row B-98ea unit 2c: the hand-back's note, untold yet\n", '', 'the note not read back'), 'u2c-note-unread');
   e.noteHandback(h.browserKey, { at: clock, heldMs: 1000, text: 'again' }); await new Promise((r) => setImmediate(r));
   const e5 = EN.create({ dataDir: d, now, log: quiet, writer: writerOf() }); await e5.ready();
-  ok(e5.takeNote(h.browserKey) === null, 'RED (the reader that drops the note): a restart loses the hand-back\'s note — ⑬ reads it');
+  ok(e5.noteSaid(h.browserKey) === null, 'RED (the reader that drops the note): a restart loses the hand-back\'s note — ⑬ reads it');
 }
 
 console.log('⑭ row B-98ea unit 3 (主开发 r11078 / r11081): THE ASKED LIST — names come only with asks; never awaited; one landing a link a minute');

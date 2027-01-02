@@ -472,6 +472,15 @@ console.log('⑦c row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK, TOL
   ok(!/handed it back/.test(String(r.out)), 'RED (the client that drops the hand-back): the agent never learns the owner drove the browser — ⑦c reads it', r);
 }
 
+console.log('⑦d 主开发 r20201: WHAT IT READ IS SAID — with every command, kept with the row, and never shown to a page');
+{
+  const R = await linked(), HB = { id: '5eed00000000c001', at: 1, heldMs: 60000, text: 'pick the blue one', now: 2 }, reads = () => R.sent.filter((s) => /peer-link\/ask$/.test(s.url)).map((s) => { const b = JSON.parse(s.body); return [b.ask, b.read]; });
+  const go = async (hb, reached = true) => { R.answer = () => ({ ok: true, status: 200, body: J({ ok: true, exit: 0, out: 'Blue shirt', ...(hb ? { handedBack: hb } : {}) }) }); const a = await run(R, ['read']); if (a[PC.DELIVERED]) a[PC.DELIVERED](reached); return /handed it back/.test(String(a.out)); };
+  const told = [await go(HB), await go(HB), await go({ ...HB, id: 'not a name' }), await go(null)]; await run(R, null, 'browser.profiles');
+  ok(J(told) === J([true, false, true, false]) && J(reads()) === J([['browser.run', []], ['browser.run', [HB.id]], ['browser.run', [HB.id]], ['browser.run', [HB.id]], ['browser.profiles', null]].map(([k, v]) => [k, v === null ? undefined : v])), 'each command says what its conversation read, an empty list too; one that comes again is not told again; a side that names none is told as it comes', { told, reads: reads() });
+  ok(!J(R.client.list()).includes(HB.id) && !J(R.client.get(LINK)).includes('heard'), 'what it read stands with the row, and is no page\'s', R.client.list());
+}
+
 console.log('⑨ row B-98ea unit 2d C4b: A LINKED PICTURE — its own bound set in bytes mode; judged (image/png, its one header, the PNG matching it, the bounds) before an agent sees it');
 await (async () => {
   const PNGm = require(path.join(REPO, 'src/browser-peer-png.js'));

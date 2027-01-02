@@ -95,8 +95,16 @@ function peerRefusalText(code, { aName = '', since = null, at = null } = {}) {
 }
 
 /** row B-98ea unit 2c (r8718 line 4): THE OWNER's HAND-BACK, TOLD ONCE — the owning side keeps it on its holder's record and hands it with
- *  the next answer (`handedBack {at, heldMs, text, now}`: its own clock, so no clock of this side); ONE line through the belt (the owner's
- *  words are the other side's text), put before whatever the answer says. PURE */
+ *  each answer until it is told that this side read it (`handedBack {id, at, heldMs, text, now}`: its own clock, so no clock of this side; 主开发
+ *  r20201); ONE line through the belt (the owner's words are the other side's text), put before whatever the answer says. PURE */
+/** r20201: on an answer that leads with a hand-back: call it with whether that answer reached the agent (an own symbol: never sent) */
+const DELIVERED = Symbol('the hand-back reached its agent'), HEARD_MAX = 32;
+/** …by the response that carries answer `a` to its command: gone already, or broken off, it reached nobody */
+function toldBy(a, req, res) {
+  const reached = a && a[DELIVERED], sock = req && req.socket; if (typeof reached !== 'function') return;
+  if (res.destroyed || (sock && sock.destroyed)) { reached(false); return; }
+  res.on('close', () => reached(res.writableFinished && !(sock && sock.errored)));
+}
 const HANDED_BACK_WORDS = 'The owner of {name} took this browser over and handed it back {when}, after {held} min — read the page before acting';
 function handedBackLine(hb, aName = '') {
   if (!hb || typeof hb !== 'object' || Array.isArray(hb)) return '';
@@ -128,9 +136,21 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     log: (s) => { try { log.warn('[peer-links] ' + s); } catch { } },
     onLift: (v) => { load(v); },
   });
+  // 主开发 r20201: WHICH HAND-BACKS REACHED AN AGENT HERE — the other side carries a note with each answer until an ask says that it was read, so
+  // each name is kept with the row (on disk: a start of this hub reads none of them out again), said with that conversation's every ask, and
+  // a note that comes once more is not told once more. Only what reached the agent counts (`DELIVERED`): a command that was stopped while it
+  // waited read nothing. `saying`: an answer that is on its way to its agent
+  const heardFrom = (x) => (Array.isArray(x) ? x : []).filter((h) => isObj(h) && typeof h.id === 'string' && PL.NOTE_ID_RE.test(h.id) && GM.CONVERSATION_KEY_RE.test(String(h.key || ''))).slice(0, HEARD_MAX).map((h) => ({ id: h.id, key: String(h.key) }));
+  const saying = new Set();
+  const heardBy = (r, key) => (r.heard || []).filter((h) => h.key === key).map((h) => h.id).slice(0, PL.READ_MAX);
+  function saysIt(r, key, id) {
+    const k = `${r.id}\n${id}`; if (saying.has(k) || heardBy(r, key).includes(id)) return null;
+    saying.add(k); let over = false;
+    return (reached) => { if (over) return; over = true; saying.delete(k); if (reached === true && rows.get(r.id) === r) { r.heard = [{ id, key }, ...(r.heard || [])].slice(0, HEARD_MAX); land(); } };
+  }
   function fromDisk(r) {
     if (!isObj(r) || !GM.PEER_LINK_RE.test(String(r.id || '')) || typeof r.address !== 'string' || typeof r.entry !== 'string' || !r.entry.startsWith(ENTRY_PREFIX)) return null;
-    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: PL.lineList(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: PL.lineList(r.verbs), forms: PL.lineList(r.forms) /* row B-98ea 2d C5: the picture forms stated */, limits: PL.lineLimits(r.limits),   /* 主开发 r9098 (2), (3): the pair's own bounds */ addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null };
+    return { id: r.id, name: str(r.name, PL.NAME_MAX), address: str(r.address, PL.URL_MAX), asks: PL.lineList(r.asks).filter((a) => PL.ASKS.includes(a)), verbs: PL.lineList(r.verbs), forms: PL.lineList(r.forms) /* row B-98ea 2d C5: the picture forms stated */, limits: PL.lineLimits(r.limits),   /* 主开发 r9098 (2), (3): the pair's own bounds */ addedAt: Number(r.addedAt) || 0, entry: r.entry, last: isObj(r.last) ? r.last : null, ...((h) => (h.length ? { heard: h } : {}))(heardFrom(r.heard)) };
   }
   const pub = (r) => ({ id: r.id, name: r.name, address: r.address, host: (() => { try { return new URL(r.address).host; } catch { return ''; } })(), asks: [...r.asks], verbs: [...r.verbs], addedAt: r.addedAt, last: r.last });
   function load(doc) {
@@ -333,7 +353,7 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     // that lacks them is read again HERE, inside this agent's own ask (at most once a link in ten minutes) — never from the links list or a clock
     if (pictured && !statesPicture(r, argv)) { await rereadStatus(r, bearer, conversation); if (!statesPicture(r, argv)) return refused('peer_verb_refused', formOf(argv) === 'ref' ? `${r.name} did not state that it takes a picture of one part (an older VibeSpace): nothing was asked — ask for the whole view («screenshot <file.png>»)` : `${r.name} did not state that it takes a picture of its viewport: nothing was asked`); }
     const sk = snapKey(r, conversation, profile), seqOut = pictured && formOf(argv) === 'ref' ? snaps.get(sk) : null;   // r10717 (1)
-    const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80), ...(conversation && Array.isArray(conversation.from) && conversation.from.length && (Array.isArray(r.forms) ? r.forms : []).includes('from') ? { from: conversation.from.slice(0, 8).map((x) => str(x, 200)) } : {}) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}), ...(seqOut ? { snap: seqOut } : {}) });
+    const body = JSON.stringify({ v: PL.V, ask: what, conversation: { key: str(conversation && conversation.key, 200), name: str(conversation && conversation.name, 80), ...(conversation && Array.isArray(conversation.from) && conversation.from.length && (Array.isArray(r.forms) ? r.forms : []).includes('from') ? { from: conversation.from.slice(0, 8).map((x) => str(x, 200)) } : {}) }, ...(profile ? { profile } : {}), ...(argv ? { argv } : {}), ...(seqOut ? { snap: seqOut } : {}), ...(what === 'browser.run' ? { read: heardBy(r, str(conversation && conversation.key, 200)) } : {}) });   // r20201: what it read, said also where that is nothing
     let a; try { a = await fenced(`${r.address}/api/peer-link/ask`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body, ...(pictured ? { bounds: 'picture', as: 'bytes' } : { bounds: what === 'browser.run' ? 'command' : 'reply' }), allowPrivate: privateMode() }); } catch (e) { a = { ok: false, code: 'refused', sent: false, error: e && e.message }; }
     // row B-98ea unit 2d C4b: A PICTURE's ANSWER — its bytes and one header, judged before anything reaches the agent; a refusal is JSON text
     if (pictured && a && a.ok && Buffer.isBuffer(a.body)) { const pa = pictureAnswer(a); if (rows.get(r.id) === r) { r.last = { at: now(), outcome: pa.ok ? 'answered' : pa.code }; sync.set(r.id, pub(r)); } return pa.ok ? { ok: true, code: 0, out: null, picture: pa.picture, width: pa.width, height: pa.height, at: pa.at } : refused(pa.code, pa.error); }
@@ -353,12 +373,14 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
     if (fw === 'http-public') return refused('http-public', `${HTTPS_WORDS(r.name)}: nothing ran there`);
     if (fw === 'loopback_or_link') return refused('loopback_or_link', `${NEVER_WORDS(r.name)}: nothing ran there`);
     if (!a || (!a.ok && !isObj(j))) return refused((a && a.code) || 'unreachable', (a && a.sent === false) ? `${r.name} could not be reached (${(a && a.error) || 'no answer'}) — nothing ran there` : LOST_WORDS);
-    const hb = isObj(j) ? handedBackLine(j.handedBack, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
-    const lead = hb ? hb + '\n' : '';
-    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null })); }
+    const back = isObj(j) && isObj(j.handedBack) ? j.handedBack : null, named = !!back && typeof back.id === 'string' && PL.NOTE_ID_RE.test(back.id);   // (an older side names none: as before, told as it comes)
+    const reached = named ? saysIt(r, str(conversation && conversation.key, 200), back.id) : null;
+    const hb = back && (!named || reached) ? handedBackLine(back, r.name) : '';   // row B-98ea unit 2c: the owner's hand-back, told once
+    const lead = hb ? hb + '\n' : '', out = (x) => (reached ? { ...x, [DELIVERED]: reached } : x);
+    if (!isObj(j) || j.ok !== true) { const c = saidCode(j && j.code, 'refused'); return out(refused(c, lead + peerRefusalText(isObj(j) && typeof j.code === 'string' ? j.code : 'refused', { aName: r.name, since: isObj(j) ? j.since : null, at: isObj(j) ? j.at : null }))); }
     // 主开发 r9071: the run line's exit is `exit` (the owning door writes it, src/server/browser-peer-door.js) — `code` was read and never written
     const { exit: runExit } = j;   // the run line's exit status, as the owning door writes it
-    return { ok: true, code: Number.isInteger(runExit) ? runExit : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true };
+    return out({ ok: true, code: Number.isInteger(runExit) ? runExit : 0, out: what === 'browser.run' ? lead + peerRunText(j.out) : null, profiles: what === 'browser.profiles' && Array.isArray(j.profiles) ? j.profiles.filter((p) => isObj(p) && PL.PROFILE_ID_RE.test(String(p.id || ''))).slice(0, 64).map((p) => ({ handle: `peer:${r.id}/${p.id}`, line: peerProfileLine({ label: str(p.label, 80), aName: r.name, handle: `peer:${r.id}/${p.id}` }) })) : null, cut: j.cut === true });
   }
 
   return {
@@ -377,4 +399,4 @@ function create({ dataDir, wss = { clients: new Set() }, vault = () => null, wri
   };
 }
 
-module.exports = { STATUS_REREAD_MS, pictureAnswer, create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };
+module.exports = { STATUS_REREAD_MS, pictureAnswer, create, handleOf, askerRefusal, peerRunText, peerProfileLine, peerRefusalText, handedBackLine, HANDED_BACK_WORDS, DELIVERED, toldBy, HANDLE_RE, FILE_NAME, ENTRY_PREFIX, OUT_MAX, LOST_WORDS };

@@ -38,6 +38,7 @@ const now = () => clock;
 const LINK = { id: 'pl-1a2b3c4d', name: 'Desk B' }, CONV = { key: 'conv-b-1', name: 'Planner' };
 const PID = 'bp-0000c001', OTHER = 'bp-0000c002';
 const quiet = { log() { }, warn() { }, error() { } };
+const J = JSON.stringify, NOTE = '5eed00000000c001';   // a hand-back note's name, as the engine makes one
 
 /** a stand-in world: the row admits LINK on PID only; `opts` places what each leg needs */
 /** 主开发 r7813 (2): THE STAND-IN ANSWERS IN THE REAL SHAPE — the dialog answer's blocks are made by their modules' OWN makers: the
@@ -80,7 +81,7 @@ function world({ picture = null, pictureLeaseGone = false, linkId = LINK.id, exe
     liveFillVerdictFor: (t, o) => { asked.fill.push(o); return fillRefused ? { ok: false, code: 'login_fill_running', error: 'a sign-in is being filled on this tab — reading it waits until the fill ends' } : { ok: true }; },
     recheckPostLiftFor: async () => { if (endAtFill) standing = false; return { ok: true, refilled: false }; },   // r8103: `endAtFill` — End link pressed while the door awaits the fill's re-check
     scrubOutput: async (t, o) => { entered.scrub.r(); if (scrubGate) await scrubGate; return scrubTooLarge ? { refused: 'over the scrub bound', tooLarge: true, cap: 4, sizes: {} } : scrubRefused ? { refused: 'worker down', sizes: {} } : { out: o.out.replace('a-vault-value', '•••'), err: '', changed: false }; } };
-  const engine = { ...(note !== undefined ? { takeNote: () => { const n = note; note = null; return n; } } : {}), holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
+  const engine = { ...(note !== undefined ? { noteSaid: () => (note ? { id: NOTE, ...note } : null), noteRead: (bk, ids) => { if (!ids.includes(NOTE)) return false; note = null; return true; } } : {}), holderFor: async (f) => { asked.holders++; return { ok: true, browserKey: 'bk-5eed0001', created: true }; }, holderOf: (bk) => (standing && bk === 'bk-5eed0001' ? { link: LINK.id, key: CONV.key, name: CONV.name, at: clock, lastUsedAt: clock } : null) };
   const br = bracket ? {
     dialogAnswerFor: async (k, f, pid, o) => { asked.dialog.push(o); return o.arm && !unread ? { ...(facts.checkActiveTabFence ? { checkActiveTabFence: true } : {}), ...(facts.scrubOutput ? { scrubOutput: true } : {}), dialog: dialogFact({ prompt, passkey, facts }) } : {}; },   // r7996: `unread` — the real answer when no watch, no target or a throw
     dialogTargetFor: () => ({ ok: true, profileId: PID, ephemeral: false, sessionId: null, browserKey: 'bk-5eed0001' }), endVerb: () => { asked.ended++; },
@@ -403,11 +404,12 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
   const N = { at: clock - 120000, heldMs: 300000, text: 'pick the blue one' };
   const wn = world({ note: { ...N } });
   const d = doorOf(wn);
-  const a1 = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }), a2 = await d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
-  ok(a1.ok && a1.handedBack && a1.handedBack.text === N.text && a1.handedBack.at === N.at && a1.handedBack.heldMs === N.heldMs && a1.handedBack.now === clock && a2.ok && !a2.handedBack,
-    'the holder\'s untold hand-back note rides its NEXT answer with this side\'s own clock (the asking side says how long ago), and only that one', { a1: a1.handedBack, a2: a2.handedBack });
+  const askd = (read) => d.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV, ...(read ? { read } : {}) }), a1 = await askd([]), a2 = await askd([]), a3 = await askd([NOTE]), a4 = await askd([]);
+  ok(a1.ok && a1.handedBack && a1.handedBack.text === N.text && a1.handedBack.at === N.at && a1.handedBack.heldMs === N.heldMs && a1.handedBack.now === clock && a1.handedBack.id === NOTE && a2.ok && a2.handedBack && a2.handedBack.id === NOTE && a3.ok && !a3.handedBack && !a4.handedBack && !a1[PD.TOLD],
+    'the holder\'s hand-back note rides its NEXT answer with this side\'s own clock (the asking side says how long ago), and each one after it by the same name, until an ask says that it was read', { a1: a1.handedBack, a2: a2.handedBack, a3: a3.handedBack, a4: a4.handedBack });
+  const older = await doorOf(world({ note: { ...N } })).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }); ok(older.handedBack.id === NOTE && J(older[PD.TOLD]) === J({ browserKey: 'bk-5eed0001', id: NOTE }) && !J(older).includes('bk-5eed0001'), 'an asking side that says nothing of what it read (an older one): its answer names the note for the route, never on the line', older);
   const wr = world({ note: { ...N } });
-  const r1 = await doorOf(wr, M.load('src/server/browser-peer-door.js', anchored(DSRC, "      const out = { ...ans, handedBack: { ...n, now: k && typeof k.clock === 'function' ? k.clock() : now() } };\n", '      const out = { ...ans };\n', 'the note never handed'), 'u2c-note-unhanded')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const r1 = await doorOf(wr, M.load('src/server/browser-peer-door.js', anchored(DSRC, "      const out = { ...ans, handedBack: { ...n, now: clock } };\n", '      const out = { ...ans };\n', 'the note never handed'), 'u2c-note-unhanded')).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
   ok(r1.ok && !r1.handedBack, 'RED (the door that takes the note and hands nothing): the hand-back is never told — ⑮b reads it', r1);
   /** the door's subscription over a stand-in keeper: a linked hand-back (marked peer by the keeper) → what the engine kept */
   const keptBy = (mod) => {
@@ -436,62 +438,28 @@ console.log('⑮b row B-98ea unit 2c (r8718 line 4): THE OWNER\'s HAND-BACK NOTE
   ok(droppedRed.length === 0, 'RED (the door without its lease subscription, as 2c had it): a dropped holder\'s note waits for that link\'s next ask — the drop leg reads it', droppedRed);
 }
 
-console.log('⑮c r9069 (2): THE NOTE IS NOT LOST ON THE WAY — taken only once an answer stands; put back when the answer cannot be sent; «not known» when it may not have arrived');
+console.log('⑮c 主开发 r20201: THE NOTE STAYS UNTIL IT IS READ — through a run that throws; for an older asking side it goes as its answer went out, and stays where that side was gone before');
 await (async () => {
-  const DSRC3 = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
-  const N3 = { at: clock - 60000, heldMs: 120000, text: 'kept through a throw' };
-  /** a run that throws AFTER the holder is known (the driver call) — is the note still on the record? */
-  const keep = async (mod) => { const wt = world({ execThrows: true, note: { ...N3 } }); const t = await doorOf(wt, mod).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }).then(() => 'answered', (e) => String(e && e.message)); return { t, left: wt.engine.takeNote() }; };
-  const g = await keep(PD);
-  ok(g.t === 'the runtime threw' && !!g.left && g.left.text === N3.text, 'a run that throws after its holder is known leaves the hand-back\'s note ON THE RECORD (taken only once an answer stands)', g);
-  const r = await keep(M.load('src/server/browser-peer-door.js', anchored(DSRC3, "    told.bk = bk;   // r9069 (2): the note is taken in run() once the answer stands — never here, before it exists\n", "    told.bk = bk; if (typeof engine.takeNote === 'function') engine.takeNote(bk);\n", 'the note taken before the answer'), 'note-early'));
-  ok(r.left === null, 'RED (the note taken off the record as soon as the holder is known — as 2c had it): a throw loses the owner\'s words with no trace — ⑮c reads it', r);
-  // the ROUTE (src/routes/peer-link.js, real) over a stand-in door whose answer carries a hand-back (its TOLD record) and a stand-in engine
-  const express = require('express'); const http = require('node:http');
-  const RT = require('../src/routes/peer-link.js');
-  const SECRET = 'vslk_' + 'x'.repeat(43);
-  const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((res) => setTimeout(res, 20)); } return !!fn(); };   // a wait's bound, never a verdict
-  const RTSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8');
-  // as22 (主开发 r9276): the order Node 22 gives an answer whose socket broke mid-write — 'finish' before 'close' — made on any Node
-  const routeRun = async (scene, { RTmod = RT, waitMs = 5000, as22 = false } = {}) => {
-    const seen = { finish: false, close: false, errored: null };
-    const putBack = [], unknown = []; let release = null; const gate = new Promise((res) => { release = res; }); let inDoor = false, serverClosed = false, ended = false;
-    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: (bk, n) => { putBack.push({ bk, n }); return true; }, noteUnknown: (bk, n) => { unknown.push({ bk, n }); return true; } };
-    const big = scene === 'closed' ? 'y'.repeat(24 * 1024 * 1024) : 'small';
-    const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }),
-      run: async () => { inDoor = true; await gate; const a = { ok: true, v: 1, exit: 0, out: big, handedBack: { at: 1, heldMs: 2, text: 'kept', now: 3 } }; Object.defineProperty(a, PD.TOLD, { value: { browserKey: 'bk-5eed0001', note: { at: 1, heldMs: 2, text: 'kept' } }, enumerable: false }); return a; } };
-    const app = express(); app.use((req, res, next) => { req.socket.once('close', () => { serverClosed = true; }); if (as22) { const emit0 = res.emit; let fin = false; res.emit = function (ev, ...xs) { if (ev === 'finish') fin = true; if (ev === 'close' && !fin) { fin = true; emit0.call(this, 'finish'); } return emit0.call(this, ev, ...xs); }; } res.on('finish', () => { seen.finish = true; }); res.on('close', () => { seen.close = true; seen.errored = !!(req.socket && req.socket.errored); }); next(); });   // the SOCKET's close: the request's own 'close' fires once its body is read (Node 16 on), long before the asking side goes
-    app.use(RTmod.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
-    const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));
+  const N3 = { at: clock - 60000, heldMs: 120000, text: 'kept through a throw' }, wt = world({ execThrows: true, note: { ...N3 } });
+  const t = await doorOf(wt).run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV, read: [] }).then(() => 'answered', (e) => String(e && e.message)), left = wt.engine.noteSaid();
+  ok(t === 'the runtime threw' && !!left && left.text === N3.text, 'a run that throws after its holder is known leaves the hand-back\'s note on the record', { t, left });
+  // the ROUTE (src/routes/peer-link.js, real) over a stand-in door: the answer to an older asking side names its note under TOLD
+  const express = require('express'), http = require('node:http'), RSRC = fs.readFileSync(path.join(REPO, 'src/routes/peer-link.js'), 'utf8'), SECRET = 'vslk_' + 'x'.repeat(43);
+  const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await new Promise((r) => setTimeout(r, 10)); } return !!fn(); };   // a wait's bound, never a verdict
+  const routeRun = async (gone, RT) => {
+    const went = []; let release = null, inDoor = false, closed = false, answered = false; const gate = new Promise((r) => { release = r; });
+    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteNotKnown: (bk, id) => { went.push([bk, id]); return true; } };
+    const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({}), run: async () => { inDoor = true; await gate; const a = { ok: true, v: 1, exit: 0, out: 'small', handedBack: { id: NOTE, ...N3, now: clock } }; Object.defineProperty(a, PD.TOLD, { value: { browserKey: 'bk-5eed0001', id: NOTE }, enumerable: false }); return a; } };
+    const app = express(); app.use((req, res, next) => { req.socket.once('close', () => { closed = true; }); const json = res.json; res.json = (...x) => { answered = true; return json.apply(res, x); }; next(); }); app.use(RT.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
+    const srv = http.createServer(app); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); let ended = false;
     try {
-      const body = JSON.stringify({ v: 1, ask: 'browser.run', conversation: CONV, profile: PID, argv: ARGV });
-      const req = http.request({ host: '127.0.0.1', port: srv.address().port, method: 'POST', path: '/api/peer-link/ask', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: `Bearer ${SECRET}` } });
-      req.on('error', () => { }); req.on('response', (res) => { if (scene === 'closed') { req.destroy(); } else { res.resume(); res.on('end', () => { ended = true; }); } });
-      req.end(body);
-      await until(() => inDoor);
-      if (scene === 'gone') { req.destroy(); await until(() => serverClosed); }
-      release();
-      // the road's own terminal fact: the asking side read the whole answer (sent), or the route wrote its line (gone, closed)
-      if (scene === 'sent') { await until(() => ended); await new Promise((res) => setImmediate(res)); } else await until(() => putBack.length + unknown.length > 0, waitMs);
-      return { putBack: putBack.length, unknown: unknown.length, seen };
-    } finally { srv.closeAllConnections?.(); await new Promise((res) => srv.close(() => res())); }
+      const body = JSON.stringify({ v: 1, ask: 'browser.run', conversation: CONV, profile: PID, argv: ARGV }), q = http.request({ host: '127.0.0.1', port: srv.address().port, method: 'POST', path: '/api/peer-link/ask', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: `Bearer ${SECRET}` } });
+      q.on('error', () => { }); q.on('response', (r) => { r.resume(); r.on('end', () => { ended = true; }); }); q.end(body); await until(() => inDoor); if (gone) { q.destroy(); await until(() => closed); }
+      release(); await until(() => (gone ? answered : ended && went.length)); await new Promise((r) => setTimeout(r, 30)); return went;
+    } finally { srv.closeAllConnections?.(); await new Promise((r) => srv.close(() => r())); }
   };
-  const gone = await routeRun('gone'), closed = await routeRun('closed'), sent = await routeRun('sent');
-  const fact = (x) => `finish ${x.seen.finish ? 'said' : 'not said'}, close ${x.seen.close ? 'said' : 'not said'}, the socket ${x.seen.errored ? 'ERRED' : 'not erred'}`;
-  console.log(`  · ⑮c the route's own facts on this Node (${process.version}): gone — ${fact(gone)}; closed early — ${fact(closed)}; sent whole — ${fact(sent)}`);
-  ok(gone.putBack === 1 && gone.unknown === 0 && closed.unknown === 1 && closed.putBack === 0 && sent.putBack === 0 && sent.unknown === 0,
-    'THE ROUTE: the asking side gone before the answer — the note PUT BACK on the record; the socket closed before the answer was finished — one «not known» line on the link; an answer sent whole — neither', { gone, closed, sent });
-  // RED: the route without its hand-back's line (the answer's TOLD record never read) — the asking side gone, the note is lost with no trace;
-  // the socket closed early, nothing is said on the link (a bounded wait: the red's line never comes)
-  const RTred = M.load('src/routes/peer-link.js', anchored(RTSRC, '    const told = a && door.TOLD ? a[door.TOLD] : null;\n', '    const told = null;\n', 'the route reads no TOLD'), 'r9069-route-no-told');
-  const goneR = await routeRun('gone', { RTmod: RTred, waitMs: 800 }), closedR = await routeRun('closed', { RTmod: RTred, waitMs: 800 });
-  ok(goneR.putBack === 0 && goneR.unknown === 0 && closedR.putBack === 0 && closedR.unknown === 0, 'RED (the route that never reads the answer\'s hand-back record): the asking side gone — the owner\'s words lost; closed early — nothing said on the link — THE ROUTE reads it', { goneR, closedR });
-  // 主开发 r9276: NODE 22's ORDER on every Node — 'finish' said for an answer whose socket broke mid-write: still ONE «not known» line
-  const closed22 = await routeRun('closed', { as22: true });
-  ok(closed22.unknown === 1 && closed22.putBack === 0 && closed22.seen.finish, `r9276: the socket closed before the answer was finished, with 'finish' said first (Node 22's order): one «not known» line all the same — the socket's own error says it (${fact(closed22)})`, closed22);
-  const RT22 = M.load('src/routes/peer-link.js', anchored(RTSRC, 'if (!finished || (sock && sock.errored)) {', 'if (!finished) {', 'finish trusted alone'), 'r9276-finish-alone');   // stale-pins: kept (the red's own replacement: 3236's line, put back on purpose)
-  const closed22R = await routeRun('closed', { RTmod: RT22, waitMs: 800, as22: true });
-  ok(closed22R.unknown === 0 && closed22R.putBack === 0, 'RED (the route that trusts \'finish\' alone, as 3236 had it): with Node 22\'s order nothing is said on the link — r9276 reads it', closed22R);
+  const RT = require('../src/routes/peer-link.js'), gone = await routeRun(true, RT), sent = await routeRun(false, RT); ok(!gone.length && J(sent) === J([['bk-5eed0001', NOTE]]), 'an older asking side: its answer went out, and the note goes, once; it was gone before the answer, and the note stays', { gone, sent });
+  const red = await routeRun(true, M.load('src/routes/peer-link.js', anchored(RSRC, 'if (told && !(res.destroyed || (req.socket && req.socket.destroyed))) res.on(', "if (told) { engine.noteNotKnown(told.browserKey, told.id); } if (false) res.on(", 'let go at once'), 'r20201-let-go')); ok(red.length === 1, 'RED (a route that lets it go whoever is there): that side was gone, and the note with it', red);
 })().catch((e) => ok(false, '⑮c threw', e && (e.stack || e.message)));
 
 console.log('⑮ the stand-ins answer in the real shape, both ways (主开发 r7813 (2), r7853 (4))');
@@ -592,6 +560,50 @@ await (async () => {
   ok(!r.run && r.firstRun && r.firstRun.code === 'peer_verb_refused' && r.asks <= 2, `RED (the pair line without verbs, as it stood): the first command is refused on the asking side before it is sent (${r.firstRun && r.firstRun.code}; the ask door met ${r.asks} time(s) — the status and the profiles only)`, { code: r.firstRun && r.firstRun.code, asks: r.asks });
 })().catch((e) => ok(false, '⑯ the meeting threw', e && (e.stack || e.message)));
 
+console.log('⑯b 主开发 r20201: THE OWNER\'s WORDS AT A HAND-BACK, over two real sides — the line breaks, a side starts again, the other one never comes back: they are read once, or the owner sees that they were not');
+await (async () => {
+  const express = require('express'), http = require('node:http'), os = require('node:os'), FP = 'src/server/peer-link-engine.js', FD = 'src/server/browser-peer-door.js', FC = 'src/server/browser-peer-client.js', read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
+  const MODS = { E: require('../' + FP), PD, PC: require('../' + FC), RT: require('../src/routes/peer-link.js') }, WORDS = 'the cart is ready', SAYS = /handed it back .*the owner's note: «the cart is ready»/;
+  const writer = () => ({ dirty(file, o) { this.p = o.produce; }, async durable(file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, this.p()); return true; } });
+  const sides = async (over = {}) => {
+    const D = { ...MODS, ...over }, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peer-words-')), s = { w: null, line: 'whole', bodies: [] }, entries = new Map();
+    const V = { secretPut: (en, x) => { entries.set(en, String(x)); return { ok: true }; }, secretGet: (en) => (entries.has(en) ? { ok: true, value: Buffer.from(entries.get(en)) } : { ok: false, code: 'no_entry' }), secretDrop: (en) => { entries.delete(en); }, state: () => 'unlocked', secretNames: () => [...entries.keys()].map((name) => ({ name })) };
+    // the road, in the fence's own answers. `breaks`: this side is gone as the head of the answer arrives · `forgets`: what it read is not said · `older`: it knows of no such thing
+    const road = (url, o) => new Promise((done) => {
+      const u = new URL(url); let body = o.body; const b = JSON.parse(body); if (b.ask === 'browser.run') { if (s.line === 'forgets') b.read = []; if (s.line === 'older') delete b.read; body = JSON.stringify(b); s.bodies.push(b); }
+      const q = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', agent: false, headers: { ...o.headers, 'content-length': Buffer.byteLength(body) } }); q.on('error', () => done({ ok: false, code: 'lost', error: 'the answer broke off' }));
+      q.on('response', (r) => { if (s.line === 'breaks' && b.ask === 'browser.run') { q.destroy(); done({ ok: false, code: 'lost', error: 'the answer broke off' }); return; } let text = ''; r.setEncoding('utf8'); r.on('data', (d) => { text += d; }); r.on('end', () => done({ ok: r.statusCode === 200, status: r.statusCode, body: text, cut: false, sent: true })); }); q.end(body);
+    });
+    const owner = async () => { if (s.srv) { s.srv.closeAllConnections(); await new Promise((r) => s.srv.close(r)); }
+      const e = D.E.create({ dataDir: path.join(dir, 'a'), now, log: quiet, writer: writer(), keyTaken: () => false, hasLease: () => true }); await e.ready(); s.e = e;
+      const br = Object.fromEntries(['dialogAnswerFor', 'dialogTargetFor', 'endVerb', 'foreignOf'].map((n) => [n, (...a) => s.w.bracket[n](...a)])), door = D.PD.create({ keeper: () => s.w && s.w.keeper, dialogs: () => s.w && s.w.dialogs, engine: e, bracket: br, now, log: quiet }), app = express();
+      app.use(D.RT.create({ engine: e, door, keeper: () => s.w && s.w.keeper, grants: () => null, authEnabled: () => true, address: () => s.origin, serverSetting: () => undefined, now, log: quiet }).router); s.srv = http.createServer(app); await new Promise((r) => s.srv.listen(s.port || 0, '127.0.0.1', r)); s.port = s.srv.address().port; s.origin = `http://127.0.0.1:${s.port}`; };
+    const asker = () => { s.c = D.PC.create({ dataDir: path.join(dir, 'b'), wss: { clients: new Set() }, vault: () => V, writer: writer(), fenced: road, now, allowPrivate: () => true, log: quiet }); };
+    await owner(); asker(); const m = await s.e.mint({ address: s.origin, name: 'Desk A' }), pr = await s.c.pair(m.code, { name: 'Desk B' }); s.id = pr.link.id; s.w = world({ linkId: s.id });
+    /** one command of the agent: what it reads. `stopped`: the command is gone before the answer comes back to it */
+    const command = async ({ stopped = false, keep = false } = {}) => { const a = await s.c.ask(s.id, 'browser.run', { conversation: CONV, profile: PID, argv: ARGV }), reached = a[D.PC.DELIVERED]; if (reached && !keep) reached(!stopped); return { text: stopped ? '' : String(a.out || a.error || ''), says: !stopped && SAYS.test(String(a.out || a.error || '')), code: a.code, reached }; };
+    const row = () => s.e.list().find((l) => l.id === s.id), holder = () => row().holders[0]; await command(); s.back = (text = WORDS) => s.e.noteHandback(holder().browserKey, { at: clock - 60000, heldMs: 120000, text });
+    return { s, command, row, holder, owner, asker, on: async (line, o) => { s.line = line; const r = await command(o); s.line = 'whole'; return r; }, end: async () => { s.srv.closeAllConnections(); await new Promise((r) => s.srv.close(r)); fs.rmSync(dir, { recursive: true, force: true }); } };
+  };
+  const play = async (fn, over) => { const w = await sides(over); try { return await fn(w); } finally { await w.end(); } }, lines = (w) => w.row().untold.map((u) => [u.unknown === true, u.why || '']);
+  const broke = (over) => play(async (w) => { w.s.back(); const lost = await w.on('breaks'), waits = w.holder().noteWaits, again = await w.command(), then = await w.command(), rest = w.holder().noteWaits; return { lost: [lost.code, lost.says], waits, again: again.says, then: then.says, rest, lines: lines(w) }; }, over);
+  const g = await broke(), one = J({ lost: ['outcome_unknown', false], waits: true, again: true, then: false, rest: false, lines: [] }); ok(J(g) === one, 'the line breaks as the answer goes out: the words wait, come with the next answer, and are read once', g);
+  const WAS = { PD: M.load(FD, anchored(read(FD), 'n = engine.noteSaid(told.bk);', 'n = engine.noteSaid(told.bk); if (n) engine.noteRead(told.bk, [n.id]);', 'handed is read'), 'r20201-as-it-was') }, r = await broke(WAS); ok(!r.again && !r.then && !r.waits && !r.lines.length, 'RED CONTROL (handed to the system counts as read): the words are gone, and neither side says it', r);
+  const twice = (over) => play(async (w) => { w.s.back(); const first = await w.command(), again = await w.on('forgets'), third = await w.command(); return [first.says, again.says, third.says, w.holder().noteWaits]; }, over);
+  const t2 = await twice(), ONCE = { PC: M.load(FC, anchored(read(FC), ' || heardBy(r, key).includes(id)) return null;', ') return null;', 'told as it comes'), 'r20201-told-twice') }, t2r = await twice(ONCE); ok(J(t2) === J([true, false, false, false]) && t2r[1] === true, 'that it was read is lost on the way: the words come again, and the agent hears them once. RED CONTROL (told as it comes): twice', { t2, t2r });
+  const both = await play(async (w) => { w.s.back(); const a = await w.command({ keep: true }), b = await w.command(); a.reached(false); const c = await w.command(); return [a.says, b.says, c.says, w.holder().noteWaits]; }); ok(J(both) === J([true, false, true, true]), 'two answers under way at once: one of them says it; it broke off at its agent, so the next one says it', both);
+  const stop = await play(async (w) => { w.s.back(); await w.command({ stopped: true }); const a = await w.command(), b = await w.command(); return [a.says, b.says, w.holder().noteWaits]; }); ok(J(stop) === J([true, false, false]), 'the agent\'s command was stopped while it waited for the answer: nobody read it, and the next one does', stop);
+  const starts = async (over) => play(async (w) => { w.s.back(); await w.on('breaks'); await new Promise((x) => setTimeout(x, 5)); await w.owner(); const waits = w.holder().noteWaits, a = await w.command(); await new Promise((x) => setTimeout(x, 5)); w.asker(); const b = await w.on('forgets'), c = await w.command(); return [waits, a.says, b.says, c.says, w.holder().noteWaits]; }, over);
+  const st = await starts(), FORGETS = { PC: M.load(FC, anchored(read(FC), '...((h) => (h.length ? { heard: h } : {}))(heardFrom(r.heard))', '', 'a start forgets what was read'), 'r20201-forgets') }, str = await starts(FORGETS); ok(J(st) === J([true, true, false, false, false]) && str[2] === true, 'the owner\'s VibeSpace starts again with the words still unread: they are there, and told; the other one starts again behind them: not told twice. RED CONTROL (a start forgets what was read): twice', { st, str });
+  const never = await play(async (w) => { w.s.back(); const h = w.holder(), waits = [h.noteWaits, h.noteAt === clock - 60000]; w.s.e.dropNote(h.browserKey); const untold = lines(w); w.s.back(); await w.on('breaks'); w.s.e.dropNote(h.browserKey); return { waits, untold, then: lines(w).slice(1), rest: w.holder().noteWaits }; });
+  ok(J(never) === J({ waits: [true, true], untold: [[false, '']], then: [[true, '']], rest: false }), 'the other one never comes back: the owner sees that the words wait, and as its holder ends, that they were never told, or that it never said it read them', never);
+  const old = await play(async (w) => { w.s.back(); const a = await w.on('older'), b = await w.on('older'); return [a.says, b.says, w.holder().noteWaits, lines(w), w.s.bodies.at(-1).read]; }); ok(J(old) === J([true, false, false, [[true, 'older']], undefined]), 'an older VibeSpace: told once, and the owner sees that it is not known', old);
+  const newer = await play(async (w) => { w.s.back('the first words'); w.s.back(); const a = await w.command(), b = w.s.back(null), c = await w.command(); return [a.says, /the first words/.test(a.text), lines(w), b, /handed it back/.test(c.text)]; }); ok(J(newer) === J([true, false, [[false, 'newer'], [true, 'newer']], true, true]), 'a newer hand-back takes its place: the earlier words leave a line, where there were any', newer);
+  const B = fs.readFileSync(path.join(REPO, 'src/routes/browser.js'), 'utf8'), door = B.slice(B.indexOf("router.post('/api/agent/browser/peer-run'"), B.indexOf("router.post('/api/agent/browser/resolve'")); ok(/\.toldBy\(a, req, res\);\n\s*res\.status\(/.test(door), 'the agent\'s door hands each answer to that one judge before it goes out');
+  const hop = async (gone) => { const seen = []; let rel = null, inside = false; const gate = new Promise((x) => { rel = x; }), srv = http.createServer(async (req, res) => { inside = true; await gate; MODS.PC.toldBy({ [MODS.PC.DELIVERED]: (v) => seen.push(v) }, req, res); res.end('{}'); }); await new Promise((x) => srv.listen(0, '127.0.0.1', x)); let over = false; const q = http.get({ port: srv.address().port, host: '127.0.0.1', agent: false }, (x) => { x.resume(); x.on('end', () => { over = true; }); }); q.on('error', () => { over = true; }); while (!inside) await new Promise((x) => setTimeout(x, 5)); if (gone) q.destroy(); await new Promise((x) => setTimeout(x, 30)); rel(); for (let i = 0; i < 200 && !(over && seen.length); i++) await new Promise((x) => setTimeout(x, 5)); srv.closeAllConnections(); await new Promise((x) => srv.close(x)); return seen; };
+  const hops = [await hop(false), await hop(true)]; ok(J(hops) === J([[true], [false]]), 'an answer that went out to its command reached it; one whose command was gone reached nobody', hops);
+})().catch((e) => ok(false, '⑯b threw', e && (e.stack || e.message)));
+
 console.log('⑰ row B-98ea unit 2d C4a: THE PICTURE — the run\'s gates, no standing fact, the keeper\'s capture, its bytes and one header; the note never rides it');
 await (async () => {
   const DSRC = fs.readFileSync(path.join(REPO, 'src/server/browser-peer-door.js'), 'utf8');
@@ -647,18 +659,18 @@ await (async () => {
   // r9077 (1): THE NOTE NEVER RIDES A PICTURE — a note waiting, a picture asked, the note still there, then told ONCE with the next answer with words
   const N = { at: clock - 60000, heldMs: 120000, text: 'the blue one, please' };
   const wn = world({ picture: TAKEN, note: { ...N } }); const dn = doorOf(wn);
-  const p1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT }), t1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }), t2 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
+  const p1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT }), t1 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV }), t2 = await dn.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV, read: [NOTE] });
   ok(p1.ok && !p1.handedBack && t1.ok && t1.handedBack && t1.handedBack.text === N.text && t2.ok && !t2.handedBack, 'a note waiting, a picture asked: the picture carries no note; the next answer with words tells it, once', { p1: !!p1.handedBack, t1: t1.handedBack, t2: !!t2.handedBack });
   const NOTERED = MC4(DSRC, "    if (told.picture) return ans;   // row B-98ea 2d C4a (r9077 (1)): a picture carries no person's words — the note waits for an answer with words\n", '', 'c4a-note');
   const wnr = world({ picture: TAKEN, note: { ...N } }); const dr = doorOf(wnr, NOTERED);
-  const q1 = await dr.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT }), u1 = await dr.run({ link: LINK, conversation: CONV, profile: PID, argv: ARGV });
-  ok(q1.ok && !!q1.handedBack && !u1.handedBack, 'RED (a door that takes the note for a picture): the owner\'s words ride a picture (whose line never says them) and the next answer with words has none — ⑰ reads it', { q1: q1.handedBack, u1: !!u1.handedBack });
+  const q1 = await dr.run({ link: LINK, conversation: CONV, profile: PID, argv: SHOT });
+  ok(q1.ok && !!q1.handedBack, 'RED (a door that hands the note with a picture): the owner\'s words ride a picture, whose line never says them — ⑰ reads it', { q1: q1.handedBack });
   // THE ROUTE (real) over a stand-in door: the picture's answer is its bytes and ONE ASCII header the reader reads back exactly
   const express = require('express'); const http = require('node:http');
   const RT = require('../src/routes/peer-link.js');
   const SECRET = 'vslk_' + 'p'.repeat(43);
   const viaRoute = async (doorAnswer) => {
-    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteHandback: () => true, noteUnknown: () => true };
+    const engine = { held: () => false, linkOf: (sx) => (sx === SECRET ? { link: { id: LINK.id, name: LINK.name } } : null), noteNotKnown: () => true };
     const door = { TOLD: PD.TOLD, rate: () => null, profiles: () => ({ ok: true, v: 1, profiles: [] }), run: async () => doorAnswer };
     const app = express(); app.use(RT.create({ engine, door, keeper: () => null, authEnabled: () => true, address: () => null, now, log: quiet }).router);
     const srv = http.createServer(app); await new Promise((res) => srv.listen(0, '127.0.0.1', res));

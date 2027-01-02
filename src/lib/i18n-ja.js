@@ -7490,7 +7490,10 @@ export default {
   "Hand back — the agent of {name} reads it with its next command": "戻す — {name} の agent は次のコマンドで読みます",   // row B-98ea unit 2c (r8718 line 4)
   "A note for that agent (optional, up to 500 characters). Nothing is sent now; it is told with its next command": "その agent へのひとこと（任意、500 文字まで）。今は何も送りません。次のコマンドで伝わります",   // row B-98ea unit 2c (r8718 line 4)
   "A hand-back to {who} was never told — its holder ended first ({time})": "{who} への返却は伝わりませんでした — 先に持ち手が終わりました（{time}）",   // row B-98ea unit 2c (r8718 line 4)
-  "A hand-back to {who} may not have been told — its answer was lost on the way ({time})": "{who} への返却は伝わっていないかもしれません — 回答が途中で失われました（{time}）",   // r9069 (2)
+  "A hand-back to {who} may not have been read — it never said that it read it ({time})": "{who} にブラウザを返したことは読まれていないかもしれません：読んだという知らせがありませんでした（{time}）",   // 主开发 r20201
+  "A hand-back to {who} may not have been read — its VibeSpace is an older one and does not say ({time})": "{who} にブラウザを返したことは読まれていないかもしれません：相手の VibeSpace が古く、読んだかどうかを知らせません（{time}）",   // 主开发 r20201
+  "An earlier hand-back to {who} may not have been read — a newer one took its place ({time})": "前回 {who} にブラウザを返したことは読まれていないかもしれません：そのあとの返却だけを伝えました（{time}）",   // 主开发 r20201
+  "{who} has not read your hand-back yet — it comes with its next command ({time})": "{who} はブラウザを返したことをまだ読んでいません：次のコマンドのときに伝わります（{time}）",   // 主开发 r20201
   "This browser draws on its own display — the watch shows the page’s own picture of the tab, never the display": "このブラウザは自分のディスプレイに描いています — 見るのはタブそのものの画面で、ディスプレイは決して映しません",   // row B-98ea unit 2b follow (lane lg-vault-file, 主开发 r8932 (2)): the watch on a profile drawn on its display
   "Check its browser": "ブラウザの状態を確認",
   "Manage its browser profiles": "ブラウザプロファイルを管理",

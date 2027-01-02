@@ -25593,8 +25593,8 @@ UNIT 2e's FOLLOW (主开发 r10646, the full round wf_7db7565c-bd2: take with a 
   `pausedWords` («The owner of ‹A› has been driving this browser for N min…») and a browser_interrupted row; src/server/browser-peer-
   client.js `peerRefusalText` reads both. THE NOTE: the bridge passes a holder window's hand-back `note` to keeper.handback (its event
   carries it for a peer lease); the door's create subscribes to a peer hand-back → engine `noteHandback` (on the holder record, bounded
-  500; `untoldOf` leaves one line on the link when the holder ends first); `run()` wraps `runAsk()` and hands the note ONCE as
-  `handedBack` (engine `takeNote`); the client's `handedBackLine` says it, belted (test-peer-text-census JUDGED_DOORS row). Tests:
+  500; `untoldOf` leaves one line on the link when the holder ends first); `run()` wraps `runAsk()` and hands the note as
+  `handedBack` until it was read (r20201, below); the client's `handedBackLine` says it, belted (test-peer-text-census JUDGED_DOORS row). Tests:
   peer-door ⑮b, peer-link-client ⑦b / ⑦c, peer-link ④b, peer-link-engine ⑬, peer-holder ⑧ (e) / (f) (the restart's viewer-left).
   THE HOLDER TAP (C3, moved from 2b): src/server/browser-stream.js `tapHolder(holderKey, profileId, fn)` (the person's tap's shape, the
   keeper's holderTargetFor, the relay `holder:<key>|<profile>` kept by a tap with no viewer, ended by its own witness);
@@ -25610,14 +25610,25 @@ UNIT 2e's FOLLOW (主开发 r10646, the full round wf_7db7565c-bd2: take with a 
   machine's temp root, not a hub's data folder. The recorder's writes onto the store writer are row B-574d's (lane lg-store-writes).
   Judged by test-browser-peer-holder ⑨ (RED: no holder branch).
   THE FOLLOW (主开发 r9069): keeper `ownerDrives` — a lease whose input state is the person's is live in the reconcile's live keys AND
-  in holderLeaseOf (the takeover idle setting may be never); the use stamps let go at a drop (emitLease). The door's run() takes the
-  note only once runAsk's answer stands (TOLD symbol on the answer; put back on a throw); the route (src/routes/peer-link.js) puts it
-  back when the socket is gone, engine `noteUnknown` when it closes before finish OR its socket erred (主开发 r9276: Node 22, the
-  hosted runner's, says 'finish' for an answer whose socket broke mid-write; test-browser-peer-door ⑮c makes that order on every
-  Node, with its red); engine `dropNote` at a lease drop (the door's
-  onLease subscription). tapHolder's target carries the keeper's ns + sessionName: the recorder's box probe runs on the holder's own
+  in holderLeaseOf (the takeover idle setting may be never); the use stamps let go at a drop (emitLease). The door's run() hands the
+  note only once runAsk's answer stands; engine `dropNote` at a lease drop (the door's onLease subscription). tapHolder's target carries the keeper's ns + sessionName: the recorder's box probe runs on the holder's own
   session over its scoped road (it ran `get box` on the CLI's default session over the RAW endpoint before). Words: «has just taken
   over» under a minute; the interrupted line promises no hand-back; the note box names 500 and refuses past it (validate).
+  A HAND-BACK IS READ WHEN THE OTHER SIDE SAYS SO (主开发 r20201, 2027-01-02). An answer whose line broke as it went out was taken for one
+  that arrived: 'finish' says that the system took the bytes, no more, so the owner's words were lost and neither side said it. Now the
+  note stays on the holder's record, on disk. ENGINE: `noteSaid` hands it with every answer that has words, by one name (`noteId`, made of
+  what it says and when: the same behind a restart) and marks it `sent`; `noteRead` lets it go when an ask says that name. THE ASK says
+  `read`, the names that reached that conversation's agent, an empty list too (src/peer-link.js askVerdict; READ_MAX); an older owning side
+  passes over it. AN OLDER ASKING SIDE says no `read`: told once, the route calls `noteNotKnown` as its answer's response closes, and the
+  link says that it is not known (`why: 'older'`); where it was gone before its answer, the note stays. THE ASKING SIDE
+  (src/server/browser-peer-client.js): a name counts as read when the answer reached its agent's command (the answer's `DELIVERED`, called
+  by POST /api/agent/browser/peer-run: a command that was stopped while it waited read nothing); the names stand with the row in
+  data/peer-link-copies.json (`heard`, HEARD_MAX), so a note that comes once more is told once, behind a restart too. THE OWNER SEES: «has
+  not read your hand-back yet» under the holder while it waits (`noteAt`); on the link, when the holder ends, «was never told» or, where an
+  answer carried it, «may not have been read»; and the same for a note with words that a newer hand-back takes the place of (`why: 'newer'`).
+  LIMIT: on the asking side «reached» is its own socket's word, over the machine's loopback (and a paired machine's line, where its agent
+  runs on one). Gate: test-peer-handback (two real sides, the line cut at each place), test-peer-link-engine ⑬, test-browser-peer-door ⑮b
+  ⑮c, test-peer-link-client ⑦c.
 - **THE LINES BOTH SIDES READ (主开发 r9071, a train cure of row B-98ea).** 主开发 r9071: THE LINES BOTH SIDES READ — `LINE_FIELDS` {pair, status}, the makers `pairLine` / `statusLine` (the route answers by them; `verbs` from src/browser-peer-verbs.js `offeredVerbs`, which leaves out every NEVER verb) and the readers `readPairLine` / `readStatusLine` beside them (the client reads by them); a field on one side alone is red (test-peer-link ④c); the two real sides meet in test-browser-peer-door ⑯ (the real client against the real route, engine and door on loopback; RED: the pair line without verbs). The find it cured: the pair line stated no verbs while the client refused every run whose verb was not stated; and the client read the run line's exit from `code`, which the door never writes (`exit`).
   主开发 r9098, AS IT STANDS: (1) THE STATUS LINE's VERBS ARE READ BY NOBODY — `readStatusLine` has no caller; the verbs are fixed at
   the pair: a row paired before this cure (it stored no verbs), or an owning side that offers a new verb later, learns them only by

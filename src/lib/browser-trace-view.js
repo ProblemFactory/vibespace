@@ -1025,7 +1025,8 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
       row.append(end);
       linkedRows.append(row);
       // row B-98ea unit 2c (r8718 line 4): a hand-back whose holder ended before its next ask — the linked agent was never told
-      for (const u of Array.isArray(l.untold) ? l.untold : []) linkedRows.append(el('div', 'bprof-linked-untold chat-status-dim', u.unknown ? t('A hand-back to {who} may not have been told — its answer was lost on the way ({time})', { who: String(u.name || '?'), time: stampAt(Number(u.endedAt) || 0, { words: true }) }) : t('A hand-back to {who} was never told — its holder ended first ({time})', { who: String(u.name || '?'), time: stampAt(Number(u.endedAt) || 0, { words: true }) })));   // r9069 (2): an answer whose arrival is not known
+      // 主开发 r20201: …or that never said it read it: the line says what is known, and why it is no more
+      for (const u of Array.isArray(l.untold) ? l.untold : []) { const v = { who: String(u.name || '?'), time: stampAt(Number(u.endedAt) || 0, { words: true }) }; linkedRows.append(el('div', 'bprof-linked-untold chat-status-dim', u.why === 'newer' ? t('An earlier hand-back to {who} may not have been read — a newer one took its place ({time})', v) : u.why === 'older' ? t('A hand-back to {who} may not have been read — its VibeSpace is an older one and does not say ({time})', v) : u.unknown ? t('A hand-back to {who} may not have been read — it never said that it read it ({time})', v) : t('A hand-back to {who} was never told — its holder ended first ({time})', v))); }
       for (const h of Array.isArray(l.holders) ? l.holders : []) for (const p of Array.isArray(h.profiles) ? h.profiles : []) {
         const hr = el('div', 'bprof-linked-holder chat-status-dim', t('in use by {who} of {name} · {label}', { who: String(h.name || '?'), name: String(l.name || ''), label: String(p.label || p.profileId || '') }));
         const close = btn(t('Close its tab'), null, 'bprof-linked-close');   // r7695 (2): the same house button
@@ -1035,6 +1036,7 @@ export function openBrowserProfilesWindow(app, { syncId, focus = null, open = nu
         watch.onclick = () => { try { app.openBrowserLinked?.({ profileId: p.profileId, key: h.browserKey, name: String(l.name || ''), who: String(h.name || ''), label: String(p.label || p.profileId || '') }); } catch { /* the live view is optional */ } };
         hr.append(watch, close);
         linkedRows.append(hr);
+        if (h.noteWaits && p === h.profiles[0]) linkedRows.append(el('div', 'bprof-linked-untold chat-status-dim', t('{who} has not read your hand-back yet — it comes with its next command ({time})', { who: String(h.name || '?'), time: stampAt(Number(h.noteAt) || 0, { words: true }) })));   // r20201
         // 主开发 r7022: what it did there — its newest commands, the verb and the time only (the action trace lists a linked holder from unit 2 on)
         const recent = Array.isArray(h.recent) ? h.recent : [];
         if (recent.length) linkedRows.append(el('div', 'bprof-linked-recent chat-status-dim', t('its last commands: {list}', { list: recent.slice().reverse().map((c) => `${String(c.verb || '?')} ${clockOf(Number(c.at) || 0)}`).join(' · ') })));
