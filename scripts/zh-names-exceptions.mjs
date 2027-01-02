@@ -194,6 +194,7 @@ export const READ = {
 };
 /** «This machine» / «this computer» of these sentences is the device VibeSpace runs on, read by a person one by one; in every other it is the device the row or the window is about (这台设备). */
 export const ON_HUB = [
+  "Not searched: on another device, no copy here",
   "The server’s own — this machine has no nice program",
   "The login on this machine changed after the last identity/quota refresh — the cached account info may belong to the previous login. Press ⟳ to confirm.",
   "VibeSpace cannot read its folder links right now, so none is listed and links into this computer are refused. Nothing is lost: they come back here when they read (it tries again every few minutes); new links wait until then.",
