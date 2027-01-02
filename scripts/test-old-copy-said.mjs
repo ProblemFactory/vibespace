@@ -132,4 +132,14 @@ console.log('— ④ the window: the line under it, for as long as it is so');
   globalThis.document = was;
 }
 
+console.log('— ⑤ a Codex conversation that has a record here: drawn from it, by the same words and the same asks');
+{
+  const { createRequire } = await import('node:module'), req = createRequire(path.join(REPO, 'x.js')), REC = req(path.join(REPO, 'src/server/conversation-record.js')), dir = path.join(path.dirname(COPIES), `records-${process.pid}`), own = REC.create({ dataDir: dir, buffersDir: dir, place: () => ({ dir: path.join(dir, 'db') }), isGone: () => false, log: () => { } }); fs.mkdirSync(dir, { recursive: true }); REC.install(own);
+  try {
+    const c = newId(), m = machine(hub), srv = server(hub, m), at = { backend: 'codex' }, from = (a) => (/^record:/.test(a.residentMark || '') ? 'from its record' : 'from the copy'); KINDS.codex.write(c, 1, 2); await server(hub, m).page().open('r', c, at); const p = srv.page(), plain = await p.open('r', c, at);
+    KINDS.codex.write(c, 1, 3); let go; m.gate = new Promise((r) => { go = r; }); const slow = await p.open('r', c, at), n = p.frames.length, ask = p.say({ type: 'history-ask', sessionId: 'r', viewOnly: true, backend: 'codex', backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id, copyStands: false, oldCopy: slow.oldCopy && slow.oldCopy.of }); m.gate = null; go(); await ask;
+    for (let k = 0; k < 2000 && !p.frames.slice(n).some((x) => ['history-ready', 'history-not-loaded'].includes(x.type)); k++) await new Promise((r) => setTimeout(r, 2)); const said = (p.frames.slice(n).find((x) => ['history-ready', 'history-not-loaded'].includes(x.type)) || {}).type, next = await p.open('r', c, at); goes(m); const away = await p.open('r', c, at);
+    const g = [plain, slow, next, away].map((a) => `${drawn(a.messages)} ${old(a)}, ${from(a)}`).join(' · '); ok(g === `${run(1, 2)} fresh, from its record · ${run(1, 2)} looking, from its record · ${run(1, 3)} fresh, from its record · ${run(1, 3)} silent, from its record` && said === 'history-ready', `its machine answers · is slow · had something newer · is away: ${g}`, { g, said });
+  } finally { REC.install(null); await own.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+}
 report();

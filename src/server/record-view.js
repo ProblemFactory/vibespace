@@ -20,11 +20,17 @@ const WAIT_MS = 400, VIEW_MS = 1500, GONE_MS = 5000, VIEWS_MOST = 400, MARK = 'r
 const views = new Map();   // a list's name → { w, made, laid, sid, drawn: what is said at the cards whose rest stood in the file alone }
 const isMark = (rs) => typeof rs === 'string' && rs.startsWith(MARK);
 
+/** …OF A PAIRED MACHINE'S CONVERSATION, of a program with a file of its own: from the record that is made of the copies here, as they were brought for this very opening. Its window is drawn from them as any is, so it is told when one of them moves; and where one stands still it is drawn as before, for the line that says so
+ *  stands at that copy's end and in no record (src/copy-stands.js) → may it be */
+async function copiesMove(w) {
+  const STANDS = require('../copy-stands.js'), of = { host: w.host, backend: w.program, id: w.conv }, f = await w.files(); if (!f || f.no || !f.files.length) return false;
+  for (const x of f.files) STANDS.readBy(x.fp, of); await STANDS.recordsHome(w.host, w.program, w.conv); return !STANDS.conversation(w.host, w.program, w.conv);
+}
 /** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now. On another machine (`host`): a program that answers there is asked there first, and only where that gave nothing (`away`) what we have is shown; of any other what we have is all that there is (`far`: the record asked this computer's accounts who holds the conversation, and that machine was not asked: nobody says that its program has it no more) */
 function may({ backend, host = null, conv, away = false }, activeSessions = null) {
-  const file = REC.opensOf(backend), lines = REC.keepsOf(backend); if (!conv || !REC.installed() || !(file || lines) || (host && !lines)) return null;
+  const file = REC.opensOf(backend), lines = REC.keepsOf(backend); if (!conv || !REC.installed() || !(file || lines) || (host && !lines && !REC.farOf(backend))) return null;
   for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && (s.backendSessionId === conv || s.claudeSessionId === conv)) return null;   // (one that runs is shown by its window's own list)
-  if (file) return { says: false, file }; const st = require('../harnesses').get(backend).store, own = typeof st.offBecause === 'function'; let off = null; try { off = own ? st.offBecause() : null; } catch { return null; }
+  if (file) return { says: false, file, ...(host ? { far: true } : {}) }; const st = require('../harnesses').get(backend).store, own = typeof st.offBecause === 'function'; let off = null; try { off = own ? st.offBecause() : null; } catch { return null; }
   return own && !(host ? away : off) ? null : { says: own, ...(host ? { far: true } : {}) };
 }
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
@@ -40,8 +46,8 @@ async function laidOf(R, w, made, sid, { says, gone = false, unsure = false }) {
 /** the newest screen → { mark, messages, total, chatStatus } | null: as before */
 async function view({ backend, conv, cwd = '', name = '', sid, host = null, away = false, opts = {} }, activeSessions, { waitMs = WAIT_MS, viewMs = VIEW_MS } = {}) {
   const ok = may({ backend, host, conv, away }, activeSessions); if (!ok || typeof sid !== 'string' || !sid) return null;
-  const w = ok.file ? REC.ofEnded({ backend, conv, cwd, name }) : { program: backend, conv }; if (!w) return null;
-  return (await within(shown({ w, sid, opts, ok, waitMs }), waitMs + viewMs)) || null;   // (one line for all windows: a long search of another one may stand in front)
+  const w = ok.file ? REC.ofEnded({ backend, host, conv, cwd, name }) : { program: backend, conv }; if (!w) return null;
+  return (await within(w.host ? copiesMove(w).then((yes) => (yes ? shown({ w, sid, opts, ok, waitMs }) : null), () => null) : shown({ w, sid, opts, ok, waitMs }), waitMs + viewMs)) || null;   // (one line for all windows: a long search of another one may stand in front)
 }
 /** where a conversation's file stands now. A look that took longer than whoever asked would wait goes on, and its answer is the next asking's */
 const looks = new Map(), LOOK_MS = 60000;

@@ -89,7 +89,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
       else if (!w.files && (fill = await fillOf(w, windowNow(w), dataDir)) && fill.no) out = { no: fill.no };
       else {
         if (w.files && !named) named = await filesOf(w);
-        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files && !w.by ? '' : makesOf(w.program) || '', only: w.only === true, idle: w.idle || '', hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '', ...(w.by ? { from: [...new Set([...named.files.map((f) => f.threadId), ...(named.helperOf || [])])].filter((id) => id !== w.conv).map(digestOf), ...(named.helperOf ? { helper: true } : {}) } : {}) } } : {}), where: w.files ? { files: named.files, ...(w.by ? { by: w.by, gap: named.gap || null } : {}), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window, sent: sentOf(w.conv), ...(fill ? { fill } : {}) } }); noteForce(w, out); wentAway(out.went); if (nowhere(fill)) out.gone = true;   // (none of its homes has it: what there is of it is ours)
+        window = w.files ? null : windowNow(w); out = await ask({ op: 'make', program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '', who: digestOf(w.conv), makes: w.files && !w.by ? '' : makesOf(w.program) || '', only: w.only === true, idle: w.idle || '', hung: hungNow(), ...(w.files ? { easy: w.easy === true, whose: { conv: w.conv, cwd: w.cwd || '', name: w.name || '', folder: w.folder || '', ...(w.host ? { far: w.host } : {}), ...(w.by ? { from: [...new Set([...named.files.map((f) => f.threadId), ...(named.helperOf || [])])].filter((id) => id !== w.conv).map(digestOf), ...(named.helperOf ? { helper: true } : {}) } : {}) } } : {}), where: w.files ? { files: named.files, ...(w.by ? { by: w.by, gap: named.gap || null } : {}), conv: w.conv, inputs: w.inputs ? w.inputs() : null, copies: w.copies || null, copied: w.copied || [], recs: w.recs || [], parts: w.parts || [] } : { dataDir, buffersDir, program: w.program, conv: w.conv, window, sent: sentOf(w.conv), ...(fill ? { fill } : {}) } }); noteForce(w, out); wentAway(out.went); if (nowhere(fill)) out.gone = true;   // (none of its homes has it: what there is of it is ours)
         if (out.odd) say('line', `${out.odd} line(s) of a conversation could not be laid into its record: each costs itself, as in the list that is shown`);
         if (out.no === 'too-large') rest(k, 2); else rests.delete(k); last.set(k, clock.now()); if (last.size > 2000) last.delete(last.keys().next().value);
         if (isGone(w.conv, w.program)) { await ask({ op: 'drop', whose: [{ program: w.program, host: w.host || '', conv: w.conv, folder: w.folder || '' }] }); noteForce(w, null); out = { no: 'deleted' }; }
@@ -238,6 +238,8 @@ const nowhere = (fill) => !!fill && (fill.kept === true || (Array.isArray(fill.h
 const keepsOf = (program) => sourceOf(program) === 'lines';
 /** …of a program with a file of its own: as soon as its harness says that its records are what a window reads of the same files (`recordOpens`) */
 const opensOf = (program) => { try { return sourceOf(program) === 'file' && require('../harnesses').get(program).store.recordOpens === true; } catch { return false; } };
+/** …and of a paired machine's, made of the copies that are here (`recordFar`) */
+const farOf = (program) => { try { return opensOf(program) && require('../harnesses').get(program).store.recordFar === true; } catch { return false; } };
 /** …and may there be one of it? A program that is not known now (its plugin is off) had one perhaps */
 const mayHave = (program) => { try { return !!require('../harnesses').get(program).store?.recordFrom; } catch { return true; } };
 /** which reader says what its lines made, by name, for the thread that makes the record has no registry of plugins (`recordMakes`: that of its lines, where the harness's own reader reads its transcript too) → '' : none says it · null: one that the thread does not know, and then there is no record, for it would lack those cards */
@@ -246,13 +248,13 @@ const FAR = `${path.sep}remote-jsonl${path.sep}`;   // (a paired machine's trans
 /** who sent what of these conversations, and of those that they go on from, in the order of time: no line of a program says that VibeSpace itself sent it */
 const sentOf = (...convs) => { const sent = require('../sent-provenance.js').sentFor; return convs.flatMap((id) => Object.values(sent(id)).flat()).sort((a, b) => a.at - b.at); };
 /** …of a program whose conversation is a LIST of files (`recordFiles`): which ones, asked behind the turn, for the hub may have to look for one; whose they are beside its own, for a branch's record has the words of the one it went on from; no folder is part of whose record it is; and who sent what, of all of them */
-function ofList(session, conv, store) {
+function ofList(session, conv, store, host = '') {
   const of = new Set([conv]);
-  return { by: store.recordBy, files: async () => { const r = await store.recordFiles(conv, session.forkedFrom || []); for (const f of r.files || []) of.add(f.threadId); return r; }, folder: '', inputs: () => ({ sent: sentOf(...of) }) };
+  return { by: store.recordBy, files: async () => { const r = await store.recordFiles(conv, session.forkedFrom || [], { host }); for (const f of r.files || []) of.add(f.threadId); return r; }, folder: '', inputs: () => ({ sent: sentOf(...of) }) };
 }
 /** …of a program with a file of its own: where that may stand, none while its storage does not answer; its folder; and what the hub knows of its rows that the file does not say (src/history-pass.js withInputs) */
-function ofFile(session, conv) {
-  const { store } = require('../harnesses').get(session.backend); if (typeof store.recordFiles === 'function') return ofList(session, conv, store); const files = () => { const all = store.placesOf(conv, session.cwd).filter((f) => !f.includes(FAR)), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
+function ofFile(session, conv, host = '') {
+  const { store } = require('../harnesses').get(session.backend); if (typeof store.recordFiles === 'function') return ofList(session, conv, store, host); const files = () => { const all = store.placesOf(conv, session.cwd).filter((f) => !f.includes(FAR)), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
   return { files, folder: own ? path.basename(path.dirname(own)) : '', inputs: () => ({ ...require('../transcript-service.js').walkInputs(conv), sent: sentOf(conv) }) };   // (sent: of every conversation this one goes on from too, for a branch's file has their records. What a press handed to a running turn stands in the record as the file has it, `handedBy`: who draws leaves it out where the hub's own cards of that press stand, as the older pages do)
 }
 /** whose record a session's is → { program, conv, window } | null: a terminal, one of a program with a file of its own that runs on another machine, one that has no id yet, a branch that waits, a program that has none */
@@ -263,7 +265,7 @@ function whoseOf(session, activeSessions) {
 let current = null, sessions = new Map(), root = null;   // (root: the hub's data folder)
 const installed = () => current;
 /** A CONVERSATION NOBODY RUNS, of a program with a file of its own, as an opening names it → what the owner asks with, or null: none of these */
-const ofEnded = ({ backend, host = null, conv, cwd = '', name = '' }) => (current && conv && !host && sourceOf(backend) === 'file' ? { program: backend, conv, cwd, name, ...ofFile({ backend, cwd }, conv) } : null);
+const ofEnded = ({ backend, host = null, conv, cwd = '', name = '' }) => (current && conv && sourceOf(backend) === 'file' && (!host || farOf(backend)) ? { program: backend, conv, cwd, name, ...(host ? { host: String(host) } : {}), ...ofFile({ backend, cwd }, conv, host ? String(host) : '') } : null);
 /** does a conversation's file stand anywhere after all, or does a window run it → { runs } | { at: its path, null: nowhere, undefined: not known } */
 const standsSomewhere = async (x) => { for (const [, s] of sessions) { const w = whoseOf(s, sessions); if (w && w.program === x.program && w.conv === x.conv) return { runs: true }; } const { store } = require('../harnesses').get(x.program); return typeof store.standsAt === 'function' ? { at: await store.standsAt(x.conv, x.cwd, current?.places?.(x.conv) || [], { dataDir: root }) } : { runs: true }; };
 /** …and of all of them, by one walk of each program's files (`look`) */
@@ -283,4 +285,4 @@ const opened = (of, { ended = false } = {}) => { const w = current && (ended ? o
 const look = () => { if (current) current.look(standsIn).catch(() => { }); };
 /** the rows of copies, for the list: not those of which a file is known to stand, that the program does not name just now (a drive that is away): what they show is an older state of it */
 const onlyOurs = (rows) => (current ? rows.filter((r) => !current.stands(r.backendSessionId)) : rows);
-module.exports = { opened, look, onlyOurs, ofEnded, standsSomewhere, standsIn, create, within, placeOf, here, sourceOf, keepsOf, opensOf, mayHave, makesOf, whoseOf, begin, turnEnded, install: (r) => (current = r), installed };
+module.exports = { opened, look, onlyOurs, ofEnded, standsSomewhere, standsIn, create, within, placeOf, here, sourceOf, keepsOf, opensOf, farOf, mayHave, makesOf, whoseOf, begin, turnEnded, install: (r) => (current = r), installed };

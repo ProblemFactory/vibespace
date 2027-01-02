@@ -58,7 +58,7 @@ const BIG = idOf(70), WHOLE = long(makes(textOf(talk({ id: BIG, turns: 120, scri
 
 console.log('② AS BEFORE WHERE IT CANNOT');
 {
-  const none = [await ask(BIG, 'v-2', { host: 'm1' }), await ask(BIG, 'v-2', {}, new Map([['s', { backend: 'codex', backendSessionId: BIG }]])), await ask(BIG, null), await ask(idOf(99), 'v-2')]; ok(none.every((x) => x === null), 'one of another machine, one that runs, a window without a name, one that has no file', none.map(Boolean));
+  const none = [await ask(BIG, 'v-2', { host: 'm1' }), await ask(BIG, 'v-2', {}, new Map([['s', { backend: 'codex', backendSessionId: BIG }]])), await ask(BIG, null), await ask(idOf(99), 'v-2')]; ok(none.every((x) => x === null), 'one of another machine of which no copy is here, one that runs, a window without a name, one that has no file', none.map(Boolean));
   const other = idOf(72); await store(one(other, textOf(talk({ id: other, turns: 30 })))); const slow = await ask(other, 'v-3', {}, new Map(), { waitMs: 0 }), later = await ask(other, 'v-3'); ok(slow === null && later && later.total > 100, 'the first time nobody waits for it: the window is drawn as before, and the next one from the record', { slow: !!slow, later: later && later.total });
   // not one card of the first screen comes whole (pictures between them make the stretch too long, or a drive is slow): the program's file is asked, as before, and nobody waits for it again until the conversation has more
   const pool = require(at('src/adapters/codex.js')).transcriptPool(), call = pool.call, was = console.warn; let asked = 0; pool.call = async (op, q, o) => { if (op !== 'cardWhole') return call.call(pool, op, q, o); asked++; return { no: 'too-much' }; }; console.warn = () => { };
@@ -80,6 +80,28 @@ console.log('③ IT WENT ON');
     ['one that runs is drawn from its record too', `if (s && (s.backend || 'claude') === backend`, `if (false && (s.backend || 'claude') === backend`, async (X) => (await X.view({ backend: 'codex', conv: idOf(73), cwd: CWD, name: '', sid: 'v-7' }, new Map([['s', { backend: 'codex', backendSessionId: idOf(73) }]]), { waitMs: 20000 })) !== null],
     ['what stands over the chat is another program\'s', 'ok.file ? a.facts.chat || null : ', '', async (X) => { const sm = (await before(idOf(73), 'v-8')).sm, v = await X.view({ backend: 'codex', conv: idOf(73), cwd: CWD, name: '', sid: 'v-8' }, new Map(), { waitMs: 20000 }); return v && J(v.chatStatus) !== J(sm.chatStatus()); }],
   ]; const not = []; for (const [what, from, to, wrong] of bad) { const X = copy(from, to, `v${not.length}-${what.length}`); if (!(await wrong(X))) not.push(what); } ok(!not.length, `${bad.length} copies with one line taken out of them are each told from it`, not);
+}
+console.log('④ A PAIRED MACHINE\'S, OF THE COPIES THAT ARE HERE');
+{
+  const C = require(at('src/adapters/codex.js')), STANDS = require(at('src/copy-stands.js')), host = `tb-codex-${process.pid}`, far = path.join(REPO, 'data', 'remote-jsonl', host, 'codex'), LONG = idOf(81), ONLY = idOf(82), index = async () => { C._resetRolloutIndexForTests(); await C.refreshCodexRolloutIndex(); };
+  /** these files, as the fetch lays them: the first by the conversation's id, a later one by its own name; none of them here beside that */
+  const copies = async (files) => { fs.rmSync(far, { recursive: true, force: true }); fs.mkdirSync(far, { recursive: true }); for (const [n, text] of Object.entries(files)) fs.writeFileSync(path.join(far, DF.codexTakenBack(n) ? n : `${DF.codexThreadIdOf(n)}.jsonl`), text); await store({}); };
+  const DF = require(at('src/discovery-facts.js')), its = (conv, h = host) => own.find({ program: 'codex', host: h, conv });
+  try {
+    const no = []; let cards = 0, n = 0; for (const [word, files, ids] of WORLDS.filter((w) => /three times|^its fork|^a long one/.test(w[0]))) for (const [conv] of ids) {
+      await copies(files); const sid = `v-far-${++n}`, { mm } = await before(conv, sid, { host }), a = await ask(conv, sid, { host }); cards += mm.total; if (!a) { no.push([word, 'none', mm.total]); continue; }
+      const all = await svc.page({ ...ref(conv), host }, { offset: 0, limit: 100000, rs: a.mark, sid }), x = screen(a, mm) || off(all.messages, mm.messages) || (a.total !== mm.total && { total: [a.total, mm.total] }) || (a.ownCopy && { ownCopy: a.ownCopy }); if (x) no.push([word, x]);
+    }
+    ok(!no.length && n === 3 && cards > 150, `${n} conversations, ${cards} cards (taken back, a branch, a long one): drawn from the record as from the copies, and none is said to be gone from its program`, no);
+    // the same conversation here: each has its own record, and neither is the other's
+    const R = async (h) => { const a = await ask(LONG, `v-${h || 'here'}`, h ? { host: h } : {}); return a && a.total; }, both = []; await copies(one(LONG, textOf(talk({ id: LONG, turns: 40 })))); both.push(await R(host)); fs.rmSync(far, { recursive: true, force: true }); await store(one(LONG, textOf(talk({ id: LONG, turns: 12 })))); both.push(await R(''), await R(host));
+    const w = { program: 'codex', conv: LONG }, h = await own.holds(w), kinds = [await its(LONG), await its(LONG, '')].map(Boolean); ok(both[0] > both[1] && both[1] > 20 && both[2] === null && kinds.every(Boolean) && h.rec && h.more === false, 'the same conversation in this computer\'s own folder: a record of its own, with what stands there; the other machine\'s is not taken for a file of this one that is gone, and is not shown while no copy of it is here', { both, kinds, more: h.more });
+    await copies(one(ONLY, textOf(talk({ id: ONLY, turns: 9 })))); const seen = await ask(ONLY, 'v-only', { host }); await copies({}); const gone = await own.holds({ program: 'codex', conv: ONLY }); ok(!!seen && gone.rec === null && gone.more === false, 'nobody takes a paired machine\'s conversation for one whose file is gone here', { seen: !!seen, gone });
+    // one of its copies stands still: the line that says so is the copy's, and no record has it
+    await copies(one(LONG, textOf(talk({ id: LONG, turns: 12 })))); const moves = await ask(LONG, 'v-m', { host }); STANDS.note(path.join(far, `${LONG}.jsonl`), { host, backend: 'codex', id: LONG }, { size: 1, at: 1 }); const still = await ask(LONG, 'v-s', { host }), BLIND = copy('return !STANDS.conversation(w.host, w.program, w.conv);', 'return true;', 'it stands, unasked'), red = await BLIND.view({ backend: 'codex', conv: LONG, cwd: CWD, name: '', sid: 'v-r', host }, new Map(), { waitMs: 20000 }); STANDS.note(path.join(far, `${LONG}.jsonl`), { host, backend: 'codex', id: LONG }, null);
+    ok(!!moves && still === null && !!red, 'a copy that stands still: the window is drawn as before, with its line; RED (not asked): from a record that says nothing of it', { moves: !!moves, still: !!still, red: !!red });
+    await own.drop([w]); ok(await its(LONG) === null && await its(LONG, '') === null, 'the conversation is deleted: its record goes, whichever machine it was of', [await its(LONG), await its(LONG, '')]);
+  } finally { fs.rmSync(path.dirname(far), { recursive: true, force: true }); await index(); }
 }
 ok(!lines.length, 'and nothing of it had to be told in the hub\'s log', lines); await own.stop();
 report();

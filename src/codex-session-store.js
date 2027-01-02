@@ -786,17 +786,18 @@ function linesAbove(head) {
   const out = []; let m = head; while (m && out.length < 16) { const up = m.parentThreadId || m.forkedFromId; if (!up || out.includes(String(up))) break; out.push(String(up)); const fp = codexRolloutPlaces(String(up))[0]; if (!fp || fileStorageHung(fp)) break; m = extractCodexThreadMeta(fp); } return out;
 }
 /** THE FILES OF WHICH A CONVERSATION's RECORD IS MADE (row B-333c; src/codex-record.js), as a whole reading of it names them, from the hub's memory and their heads: → { files: [{ fp, name: the file's own id, threadId, untilOrdinal, endOffset? }], the oldest first, gap?: the line that says why it begins after its beginning }
- *  | { no: 'storage' }: one of them is not known yet, or its storage gives no answer · { no: 'no-file' }: there is none, or only a paired machine's copy */
+ *  | { no: 'storage' }: one of them is not known yet, or its storage gives no answer · { no: 'no-file' }: there is none, or only a paired machine's copy. `host`: that machine's, of which those copies are the files, all of them and no other's */
 const RECORD_FILES = new Map();   // conversation → { key, r }: the heads are read once for as long as the index has not moved, for this is asked behind every turn
-async function codexRecordFiles(threadId, forkedFrom = []) {
+async function codexRecordFiles(threadId, forkedFrom = [], { host = '' } = {}) {
+  const COPIES = `${path.sep}remote-jsonl${path.sep}`, its = (fp) => (host ? fp.includes(`${COPIES}${host}${path.sep}`) : !fp.includes(COPIES)), of = host ? `${host} ${threadId}` : threadId;
   const ids = [threadId, ...forkedFrom], places = ids.map((id) => codexRolloutPlaces(id)); if (places.flat().some((f) => fileStorageHung(f))) return { no: 'storage' };   // (from memory, and before any file is touched: this is the hub's own thread)
-  const key = JSON.stringify([rolloutIndexEpoch(), ids, places.map((l) => l[0] || '')]), was = RECORD_FILES.get(threadId); if (was && was.key === key && !was.r.files.some((f) => fileStorageHung(f.fp))) return was.r;
+  const key = JSON.stringify([rolloutIndexEpoch(), ids, places.map((l) => l[0] || '')]), was = RECORD_FILES.get(of); if (was && !host && was.key === key && !was.r.files.some((f) => fileStorageHung(f.fp))) return was.r;
   const partial = {}, chain = await resolveCodexForkAncestryAsync(threadId, forkedFrom, { partial }); if (partial.unknown || partial.headLate) return { no: 'storage' };
-  const { files } = codexHistoryFiles(threadId, chain, partial.present); if (!files || !files.length || files.some((f) => f.fp.includes(`${path.sep}remote-jsonl${path.sep}`))) return { no: 'no-file' };
+  const { files } = codexHistoryFiles(threadId, chain, partial.present); if (!files || !files.length || !files.every((f) => its(f.fp))) return { no: 'no-file' };
   if (files.some((f) => fileStorageHung(f.fp))) return { no: 'storage' };
   const head = extractCodexThreadMeta(files[files.length - 1].fp); if (!head.threadId && head.failed && !NEVER_READ_HERE.has(head.failed.code)) return { no: 'storage' };   // (whose it is cannot be said now)
   const above = head.agentKind === 'subagent' ? linesAbove(head) : [], r = { files: files.map((f) => ({ ...f, name: codexFileIdOf(f.fp) || path.basename(f.fp) })), ...(partial.gap ? { gap: gapRecord(partial.gap) } : {}), ...(above.length ? { helperOf: above } : {}) };   // (helperOf: its file begins with its parent's own lines, and that one's with its own parent's; no line says which)
-  RECORD_FILES.delete(threadId); RECORD_FILES.set(threadId, { key, r }); if (RECORD_FILES.size > 500) RECORD_FILES.delete(RECORD_FILES.keys().next().value); return r;
+  RECORD_FILES.delete(of); RECORD_FILES.set(of, { key, r }); if (RECORD_FILES.size > 500) RECORD_FILES.delete(RECORD_FILES.keys().next().value); return r;
 }
 
 /** B-f3f9: the files a conversation's merged read names — its fork ancestry's rollouts in order, its own last — `files` null when
