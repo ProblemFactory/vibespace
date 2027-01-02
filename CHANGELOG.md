@@ -2,6 +2,45 @@
 
 What changed for you, newest first. Engineers' notes: docs/changelog-engineering.md.
 
+## 2027.1.2 — 2027-01-01
+
+### Added
+- A team's window shows what each member is doing; its name opens a panel to see how it goes, change what it may do, bring it back or archive it.
+- A team's tasks have a page: which wait for you, which nobody has, which are at work; give one out, accept it, hand it back or end it there.
+- Members can stand under labels, each with somebody in charge; a task can go to a label, and the team's chart draws a label as a box.
+- Where you pick a permission mode, you see which one the program itself is set to now, and what was allowed beforehand.
+
+### Changed
+- A member asks its lead first to delete in its own folder or run several commands in one line; program settings, .git and .ssh still come to you.
+- A conversation has the name its program gives it, as in the Codex app or Claude; the list still finds it by the words it began with.
+- In Usage, dollars with “≈” are tokens at API prices, not a bill; a new tile says what was really paid by keys and third-party providers.
+- In the file that Usage exports, the column “estCost” is called “atApiPrices”; a sheet of yours that reads the old name has to follow.
+- Before an Antigravity account is removed, you see how many conversations it has, that they stay readable, and how to go on with one.
+- Before a conversation is deleted for good, you see what goes, and what its program keeps by itself, such as the title.
+- While VibeSpace cannot read your settings, a new Claude Code conversation asks every time, and says why.
+- A conversation with a picked permission mode, forked into a terminal, gets no more leave than it had; where that is not known, it asks every time.
+- A version says which one of its month it is: 2027.1.2 is January, version 2.
+
+### Fixed
+- “New File” with a name that is taken no longer empties that file; it asks you for another name.
+- With one Files window on two devices, one that moved to another machine no longer lets the other delete a file there; a delete names the machine.
+- What you type while the code editor reads its file again is no longer overwritten.
+- A program in a minimized window is no longer shrunk to its smallest size; its name and picture stay.
+- The long summary of a compaction is no longer shown as your own words after a chat is read again; it is a “Context compacted” card.
+- A stopped Antigravity conversation opens with all its history, also what was said in its own terminal, and stays readable without its account.
+- A deleted Antigravity conversation no longer comes back into the list.
+- Codex conversations whose file is gone stay in the list and can still be read.
+- After you stop Antigravity, a step that had just begun no longer shows as running for ever; it says that it was stopped.
+- An Antigravity conversation that no account holds any more says so when you resume it, and no longer starts an empty one under its name.
+- “Ask every time” picked for a conversation holds at Resume and Restart, also from a page that had not heard of the change yet.
+- “Resume what was stopped” says which members are on hold, and about how many dollars it takes where a login is paid by a key.
+- In the sidebar, the numbers of “Manage agents” stand in place from the start, and each thing takes one line also when it is narrow.
+- A turn that you stopped says “Stopped here” in the team's talk, whatever program it ran in.
+- On a phone, a reminder for one item of “For you” opens that item, not only the list.
+- A program that fetches a conversation's replies by webhook gets every one, however long it was away.
+- Enter on “Cancel” in a question now cancels; before, it counted as a yes, for a deletion too.
+- A hover tip no longer stays on the screen after the thing it was for is gone.
+
 ## 2027.1.1 — 2027-01-01
 
 ### Added
