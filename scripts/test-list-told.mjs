@@ -42,7 +42,7 @@ function every(mod, most) {
   STEPS.ends(w); w.look(); ok(w.told === 2 && w.heard === 2, '…and of its end, with the list', { told: w.told, heard: w.heard }); const x = world(LT); STEPS.begins(x); x.all(); STEPS.ends(x); x.look(); ok(x.told === 2 && x.heard === 0, '…of one that came and went between two looks only the list says anything', { told: x.told, heard: x.heard });
 }
 {
-  const src = text('server.js'); ok(/function activeSessionsPayload\(\) \{ require\('\.\/src\/server\/list-told\.js'\)\.toOne\(\);/.test(src) && /sessions: activeSessionsPayload\(\) \}\); require\('\.\/src\/server\/list-told\.js'\)\.toAll\(\);/.test(src), '④: the one place that makes the list says that it was told, and the one that sends it to all says so');
+  const src = text('server.js'); ok(/function activeSessionsPayload\(\) \{\n[^\n]*\n  require\('\.\/src\/server\/list-told\.js'\)\.toOne\(\);/.test(src) && /sessions: activeSessionsPayload\(\) \}\); require\('\.\/src\/server\/list-told\.js'\)\.toAll\(\);/.test(src), '④: the one place that makes the list says that it was told, and the one that sends it to all says so');
   ok(/list-told\.js'\)\.install\(\{ digest: \(\) => `\$\{turnDigest\(activeSessions\)\}\|[^\n]*tell: broadcastActiveSessions, moved: \(\) => \{[^\n]*turnsMoved\(\);[^\n]*moved\(\); \} \}\)/.test(src), '…the looks are the turns, the lines and the terminals, by the one broadcast; the teams\' tasks are asked behind them');
 }
 {
