@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// ONE NAME FOR ONE THING IN CHINESE (主开发 r20173) — scripts/zh-names.mjs, its rules and its exceptions.
+//  ① the rules, one scene a name: what the English sentence names decides, and what means another thing stays
+//  ② over every Chinese sentence of the product (the dictionary, the card page, the sentences inside the code): after the rules no older name is left that no exception explains, and a second run changes nothing
+//  ③ what is written: until the one run that gives the names, the product holds thousands of the older ones and this leg only says so; from that run on not one may come back
+//  ④ the exceptions are alive: each names a sentence the product has, and words that stand in it
+//  ⑤ the red copies: without the rule by the English, without the exceptions, and with one older name written back
+import { checker } from './lib/check.mjs';
+import { zhName, olderIn, places, renamed, rehashed, sentences, RULES } from './zh-names.mjs';
+import { SAY, KEEP } from './zh-names-exceptions.mjs';
+
+const { ok, report } = checker({ whole: true });
+
+console.log('① the rules, a scene a name');
+const SCENES = [
+  ['The agent asks you: {words}', 'agent 请你：{words}', '智能体请你：{words}', 'agent, and the blank beside it goes'],
+  ['{n} unfinished agent(s)', '{n} 个 agent 未完成', '{n} 个智能体未完成', 'agent, counted'],
+  ['By subagent {name}', '子代理 {name}', '子智能体 {name}', 'subagent'],
+  ['Agents use agent-browser here; {agent} waits', 'agent 在这里用 agent-browser；{agent} 在等', '智能体在这里用 agent-browser；{agent} 在等', 'a command and a parameter are no word of the sentence'],
+  ['{machine}’s VibeSpace agent is too old', '{machine} 上的 VibeSpace 代理太旧', '{machine} 上的 VibeSpace 设备服务太旧', 'the program VibeSpace runs on a machine'],
+  ['Update its agent: the agent there is older than its device key', '请更新它的代理', '请更新它的设备服务', 'the same program, told by what the English says of it'],
+  ['The agent goes through a proxy', 'agent 经由代理上网', '智能体经由代理上网', 'a proxy stays 代理'],
+  ['Asking the machine…', '正在问这台机器…', '正在问这台设备…', 'machine'],
+  ['Shortcuts stay with this computer', '快捷键留在这台电脑上', '快捷键留在这台设备上', 'computer'],
+  ['The bot answered', '机器人回答了', '机器人回答了', '机器人 is a bot, no machine'],
+  ['Session ended', '会话已结束', '对话已结束', 'session, as a conversation'],
+  ['This machine has no desktop session', '这台机器没有桌面会话', '这台设备没有桌面会话', 'a desktop session is no conversation'],
+  ['{n} threads could not be read', '{n} 个会话没能读取', '{n} 个会话没能读取', 'a mail thread is no conversation'],
+  ['Artifacts · {n}', '产出 · {n}', '产物 · {n}', 'artifact'],
+  ['The files the conversation made', '这个对话产出的文件', '这个对话产出的文件', '产出 as a verb stays'],
+  ['the hub restarted before its answer', '在它回答之前，中枢重启了', '在它回答之前，Hub 重启了', 'hub, called 中枢'],
+  ['via the hub', '经 hub 中转', '经 Hub 中转', 'hub'],
+  ['Use the account’s', '沿用账户的设置', '沿用账号的设置', 'account'],
+  ['Allow everything, never ask', '全部放行，不问', '全部允许，不问', 'allow'],
+];
+for (const [en, zh, want, what] of SCENES) ok(zhName(en, zh) === want, `${what}: «${zh}» → «${want}»`, zhName(en, zh));
+
+console.log('② over every sentence of the product');
+const P = places(), rows = P.flatMap((p) => p.rows.map((r) => ({ ...r, file: p.file })));
+ok(rows.length > 20000 && P.some((p) => p.file === 'src/lib/i18n-zh.js') && P.some((p) => p.file === 'public/card.html') && P.some((p) => /^src\/server\//.test(p.file)), `read: ${rows.length} Chinese sentences in ${P.length} files — the dictionary, the card page and the code`, P.map((p) => [p.file, p.rows.length]));
+const unsaid = rows.filter((r) => olderIn(r.en, zhName(r.en, r.zh)).length);
+ok(unsaid.length === 0, 'after the rules and the exceptions no sentence holds an older name', unsaid.slice(0, 8).map((r) => [r.file, r.en.slice(0, 90), zhName(r.en, r.zh).slice(0, 120)]));
+const PAGE = P.find((p) => p.file === 'public/card.html'), restless = rows.filter((r) => { const once = zhName(r.en, r.zh); return once !== r.zh && zhName(r.en, once) !== once; });
+ok(restless.length === 0, 'a second run changes not one sentence', restless.map((r) => [r.file, r.en.slice(0, 90)]));
+const card = renamed(PAGE.src, PAGE.rows).out, at = card.indexOf('<script>') + 8, again = sentences(card.slice(at, card.indexOf('</script>', at)), 'page', at);
+ok(again.length === PAGE.rows.length && renamed(card, again).n === 0, 'the card page as the run leaves it still parses, with every sentence in its place, and a second run finds nothing in it', [again.length, PAGE.rows.length]);
+ok(rehashed(PAGE.src) === PAGE.src && (card === PAGE.src || (rehashed(card) !== card && rehashed(rehashed(card)) === rehashed(card))), 'the card page\'s policy names its script by the hash of its text: the page as it stands keeps its line, the page with other words gets the line that lets them run');
+const lost = P.filter((p) => { const once = renamed(p.src, p.rows).out; return (once.match(/\n/g) || []).length !== (p.src.match(/\n/g) || []).length; });
+ok(lost.length === 0, 'every line stays one line: only what stands between the quotes changes', lost.map((p) => p.file));
+
+console.log('③ what is written in this tree');
+const left = (list) => list.filter((r) => olderIn(r.en, r.zh).length), still = left(rows), WRITTEN = still.length < 500;
+ok(!WRITTEN || still.length === 0, WRITTEN ? 'the names are given: not one sentence holds an older name (a new one is written with today\'s name, or `node scripts/zh-names.mjs --write` gives it)' : `the one run has not been made yet: ${still.length} sentences wait for it, and nothing is asked of them`, still.slice(0, 12).map((r) => [r.file, r.en.slice(0, 90), r.zh.slice(0, 90)]));
+
+console.log('④ the exceptions are alive');
+const by = new Map(); for (const r of rows) by.set(r.en, [...(by.get(r.en) || []), r.zh]);
+const gone = [...Object.keys(SAY), ...Object.keys(KEEP)].filter((k) => !by.has(k));
+ok(gone.length === 0, 'each exception names a sentence the product has (one that left takes its line with it)', gone);
+const idle = [...Object.entries(KEEP).flatMap(([k, v]) => v.words.filter((w) => !(by.get(k) || []).some((z) => z.includes(w))).map((w) => [k.slice(0, 80), w])), ...Object.entries(SAY).flatMap(([k, l]) => l.filter(([a, b]) => !(by.get(k) || []).some((z) => z.includes(a) || z.includes(b))).map(([a]) => [k.slice(0, 80), a]))];
+ok(idle.length === 0, 'and words that stand in it', idle);
+ok(Object.values(KEEP).every((v) => v.why && v.words.length) && Object.values(SAY).every((l) => l.every(([a, b]) => a && b && !b.includes(a))), 'every kept word has its reason, and no word given by hand holds the one it replaces');
+
+console.log('⑤ the red copies');
+const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);
+ok(byWords('经由代理上网') !== '经由代理上网' && byWords('这台机器没有桌面会话') === '这台设备没有桌面会话', 'RED: the rules without the English give a proxy the agent\'s name', byWords('经由代理上网'));
+const K0 = Object.keys(KEEP)[0], z0 = by.get(K0)[0];
+ok(olderIn('', z0).length > 0 || olderIn(K0.replace(/\w/g, 'x'), z0).length > 0, 'RED: a kept word without its exception is counted', [K0, z0]);
+const back = renamed('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', sentences('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', 'dictionary'));
+ok(left([{ en: 'Session ended', zh: '会话已结束' }]).length === 1 && back.n === 1 && back.out === 'export default {\n  "Session ended": "对话已结束",   // a note\n};\n', 'RED: one older name written back is found; the run gives it today\'s name and keeps the line\'s note', back);
+
+report();

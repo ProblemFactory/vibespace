@@ -123,7 +123,7 @@ const ja = (await import('../src/lib/i18n-ja.js')).default;
   ok(!wrong.length, 'the tabled names carry the tabled words (faces §5.2 / D10)', wrong.join(' | '));
   const intros = Object.keys(zh).filter((k) => k.startsWith('Opens a graphical program from this machine'));
   const intro = intros[0];
-  ok(intros.length === 1 && gateOf(/agents cannot see it unless you share it/.test(intro)) && gateOf(ja[intro]) && gateOf(/共享/.test(zh[intro])) && gateOf(/agent/.test(zh[intro])) && gateOf(/エージェント/.test(ja[intro])) && verdictOf(/共有/.test(ja[intro])), "the Apps dialog's intro (who operates it) is translated in both, saying agents cannot see it unless you share it (lane E) — the retired wording is gone");
+  ok(intros.length === 1 && gateOf(/agents cannot see it unless you share it/.test(intro)) && gateOf(ja[intro]) && gateOf(/共享/.test(zh[intro])) && gateOf(zh[intro].includes(zhSays('the agent'))) && gateOf(/エージェント/.test(ja[intro])) && verdictOf(/共有/.test(ja[intro])), "the Apps dialog's intro (who operates it) is translated in both, saying agents cannot see it unless you share it (lane E) — the retired wording is gone");
   // retired: absent from both unless a source still says it
   const RETIRED = ['Browser profiles', 'Browser profiles…', 'Browser (live)', 'Browser profile…', 'Live browser view', 'Hand back the browser', 'Show Browser button', 'Browser button',
     'Open this URL in the embedded browser', 'Off — turn it on in Settings → Browser', 'action trace is off (Settings → Browser)', 'The action trace is OFF (Settings → Browser → Action trace).',
