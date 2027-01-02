@@ -126,7 +126,7 @@ const eng = VE.create({ dataDir, kdf: { N: 1024, r: 8, p: 1 }, log: quiet, idleT
 const su = await eng.setup(VAULT_PW);
 const store = require(path.join(REPO, 'src/server/integration-store.js')).create({ dataDir, env: {}, broadcast: () => { }, log: quiet });
 const access = require(path.join(REPO, 'src/server/desktop-access.js')).create({ hosts, install: false, tmpBase: root, integrations: store, log: quiet, probeMs: 3000 });
-const DS = require(path.join(REPO, 'src/server/desktop-stream.js'));
+const DS = require(path.join(REPO, 'src/server/desktop-stream.js')), { probeProto } = require(path.join(REPO, 'src/plugins.js'));
 const mkBridge = (D) => D.create({ auth: { requestAuthed: () => true }, log: quiet, pingMs: 5000, resolveTarget: (id) => access.machineDesktopTarget(id), forwardPicture: (h, p) => access.forwardPicture(h, p) });
 let bridge = mkBridge(DS);
 // ⑧'s copy: the relay with the remembered sign-in never handed over
@@ -462,6 +462,9 @@ console.log('⑬ B-e16b\'s follow: the marks file NOT READ — a remembered sign
     const ph = await page(lang);
     const n13 = mWin.seen.length;
     await ph.ev('window.__open()');
+    const cut0 = mWin.strangers(); await probeProto(mWin.port, { timeoutMs: 3000 });   // (a neighbour looks at every open port meanwhile, as test-port-forward does: no viewer, and no sign-in)
+    for (let i = 0; i < 150 && mWin.strangers() - cut0 < 2; i++) await sleep(20);
+    ok(mWin.strangers() - cut0 === 2, `⑬ ${lang}: a neighbour's look at the port, a TLS hello and an HTTP request, is none of the connections counted below`, mWin.strangers() - cut0);
     ok(gateOf(await asked(ph)) && mWin.seen.slice(n13).length === 1, `⑬ ${lang}: the marks not read ⇒ the remembered sign-in (the right password) is NOT sent by itself — one plain connection, the dialog asks`, mWin.seen.slice(n13));
     const f13 = await dialogFacts(ph);
     ok(gateOf(f13) && f13.unusable === w.said && !f13.refused && !f13.cannot, `⑬ ${lang}: the dialog says so — 「${w.said}」`, f13);

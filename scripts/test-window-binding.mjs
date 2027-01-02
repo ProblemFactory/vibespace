@@ -187,8 +187,11 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
   const booted = await until(() => journal.includes('Ready.'), 40000, 100);
   if (!ok(verdictOf(booted), 'the worktree server booted', journal.slice(-800))) return;
   const j = async (method, p, body) => { const res = await fetch(`http://127.0.0.1:${PORT}${p}`, { method, headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined }); let json = null; try { json = await res.json(); } catch { } return { status: res.status, json }; };
-  const work = (await j('POST', '/api/browser/profiles', { label: 'Work' })).json.profile;
-  const pers = (await j('POST', '/api/browser/profiles', { label: 'Personal' })).json.profile;
+  // «Ready.» is the open port. A new data folder's list of who may use what is set up once the hub has read its channels, and until then a create is refused by name (store_owed: one hosted first try of 2027-01-02 met that moment): asked again until it
+  // is taken, and any other answer is told as it came
+  const made = async (label) => { let r = null; await until(async () => { r = await j('POST', '/api/browser/profiles', { label }); return !(r.json && r.json.code === 'store_owed'); }, 20000); return r; };
+  const madeW = await made('Work'), madeP = await made('Personal'), work = madeW.json && madeW.json.profile, pers = madeP.json && madeP.json.profile;
+  if (!ok(!!work && !!pers, 'the two browser profiles are made', [madeW, madeP].map((r) => `${r.status} ${JSON.stringify(r.json).slice(0, 300)}`))) return;
   fs.writeFileSync(path.join(AB_STATE, 'ports.json'), JSON.stringify({ ['vs-' + work.id]: upA.port, ['vs-' + pers.id]: upB.port }));
   // two live chat sessions through the real ws create (the fake claude's stdout is parsed)
   const wsMain = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);

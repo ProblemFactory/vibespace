@@ -8,7 +8,8 @@
 // 256-bit exponent — never the hub's code) + node's AES. A wrong answer gets
 // SecurityResult 1 + "Authentication failed" and the connection ends. A tiny framebuffer (64×48, one colour) answers every
 // non-incremental update request so a real noVNC reaches "connected". NOT a test-*.mjs (no tier) — like scratch.mjs.
-// Every connection is a row of `seen`: { n, types, type, verdict: none | ok | refused, user, session }.
+// Every connection of a viewer is a row of `seen`: { n, types, type, verdict: none | ok | refused, user, session }; it stands there once it said which RFB it speaks, or left without a word. WHO SPEAKS SOMETHING ELSE IS NO VIEWER and no row: another
+// suite on this computer may look at every open port with a TLS hello and an HTTP request (test-port-forward's Ports scan, a hosted first try of 2027-01-02: they were counted as two sign-ins that were refused). Counted in `strangers`, and cut.
 // B-e16b (lane nl-mounts, 主开发 r7231): `ardPrime` = the ARD prime it offers (default Oakley group 2, 128 bytes; a current Mac's
 // 512 = RFC 3526's 4096-bit group, node's own getDiffieHellman('modp16') — a REAL prime, never typed here); `ardRaw` = bytes it
 // sends INSTEAD of its own key values ({ generator, prime, serverKey } Buffers, or `header` alone: a key length and nothing more)
@@ -43,13 +44,13 @@ export function machineDh(prime) {
 export function fakeVncMachine({ mode = 'vnc', password = '', username = null, name = 'FAKE-DESK', w = 64, h = 48, colour = [40, 150, 70], ardPrime = OAKLEY2, ardRaw = null, ardRawCount = Infinity } = {}) {
   const st = { mode, password, username, refuseBefore: null, ardPrime, ardRaw, ardRawLeft: ardRawCount, holdReply: false, onHeld: null };   // holdReply: the sign-in RECEIVED, its answer held (onHeld(row) at that instant) until releaseHeld()
   const held = new Set();
-  const seen = [];
+  const seen = []; let strangers = 0, met = 0;
   const conns = new Set();
   const server = net.createServer((sock) => {
     const types = TYPES[st.mode];
-    const row = { n: seen.length + 1, types, type: null, verdict: 'none', user: null, session: false };
-    seen.push(row);
-    conns.add(sock); sock.on('close', () => conns.delete(sock)); sock.on('error', () => { });
+    const row = { n: ++met, types, type: null, verdict: 'none', user: null, session: false }; let stands = false;
+    const viewer = () => { if (!stands) { stands = true; seen.push(row); } };
+    conns.add(sock); sock.on('close', () => { conns.delete(sock); if (stage === 'version') viewer(); }); sock.on('error', () => { });
     let buf = Buffer.alloc(0), stage = 'version', challenge = null, dh = null;
     sock.write(st.mode === 'rfb33' ? 'RFB 003.003\n' : 'RFB 003.008\n');
     const refuse = () => { row.verdict = 'refused'; const r = Buffer.from('Authentication failed'); sock.write(Buffer.concat([u32(1), u32(r.length), r])); sock.end(); stage = 'dead'; };
@@ -62,8 +63,9 @@ export function fakeVncMachine({ mode = 'vnc', password = '', username = null, n
       for (;;) {
         if (stage === 'dead') return;
         if (stage === 'version') {
+          if (!'RFB 003.'.startsWith(buf.subarray(0, 8).toString('latin1'))) { strangers++; stage = 'dead'; sock.destroy(); return; }
           if (buf.length < 12) return;
-          buf = buf.subarray(12);
+          viewer(); buf = buf.subarray(12);
           if (st.mode === 'rfb33') { sock.write(u32(2)); row.type = 2; vncChallenge(); continue; } // RFB 3.3: the server picks (a u32 type), then the challenge
           if (st.refuseBefore) { const r = Buffer.from(st.refuseBefore); sock.write(Buffer.concat([Buffer.from([0]), u32(r.length), r])); sock.end(); stage = 'dead'; return; }
           sock.write(Buffer.from([types.length, ...types])); stage = 'type'; continue;
@@ -116,5 +118,5 @@ export function fakeVncMachine({ mode = 'vnc', password = '', username = null, n
       }
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, seen, st, releaseHeld: () => { for (const s of held) { try { s.destroy(); } catch { } } held.clear(); }, close: () => { for (const s of conns) s.destroy(); server.close(); } })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port, seen, st, strangers: () => strangers, releaseHeld: () => { for (const s of held) { try { s.destroy(); } catch { } } held.clear(); }, close: () => { for (const s of conns) s.destroy(); server.close(); } })));
 }
