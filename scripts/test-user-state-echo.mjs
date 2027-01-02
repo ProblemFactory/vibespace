@@ -121,7 +121,7 @@ const wbDomFree = (s) => {
   const reps = [
     // lane ui-language: the workbench imports `tc` beside `tr` (a button's «Done» is tc('select', 'Done'))
     ["import { t as tr, tc } from './i18n.js'; // sidebar cluster convention", "const tr = (s, p) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => (p && p[k] != null ? String(p[k]) : m)), tc = (c, s, p) => tr(s, p);"],
-    ["import { agoText, escHtml, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';", 'const agoText = () => "", escHtml = (x) => String(x), hostStateChip = () => "", showConfirmDialog = async () => true, showToast = () => {}, stripCwdHostLabel = (x) => x, sessionMatchesFilter = () => true;'],
+    ["import { agoText, escHtml, fillDevices, hostStateChip, showConfirmDialog, showToast, stripCwdHostLabel, sessionMatchesFilter } from './utils.js';", 'const agoText = () => "", escHtml = (x) => String(x), fillDevices = () => {}, hostStateChip = () => "", showConfirmDialog = async () => true, showToast = () => {}, stripCwdHostLabel = (x) => x, sessionMatchesFilter = () => true;'],
     ["import { passesAgentKindFilter } from './agent-meta.js';", 'const passesAgentKindFilter = () => true;'],
   ];
   for (const [a, b] of reps) { if (!s.includes(a)) throw new Error('wbDomFree anchor gone: ' + a); s = editAnchor(s, a, b, "the text handed to wbDomFree()"); }
