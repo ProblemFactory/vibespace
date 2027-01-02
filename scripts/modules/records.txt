@@ -74,18 +74,13 @@ src/message-manager.js > src/jump-kill.js
 src/message-manager.js > src/notification-senders.js
 src/message-manager.js > src/permission-outcome.js
 src/message-manager.js > src/reset-credit.js
-src/message-window.js > src/card-search-text.js
 src/message-window.js > src/queue-putback.js
 src/normalizers.js > src/browser-sessions.js
 src/normalizers.js > src/group-card.js
 src/normalizers.js > src/helper-ask.js
 src/normalizers.js > src/notice-ring.js
 src/normalizers.js > src/reset-credit.js
-src/record-form.js > src/card-search-text.js
 src/search-index-worker.js > src/group-card.js
-src/search-model.js > src/card-search-text.js
-src/search-model.js > src/to-user.js
-src/server/card-lines.js > src/card-search-text.js
 src/server/card-lines.js > src/group-card.js
 src/server/card-lines.js > src/server/old-page.js
 src/server/card-lines.js > src/server/short-load.js
@@ -157,8 +152,6 @@ src/session-store.js > src/permission-outcome.js
 src/session-store.js > src/window-conversation.js
 src/sessions-sweep.js > src/sessions-assemble.js
 src/transcript-folds.js > src/group-card.js
-src/transcript-search.js > src/card-search-text.js
-src/transcript-service.js > src/card-search-text.js
 src/transcript-service.js > src/hub-pool.js
 src/workflow-usage-tailer.js > src/disk-turn.js
 src/agy-backfill.js = local 4
@@ -176,11 +169,14 @@ src/server/conversation-record.js = local 1
 src/server/history-floor.js = local 1
 src/server/history-release.js = local 2
 src/server/history-trim.js = local 1
+src/server/idle-copies.js = local 1
 src/server/local-index.js = local 1
 src/server/own-lines-store.js = local 1
+src/server/record-view.js = local 1
 src/server/rewind-files-door.js = local 1
 src/server/rewind-kept-door.js = local 1
-src/server/search-index.js = local 1
+src/server/search-index.js = local 3
+src/server/search-kept.js = local 1
 src/server/short-load.js = local 2
 src/server/terminal-cards.js = local 8 line 1
 src/session-store.js = starts 1
