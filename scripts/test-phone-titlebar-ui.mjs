@@ -264,9 +264,10 @@ else await (async () => {
     const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const r = (el) => { const b = el.getBoundingClientRect(); return { l: Math.round(b.left * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 }; };
     const probe = document.createElement('span'); probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit'; title.appendChild(probe);
-    const text = title.firstChild && title.firstChild.nodeType === 3 ? title.firstChild.nodeValue : title.textContent;
+    const named = title.querySelector('.mnav-title-name'), sign = title.querySelector('.mnav-title-more'), signW = sign ? sign.getBoundingClientRect().width + (parseFloat(getComputedStyle(title).columnGap) || 0) : 0;   // the ▾ that says more windows are open stands behind the name and is never cut
+    const text = named ? named.textContent : title.firstChild && title.firstChild.nodeType === 3 ? title.firstChild.nodeValue : title.textContent;
     probe.textContent = MIN(text); const minW = probe.getBoundingClientRect().width; probe.textContent = text; const fullW = probe.getBoundingClientRect().width; probe.remove();
-    const ts = getComputedStyle(title), box = title.getBoundingClientRect().width - parseFloat(ts.paddingLeft) - parseFloat(ts.paddingRight); // the title's content box, unrounded
+    const ts = getComputedStyle(title), box = title.getBoundingClientRect().width - parseFloat(ts.paddingLeft) - parseFloat(ts.paddingRight) - signW; // the name's own room, unrounded
     const todos = document.getElementById('mobile-nav-todos');
     const badges = todos ? [...todos.querySelectorAll('.ut-count, .mnav-one')].filter(shown).map((b) => ({ c: b.className.replace('ut-count ', ''), seg: b.dataset.seg || null, n: b.textContent, bg: getComputedStyle(b).backgroundColor })) : [];
     const ctl = ${JSON.stringify(NAV)}.map((id) => ({ id, el: document.getElementById(id) })).filter((x) => shown(x.el)).map((x) => ({ id: x.id.replace('mobile-nav-', ''), ...r(x.el) }));

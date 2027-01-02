@@ -288,6 +288,19 @@ console.log('⑧ the phone bar\'s search door comes with its method: the title p
   const noMethod = anchored(MN, SHOWN || '\u0000', '', 'the search door\'s method cut out of mobile-nav.js');
   const ra = paint(noMethod, PAGE_IDS);
   ok(!!ra.threw && /_shownChat/.test(ra.threw), `CONTROL (a): the door's line with its method cut out throws — the leg can go RED («${ra.threw}»)`, ra);
+  // (a2) more windows are open than the one on show: a ▾ behind the name; no number stands there (2027-01-02: «搜索 (4)» was read as «4 found»)
+  const SIGN = (/^function moreWindowsSign\(n\) \{[\s\S]*?\n\}\n/m.exec(MN) || [''])[0];
+  const counted = (src, n, home = false) => {
+    const el = (tag) => ({ tag, kids: [], attrs: {}, classes: new Set(), classList: { toggle(c, on) { if (on) this.of.classes.add(c); else this.of.classes.delete(c); } }, set textContent(v) { this.kids = []; this._t = String(v); }, get textContent() { return this._t || this.kids.map((k) => k.textContent).join(''); }, replaceChildren(...k) { this._t = ''; this.kids = k; }, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } });
+    const made = (tag) => { const e = el(tag); e.classList.of = e; return e; }, title = made('title'), T2 = (s, p) => s.replace('{n}', p ? p.n : '{n}');
+    const P = new Function('t', 'headName', 'windowWords', 'windowKindWords', 'document', 'getComputedStyle', 'UI_ICONS', `${SIGN}\nreturn class P {\n${sliceOf(src, '_paintHead')}\n_paintState() {}\n};`)(T2, (x) => x, (w) => w.title, () => 'Window', { getElementById: () => null, createElement: made }, () => ({ flexDirection: 'row' }), { chevronDown: '<svg/>' });
+    const p = Object.assign(Object.create(P.prototype), { _titleEl: title, _head: { win: { title: '搜索', type: 'search' }, count: n }, app: { viewportClass: () => 'compact', phoneHome: { shown: () => home } } }); p._paintHead();
+    return { says: title.textContent, name: title.kids[0] ? title.kids[0].textContent : title.textContent, sign: title.kids[1] ? { cls: title.kids[1].className, label: title.kids[1].attrs['aria-label'], html: title.kids[1].innerHTML } : null, cls: [...title.classes] };
+  };
+  const one = counted(MN, 1), four = counted(MN, 4), atHome = counted(MN, 4, true), older = counted(anchored(MN, "win ? win.title || 'VibeSpace' : t('No window');", "win ? (win.title || 'VibeSpace') + (count > 1 ? ` (${count})` : '') : t('No window');", 'the number in brackets behind the name'), 4);
+  ok(!!SIGN && one.sign === null && one.name === '搜索' && !one.cls.length && four.name === '搜索' && !!four.sign && four.sign.label === 'Switch window · 4 windows' && four.sign.html === '<svg/>' && !/\d/.test(four.says) && four.cls.join() === 'more-windows' && atHome.sign === null && atHome.says === 'For you',
+    `(a2) four windows are open: the title says «${four.name}» with a ▾ behind it, whose name is «${four.sign && four.sign.label}»; no number is drawn; one window, and For you, have none`, { one, four, atHome });
+  ok(older.name === '搜索 (4)', 'RED (a2): with the number in brackets behind the name the same look reads «搜索 (4)»', older);
   const census = (src) => {
     const made = new Set([...src.matchAll(/^  (?:async |static |get |set )?(_?[A-Za-z0-9_$]+)\s*\(/gm)].map((m) => m[1]).concat([...src.matchAll(/this\.(_[A-Za-z0-9_$]+)\s*=(?!=)/g)].map((m) => m[1])));
     const calls = [...new Set([...src.matchAll(/this\.(_[A-Za-z0-9_$]+)\(/g)].map((m) => m[1]))];

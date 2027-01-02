@@ -81,6 +81,11 @@ const PHONE_SURFACES = '.mobile-sheet, .usage-popup, .global-settings-popover, .
 /** Is `w` minimized? A tab group is minimized as ONE frame — the HOST carries the flag, its guests are hidden with it. */
 const minimizedOf = (wm, w) => !!((w._tabChain && wm.windows.get(w._tabChain.tabs[0])) || w).isMinimized;
 
+/** More windows are open than the one on show: a small ▾ behind the name on a phone's bar. A press is the title's own: it opens their list. How many there are is said to who asks (its name) and by the list itself. */
+function moreWindowsSign(n) {
+  const el = document.createElement('span'), says = `${t('Switch window')} · ${t('{n} windows', { n })}`; el.className = 'mnav-title-more'; el.title = says;
+  el.innerHTML = UI_ICONS.chevronDown; el.setAttribute('role', 'img'); el.setAttribute('aria-label', says); return el;
+}
 
 export class MobileNav {
   constructor(app) {
@@ -290,11 +295,11 @@ export class MobileNav {
       const cs = getComputedStyle(nav), ts = getComputedStyle(title);
       const k = nav.offsetWidth ? nav.getBoundingClientRect().width / nav.offsetWidth : 1; // computed px → drawn px (a zoomed page)
       const roomPx = (nav.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * k;
-      const text = title.textContent;
+      const named = title.querySelector(':scope > .mnav-title-name'), sign = title.querySelector(':scope > .mnav-title-more'), text = (named || title).textContent;   // the name yields and is cut, the sign beside it is whole
       const probe = document.createElement('span');
       probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit';
       title.appendChild(probe);
-      const pad = (parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight)) * k;
+      const pad = (parseFloat(ts.paddingLeft) + parseFloat(ts.paddingRight)) * k + (sign ? w(sign) + (parseFloat(getComputedStyle(title).columnGap) || 0) * k : 0);
       probe.textContent = text; const titlePx = w(probe) + pad;
       probe.textContent = navTitleMinText(text); const titleMinPx = w(probe) + pad;
       probe.remove();
@@ -706,9 +711,10 @@ export class MobileNav {
     const name = win ? (headName(win.title) || windowKindWords(win.type)) : t('No window');
     // the COMPACT class keeps the base's words (the recovery port onto .397: its bar is THE TITLE OWNS THE BAR's — lane
     // phone-titlebar-title folds every chip beside it by measure, so the window's own title + the count stay as they were)
-    this._titleEl.textContent = this.app.phoneHome?.shown?.() ? t('For you')
-      : regular ? name
-      : win ? (win.title || 'VibeSpace') + (count > 1 ? ` (${count})` : '') : t('No window');
+    // (2027-01-02, asked by the search: «搜索 (4)» was read as «4 found» by most of nine who saw it first. The number with the sign of the window list beside it: read so by none, and known by none of three more. A number that has no room for its word goes; what it was there for, that more windows wait behind a press on the name, is a ▾)
+    this._titleEl.textContent = this.app.phoneHome?.shown?.() ? t('For you') : regular ? name : win ? win.title || 'VibeSpace' : t('No window');
+    const many = !home && !regular && !!win && count > 1; this._titleEl.classList.toggle('more-windows', many);
+    if (many) this._titleEl.replaceChildren(Object.assign(document.createElement('span'), { className: 'mnav-title-name', textContent: this._titleEl.textContent }), moreWindowsSign(count));
     if (regular) el.title = !home && full !== name ? full : t('Switch window');
     el.removeAttribute('aria-label');
     const nav = document.getElementById('mobile-nav');

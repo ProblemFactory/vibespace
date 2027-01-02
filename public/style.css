@@ -2920,6 +2920,11 @@ html[data-vc="regular"] #mobile-nav-face.on { display: inline-flex; order: 3; }
   cursor: pointer; padding: 4px 0;
 }
 #mobile-nav-title:active { opacity: 0.6; }
+/* …and a ▾ behind the name while more windows are open than the one on show. The name is cut, the ▾ never */
+#mobile-nav-title.more-windows { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.mnav-title-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mnav-title-more { flex-shrink: 0; color: var(--text-secondary); }
+.mnav-title-more svg { display: block; width: 12px; height: 12px; }
 /* lane phone-titlebar-title r4: every phone sheet's top (the media block's sheets) — the bar at the page's top; mobile-nav.js
    _publishUnder writes the bar's measured bottom + 4 on <html> while the compact bar stands. r5: and its ROOM — every phone
    surface's max-height is calc(calc(100dvh / var(--ui-scale, 1)) - var(--phone-sheet-top) - 12px): its bottom 12 px above the
