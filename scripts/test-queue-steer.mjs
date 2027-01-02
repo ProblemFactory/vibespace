@@ -4083,6 +4083,11 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       fs.writeFileSync(file, src);
       return require(file);
     };
+    // how the several tellings of one conversation are merged stands in src/codex-merge.js, and the store hands it on: a fault is sown there, and what comes of it is read at the store's own door, as the hub reads it
+    const mergeBy = (patches) => {
+      const at = `require(${JSON.stringify(path.join(REPO, 'src', 'codex-merge.js'))})`; loadPatched('src/codex-merge.js', patches);
+      return loadPatched('src/codex-session-store.js', [[at, `require(${JSON.stringify(path.join(patchDir, `ctl-${ctlSeq}-codex-merge.js`))})`]]);
+    };
     const T = Date.parse('2026-09-07T09:00:00.000Z');
     const turn = (id, ms) => ({ timestamp: new Date(T + ms).toISOString(), type: 'turn_context', payload: { turn_id: id } });
     const mine = (extra, text, ms) => ({ timestamp: new Date(T + ms).toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text }], ...extra } });
@@ -4114,7 +4119,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         ["      const codexId = codexRecordIdentity(payload);\n      if (codexId) return `${turnId}:response_item:user#codex:${codexId}`;", ''],
         ['      return `${turnId}:response_item:user#${userRecordIsOurs(payload) ? \'ours\' : \'codex\'}:${userContentKey(payload) || \'\'}`;', ''],
       ];
-      const ctl = loadPatched('src/codex-session-store.js', contentKeyed);
+      const ctl = mergeBy(contentKeyed);
       ok('NEGATIVE CONTROL: with round 1\'s content keying the same records rebuild to ONE bubble', bubbles(ctl.mergeCodexRecords(rollout, live)).length === 1, bubbles(ctl.mergeCodexRecords(rollout, live)));
     }
 
@@ -4127,7 +4132,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
     {
       const rollout = [turn('turn-A', 0), theirs('msg_1', 'X', 1000), theirs('msg_2', 'Y', 1100), theirs('msg_3', 'X', 1200)];
       ok('ROLLOUT ALONE: two distinct submissions of the same text in one turn stay two bubbles, in order', bubbles(mergeCodexRecords(rollout, [])).join('|') === 'X|Y|X', bubbles(mergeCodexRecords(rollout, [])));
-      const ctl = loadPatched('src/codex-session-store.js', [[
+      const ctl = mergeBy([[
         "      const codexId = codexRecordIdentity(payload);\n      if (codexId) return `${turnId}:response_item:user#codex:${codexId}`;",
         '',
       ]]);
@@ -4183,7 +4188,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       const legacyLive = [mine({ webui_peer: { name: 'b', body: 'ship it' } }, 'ship it', 1000), mine({ webui_msg_id: 'm1' }, 'ship it', 1100)];
       ok('LEGACY (id-less records): a claim standing for a content-inferred duplicate is retired, so no message is deleted',
         bubbles(mergeCodexRecords(legacyRollout, legacyLive)).length === 3, bubbles(mergeCodexRecords(legacyRollout, legacyLive)));
-      const ctl4 = loadPatched('src/codex-session-store.js', [[
+      const ctl4 = mergeBy([[
         '      const dup = userTwinKeys(record);\n      if (dup && !dup.ours && !codexRecordIdentity(record.payload || {})) {\n        const at = claimAt(dup.contentKey);\n        if (at >= 0) consume(dup.contentKey, at);\n      }\n',
         '',
       ]]);
@@ -4278,7 +4283,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         bubbles(mergeCodexRecords(roll, [imgOurs('m-i1', 'look at this', IMG, 1000, 'ours')])).length === 2);
       // NEGATIVE CONTROL ② — `detail`: the same records through a store whose
       // block normalisation is patched out.
-      const ctl8 = loadPatched('src/codex-session-store.js', [[
+      const ctl8 = mergeBy([[
         '  if (Array.isArray(bare.content)) bare.content = bare.content.map(normalizeUserContentBlock);\n', '',
       ]]);
       ok('NEGATIVE CONTROL: without normalising the image block, codex\'s own `detail` alone splits the pair',
@@ -4343,7 +4348,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
       // message — the marker is unreachable because it is not on the copy that
       // claims. A write-time declaration cannot work while a second producer
       // writes the same submission first.
-      const ctl9a = loadPatched('src/codex-session-store.js', [[
+      const ctl9a = mergeBy([[
         '    claims: ours,\n', '    claims: ours && payload.webui_no_commit !== true,\n',
       ]]);
       const r3bubbles = (records) => { const mm = new CodexMessageManager('r3-reader'); for (const r of records) mm.processLive(r); return mm.messages.filter((m) => m.role === 'user').map((m) => (m.content || []).map((c) => c.text || '').join('')); };
@@ -4361,7 +4366,7 @@ console.log('— ⑨ steered messages: one bubble each, live and after a reload'
         bubbles(mergeCodexRecords(farRoll, failed)).length === 2, bubbles(mergeCodexRecords(farRoll, failed)));
       ok('NEGATIVE CONTROL (data): the same records WITHOUT the retraction event — the leaked claim eats the turn-Z message',
         bubbles(mergeCodexRecords(farRoll, [failed[0]])).length === 1);
-      const ctl9b = loadPatched('src/codex-session-store.js', [[
+      const ctl9b = mergeBy([[
         '    const retractedId = retractionIdOf(record);\n    if (retractedId) {\n      const key = oursByIdentity.get(retractedId);\n      const at = key ? userClaims.get(key).findIndex((c) => c.id === retractedId) : -1;\n      if (at >= 0) userClaims.get(key).splice(at, 1);\n    }\n', '',
       ]]);
       ok('NEGATIVE CONTROL (code): a store that ignores the retraction event deletes it too',
