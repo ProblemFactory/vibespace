@@ -63,6 +63,9 @@ export async function freshRoads() {
 }
 /** PURE: the third number of a page table's line is the most, the second the one where it begins to spare */
 const pages = (t) => (t ? t.split(/\s+/).map((n) => mb(Number(n) * 4096)).join(' / ') : 'not told'), bytes = (t) => (t ? t.split(/\s+/).map(Number).map(mb).join(' / ') : 'not told');
+/** THE MOST THAT A SEND BUFFER MAY HOLD HERE, in bytes (the last of tcp_wmem's three; 0: not told). A suite that looks at what stands with a sender once the kernels are full sends so much more than it is to see: what it sees is then
+ *  its own amount again, whichever machine it is */
+export const sendMost = () => Number((read('/proc/sys/net/ipv4/tcp_wmem') || '').split(/\s+/)[2]) || 0;
 /** → the line of the system: its limits, what is used of them now, how often it had to spare, and the same of the memory group this process is in */
 export function systemRoom() {
   const own = /^0::(.*)$/m.exec(read('/proc/self/cgroup') || ''), dir = own ? [`/sys/fs/cgroup${own[1] === '/' ? '' : own[1]}`, '/sys/fs/cgroup'].find((d) => fs.existsSync(`${d}/memory.current`)) : null, at = (f) => (dir ? read(`${dir}/${f}`) : null);

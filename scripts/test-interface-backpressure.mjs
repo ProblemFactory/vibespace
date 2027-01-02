@@ -2,7 +2,7 @@
 // THE INTERFACE UNDER A PAGE THAT STOPS (the separation, M1 — lane B; 主开发 r1057 items 1 and 4, on the framing unit).
 // Law 8 on the ORDINARY exchange road, and law 9 for a refused upgrade, through src/interface/ with today's hub joined over a
 // real link (src/server/interface-party.js, the tree's frame code on a unix socket):
-//   ① AN ANSWER TO A PAGE THAT STOPS READING: a 32 MB answer to a page that stops reading — what waits in the interface stays
+//   ① AN ANSWER TO A PAGE THAT STOPS READING: 32 MB, and what the kernels may take, to a page that stops reading — what waits in the interface stays
 //     within one credit window and the streams' own marks, and the page that reads again gets every byte. RED CONTROL: the
 //     answer taken with no back-pressure (each chunk written whatever write() says) holds megabytes here.
 //   ② AN UPLOAD TO AN OWNER THAT STOPPED READING: 16 MB posted to a hub handler that never reads — the page socket is paused and
@@ -31,7 +31,7 @@ import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { kernels, systemRoom, freshRoads, toIt, fromIt, endsOf, endsOfProc, holds } from './lib/kernel-room.mjs';
+import { kernels, systemRoom, sendMost, freshRoads, toIt, fromIt, endsOf, endsOfProc, holds } from './lib/kernel-room.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -86,7 +86,7 @@ const MARKS = 5 * 65536;   // the streams between page and channel (the page's r
 lap('① ');
 console.log('— ① AN ANSWER TO A PAGE THAT STOPS READING: one window waits here, the rest in the hub');
 {
-  const BIG = 32 * 1024 * 1024, CH = Buffer.alloc(65536, 7);
+  const CH = Buffer.alloc(65536, 7), BIG = 32 * 1024 * 1024 + Math.ceil(sendMost() / CH.length) * CH.length;   // 32 MB, and what this machine's kernels may take of them first (scripts/lib/kernel-room.mjs)
   const big = (req, res) => { res.writeHead(200, ['Content-Length', String(BIG)]); let left = BIG; const pump = () => { while (left > 0) { left -= CH.length; if (!res.write(CH)) { res.once('drain', pump); return; } } res.end(); }; pump(); };
   async function stalled(relayMod) {
     const P = await pair(big, { relayMod });
@@ -99,12 +99,12 @@ console.log('— ① AN ANSWER TO A PAGE THAT STOPS READING: one window waits he
     return { held: h.value, maxHeld: h.max, got, took };
   }
   const law = await stalled();
-  ok(law.maxHeld > 0 && law.held <= INITIAL_WINDOW + MARKS, `a 32 MB answer to a page that stops reading: ${law.held} bytes wait in the interface (seen above zero: ${law.maxHeld}) — at most one window (${INITIAL_WINDOW}) in the channel socket and the streams' marks (${MARKS}); the rest waits in the hub`, law);
+  ok(law.maxHeld > 0 && law.held <= INITIAL_WINDOW + MARKS, `a 32 MB answer, and what the kernels here may take, to a page that stops reading: ${law.held} bytes wait in the interface (seen above zero: ${law.maxHeld}) — at most one window (${INITIAL_WINDOW}) in the channel socket and the streams' marks (${MARKS}); the rest waits in the hub`, law);
   ok(law.got >= BIG, `the page reads again: ${law.got} bytes arrive (the answer whole, its head with it)`, law);
   const greedy = mutant('src/interface/relay.js', '      a.pipe(res, { end: false });', "      a.on('data', (b) => res.write(b));");
   const red = await stalled(greedy);
   ok(red.held > 4 * INITIAL_WINDOW, `RED CONTROL — the answer taken with no back-pressure: ${red.held} bytes wait in the interface`, red);
-  for (const l of [law.took, red.took, systemRoom()]) console.log(l);   // what of the 32 MB the kernels took is no one's here: for the log, never judged
+  for (const l of [law.took, red.took, systemRoom()]) console.log(l);   // what of it the kernels took is no one's here: for the log, never judged
 }
 
 lap('② ');
