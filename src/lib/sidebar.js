@@ -1548,7 +1548,7 @@ class Sidebar {
   _viewKey() { return `${this._activeTab}:${this._boardView || ''}:${JSON.stringify(this._mobileDrilldown || null)}`; }
 
   _render() {
-    this._runDrawn(); this._statusOwed = null; this._attnDrawn = this._attnOn?.();   // the words that wait for the next picture (sidebar-status.js) are in what is drawn now, and so is what the groups' attention stands on
+    this._runDrawn?.(); this._statusOwed = null; this._attnDrawn = this._attnOn?.();   // the words that wait for the next picture (sidebar-status.js) are in what is drawn now, and so is what the groups' attention stands on
     this._orders = []; this._flatRows = null; this._rowsDrawn = this._rowsAs = this._allSessions;   // …whose order and whose place on it go by status, and the rows it is drawn from: said anew by each draw, a panel's too (the list that stood there is gone)
     this._saysOn = null;   // row B-1c52: behind a whole draw the terminals that a state filter lets in are judged anew (_saysMoved)
     try { this._renderStoppedQuickTab(); } catch { }   // the pill's N follows every filter as it changes (typing, backend, host) — U1 cure 2
