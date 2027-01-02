@@ -488,8 +488,10 @@ const STARTED_ENV = (() => {
 export const REHOME_PREFIX = path.join(TMP_ROOTS[0], `${FIXTURE_CWD_PREFIX}rehome-`);
 /** This checkout's scripts folder: an accessor's row is a FILE here (主开发 18:25Z item 2). */
 const SCRIPTS_DIR = decodeURIComponent(new URL('.', import.meta.url).pathname).replace(/\/+$/, '');
-/** Where this process's main file RESOLVES — read once, at import. */
-const ME = (() => { try { return fs.realpathSync(process.argv[1]); } catch { return null; } })();
+/** Where this process's main file RESOLVES — read once, at import. null for a text given to node (-e, a pipe): what stands behind it on the
+ *  line is a word for it, never its main file. */
+const BY_TEXT = process._eval !== undefined;
+const ME = (() => { if (BY_TEXT) return null; try { return fs.realpathSync(process.argv[1]); } catch { return null; } })();
 /** THE MAIN FILES THAT RUN ON THE HANDED HOME ON PURPOSE (主开发 01:18Z f): every other main file of this checkout's
  *  scripts folder that loads this module re-homes (and so does a test-* / dbg-* file anywhere). Each row a reason. */
 const BY_HAND_BROWSER = "by hand: it drives the person's OWN browser driver (agent-browser, found on the person's PATH) — on purpose, the measurement's point";
@@ -505,13 +507,28 @@ export const NOT_REHOMED = Object.freeze([
   ...['measure-browser-windows.mjs', 'measure-dialog-hold.mjs', 'measure-held-enable.mjs', 'measure-hidden-window-cpu.mjs', 'measure-input-receipts.mjs', 'measure-navigation-loop.mjs', 'measure-shared-profile-freeze.mjs'].map((file) => Object.freeze({ file, why: BY_HAND_BROWSER })),
 ]);
 const REHOMES = (() => {
-  const base = path.basename(process.argv[1] || '');
+  const base = BY_TEXT ? '' : path.basename(process.argv[1] || '');
   const dirReal = (() => { try { return fs.realpathSync(SCRIPTS_DIR); } catch { return SCRIPTS_DIR; } })();
   const inScripts = !!ME && path.dirname(ME) === dirReal;
   // a row is the FILE that resolves (a link named like the tier runner is not the tier runner — 主开发 02:28Z 8a)
   if (inScripts && NOT_REHOMED.some((r) => { try { return fs.realpathSync(path.join(dirReal, r.file)) === ME; } catch { return false; } })) return false;
   return /^(?:test|dbg)-[A-Za-z0-9._-]+\.mjs$/.test(base) || inScripts;
 })();
+/** A PROGRAM FROM OUTSIDE ON A REAL HOME STOPS (主开发 2027-01-02). Neither re-homed nor a row: a main file that does not stand in this checkout's
+ *  scripts folder (one of scripts/lib run by itself too), a text given to node, a link that leads to such a file. This module never gave it a home of
+ *  its own, and said nothing: a small program of an agent's own loaded it, believed itself on a scratch home and wrote 52 made-up conversations into
+ *  the home of the person at this computer. So it stops at the import, by the same verdict of the home as a suite's (a lane's home, a scratch home a
+ *  suite gave its child: under a temp root, left alone as ever). Loading ci.mjs loads this module. */
+const OUTSIDE = !REHOMES && !NOT_REHOMED.some((r) => { try { return ME !== null && fs.realpathSync(path.join(SCRIPTS_DIR, r.file)) === ME; } catch { return false; } });
+const HOME_NAMES = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME'];   // what leads a program back into the home it was taken from
+function stopOutside() {
+  const resolve = makeResolver();
+  if (!HV.suiteRehome({ home: HANDED.HOME, tmpRoots: TMP_ROOTS, varRoots: [os.tmpdir()], notTemp: SEAM ? [SEAM] : [], resolve }).rehome) return;
+  const keys = HV.homeKeys([HANDED.HOME], resolve), back = HOME_NAMES.filter((n) => process.env[n] && HV.judgePath(process.env[n], keys, { resolve }));
+  process.stderr.write(`[scratch] ${BY_TEXT ? 'a text given to node' : path.basename(process.argv[1] || 'node')}: STOPPED. It is not a program of this checkout's scripts folder, and its home is the real one: this module gives it no home of its own, so what it runs could write there. `
+    + `Give it one first, then start it again: mkdir -p /var/tmp/my-home && ${back.length ? `env ${back.map((n) => `-u ${n}`).join(' ')} ` : ''}HOME=/var/tmp/my-home node … (or name it test-*.mjs or dbg-*.mjs: those get one here)\n`);
+  process.exit(1);
+}
 // THE FILE-SYSTEM SIDE of the re-home — the resolver (src/home-verdict.js walk over lstat and readlink) and the linker — is
 // src/home-links.js, shared with the hub's boot re-home (src/server/throwaway-root.js, B-ba47 shape H): one copy, both callers
 const HL = require('../src/home-links.js');
@@ -707,7 +724,7 @@ function makeOwnNode(src, nodeInstall, { root = SEAM ? `${SEAM}.node-cache` : '/
 }
 /** null when this process was left alone; else { home, why, dropped, notCarried, linked, node, initPaths, seam }. */
 export const REHOMED = (() => {
-  if (!REHOMES) return null;
+  if (!REHOMES) { if (OUTSIDE) stopOutside(); return null; }
   const resolve = makeResolver();
   const v = HV.suiteRehome({ home: HANDED.HOME, tmpRoots: TMP_ROOTS, varRoots: [os.tmpdir()], notTemp: SEAM ? [SEAM] : [], resolve });
   if (!v.rehome) return null;
