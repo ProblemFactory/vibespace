@@ -38,7 +38,6 @@ const { storeReader, snapshotsOf } = require('./agy-store-fs');
 const { TOOL: ASK_TOOL } = require('./harnesses/antigravity-hook');   // PURE: the name of its question tool
 const { agySlashCommand } = require('./harnesses/antigravity-slash');   // PURE: a line the wrapper refuses never reaches agy
 const { AcpSessionMessages, parseAcpBufferRecords } = require('./acp-message-manager');
-const { numberOf } = require('./said-journal');
 const SP = require('./sent-provenance');   // PURE: what VibeSpace itself sent
 let _pool = null; // the hub's «agy-cards» worker: ONE, serial (a lane's two clocks); no worker ⇒ no read at all — never the loop's
 const CARDS_RUN_MS = 60000;    // a call's RUN, counted from its send — past it the worker is wedged (it respawns; the call is asked again later)
@@ -802,7 +801,7 @@ class AgySessionMessages extends AcpSessionMessages {
    *  so what a team's lead had sent stood there as the person's, and a skipped tool, a question, a notice, a Stop were gone. None of ours: agy's list, as ever */
   async _oursFirst(join) {
     const h = historyOf(this._session), steps = h ? h.steps : []; if (this._all || !(await this._ownLines(!steps.length)) || !steps.length) return; h.at = Date.now();
-    const conv = convIdOf(this._session), ours = this._all, r = await join(ours, { conv, over: true, bare: new Set(ours.some((x) => !numberOf(x)) ? [null] : []), sent: SP.rowsFor(conv), steps: async (give) => { for (let i = 0; i < steps.length; i++) { give({ ...steps[i] }); if ((i & 1023) === 1023) await yieldTurn(); } } }); if (this._all !== ours) return;
+    const conv = convIdOf(this._session), ours = this._all, r = await join(ours, { conv, over: true, bare: new Set(ours.some((x) => !x.n) ? [null] : []), sent: SP.rowsFor(conv), steps: async (give) => { for (let i = 0; i < steps.length; i++) { give({ ...steps[i] }); if ((i & 1023) === 1023) await yieldTurn(); } } }); if (this._all !== ours) return;
     await yieldTurn(); this._all = r.records; if (h.capped && !(r.records.some((x) => x && x.kind === 'session' && x.how === 'new'))) this.fromStart = false;
     askUnseen(this._session, this._all); await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
   }
