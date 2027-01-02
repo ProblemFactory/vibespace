@@ -515,6 +515,7 @@ export function installSidebarWorkbench(Sidebar) {
         stale: s.stale || undefined,
         staleAt: s.staleAt || undefined,
         staleWhy: s.staleWhy || undefined,   // B-5278 (r908 (4)): why it is old — the walk ran out of time, not the machine away
+        ownCopy: s.ownCopy === true || undefined,   // row B-333c: its machine names it no more, and a copy is here (src/far-kept.js): a press reads it, and there is no Resume and no Fork
         startedAt: s.mtime,
       };
     },

@@ -6,8 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
-import { REPO, COPIES, HOSTS, CWD, copyOf, newId, turns, claude, machine, server, drawn, run, start, farClaude, farCodex, put } from './lib/copy-stands-world.mjs';
+import { CHECKOUT, REPO, read, COPIES, HOSTS, CWD, copyOf, newId, turns, claude, machine, server, drawn, run, start, farClaude, farCodex, put } from './lib/copy-stands-world.mjs';
 const { ok, report } = checker(), require = createRequire(import.meta.url), hub = start(), PACK_JS = 'src/copy-pack.js', PACK = require(path.join(REPO, PACK_JS)), D = require(path.join(REPO, 'src/server/deleted-list.js'));
 const DAY = 86400000, ago = (days) => new Date(Date.now() - days * DAY), J = JSON.stringify, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const back = (m) => { m.away = false; m.hm._hostDownUntil?.clear(); }, goes = (m) => { m.away = true; m.hm._hostDownUntil?.clear(); };
@@ -122,6 +124,21 @@ console.log('— ⑤ its machine names it no more: its row stays in the list whi
   ok(g.w === `${run(1, 2)} gone` && g.old && g.later.shown === TWO, 'the window is drawn from the copy, and says that it was not found there, and from when it is', { w: g.w, old: g.old });
   ok(g.shut.shown === '' && g.dropped.shown === 'a, to be read', 'a folder that gives no answer shows none of them and lets none go; one that a person deletes goes from the list', { shut: g.shut, dropped: g.dropped });
   ok(g.back.shown === 'a' && g.back.there === 'a', 'its file stands there again: the row is that machine\'s', g.back);
+  // …AND A PRESS ON IT READS: its card, by each thing a press may be set to do, and Enter in the palette
+  {
+    if (!fs.existsSync(path.join(CHECKOUT, 'src/lib/build-version.js'))) fs.writeFileSync(path.join(REPO, 'src/lib/build-version.js'), "export const BUILD_VERSION = 'stand-in';\n");
+    const PACER = 'src/lib/resume-pacer.js', LINE = "  if (s.ownCopy === true) return app.viewSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined });\n", FIELD = '        ownCopy: s.ownCopy === true || undefined,', redFile = path.join(REPO, 'src/lib/resume-pacer-red.js'); fs.writeFileSync(redFile, anchored(read(PACER), LINE, '', 'Enter resumes it'));
+    const RP = await import(pathToFileURL(path.join(REPO, PACER)).href), RED = await import(pathToFileURL(redFile).href), AM = await import(pathToFileURL(path.join(REPO, 'src/lib/agent-meta.js')).href);
+    const piece = (file, head, end, how = (x) => x) => { const src = how(read(file)), i = src.indexOf(head), j = src.indexOf(end, i); if (i < 0 || j < 0) throw new Error(`${file}: not in the source: ${head}`); return src.slice(i, j + end.length); };
+    const there = new Function(`${piece('src/lib/window-standing-view.js', 'export const statusThere = ', ');\n').replace('export ', '')} return statusThere;`)(), cardBy = (how) => new Function('statusThere', `return ({${piece('src/lib/sidebar-workbench.js', '    _remoteToCardSession(s) {', '\n    },\n', how)}})._remoteToCardSession;`)(there);
+    const optsOf = new Function('wayBackOf', `${piece('src/lib/session-card.js', 'function agentOptsOf(s) {', '\n}\n')} return agentOptsOf;`)(RP.wayBackOf), PRESS = piece('src/lib/session-card.js', "  const clickBehavior = settings?.get('sessionCard.clickBehavior')", '\n    }\n  }\n').replace('const clickBehavior', 'const card = { style: {} }, clickBehavior');
+    const make = new Function('windowOf', 'windowRowOf', 'enterRow', 'app', 's', 'agentOpts', 'settings', 'customName', 'ownName', 'expandedCardId', 'onExpandToggle', 'tr', `${PRESS}\nreturn card;`), did = (act) => { const out = [], note = (what) => (id, cwd, name, o) => { out.push(`${what} ${id === g.gone.row.sessionId ? 'it' : id} on ${o.hostId === g.gone.row.host ? 'its machine' : o.hostId}`); }; act({ viewSession: note('reads'), resumeSession: note('resumes'), sidebar: { _allSessions: [] } }); return out.join(); };
+    const press = (card) => ['focus', 'flash', 'goto'].map((does) => did((app) => make(RP.windowOf, RP.windowRowOf, RP.enterRow, app, card, optsOf(card), { get: () => does }, '', 'a name', null, () => { }, (x) => x).onclick({ target: { closest: () => null } }))), row = g.gone.row, card = cardBy().call({}, row), plain = cardBy((x) => anchored(x, FIELD, '', 'the mark lost on its way')).call({}, row), lists = { ...row, backendSessionId: row.sessionId, status: there(row) };
+    const READS = 'reads it on its machine', RESUMES = 'resumes it on its machine', got = { card: press(card), red: press(plain), enter: did((app) => RP.enterRow(app, lists, 'a name')), redEnter: did((app) => RED.enterRow(app, lists, 'a name')), fork: [AM.forkCannotBeMade(card, null), AM.forkCannotBeMade(plain, null)], own: did((app) => RP.enterRow(app, { ...lists, ownCopy: undefined }, 'a name')) };
+    ok(card.status === 'stopped' && got.card.every((x) => x === READS) && got.fork[0] === true, 'a press on its card reads it, whatever a press is set to do, and it has no Fork', got);
+    ok(got.red.every((x) => x === RESUMES) && got.fork[1] === false, `RED (the mark lost on its way to the card): a press starts its program there, which does not find it: ${got.red[0]}`, got);
+    ok(got.enter === READS && got.own === RESUMES && got.redEnter === RESUMES, `Enter in the palette reads it, and goes on with any other that is stopped there; RED (not asked): ${got.redEnter}`, got);
+  }
   const red = await scene(copyOf(HOSTS, '...(kept.length ? { kept } : {})', '', 'not held').HostManager); ok(red.gone.shown === '' && red.w.endsWith('gone'), 'RED (not held): the card goes with the file there, and the full search alone finds it', red.gone);
   const claims = await scene(copyOf(HOSTS, 'said.replaced || said.gone)) seenNow(', 'said.replaced)) seenNow(', 'looked at now').HostManager); ok(!claims.old, 'RED (a look that found no file taken for one that read it): the copy is called one of today', claims.w);
   const rows = Array.from({ length: 1200 }, (_, i) => ({ sessionId: `c${i}`, mtime: i, pid: 7, stale: true, status: 'remote-running' })), h = KEPT.held({ sessions: [...rows, { sessionId: 'h', agentKind: 'subagent' }] }, [], { clears: () => true }); ok(h.length === KEPT.MOST && h[0].sessionId === 'c1199' && !('pid' in h[0]) && !('stale' in h[0]) && h[0].status === 'remote-stopped' && !h.some((r) => r.sessionId === 'h'), 'the newest thousand, each as one that does not run; a helper\'s is none of them', h[0]);

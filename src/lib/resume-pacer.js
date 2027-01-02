@@ -48,7 +48,7 @@ export function openedAs(s) {
 
 /** ENTER ON A ROW OF THE Ctrl+K PALETTE, by what the row is (主开发 r16717). A RUNNING PROGRAM IS NEVER STARTED BESIDE: that start's writer sweep would end
  *  it. A session of this hub or a tmux pane is opened; a program that its paired machine still holds is gone back to; one that runs elsewhere, or
- *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed */
+ *  whose machine did not tell (an older agent), is said and nothing starts; only a stopped one is resumed, and one of which a copy alone is left is read */
 export function enterRow(app, s, name = '') {
   const label = String(name || s.sessionId || '').slice(0, 60), opts = { backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.sessionId }, heldSid = wayBackOf(s), chatSid = wayBackOf(s, 'chatSid');
   const w = windowRowOf(app, s);
@@ -59,6 +59,8 @@ export function enterRow(app, s, name = '') {
       : t('«{name}» was not resumed: it is running in another terminal', { name: label }), { type: 'info', duration: 8000 });
     return null;
   }
+  // row B-333c: of one whose file is gone there is a copy to read and nothing to go on with. Here, and not in resumeSession: a device may have the file after all, and that window's own press to go on there comes by resumeSession too
+  if (s.ownCopy === true) return app.viewSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined });
   // hostId is REQUIRED for remote sessions or resume runs locally against a
   // non-existent id (remote sessions reach the palette via _wbRemoteHosts now)
   return app.resumeSession(s.sessionId, s.cwd, name, { ...opts, hostId: s.host || undefined, keeperSid: s.keeperSid || undefined, heldSid: heldSid || undefined, chatSid: chatSid || undefined });
