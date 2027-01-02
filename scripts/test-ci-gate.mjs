@@ -376,7 +376,7 @@ console.log('\n§2 tier hygiene');
   }
   const measured = fast.map((s) => fastRuleFindings(s, '').measuredMs || 0);
   const budget = measured.reduce((a, b) => a + b, 0);
-  ok(FAST_SUM_CAP_MS === 5879738, `the fast tier's sum cap is 5879.738 s (2027.1.3 on its release before it: 5819238 +60500 ms (15 rows new, 1 restated, 0 gone, 0 to the slow tier) over 1842 quick rows; how it grew before: git log of this line) — moving it is a deliberate edit here`);
+  ok(FAST_SUM_CAP_MS === 5881738, `the fast tier's sum cap is 5881.738 s (2027.1.3 on its release before it: 5819238 +62500 ms (17 rows new, 1 restated, 0 gone, 0 to the slow tier) over 1844 quick rows; how it grew before: git log of this line) — moving it is a deliberate edit here`);
   // the sum's line («stays under the cap») is judged — or, in a lane's gate, SAID — beside the coverage line below (r7810)
   // A ROW NEVER STATES UNDER A TENTH OF ITS READING (lane bl-release, 主开发 r1154, 2026-11-21). test-harness-spawn stated 184 ms
   // and read ~5.8 s on the test machine at every tip of the day: under the 10 s rule, so the false-row reader (≥ 10 s at ≥ ×1.5 —
