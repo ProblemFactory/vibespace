@@ -151,9 +151,9 @@ function joined(its, t) {
 function laid(held, next, { page = false, before = null, whole = true, since = Infinity, list = true } = {}) {
   const ids = new Set(next.map((t) => t.id)), lo = Math.min(Infinity, ...next.map((t) => t.at)), low = Math.min(Infinity, ...next.filter((t) => !t.apart && Number.isInteger(t.idx)).map((t) => t.idx)), lists = new Set(next.map((t) => t.from)), late = page ? held.filter((t) => t.heard > since) : []; let moved = false;
   const stays = (t) => { if (late.includes(t) || ids.has(t.id)) return false; if (page) return !whole || (t.apart && !list) || t.at < lo || t.at >= (before || Infinity); if (t.apart && list) return false; const gone = !t.apart && !t.report && !inFile(t) && t.idx >= low && lists.has(t.from); if (gone) moved = true; return !gone; };   // (`gone`: the newest turns of its list were told, and it is none of them any more)
-  /** some turns without the lines that `by` has → [they, `by` with those that only a file's turn has] */
-  const without = (turns, by) => {
-    const its = taken(by, turns), now = new Map(by.map((t) => [t, t])), met = new Set(), out = []; if (!its.size) return [turns, by];
+  /** some turns without the lines that `by` has → [they, `by` with those that only a file's turn has]. `all`: compared with every turn that was told, also with those that go for another reason: where the one that a new line is the same as is not there, that line took the same words of a little earlier («go on», and «go on» once more) */
+  const without = (turns, by, all) => {
+    const its = taken(by, all), now = new Map(by.map((t) => [t, t])), met = new Set(), out = []; if (!its.size) return [turns, by];
     for (const t of turns) {
       const typed = t.typed.filter((x) => !its.has(x)), lost = its.has(t.said), one = linesIn(t).map(([, x]) => its.get(x)).find(Boolean); if (!one) { out.push(t); continue; }
       const both = now.get(one) === one ? joined(t, one) : one; if (both !== one) { now.set(one, both); continue; }
@@ -161,15 +161,15 @@ function laid(held, next, { page = false, before = null, whole = true, since = I
     }
     return [out, by.map((t) => now.get(t))];
   };
-  const [stand, last] = without(next.filter((t) => !late.some((x) => x.id === t.id)), late), [rest, now] = without(held.filter(stays), [...last, ...stand]); return { turns: [...rest, ...now].sort((a, b) => a.at - b.at), moved };
+  const [stand, last] = without(next.filter((t) => !late.some((x) => x.id === t.id)), late, next), [rest, now] = without(held.filter(stays), [...last, ...stand], held); return { turns: [...rest, ...now].sort((a, b) => a.at - b.at), moved };
 }
 /** whose names a turn and its cards bear: its file's, or one list's · and its lines → [the turn, the line, is it the person's?, those names]: what they typed, what it said last, and on the way */
 const names = (t) => (inFile(t) ? '' : t.from || '-'), SAID_MS = 10e3;
 const linesIn = (t) => { const n = names(t); return t.report ? [] : [...t.typed.map((x) => [t, x, true, n]), ...[t.said, ...(t.mid || [])].filter(Boolean).map((x) => [t, x, false, n])]; };
-/** WHICH LINES OF `turns` ARE `by`'S AS WELL → the line → whose it is. By its card; or, where the two bear other names, by the same words at the same time, the nearest first and each of them once: the same words may be said again a little later */
+/** WHICH LINES OF `turns` ARE `by`'S AS WELL → the line → whose it is. By its card (a program may name its cards by their number: in another list the same name is the same card only at the same time); or, where the two bear other names, by the same words at the same time, the nearest first and each of them once: the same words may be said again a little later */
 function taken(by, turns) {
   const its = by.flatMap(linesIn), out = new Map(), used = new Set(), near = [];
-  for (const [t, x, mine, whose] of turns.flatMap(linesIn)) for (const [u, y, typed, other] of its) { if (mine !== typed) continue; if (x.card && x.card === y.card) { out.set(x, u); if (sameWords(x, y)) used.add(y); continue; } const far = whose !== other && sameWords(x, y) ? Math.abs(x.at - y.at) : Infinity; if (far < (mine || !(t.mine || u.mine) ? TWIN_MS : SAID_MS)) near.push([far, x, y, u]); }
+  for (const [t, x, mine, whose] of turns.flatMap(linesIn)) for (const [u, y, typed, other] of its) { if (mine !== typed) continue; if (x.card && x.card === y.card && (whose === other || Math.abs(x.at - y.at) < TWIN_MS)) { out.set(x, u); if (sameWords(x, y)) used.add(y); continue; } const far = whose !== other && sameWords(x, y) ? Math.abs(x.at - y.at) : Infinity; if (far < (mine || !(t.mine || u.mine) ? TWIN_MS : SAID_MS)) near.push([far, x, y, u]); }
   for (const [, x, y, u] of near.sort((a, b) => a[0] - b[0])) if (!out.has(x) && !used.has(y)) { out.set(x, u); used.add(y); } return out;
 }
 /** THE TURN IS OVER, by the hub's word */

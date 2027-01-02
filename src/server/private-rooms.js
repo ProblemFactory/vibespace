@@ -27,6 +27,7 @@ const { capsOf } = require('../backend-caps.js');
 const BEGINS = require('./prompt-begins.js');
 
 const LOOKED_MAX = 3;          // rows of the map read for each turn that is asked for: some of them are commands, which are no talk
+const MARKS_MAX = 1000;        // …and as many as this in all, those among them that somebody else began, which are looked at for what was marked for the person
 const AT_ONCE = 6;             // …so many of them at a time: over a link one after the other is a wait a person sees
 const PIECE = 400;             // cards of a list asked for at a time
 const FOLD_PIECE = 4000;       // cards folded at a time for what stands above a chat's running fold: some ms, and the loop has its turn between two of them
@@ -108,7 +109,7 @@ function create({ aloneAt, readGroup, roomsFor = null, roomPage = null, transcri
   }
   /** the turns `found`, read some at a time by `one`, till there are enough of them → { turns, floor: the oldest that was looked at, where there are more } */
   async function walk(found, q, one) {
-    const turns = []; let i = 0; while (i < found.length && turns.length < q.limit && i < q.limit * LOOKED_MAX) for (const t of await Promise.all(found.slice(i, i + AT_ONCE).map(one))) if (turns.length < q.limit) { i++; if (t) turns.push(t); }
+    const turns = [], ofOthers = (t) => q.marks === true && t.mine === false; let i = 0, n = 0; while (i < found.length && turns.length < q.limit && n < q.limit * LOOKED_MAX && i < MARKS_MAX) for (const t of await Promise.all(found.slice(i, i + AT_ONCE).map(one))) if (turns.length < q.limit) { if (!ofOthers(found[i])) n++; i++; if (t) turns.push(t); }   // (a turn that somebody else began is looked at for its mark alone: a lead has dozens of them between two words of the person's, and a page that counted them held six lines of fifty)
     return { turns, floor: i < found.length ? found[i - 1].at : -Infinity };
   }
   async function ofFile(ref, q) {
