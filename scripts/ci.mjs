@@ -3117,6 +3117,7 @@ export const WALKS = Object.freeze({
   'test-session-record-kept': ['data/bin/', 'src/'],
   'test-session-records-index': ['src/'],
   'test-setting-links': ['src/'],
+  'test-sign-in-asks': ['src/'],
   'test-sock-path': ['data/bin/', 'src/'],
   'test-spend-paths': ['data/bin/', 'src/'],
   'test-spend-paths-real': ['data/bin/', 'src/'],

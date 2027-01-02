@@ -1060,7 +1060,7 @@ export function installSidebarRail(Sidebar) {
       const toggle = btn(st.published ? PORT_ICONS.globeOff : PORT_ICONS.globe,
         st.published ? tr('Unmap — this instance goes back to its configured address')
           : !st.frpConfigured ? FRP_MSG
-            : !st.authEnabled ? tr('Turn on a password or SSO first — mapping would expose this instance with no login')
+            : !st.authEnabled ? tr('Set a password or single sign-on first. VibeSpace is not published without one.')
               : tr('Map this whole VibeSpace to a public URL'),
         async () => {
           if (st.published) {
@@ -1071,7 +1071,7 @@ export function installSidebarRail(Sidebar) {
             return;
           }
           if (!st.frpConfigured) { showToast(FRP_MSG, { type: 'error' }); if (st.frpVaultLocked) window.dispatchEvent(new CustomEvent('vs-vault-door')); return; }
-          if (!st.authEnabled) { showToast(tr('Turn on a password or SSO first — mapping would expose this instance with no login'), { type: 'error' }); return; }
+          if (!st.authEnabled) { showToast(tr('Set a password or single sign-on first. VibeSpace is not published without one.'), { type: 'error' }); return; }
           const sub = await showInputDialog({
             title: tr('Map this VibeSpace to a public URL'),
             label: st.subDomainHost ? tr('Subdomain (blank = keep/assign one) — <name>.{host}', { host: st.subDomainHost }) : tr('Subdomain (blank = keep/assign one)'),
