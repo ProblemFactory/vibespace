@@ -298,7 +298,8 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   };
   N.setGroupCardPersist((s) => { cardsDirty.add(s); if (!cardsQueued) { cardsQueued = true; queueMicrotask(flushGroupCards); } });
   // `authEnabled` (r2): with auth OFF the owner's group routes are reachable by any
-  // local caller, so they are PACED like an agent's (src/routes/channels.js ownerPacer)
+  // local caller, so they are PACED like an agent's (src/routes/channels.js ownerPacer). An access code is not enough to lift
+  // the pace: every program on this computer can read it (src/first-open.js), an agent's too
   // THE WITNESS (§26, B-099e): every agent read / search / reply / compose of a conversation, recorded by the agent
   // routes on the SESSION (`sessions` = the live map, `sessionMeta` = its meta store — the ring survives a restart),
   // broadcast as `channel-touch`, read back by the chat view and the conversation window (cookie routes)

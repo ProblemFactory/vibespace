@@ -226,7 +226,7 @@ const atExit = async (AM) => {
   // THE CONFIG IMPORT: what comes behind the accounts goes on in their landing's own step, the hub's own password last of all
   const PF = 'src/routes/persistence.js', PER = require(path.join(REPO, PF)), PTEXT = fs.readFileSync(path.join(REPO, PF), 'utf8'), WITH = ['accounts', 'vsPassword'], PASS = 'walk-pass-0001';
   const from = life(); hush(() => from.am.add({ name: 'Work key', key: KEY('r') })); let store = from.am, set = 0, handle = null;
-  const auth = { enabled: true, exportPasswordRecord: () => ({ salt: 's', hash: 'h' }), importPasswordRecord: () => { set++; }, issueToken: () => 'x' };
+  const auth = { enabled: true, exportPasswordRecord: () => ({ salt: 's', hash: 'h' }), importPasswordRecord: () => { set++; }, issueToken: () => 'x', nameFor: () => 'vs_token', loginLine: (t, q, age, name) => `${name}=${t}` };
   let n = 0; const hub = (mod, tasks = null) => { const dataDir = path.join(ROOT, 'cfg-' + (++n)); fs.mkdirSync(dataDir, { recursive: true });
     hush(() => mod.setup({ dataDir, wss: { clients: new Set() }, WS_OPEN: 1, getSyncStore: () => null, activeSessions: new Map(), auth, getHosts: () => null, getMounts: () => [], getTasks: () => tasks, getAccounts: () => store, getUsageHistory: () => null, onSettingsWrite: () => { } }));
     return (p, body) => { const out = { status: 200, body: null }, end = (o) => { out.body = o === undefined ? {} : o; }, res = { status(c) { out.status = c; return this; }, set() { return this; }, setHeader() { }, get() { }, json: end, send: end, end }; const h = mod.router.stack.filter((l) => l.route && l.route.path === p && l.route.methods.post).pop().route.stack[0].handle;   // (one router a module: this setup's own doors are its last)

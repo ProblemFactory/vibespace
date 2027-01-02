@@ -207,7 +207,7 @@ function main({ pipe = null, env = process.env, exit = (c) => process.exit(c), l
     await new Promise((res, rej) => { linkServer.once('error', rej); linkServer.listen(line.link, () => { linkServer.removeListener('error', rej); res(); }); });
     linkServer.on('error', (e) => { try { log.error?.(`[interface] the link socket: ${(e && e.code) || 'error'}`); } catch { } });
     const at = listenAt(env), addr = await iface.listen(at.port, at.host);
-    try { log.log?.(`[interface] listening on ${addr.address}:${addr.port}; parties join at ${line.link}; the sign-in table ${line.signin.file} (${t.held ? 'HELD' : t.enabled ? 'sign-in on' : 'sign-in off'})`); } catch { }
+    try { log.log?.(`[interface] listening on ${addr.address}:${addr.port}; parties join at ${line.link}; the sign-in table ${line.signin.file} (${t.held ? 'HELD' : t.enabled ? 'sign-in on' : t.asksCode ? 'an access code asked' : 'sign-in off'})`); } catch { }
     readyResolve({ port: addr.port, link: line.link });
   }
   function onLine(text) {

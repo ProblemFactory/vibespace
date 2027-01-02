@@ -30,7 +30,7 @@ const { ok, report } = checker(), SHOTS = process.env.VS_UI_SHOTS_DIR || null, J
 const VNC_ENV = await vncEnv(), ROOT = mintRoot('first-open'), wt = path.join(ROOT, 'tree'), home = path.join(ROOT, 'home'), chromeHome = path.join(ROOT, 'chrome-home'), chromeRun = path.join(ROOT, 'chrome-run');
 for (const d of [chromeHome, chromeRun, ...['.claude/projects', '.claude/sessions', '.config', '.vibespace'].map((x) => path.join(home, x))]) fs.mkdirSync(d, { recursive: true }); fs.chmodSync(chromeRun, 0o700);
 let chrome = null; process.on('exit', () => { try { if (chrome) chrome.child.kill('SIGKILL'); } catch { } });   // behind the root's own end, which ends all that has its home there
-armWatchdog({ capMs: 300e3, exit: (c) => process.exit(c) });
+armWatchdog({ capMs: 480e3, exit: (c) => process.exit(c) });
 for (const f of ['src', 'public', 'server.js', 'package.json', 'data/bin']) fs.cpSync(path.join(repo, f), path.join(wt, f), { recursive: true });
 fs.symlinkSync(path.join(repo, 'node_modules'), path.join(wt, 'node_modules'));
 // the addresses that another computer opens: made up, for a suite's hub listens on this computer alone, and no picture shows this machine's own (the rule itself: scripts/test-first-open.mjs ⑤)

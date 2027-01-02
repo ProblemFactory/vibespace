@@ -363,6 +363,7 @@ const OPT_INS = {
   '.chanmsg-facts-details': 'a message\'s facts (To / Cc / Bcc, sender, list, subject…) — addresses a person copies (lane message-facts B-f066; classified at the 2.369.203 integration)',
   '.iw-detail': 'the For-you window\'s item body',
   '.iw-replied': 'the reply a person already sent, shown under the item',
+  '.way-in-line code': 'the address and the access code that a person types or pastes on another device (all: one tap selects it whole)',
   '.integ-cb-url': 'the OAuth callback URL a person pastes into a vendor console (all: one tap selects it whole)',
   '.prc-cmdline': 'a process command line in the System panel',
   '.ut-exit-cmd': 'the exit-run command above Allow (verify-r4 F4: the whole command, read before allowing)',

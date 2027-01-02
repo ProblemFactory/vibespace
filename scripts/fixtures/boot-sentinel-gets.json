@@ -102,6 +102,7 @@
   "/api/archive/extract-status",
   "/api/archive/list",
   "/api/artifacts",
+  "/api/auth/first-code",
   "/api/automation/keys",
   "/api/automation/keys/:id/asks",
   "/api/automation/keys/:id/audit",

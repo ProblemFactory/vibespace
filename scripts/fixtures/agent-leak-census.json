@@ -21,7 +21,7 @@
     "(req.method === 'POST' || req.method === 'OPTIONS') && p === '/api/frontend/pair'": "other: a paired frontend's pair door (row B-3dc8 P2 U2b) — its OWN Ed25519 signature in X-VibeSpace-Frontend (src/routes/frontend-door.js); it answers only the requester's own pairing state, never a stored fact of the person",
     "(req.method === 'POST' || req.method === 'OPTIONS') && /^\\/api\\/frontend\\/v1\\/[a-z]{2,16}(?:\\.[a-z]{2,16})?$/.test(p)": "other: a pinned frontend's read verbs (row B-3dc8 P2 U3) — the PINNED key's own Ed25519 signature in X-VibeSpace-Frontend (src/routes/frontend-door.js); it answers what the card page draws and never a vault value or the lock state",
     "!enabled": "other: a hub nobody signs in to — every route is open there to any caller (said by the census, not swept: it reads the signed-in hub)",
-    "p === '/login' || p === '/api/login' || p === '/api/clerk-login' || p === '/api/logout' || p === '/favicon.ico'": "other: the login flow",
+    "p === '/login' || p === '/api/login' || p === '/api/clerk-login' || p === '/api/logout' || p === '/code' || p === '/api/first-open' || p === '/favicon.ico'": "other: the login flow, the access code's page and its one door with it",
     "this.checkToken(tok)": "other: the owner's cookie (the signed-in owner's pass: a valid session cookie, slid) — every other request ends at the 401 below it"
   },
   "dynamic": {

@@ -1654,7 +1654,8 @@ const ownerConsent = (b) => (n) => consentVerdict(n, { expect: Number.isInteger(
  *  the owner's routes are then PACED exactly like an agent (the engine's
  *  pacer — one wake per target per 30 s, 8 per minute). With auth on, a
  *  cookie proved the owner and the owner's own act is not paced. A missing
- *  switch counts as OFF (fail closed). */
+ *  switch counts as OFF (fail closed), and so does an access code alone: an
+ *  agent on this computer can read it (src/first-open.js). */
 const authOn = () => !!(ctx && typeof ctx.authEnabled === 'function' && ctx.authEnabled());
 function ownerPacer(ge) {
   return authOn() || typeof ge.pacerFor !== 'function' ? null : ge.pacerFor(OWNER);

@@ -43,9 +43,11 @@ const SUB_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 // never asked it, and a start published again what a hub without a password still had. An address that stands already is no new one: it is not taken down, a machine may be paired by it, and what is open is said; only the road that would publish it refuses. A sign-in is not taken away while the address stands (src/auth.js asks `standing`). Where it went away all the same (its file,
 // the environment), the start publishes nothing, the row says so (`open`) and one For-you item; only a person's Unmap takes the address down: a paired machine may dial in by it
 const i18nKey = (s) => s;   // extraction marker (scripts/i18n-extract.mjs)
-const noSignIn = () => Object.assign(new Error('publishing the whole instance would expose it to the internet with NO login — turn on a password or SSO in Settings first'), { code: 'publish_no_sign_in', status: 409 });
-const INBOX_KEY = 'instance-url', OPEN_ITEM = 'public-address-no-sign-in';
+const noSignIn = () => Object.assign(new Error('this VibeSpace is not published without a password or single sign-on (an access code alone is not enough) — set one in Settings first'), { code: 'publish_no_sign_in', status: 409 });
+const INBOX_KEY = 'instance-url', OPEN_ITEM = 'public-address-no-sign-in', CODE_ITEM = 'public-address-code-alone';
 const OPEN_WORDS = Object.freeze({ text: i18nKey('This VibeSpace keeps a public address, but no sign-in is on.'), detail: i18nKey('While the address is up, whoever knows it gets in. VibeSpace does not publish it again before a sign-in is on; an address that is up stays up, for a paired machine may reach VibeSpace by it. Set a password (⚙ → System → “Set password…”), or unmap or unpublish the address under Ports.') });
+/** …and where a browser is asked for an access code, which is less than a sign-in: any program on this computer can read it (src/first-open.js) */
+const CODE_WORDS = Object.freeze({ text: i18nKey('This VibeSpace has a public address, but no password is set.'), detail: i18nKey('No password is set: anyone who has the access code can open VibeSpace at this public address. VibeSpace does not publish the address again until a password is set. Set a password (⚙ → System → “Set password…”), or unpublish the address under Ports.') });
 const OWED_WAIT_MS = 20000;   // r5486: a press waits at most this long for a retry already out at the relay (the forwards' own relay bound), then asks itself
 const PROVEN_LASTS_MS = 30 * 86400000, PROVEN_RENEW_MS = 86400000;   // row B-e978: the name that proved itself
 const OWED_PACE_MS = 5 * 60000;   // B-73c4 (r5334): a refused removal of this VibeSpace's address is asked again on this pace
@@ -60,7 +62,7 @@ function writeJsonAtomic(file, obj) {
   require('../fd-close.js').renameSynced(file + '.tmp', file, JSON.stringify(obj, null, 2), { where: 'instance-url.json', say: (w) => { if (!noSyncSaid) { noSyncSaid = true; console.warn(`[instance-url] ${w}`); } } });
 }
 
-function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, httpsNames = () => [], authEnabled = () => true, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], portUrls = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS, now = () => Date.now() }) {
+function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, httpsNames = () => [], authEnabled = () => true, asksCode = () => false, signInUnread = () => false, portAtRelay = () => false, portNames = () => [], portUrls = () => [], todos = () => null, broadcast = () => { }, log = () => { }, owedPaceMs = OWED_PACE_MS, owedWaitMs = OWED_WAIT_MS, now = () => Date.now() }) {
   const file = path.join(dataDir, 'instance-url.json');
   let state = { desired: false, auto: false, sub: null, url: null, proto: null, at: null, error: null };
   // r3009 (B-f276 family, lane bl-machines-a): THE STORE-READ LAW (src/store-read-hold.js). The release read ANY failure as «not
@@ -115,7 +117,7 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
   const standing = () => { const p = portRow(); if (publishing > 0 || p === true || (state.url && !state.unpublishOwed)) return true; return state.url || p === 'owed' ? 'owed' : hold.held() || ((p === null || lost) && relayThere()) ? null : false; };
   /** no sign-in is on, and that is known: a start may still be asking for it (`signInUnread`), and the hub is closed until then */
   const noSignInOn = () => !signInUnread() && !authEnabled();
-  const open = () => !!state.url && noSignInOn();
+  const open = () => !!state.url && noSignInOn() && (asksCode() ? 'code' : true);   // 'code': whoever comes by it is asked for the access code
   /** THE NAME THAT PROVED ITSELF (row B-e978, src/own-names.js provenBy: a page was opened by it over https): { name, host? (what the proxy in front writes there, where it is another), alone? (that Host was opened by itself too), at: when the name last was }. ONE AT A TIME, and the first stands until thirty days went by without
    *  such an opening: https says that the name is no website's trick, not whose it is, and a front that many share (a content network, a proxy that asks for a certificate for whatever name) may hand on a name that
    *  somebody else put there. Whoever comes later by another name, or by the same one with another Host, takes nothing from the one that stands (provenNext); that person tells it (agentd.publicUrl). A SIGNED-IN
@@ -186,9 +188,12 @@ function create({ dataDir, plugins, port, serverSetting, httpsUrl = () => null, 
     let unread = true; try { unread = typeof store.isHeldUnread === 'function' && !!store.isHeldUnread(); } catch { }
     if (unread) { if (!noteWaits && typeof store.whenRead === 'function') { noteWaits = true; try { store.whenRead(() => { noteWaits = false; noteOpen(); }, 'the notice on a public address without a sign-in'); } catch { noteWaits = false; } } return; }
     try {
-      const up = new Set(), there = store.idsWhere((i) => i.sessionKey === INBOX_KEY && i.itemKey === OPEN_ITEM && (i.status === 'open' ? !!up.add(i.id) : i.resolvedBy === 'user' && !i.endedBy)) || [];
-      if (!((state.url || at) && noSignInOn())) { for (const id of there) { try { if (up.has(id)) store.setStatus(id, 'done', 'system'); else store.markEnded(id, 'system'); } catch (e) { log(`[instance-url] the For-you notice on a public address without a sign-in was not closed (${(e && e.code) || 'an error'})`); } } return; }   // one the person closed stays theirs: only its episode ends (B-ca30)
-      if (!there.length) store.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'system', sessionName: 'This VibeSpace', itemKey: OPEN_ITEM, text: OPEN_WORDS.text, detail: OPEN_WORDS.detail, i18n: { text: { key: OPEN_WORDS.text }, detail: [{ key: OPEN_WORDS.detail }], source: { key: i18nKey('This VibeSpace') } } });
+      const told = (state.url || at) && noSignInOn() ? (asksCode() ? CODE_ITEM : OPEN_ITEM) : null;
+      for (const [itemKey, W] of [[OPEN_ITEM, OPEN_WORDS], [CODE_ITEM, CODE_WORDS]]) {
+        const up = new Set(), there = store.idsWhere((i) => i.sessionKey === INBOX_KEY && i.itemKey === itemKey && (i.status === 'open' ? !!up.add(i.id) : i.resolvedBy === 'user' && !i.endedBy)) || [];
+        if (told !== itemKey) { for (const id of there) { try { if (up.has(id)) store.setStatus(id, 'done', 'system'); else store.markEnded(id, 'system'); } catch (e) { log(`[instance-url] the For-you notice on a public address without a sign-in was not closed (${(e && e.code) || 'an error'})`); } } continue; }   // one the person closed stays theirs: only its episode ends (B-ca30)
+        if (!there.length) store.add(INBOX_KEY, { origin: 'server', kind: 'notice', urgency: 'high', by: 'system', sessionName: 'This VibeSpace', itemKey, text: W.text, detail: W.detail, i18n: { text: { key: W.text }, detail: [{ key: W.detail }], source: { key: i18nKey('This VibeSpace') } } });
+      }
     } catch (e) { log(`[instance-url] the For-you notice on a public address without a sign-in was not written (${(e && e.code) || 'an error'})`); }
   }
   const emit = () => {

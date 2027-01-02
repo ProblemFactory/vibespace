@@ -299,7 +299,7 @@ console.log('⑧ WHO ELSE WRITES THESE FILES — every product file that names t
     'src/server/boot-restore.js': 'renames a record it just wrote `sync`; the `.stopped` / `.orphan` copies are its own',
     'src/server/home-rename.js': 'rewrites the records at a start, before the door is made',
     'src/incident.js': 'copies records out, for a report',
-    'src/accounts.js': 'looks whether a record is there', 'src/pool-pin-record.js': 'a record\'s time', 'src/reading-repair.js': 'reads',
+    'src/accounts.js': 'looks whether a record is there', 'src/first-open.js': 'looks whether the folder is empty, at the start of a hub that has no record of who may open it', 'src/pool-pin-record.js': 'a record\'s time', 'src/reading-repair.js': 'reads',
     'src/usage-history.js': 'reads', 'src/usage-routes.js': 'reads', 'src/weekly-lanes-unfold.js': 'reads', 'src/server/migrations.js': 'reads, for the repair of the groups\' member lists',
     'src/server/browser-bindings.js': 'reads, in a child', 'src/server/browser-env.js': 'reads', 'src/server/channels-wiring.js': 'reads',
     'src/server/conversation-delete-wiring.js': 'a person deletes a conversation: removes the records of its ends, and one of a window that is no more', 'src/server/conversation-where.js': 'reads, for whose a window is',

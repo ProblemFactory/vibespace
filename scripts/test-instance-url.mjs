@@ -145,7 +145,7 @@ const mk = (opts = {}) => {
   const { iu } = mk({ auth: false });
   let err = null;
   try { await iu.publish({}); } catch (e) { err = e.message; }
-  ok('publishing with auth OFF is refused (it would be an open instance on the internet)', verdictOf(/password or SSO/i.test(err || '')), err);
+  ok('publishing with auth OFF is refused (it would be an open instance on the internet)', verdictOf(/password or single sign-on/i.test(err || '')), err);
   ok('and nothing was published', iu.status().published === false);
 }
 {

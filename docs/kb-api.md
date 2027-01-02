@@ -1936,7 +1936,7 @@ when both name a row). The `gmail` row reads neither: it delegates to
 
 ## This instance's public address (2.367.0)
 
-- `GET /api/instance-url` — `{frpConfigured, frpMissing, subDomainHost, authEnabled, open (published, and no sign-in is on), leftOut (and down now: the relay client was started without it, and `GET /api/device/dial-addresses` offers the publish again and names it, `relayLeftOut`; `effectiveUrl` is then what stands behind it), published, desired, auto, url, sub, error, settingUrl, envUrl, effectiveUrl, source}` where `source` ∈ `frp` | `setting` | `env` | `frp-auto` | `null`.
+- `GET /api/instance-url` — `{frpConfigured, frpMissing, subDomainHost, authEnabled, open (published, and no sign-in is on; `"code"` where a browser is asked for an access code), leftOut (and down now: the relay client was started without it, and `GET /api/device/dial-addresses` offers the publish again and names it, `relayLeftOut`; `effectiveUrl` is then what stands behind it), published, desired, auto, url, sub, error, settingUrl, envUrl, effectiveUrl, source}` where `source` ∈ `frp` | `setting` | `env` | `frp-auto` | `null`.
 - `POST /api/instance-url/publish {sub?}` — map the whole instance through the frp relay (409 `publish_no_sign_in` while no sign-in is on; refused where the relay is unconfigured). `DELETE /api/instance-url/publish` — unmap; everything falls back to `agentd.publicUrl`, which was never written. WS broadcast: `instance-url` with the same status.
 
 ## The New Session form (lane new-session-form, .346)

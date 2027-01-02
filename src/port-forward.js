@@ -86,7 +86,7 @@ const LEFT_LOOK_MS = 30 * 1000;
 
 class PortForwardManager {
   /** @param deps { hosts, dataDir, broadcast, log, plugins, serverSetting } */
-  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, authEnabled = () => true, hubPort = Number(process.env.PORT) || 3456, getJobs, relayBoundMs = RELAY_BOUND_MS, leftMs = LEFT_LOOK_MS, stillMs = SLOW.READS_NOTHING_MS, storeWriter = null }) {
+  constructor({ hosts, dataDir, broadcast, log, plugins, serverSetting, authEnabled = () => true, asksCode = () => false, hubPort = Number(process.env.PORT) || 3456, getJobs, relayBoundMs = RELAY_BOUND_MS, leftMs = LEFT_LOOK_MS, stillMs = SLOW.READS_NOTHING_MS, storeWriter = null }) {
     this._leftMs = leftMs; this._stillMs = stillMs;
     this._storeWriter = storeWriter;   // B-574d «mounts-and-forwards» (主开发 r4751 / r4758 / r4796, lane nl-mounts): the store writer port-forwards.json is written by (a suite's; else the process's)
     this.relayBoundMs = relayBoundMs;   // r3287: a relay call of the replay waits at most this long
@@ -94,7 +94,7 @@ class PortForwardManager {
     this._relayUnanswered = new Set();  // r3287: rows whose replay the relay did not answer within the bound (left as they are)
     this._pubGen = new Map();           // r3287: a publish's generation per row — an unpublish that waited never clears a newer publish
     this.getJobs = getJobs || null; // Background Work registry (2.343.0): service⇄ports sync
-    this._authEnabled = authEnabled; this._hubPort = hubPort;   // 主开发 r19339: this VibeSpace's own port has no public address without a sign-in (_hubOpen)
+    this._authEnabled = authEnabled; this._asksCode = asksCode; this._hubPort = hubPort;   // 主开发 r19339: this VibeSpace's own port has no public address without a sign-in (_hubOpen)
     this.hosts = hosts;
     this.plugins = plugins || null; // PluginManager — for frp public exposure
     this.serverSetting = serverSetting || (() => undefined);
@@ -392,7 +392,7 @@ class PortForwardManager {
       // B-73c4: a public address whose removal the relay has not CONFIRMED (the row stays until it is), and the rows that are nothing
       // else: a forward already removed (forwardGone; its machine removed: machineGone) or a relay file of this hub no forward names (orphan)
       unpublishOwed: r.unpublishOwed ? { code: r.unpublishOwed.code || null, reason: r.unpublishOwed.reason || '', since: r.unpublishOwed.since || null, ownerJob: r.unpublishOwed.ownerJob || null, ownerSet: !!r.unpublishOwed.ownerSet } : null,
-      hubOpen: !!r.publicUrl && !r.forwardGone && !r.orphan && this._hubOpen(r),   // r19339: VibeSpace's own port at a public address, and no sign-in is on (the row says it)
+      hubOpen: !!r.publicUrl && !r.forwardGone && !r.orphan && this._hubOpen(r) && (this._asksCode() ? 'code' : true),   // r19339: VibeSpace's own port at a public address, and no sign-in is on (the row says it; 'code': whoever comes by it is asked for the access code)
       forwardGone: !!r.forwardGone, machineGone: !!r.machineGone, orphan: !!r.orphan,
     }));
   }
@@ -826,7 +826,7 @@ class PortForwardManager {
   hubUrls() { return this._state.forwards.filter((r) => r.publicUrl && this._isHub(r)).map((r) => r.publicUrl); }
   /** the relay file names of those rows (src/server/instance-url.js leaveOut) */
   hubNames() { return this._state.forwards.filter((r) => this._isHub(r)).map((r) => relayFileName(r.publicName || r.id)); }
-  _noSignIn() { return Object.assign(new Error('this port is VibeSpace itself, and no sign-in is on: its public address would let anyone in — turn on a password or SSO first'), { code: 'publish_no_sign_in', status: 409 }); }
+  _noSignIn() { return Object.assign(new Error('this port is VibeSpace itself, which is not published without a password or single sign-on (an access code alone is not enough) — set one first'), { code: 'publish_no_sign_in', status: 409 }); }
   /** the sign-in came or went (src/auth.js onSignInMoved): a row of VibeSpace's own port that waited for one is published now, not at a later sweep */
   signInMoved() {
     const wait = this._replayed ? this._state.forwards.filter((r) => r.publicUrl && !r.unpublishOwed && !this._published.has(r.id) && this._isHub(r) && !this._hubOpen(r)) : [];
