@@ -70,7 +70,7 @@ export const RESOURCES = {
   admin: ['管理', '管理'], channel: ['频道', 'チャンネル'], name: ['名称', '名前'], owner: ['所有者', 'オーナー'], icon: ['图标', 'アイコン'],
   description: ['描述', '説明'], token: ['令牌', 'トークン'], migration: ['迁移', '移行'], snooze: ['暂停通知', '通知の一時停止'], expiration: ['有效期', '有効期限'],
   pref: ['偏好', '設定'], request: ['申请', 'リクエスト'], approved: ['已批准', '承認済み'], denied: ['已拒绝', '拒否済み'], restricted: ['受限', '制限済み'],
-  session: [zhSays('Sessions'), 'セッション'], invite: ['邀请', '招待'], log: ['日志', 'ログ'], access: ['访问', 'アクセス'], default: ['默认', 'デフォルト'], scope: ['权限范围', 'スコープ'],
+  session: ['会话', 'セッション'], invite: ['邀请', '招待'], log: ['日志', 'ログ'], access: ['访问', 'アクセス'], default: ['默认', 'デフォルト'], scope: ['权限范围', 'スコープ'],
   permission: ['权限', '権限'], resource: ['资源', 'リソース'], ephemeral: ['临时消息', '一時メッセージ'], 'rtm': ['实时连接', 'リアルタイム接続'], search: ['搜索', '検索'], 'scheduled message list': ['定时消息', '予約メッセージ'],
   // Gmail (discovery resources)
   'gmail:message': ['邮件', 'メール'], 'gmail:user': ['邮箱', 'メールボックス'], label: ['标签', 'ラベル'], draft: ['草稿', '下書き'], thread: [zhSays('mail thread'), 'スレッド'],
