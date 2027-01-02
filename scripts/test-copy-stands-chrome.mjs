@@ -8,6 +8,7 @@
 //   ③ that hub is started again under an open window: it keeps its line and is paged up from the same copy; then its socket is lost, the file lands
 //      meanwhile, and the window hears of it on its next socket
 //   ④ on a phone, in Chinese and in English
+//   ⑤ that machine is away (row B-333c): a window is drawn from the copy, and its bar says from when it is and that the machine did not respond
 //   after ①, and on the phone: a small file takes the place of an ordinary window's file, and that window draws itself again from it (step A3)
 //   after ③, and in ④ at each width: an agent too old to give lines (its refusal put in the hub's place: this machine has no agent) is named over
 //   the list and under the search box, whole, each with the way to its update
@@ -39,6 +40,7 @@ for (const d of [bin, chromeHome, farClaude, farCodex, path.join(home, '.claude'
 // ── the machine: its `ssh` runs the hub's looks for a transcript (the search with its stat, the reads by `cat` and `tail`) over that folder, and ends any other command ──
 fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh
 for a; do last=$a; done
+[ -e '${far}/.away' ] && exit 255
 case "$last" in 'f=$(find '*|*'cat "$f"'*|*'tail -c +"$2" "$f"'*) HOME='${far}'; export HOME; exec /bin/sh -c "$last" ;; esac
 exit 1
 `, { mode: 0o755 });
@@ -186,6 +188,14 @@ try {
     await open(THREAD, to === 'zh' ? '计数' : 'Counting', 'codex'); await toLine(); await shot(`codex-${to}-390.png`);
     await lands(CARTS[to === 'zh' ? 1 : 2], to === 'zh' ? '购物车' : 'Cart page', 390);
     await aged(TILL, to === 'zh' ? '收银台' : 'Till page', 390);
+  }
+
+  console.log('⑤ the machine is away');
+  fs.writeFileSync(path.join(far, '.away'), ''); const AWAY = (to) => { lang = to; return said('Copy from {time}. {machine} did not respond.').split('{time}'); };
+  for (const [to, width, mobile] of [['zh', 1280, false], ['en', 1280, false], ['zh', 390, true], ['en', 390, true]]) {
+    await page(width, mobile ? 844 : 800, mobile, to); const c = await open(CARTS[0], to === 'zh' ? '购物车' : 'Cart page'), [pre, post] = AWAY(to);
+    const bar = await until(() => ev(`(() => { const r = ${VIEW}._container.querySelector('.chat-resume-bar'), x = r && r.textContent.replace(/\\s+/g, ' '); if (!x || !x.includes(${JSON.stringify(post.trim())})) return null; const b = r.getBoundingClientRect(); return { x, whole: b.left >= 0 && b.right <= innerWidth && r.scrollWidth <= r.clientWidth, high: Math.round(b.height) }; })()`), 15000);
+    ok(!!c && at(c, 'Step 6 of the new cart') >= 0 && !!bar && bar.x.includes(pre.trim()) && /\d{1,2}:\d{2}/.test(bar.x) && bar.whole, `the copy is drawn (${to}, ${width}), and its bar says from when it is and that the machine did not respond`, { bar, tail: (c || []).slice(-1) }); await shot(`old-copy-${to}-${width}.png`);
   }
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
