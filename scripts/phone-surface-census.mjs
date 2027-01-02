@@ -347,6 +347,7 @@ export const EXCUSES = {
   'dialog:update-confirm-dialog': 'needs an update on offer from the hub',
   'dialog:plugin-update-dialog': 'needs a plugin with a recorded source that holds another version; measured at 390 × 780 and 1000 × 600 by test-plugin-consent-chrome ⑪ (row B-44c1)',
   'view:live-view': 'needs a live agent browser (a running keeper and its view) — the seeded hub starts none',
+  'menu:usage-window:openUsageWindow>press': 'who used most in a folder — needs requests in the usage ledger, and the scratch hub has none; opened by a press on a folder of «By project», the one menu of utils.js, whose fit the other rows measure; test-usage-folders ③ opens it',
   'menu:chat-input:constructor>uploadBtn.onclick': 'the desk composer\'s upload menu — on a phone the composer\'s row is rebuilt around its «+» sheet and this button leaves the page',
   'menu:desktop-window:openDesktop>sayOlder>more.onclick': 'the ⋯ of a Desktop that an earlier version of VibeSpace started: one sentence and no row to press — drawn only for such a Desktop, and the seeded hub has none',
   'menu:chat-said:saidIn>(cb of btn)': 'whom to stop, of a team in which several work at once (row B-5418) — the seeded hub has no team; the one menu of utils.js, whose fit the other rows measure',

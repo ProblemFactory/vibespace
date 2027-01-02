@@ -209,12 +209,12 @@ export function openUsageWindow(app, opts = {}) {
   const program = (be) => getBackendMeta(be).label, three = (its) => namedHere(its.top, state.data?.groups?.session);
   const convOf = (x) => `${x.be}:${x.key}`, opens = (x) => !!listedRow(app.sidebar, convOf(x));
   const folders = {
-    said(key, metric, again, still) { const its = lookInto(key, metric, again, still); if (its.error) return [t('Could not load usage: {msg}', { msg: its.error })]; if (!its.top) return [t('Loading…')]; const most = three(its); return [t('Used most in it:'), ...most.map((x) => usedWords(x, t, program)), ...(most.some(opens) ? [t('Press to open one of them')] : [])]; },
+    said(key, metric, again, still) { const its = lookInto(key, metric, again, still); if (its.error) return [t('Could not load usage: {msg}', { msg: its.error })]; if (!its.top) return [t('Loading…')]; const most = three(its); return [t('Highest-usage conversations:'), ...most.map((x) => usedWords(x, t, program)), ...(most.some(opens) ? [t('Click to choose one to open')] : [])]; },
     press(key, metric, at, second = false) {
       if (second && !document.querySelector('.usage-folder-menu')) return;   // (put away while the answer was on its way)
       const its = lookInto(key, metric, () => folders.press(key, metric, at, true), second ? () => false : null), r = (state.data?.groups?.project || []).find((x) => x.key === key) || { key };
-      const most = its.top ? three(its) : [], line = (x) => { const label = usedWords(x, t, program); return opens(x) ? { label, action: () => openChatOf(app, convOf(x), x.name || '') } : { label, off: t('not on this page’s list of conversations now') }; };
-      const lines = its.error ? [{ caption: t('Could not load usage: {msg}', { msg: its.error }) }] : !its.top ? [{ caption: t('Loading…') }] : [{ caption: most.some(opens) ? t('Used most in it, press one to open it:') : t('Used most in it:') }, ...most.map(line)];
+      const most = its.top ? three(its) : [], line = (x) => { const label = usedWords(x, t, program); return opens(x) ? { label, action: () => openChatOf(app, convOf(x), x.name || '') } : { label, off: t('Not in the current conversation list') }; };
+      const lines = its.error ? [{ caption: t('Could not load usage: {msg}', { msg: its.error }) }] : !its.top ? [{ caption: t('Loading…') }] : [{ caption: most.some(opens) ? t('Highest-usage conversations, click one to open it:') : t('Highest-usage conversations:') }, ...most.map(line)];
       showContextMenu(at.x, at.y, [{ caption: r.name || r.key }, ...lines], 'context-menu', { extraClass: 'usage-folder-menu' });
     },
   };

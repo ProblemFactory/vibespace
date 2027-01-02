@@ -219,11 +219,15 @@ function folderTips(opts, keys, { folders, metric, side = null, rows = [] }) {
 /** …and where a folder is a row: the whole row, by a mouse, a finger or a key */
 export function folderRow(el, key, metric, folders) {
   const face = el.tagName === 'TR' ? el.firstElementChild : el, name = el.querySelector('.usage-bar-label, .udash-td-key') || el, first = name.title; el.classList.add('usage-folder');   // (the name has a hover of its own, and the hand stands there: it says both)
-  face.tabIndex = 0; face.setAttribute('role', 'button'); face.setAttribute('aria-haspopup', 'menu');   // (a table's line stays a line to who hears it)
   let here = false; const say = () => { el.title = name.title = [first, ...folders.said(key, metric, say, () => here)].filter(Boolean).join('\n'); }, press = (at) => folders.press(key, metric, at);
   for (const [on, off, x] of [['mouseenter', 'mouseleave', el], ['focus', 'blur', face]]) { x.addEventListener(on, () => { here = true; say(); }); x.addEventListener(off, () => { here = false; }); }
   el.addEventListener('click', (e) => { if (!String(window.getSelection?.() || '')) press({ x: e.clientX, y: e.clientY }); });   // (words being marked with the mouse are no press)
-  el.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); const b = el.getBoundingClientRect(); press({ x: b.left + 24, y: b.bottom }); });
+  menuButton(face, () => { const b = el.getBoundingClientRect(); press({ x: b.left + 24, y: b.bottom }); });   // (a table's line stays a line to who hears it: its first field is the button)
+}
+/** `place` is a button that opens a menu, for the keys as well */
+function menuButton(place, open) {
+  place.tabIndex = 0; place.setAttribute('role', 'button'); place.setAttribute('aria-haspopup', 'menu');
+  place.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); open(); });
 }
 
 function metricOf(key) { return METRICS().find((m) => m.key === key) || METRICS()[0]; }

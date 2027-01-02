@@ -294,6 +294,7 @@ export const CENSUS = [
   ['usage-dashboard.js', 'input', 'control', 'a checkbox'],
   ['usage-dashboard.js', 'select', 'choice', 'a range'],
   ['usage-dashboard.js', 'canvas', 'none', 'charts'],
+  ['usage-dashboard.js', 'tabindex', 'control', 'a folder\'s row of a table and of the classic view (0, role button: Enter / Space open the menu of who used most in it)'],
   ['usage-window.js', 'input', 'text', 'dates, prices'],
   ['usage-window.js', 'canvas', 'none', 'charts'],
   ['user-todos-row.js', 'textarea', 'text', 'THE FOR-YOU REPLY BOX'],
