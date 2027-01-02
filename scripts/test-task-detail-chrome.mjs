@@ -944,7 +944,7 @@ try {
     const made = await fetch(`http://127.0.0.1:${PORT}/api/tasks`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'x' }) });
     const madeBody = await made.json().catch(() => ({}));
     check('held: the list says `unread` (damaged, the file named) with no groups; a create answers 503 TASK_GROUPS_UNREAD; the bytes are untouched', gateOf(Array.isArray(list.tasks)) && list.tasks.length === 0 && !!list.unread && list.unread.damaged === true && list.unread.file === 'task-groups.json' && made.status === 503 && madeBody.code === 'TASK_GROUPS_UNREAD' && fs.readFileSync(TGF, 'utf8') === '{"version":1,"tasks":{"T-', { unread: list.unread, status: made.status, code: madeBody.code });
-    const HOLD = '任务组暂时无法读取——这个窗口保留，读取恢复后会自动填充';
+    const HOLD = zhSays('Task Groups cannot be read right now — this window stays and fills in when they read again'), NOTHING = zhSays('Task Groups cannot be read right now — nothing was recorded. For you says why and what to do.');
     const winText = (P) => P.ev(`(() => { const w = ${W(ir.id)}; return w ? w.element.textContent : null; })()`);
     // the RECONNECT road: the open window stays, its body says the hold
     const stayed = await until(async () => { const held = await D.ev('!!(app.sidebar._tasksUnread && app.sidebar._tasksLoaded === false)'); const t = await winText(D); return held === true && typeof t === 'string' && t.includes(HOLD) ? t : null; }, 30000, 300);
@@ -965,7 +965,7 @@ try {
     const phoneHeld = await until(async () => { const t = await winText(P); return typeof t === 'string' && t.includes(HOLD) ? t : null; }, 30000, 300);
     const wasToasts = await P.ev('window.__toasts.length');   // the spy's own list: it only grows
     const pressed = await P.ev(`(() => { const el = ${W(ir.id)}.element, tab = el.querySelector('.task-detail-tabs [data-tab="backlog"]'), foot = el.querySelector('.task-detail-footer .task-detail-btn'); if (!tab || !foot) return null; tab.click(); foot.click(); return true; })()`);
-    const refused = await until(() => P.ev(`window.__toasts.slice(${wasToasts}).some((n) => (n.textContent || '').includes('没有记录任何内容'))`), 10000, 200);
+    const refused = await until(() => P.ev(`window.__toasts.slice(${wasToasts}).some((n) => (n.textContent || '').includes(${JSON.stringify(NOTHING)}))`), 10000, 200);
     const marked = await P.ev(`(() => { const on = ${W(ir.id)}.element.querySelector('.task-detail-tabs .active'); return on ? on.dataset.tab : null; })()`);
     check('held · press (phone): a name still typed as the hold came, then a tab and Archive pressed: the window keeps its words, the tab is marked, Archive is refused in words, no page error', !!phoneHeld && typing === true && pressed === true && marked === 'backlog' && refused === true && String(await winText(P)).includes(HOLD) && pageErrors.length === 0, { typing, pressed, marked, refused, errs: pageErrors.slice(0, 2) });
     // the backup door: the good bytes in place ⇒ the read tried again lifts the hold; its broadcast fetches the list again

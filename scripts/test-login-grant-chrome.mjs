@@ -17,9 +17,9 @@
 //   ⑦ the top of the login's dialog — user name, site, the two-step code with its door; the door's dialog lists the vault's codes by
 //      name, «无» unbinds: POST /api/vault/web-logins/totp {name, totpName: null}, and the head then says «无»;
 //   ⑧ EVERYONE ON THE STAR ROW, ONE CONVERSATION LEFT OUT (MUST 1 + should d; 主开发 23:25Z): a login's dialog draws ONE locked line
-//      «全部 · 经由：任何网站 · 除了 新对话» with its door — not a chip per conversation; the left-out conversation's row says it is left out
+//      «全部 · 经由：任何网站 · 新对话 除外» with its door — not a chip per conversation; the left-out conversation's row says it is left out
 //      (never drawn like a covered one); a conversation that ALSO holds this login's own row stays ticked and removable, «也经由» beside it.
-//   ⑨ EVERYONE ON BOTH ROWS (主开发 00:28Z): the Everyone row's own text says «也经由：任何网站 · 除了 新对话», its chip keeps ✕, D (admitted
+//   ⑨ EVERYONE ON BOTH ROWS (主开发 00:28Z): the Everyone row's own text says «也经由：任何网站 · 新对话 除外», its chip keeps ✕, D (admitted
 //      by this row's Everyone) carries no mark.
 //   ⑩ A STOPPED CONVERSATION THE STAR ROW ADMITS (主开发 07:17Z): its locked chip and row say «当前未运行» in the lock's own words.
 //   ⑪ A RIGHT TAKEN AWAY ON ANOTHER DEVICE WHILE THE DIALOG STOOD OPEN (row B-708a): the Save is not written, the dialog reads again and
@@ -35,7 +35,7 @@ import { fitVerdictSource, columnFactsSource, fits as fitsVerdict, columnReads }
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): the starts' own temp folder
-import { zhLike, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhLike, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10864, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-login-grant-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -170,7 +170,7 @@ for (const [w, h, mobile] of [[280, 700, true], [360, 780, true], [768, 900, fal
     radios: d.querySelectorAll('input[type=radio]').length, title: (d.textContent || '').includes('alice · shop.example.test'), picker: !!d.querySelector('.pp'),
     locked: lockedChip ? lockedChip.textContent : '', lockedX: lockedChip ? lockedChip.querySelectorAll('.pp-chip-x').length : -1, door: lockedChip && lockedChip.querySelector('.pp-chip-door') ? lockedChip.querySelector('.pp-chip-door').textContent : '',
     consequence: (d.querySelector('.vw-login-consequence') || {}).textContent || '' }; })()`);
-  ok(f.radios === 0 && gateOf(f.title) && gateOf(f.picker) && gateOf(/经由：任何网站/.test(f.locked)) && f.lockedX === 0 && f.door === '打开那份授权…' && verdictOf(/只在这个网站上/.test(f.consequence)),
+  ok(f.radios === 0 && gateOf(f.title) && gateOf(f.picker) && gateOf((f.locked || '').includes(zhSays('through: any site'))) && f.lockedX === 0 && f.door === '打开那份授权…' && verdictOf(/只在这个网站上/.test(f.consequence)),
     `${w}: no radio; its title names THIS login; the house picker; the star row's admit a LOCKED chip «经由：任何网站» with its door «打开那份授权…» (the act, not the grant's name again) and NO ✕; the consequence speaks of this site only`, f);
   const fi = await p.fit(LOGIN);
   ok(verdictOf(fits(fi)), `${w}: the dialog is in the window, nothing scrolls sideways, the lock's words are whole on every locked chip and row, and nothing is cut but a preview whose tip holds its whole words`, fi);
@@ -289,24 +289,24 @@ for (const [tag, o] of [['360', { vw: 360, vh: 780, mobile: true }], ['960', { v
   const p = await page({ ...o, query: 'mode=login&star=everyone', sel: LOGIN + ' .pp-chip-locked' });
   const r = await p.ev(`(() => { const d = document.querySelector(${Q(LOGIN)}); const locked = [...d.querySelectorAll('.pp-chip-locked')]; const ownA = [...d.querySelectorAll('.pp-chip')].find((c) => !c.classList.contains('pp-chip-locked') && /采购助手/.test(c.textContent)); const rowA = d.querySelector('.pp-row[data-key="agent:conv-a"]'); const rowB = d.querySelector('.pp-row[data-key="agent:conv-b"]'); const rowD = d.querySelector('.pp-row[data-key="agent:conv-d"]'); const rowE = d.querySelector('.pp-row.pp-locked'); const nmE = rowE && rowE.querySelector('.pp-name');
     return { locked: locked.map((c) => c.textContent), lockedDoors: locked.filter((c) => c.querySelector('.pp-chip-door')).length, ownAx: ownA ? ownA.querySelectorAll('.pp-chip-x').length : -1, rowAhint: rowA ? rowA.textContent : '', rowAlocked: rowA ? rowA.classList.contains('pp-locked') : null, rowBlocked: rowB ? rowB.classList.contains('pp-locked') : null, rowB: rowB ? rowB.textContent : '', rowD: rowD ? rowD.textContent : '', nameE: nmE ? { text: nmE.textContent, whole: nmE.scrollWidth <= nmE.clientWidth + 1 } : null, hintE: rowE ? [...rowE.querySelectorAll(':scope > .pp-hint:not(.pp-lock-why)')].filter((h) => getComputedStyle(h).display !== 'none').length : -1 }; })()`);
-  ok(r.locked.length === 1 && gateOf(/全部/.test(r.locked[0])) && gateOf(/经由：任何网站/.test(r.locked[0])) && gateOf(/除了 新对话/.test(r.locked[0])) && r.lockedDoors === 1 && r.rowBlocked === false,
-    `${tag}: ONE locked line «全部 · 经由：任何网站 · 除了 新对话» with its door — not a chip per conversation (B, covered by it, has no chip of its own)`, r);
+  ok(r.locked.length === 1 && gateOf(/全部/.test(r.locked[0])) && gateOf(r.locked[0].includes(zhSays('through: any site'))) && gateOf(r.locked[0].includes(zhSays('except {names}', { names: '新对话' }))) && r.lockedDoors === 1 && r.rowBlocked === false,
+    `${tag}: ONE locked line — everyone, through any site, but for the new conversation — with its door — not a chip per conversation (B, covered by it, has no chip of its own)`, r);
   ok(gateOf(zhLike('left out of Everyone — any site').test(r.rowD)) && !new RegExp(zhClause('left out of Everyone — any site')).test(r.rowB),
     `${tag}: D, which the star row leaves out, is marked «不在「全部」里» — B, which it covers, is not: the two never look alike`, { rowB: r.rowB, rowD: r.rowD });
   ok(gateOf(r.nameE) && r.nameE.text === '全部' && gateOf(r.nameE.whole) && r.hintE === 0, `${tag}: the locked Everyone row shows its name WHOLE — its «through» note stands in for the row's own hint (it was crushed to «Ev…» by the hint, the note and the door)`, { nameE: r.nameE, hintE: r.hintE });
-  ok(r.ownAx === 1 && r.rowAlocked === false && verdictOf(/也经由：任何网站/.test(r.rowAhint)),
+  ok(r.ownAx === 1 && r.rowAlocked === false && verdictOf((r.rowAhint || '').includes(zhSays('also through: any site'))),
     `${tag}: A holds this login's own row too — its chip keeps its ✕, its row is removable, «也经由：任何网站» beside it`, r);
   ok(gateOf(fits(await p.fit(LOGIN))) && verdictOf(await p.noRefusal()), `${tag}: it fits inside and draws no refusal before one`);
   await p.shot(LOGIN, `login-everyone-${tag}-zh.png`);
   p.close();
 }
-console.log('⑨ Everyone on BOTH rows, D left out by the star row — the Everyone row\'s own text says «也经由 · 除了», its chip keeps ✕');
+console.log('⑨ Everyone on BOTH rows, D left out by the star row — the Everyone row\'s own text says «也经由» and whom it leaves out, its chip keeps ✕');
 for (const [tag, o] of [['360', { vw: 360, vh: 780, mobile: true }], ['960', { vw: 960, vh: 900 }]]) {
   const p = await page({ ...o, query: 'mode=login&star=both', sel: LOGIN + ' .pp-row[data-key="everyone:*"]' });
   const r = await p.ev(`(() => { const d = document.querySelector(${Q(LOGIN)}); const chipE = [...d.querySelectorAll('.pp-chip')].find((c) => c.dataset.key === 'everyone:*'); const rowE = d.querySelector('.pp-row[data-key="everyone:*"]'); const rowD = d.querySelector('.pp-row[data-key="agent:conv-d"]');
     return { chipX: chipE ? chipE.querySelectorAll('.pp-chip-x').length : -1, chipLocked: chipE ? chipE.classList.contains('pp-chip-locked') : null, rowE: rowE ? rowE.textContent : '', locked: d.querySelectorAll('.pp-chip-locked').length, rowD: rowD ? rowD.textContent : '' }; })()`);
-  ok(r.chipX === 1 && r.chipLocked === false && gateOf(/也经由：任何网站/.test(r.rowE)) && gateOf(/除了 新对话/.test(r.rowE)) && r.locked === 0,
-    `${tag}: Everyone held HERE and on the star row: its chip keeps its ✕, its own row says «也经由：任何网站 · 除了 新对话», and no conversation gets a locked chip`, r);
+  ok(r.chipX === 1 && r.chipLocked === false && gateOf(r.rowE.includes(zhSays('also through: any site'))) && gateOf(r.rowE.includes(zhSays('except {names}', { names: '新对话' }))) && r.locked === 0,
+    `${tag}: Everyone held HERE and on the star row: its chip keeps its ✕, its own row says «also through: any site» and whom it leaves out, and no conversation gets a locked chip`, r);
   ok(!new RegExp(zhClause('left out of Everyone — any site')).test(r.rowD), `${tag}: D — left out by the star row but admitted by THIS row's Everyone — carries no «left out» mark`, r.rowD);
   p.close();
 }
@@ -340,7 +340,7 @@ console.log('⑪ a right taken away on another device while the dialog stood ope
   const said = await p.until(`(() => { const s = document.querySelector(${Q(LOGIN + ' .vw-ak-changed')}); return s && !s.hidden ? s.textContent : null; })()`);
   const held = await p.ev(`({ chips: ${chips}, now: (document.querySelector(${Q(LOGIN + ' .vw-ak-nowline')}) || {}).textContent || '' })`);
   ok(JSON.stringify(drawn) === JSON.stringify(['agent:conv-a', 'agent:conv-b']) && /刚才没有保存/.test(said || '') && JSON.stringify(over) === JSON.stringify(['conv-a']), 'the Save over the older list is not written: B stays taken away, and the dialog says so', { drawn, said, over, posted });
-  ok(JSON.stringify(held.chips) === JSON.stringify(['agent:conv-a', 'agent:conv-d']) && held.now === '现在：采购助手', '…the dialog stands on what is there now, D (ticked here) kept, what stands said beside it', held);
+  ok(JSON.stringify(held.chips) === JSON.stringify(['agent:conv-a', 'agent:conv-d']) && held.now === zhSays('Now: {value}', { value: '采购助手' }), '…the dialog stands on what is there now, D (ticked here) kept, what stands said beside it', held);
   ok(gateOf(fits(await p.fit(LOGIN))) && verdictOf(await p.noRefusal()), '…it fits inside and draws no second refusal');
   await p.shot(LOGIN, 'login-changed-960-zh.png');
   await p.ev(`(document.querySelector(${Q(LOGIN + ' .vw-login-save')}).click(), true)`);
