@@ -616,8 +616,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // B-8ab4 F2's one line (主开发 r12547): the live conversations are read AT EACH conversation, never once at the walk's start — a
       // conversation resumed during a long walk is live when its step comes (its typed rows kept, its cursor not walked as a stopped one's)
       const liveNow = (key) => { try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid && (s.host || '') + '|' + sid === key) return s; } } catch { } return null; };
-      if (copies) await copies.soon(list);   // (row B-333c: those that their program clears away soon, before anything else is read: src/server/idle-copies.js)
       progress.total = list.length; const not = new Map(); if (!unread) left = list.length;
+      if (copies) await copies.soon(list);   // (row B-333c: those that their program clears away soon, before anything else is read: src/server/idle-copies.js. The window says how many are left meanwhile)
       for (const c of list) {
         if (st === 'closed' || st === 'disabled' || gen !== buildGen) break;   // cure 3: a walk a Rebuild overtook stops (the fresh walk reads everything again)
         const key = (c.host || '') + '|' + c.sid;
