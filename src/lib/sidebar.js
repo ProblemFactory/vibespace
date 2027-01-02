@@ -14,6 +14,7 @@ import { installSidebarWorkbench } from './sidebar-workbench.js';
 import { installSidebarColumn } from './sidebar-column.js'; // lane duo-build-1: the regular class's list column (one stream of rows)
 import { installSidebarTasks } from './sidebar-tasks.js';
 import { installSidebarTeam } from './sidebar-team.js'; // row B-5418: a team in the list of Task Groups
+import { installSidebarNarrow } from './sidebar-narrow.js'; // what of the groups is drawn under a search or a filter
 import { installSidebarStatus } from './sidebar-status.js'; // 主开发 r19458: a status word is written on its card, the list is not drawn anew for it
 import { keepRealCwds } from '../task-membership.js'; // PURE (主开发 r18901): a row whose folder's real path is not read yet keeps the one the list before had
 import { withoutGone } from './conversation-delete.js';   // row B-333c
@@ -737,6 +738,18 @@ class Sidebar {
       if (btn('live-filter')) this._updateFilterBtn(btn('live-filter'));
     } else if (why === 'view') this._activeView = null;
     this._renderQuickTabs?.();   // the quick-view row says ALL again (the ALL tab and showSessionsNamed do the same)
+    this._render();
+  }
+
+  /** ALL THAT NARROWS THE LIST, TAKEN AWAY BY ONE PRESS (./sidebar-narrow.js): the search, and what of the filters counts on the tab that is open. The conversation kinds go back to how they always stand */
+  _clearNarrow() {
+    const n = this._narrow, btn = (id) => document.getElementById(id), box = btn('session-filter'); if (box) box.value = ''; clearTimeout(this._filterTimer); this._doorFound = this._doorQuery = null;
+    if (n && n.filter) {
+      this._backendFilter = new Set(); this._hostFilter = new Set(); if (btn('backend-filter')) this._updateBackendFilterBtn(btn('backend-filter'));
+      if (this._agentKindFilter && this._agentKindFilter !== 'primary') this._mainKinds();
+      if (this._activeTab !== 'tasks') { this._stoppedOnly = false; for (const x of ['live', 'tmux', 'external', 'stopped']) this._statusFilter.add(x); }
+      this._activeView = null; this._saveListFilters(); if (btn('live-filter')) this._updateFilterBtn(btn('live-filter')); this._renderStoppedQuickTab?.(); this._renderQuickTabs?.();
+    }
     this._render();
   }
 
@@ -1563,6 +1576,9 @@ class Sidebar {
     if (!panel || this.listEl.firstElementChild !== panel) keepPlaces(hosts, keeps);
   }
 
+  /** the main conversations alone, as the list always stands */
+  _mainKinds() { this._agentKindFilter = 'primary'; try { sessionStorage.setItem(AGENT_KIND_FILTER_KEY, 'primary'); } catch { } this._renderAgentKindQuickTabs(); }
+
   // Agent-kind disclosure (2026-09-24, the sub-agent flood): a list that is
   // NOT primary-only says so in words, with the one-click way back — the ALL /
   // ↳ tabs are 12 px icons, and a flood with no visible cause read as a bug.
@@ -1578,12 +1594,7 @@ class Sidebar {
     back.type = 'button';
     back.className = 'sidebar-kind-hint-btn';
     back.textContent = tr('Main conversations only');
-    back.onclick = () => {
-      this._agentKindFilter = 'primary';
-      try { sessionStorage.setItem(AGENT_KIND_FILTER_KEY, 'primary'); } catch { }
-      this._renderAgentKindQuickTabs();
-      this._render();
-    };
+    back.onclick = () => { this._mainKinds(); this._render(); };
     row.append(label, back);
     this.listEl.appendChild(row);
   }
@@ -1655,7 +1666,7 @@ class Sidebar {
     // (B-54d9 N5). The Tasks tab organizes Task-Group membership — a group's sessions are often stopped, so only Archived narrows it
     // there (Task View has its OWN status filter, per view).
     const filtered = this._filterSessions(f);
-    let sessions = filtered.sessions;
+    let sessions = filtered.sessions; this._narrowTo(this._listFilterCtx(f), sessions);
     const { searched, statusLeft, archivedHid } = filtered;
     const door = f && this._doorQuery === f && statusLeft != null;
     this._statusHid = door ? searched - statusLeft - archivedHid : 0; // what the person's status filter hides of the door's search…
@@ -1730,7 +1741,7 @@ class Sidebar {
     // workbench where the heal lived (sidebar-workbench.js _wbHealHostSelections).
     this._wbHealHostSelections?.();
     if (!sessions.length && this._activeTab !== 'tasks' && !searchActive && !hasHosts) {
-      this.listEl.insertAdjacentHTML('beforeend', `<div class="empty-hint">${tr('No sessions')}</div>`);
+      if (this._narrow) this._narrowFoot(); else this.listEl.insertAdjacentHTML('beforeend', `<div class="empty-hint">${tr('No sessions')}</div>`);
       // The "stopped OpenCode conversations are hidden — its service is off"
       // row must survive the empty branch: an instance whose ONLY conversations
       // are the hidden ones is exactly the one this row exists for (the list is
@@ -1765,7 +1776,7 @@ class Sidebar {
             const task = this._taskById(dd.key);
             if (task) {
               const taskSessions = [...this._membersOf(task, sessions).values()].map((m) => m.s).filter(Boolean);
-              if (taskSessions.length || this._startedOlder(task, sessions).length || this._teamsIn(task).length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); return; }
+              if (this._narrow ? this._blockNow(task, this._teamsIn(task), sessions).shown : taskSessions.length || this._startedOlder(task, sessions).length || this._teamsIn(task).length) { this._renderMobileTaskDetail(task.title, taskSessions, sessions, task.id); return; }
             }
           }
         }
@@ -1798,5 +1809,6 @@ installSidebarWorkbench(Sidebar);
 installSidebarColumn(Sidebar);
 installSidebarTasks(Sidebar);
 installSidebarTeam(Sidebar);
+installSidebarNarrow(Sidebar);
 installSidebarStatus(Sidebar);
 export { Sidebar };

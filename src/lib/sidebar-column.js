@@ -68,8 +68,8 @@ export function installSidebarColumn(Sidebar) {
       asksFirst(live); this._ordered(list, live, { sort: (a) => { this._sortSessions(a); asksFirst(a); } });   // a status word moves its row (sidebar-status.js)
       for (const s of live) list.appendChild(row(s));
       if (!live.length && !stopped.length) {
-        const e = document.createElement('div'); e.className = 'wb-empty col-empty'; e.textContent = tr('No sessions');
-        list.appendChild(e);
+        const e = document.createElement('div'); e.className = 'wb-empty col-empty'; e.textContent = this._narrow ? tr('No matches') : tr('No sessions');
+        list.appendChild(e); this._narrowFoot?.([], { says: false });
         return;
       }
       // the stopped rows: the last seven days at once (a bounded first page), the rest as the list's end nears

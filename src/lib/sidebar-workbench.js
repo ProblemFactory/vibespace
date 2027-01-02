@@ -735,7 +735,7 @@ export function installSidebarWorkbench(Sidebar) {
       if (!live.length) {
         const e = document.createElement('div');
         e.className = 'wb-empty';
-        e.textContent = tr('No running sessions');
+        e.textContent = this._narrow ? tr('No matches') : tr('No running sessions');
         this.listEl.appendChild(e);
       }
       for (const s of live) {
@@ -873,7 +873,7 @@ export function installSidebarWorkbench(Sidebar) {
       if (!recent.length) {
         const e = document.createElement('div');
         e.className = 'wb-empty';
-        e.textContent = tr('Nothing stopped in the last 7 days');
+        e.textContent = this._narrow ? tr('No matches') : tr('Nothing stopped in the last 7 days');
         this.listEl.appendChild(e);
       }
       } // end local RECENT branch
@@ -923,7 +923,7 @@ export function installSidebarWorkbench(Sidebar) {
           const hidden = histHost && !(searchingH && histHost === (this._wbRecentHost || ''))
             ? this._wbKindHidden(histState?.sessions, s => (s.mtime || 0) < cutoffH && s.status !== 'remote-running') : 0;
           if (hidden) this._kindHiddenRow(hidden, histLabel);
-          else this._wbEmptyRow(histHost ? tr('No sessions older than 7 days on {host}', { host: histLabel }) : tr('No older sessions'));   // in the person's language (主开发's look at the zh Locate pictures)
+          else this._wbEmptyRow(histHost ? tr('No sessions older than 7 days on {host}', { host: histLabel }) : this._narrow ? tr('No matches') : tr('No older sessions'));   // in the person's language (主开发's look at the zh Locate pictures)
         }
         const cap = this._wbHistoryCap || HISTORY_PAGE;
         for (const s of histList.slice(0, cap)) {
@@ -951,6 +951,7 @@ export function installSidebarWorkbench(Sidebar) {
         hint.textContent = tr('Type in the filter box to search, or click to expand');
         this.listEl.appendChild(hint);
       }
+      if (this._narrow && !sessions.length) this._narrowFoot([], { says: false });   // (each zone said that nobody matches: the press that clears it)
     },
   });
 }
