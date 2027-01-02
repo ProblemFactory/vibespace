@@ -248,11 +248,11 @@ const tabGroupMethods = {
   /** is the window that a person sees `win` in the one in front: itself, the group it is the tab on show of, or the frame it sits in, whoever is on show there */
   inFront(win) { const at = this.activeWindowId; return !!win && at != null && (at === win.id || ((win._seat || this.seated(win)) && this.frameOf(at) === this.frameOf(win.id))); },
   /** A FRAME WITH A SEAT IS ONE WINDOW TO A PERSON, AND SEEN AS ONE: a press anywhere in it, and that it comes to the front, ends the blink of whoever sits in it, those behind the one on show as well. Each of them has a sign of its own, the task bar draws the loudest, and nothing a person
-   *  could press reached one behind: the tile of a team's window blinked while that window was in front (the person's picture of 2027-01-02). What waits for an answer stays in For you. */
-  seenWhole(win) {
+   *  could press reached one behind: the tile of a team's window blinked while that window was in front (the person's picture of 2027-01-02). What waits for an answer stays in For you. `tell`: false where the caller tells of the windows itself */
+  seenWhole(win, { tell = true } = {}) {
     const c = win && win._tabChain, at = c && this._seatOf(c) ? c.tabs : []; let moved = false;
     for (const id of at) { const w = this.windows.get(id); if (!w) continue; w._waitWhy?.clear(); if (windowWaits(w)) { w.element.classList.remove('window-waiting'); moved = true; } }
-    if (moved) this._notify(); return moved;
+    if (moved && tell) this._notify(); return moved;
   },
   /** WHO IN THIS FRAME WAITS, whoever waits for an answer first → [windows]: what its tile says at the pointer, and where a press on the tile leads. [] of any window that is no such frame */
   whoWaits(win) { const c = win && win._seat && win._tabChain, asks = (w) => Number(!!(w._asks || w._waitWhy?.has('ask'))); return c && c.tabs[0] === win.id ? c.tabs.map((id) => this.windows.get(id)).filter((w) => w && windowSign(w) !== 'none').sort((a, b) => asks(b) - asks(a)) : []; },
