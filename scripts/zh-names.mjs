@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { trackedFiles } from './tracked-files.mjs';
 import { SAY, KEEP } from './zh-names-exceptions.mjs';
 
 const require = createRequire(import.meta.url), REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -126,8 +127,8 @@ export function places(repo = REPO) {
   const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'), list = [];
   const dict = read('src/lib/i18n-zh.js'); list.push({ file: 'src/lib/i18n-zh.js', src: dict, rows: sentences(dict, 'dictionary') });
   const card = read('public/card.html'), from = card.indexOf('<script>') + 8, to = card.indexOf('</script>', from); list.push({ file: 'public/card.html', src: card, rows: sentences(card.slice(from, to), 'page', from) });
-  const files = (d) => fs.readdirSync(path.join(repo, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : /\.js$/.test(e.name) && !/^i18n-(?:zh|ja)\.js$|\.generated\.js$/.test(e.name) ? [`${d}/${e.name}`] : []));
-  for (const f of files('src')) { const src = read(f); if (!IN_CHINESE.test(src)) continue; const rows = sentences(src, 'code'); if (rows.length) list.push({ file: f, src, rows }); }
+  const files = trackedFiles(repo, 'src').filter((f) => /\.js$/.test(f) && !/\/i18n-(?:zh|ja)\.js$|\.generated\.js$/.test(f));
+  for (const f of files) { const src = read(f); if (!IN_CHINESE.test(src)) continue; const rows = sentences(src, 'code'); if (rows.length) list.push({ file: f, src, rows }); }
   return list;
 }
 
