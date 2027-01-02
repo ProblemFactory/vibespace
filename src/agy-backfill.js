@@ -800,7 +800,7 @@ class AgySessionMessages extends AcpSessionMessages {
   /** ROW B-333c (主开发 r20277): A CONVERSATION THAT HAS NO WINDOW: the lines VibeSpace kept of it come first, and agy's transcript gives what none of them has, by the very rule that its record is made by (`ownJoin`: src/agy-record-source.js join). Before, the transcript was read alone wherever there was one: it calls every message the user's,
    *  so what a team's lead had sent stood there as the person's, and a skipped tool, a question, a notice, a Stop were gone. None of ours: agy's list, as ever */
   async _oursFirst(join) {
-    const h = historyOf(this._session), steps = h ? h.steps : []; if (this._all || !(await this._ownLines(!steps.length)) || !steps.length) return; h.at = Date.now();
+    const h = historyOf(this._session), steps = h ? h.steps : []; if (this._all || !(await super._ownLines(!steps.length)) || !steps.length) return; h.at = Date.now();
     const conv = convIdOf(this._session), ours = this._all, r = await join(ours, { conv, over: true, bare: new Set(ours.some((x) => !x.n) ? [null] : []), sent: SP.rowsFor(conv), steps: async (give) => { for (let i = 0; i < steps.length; i++) { give({ ...steps[i] }); if ((i & 1023) === 1023) await yieldTurn(); } } }); if (this._all !== ours) return;
     await yieldTurn(); this._all = r.records; if (h.capped && !(r.records.some((x) => x && x.kind === 'session' && x.how === 'new'))) this.fromStart = false;
     askUnseen(this._session, this._all); await yieldTurn(); try { this._all = withCards(this._session, this._all); } catch { /* the plain journal */ }
