@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const express = require('express');
@@ -631,8 +632,8 @@ console.log('⑤ the strip after a restart nobody pressed; the doors are a perso
   const COST = (/const COST = Object\.freeze\(\[([\s\S]*?)\n\]\);/.exec(page) || ['', ''])[1], group = (name) => { const i = COST.indexOf(`['${name}', [`); return i < 0 ? '' : COST.slice(i, COST.indexOf('\n  ]],', i)); };
   const PROMISES = [
     ['What stops', 'Terminals on this pod close for good. A terminal cannot be resumed and its earlier output is not shown again; a new one must be opened.', '这个 pod 上的终端会彻底关闭。终端无法恢复，之前的输出也不会再显示；需要打开一个新的。', 'この pod のターミナルは完全に閉じます。ターミナルは再開できず、以前の出力も再び表示されません。新しく開く必要があります。'],
-    ['What is kept', 'A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.', '在已配对机器上运行的聊天会在那边继续运行。重启后它显示为已停止；点「恢复」会接上同一个正在运行的聊天。', 'ペアリング済みのマシンで実行中のチャットは、そこで実行を続けます。再起動後は停止中と表示されます。「再開」で同じ実行中のチャットにつながります。'],
-    ['What is kept', 'A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.', '已配对机器上的终端，在那台机器装有 dtach、且终端里运行的是 Claude Code 或恢复的对话时会保留。那里的其他终端会丢失。', 'ペアリング済みのマシンのターミナルは、そのマシンに dtach があり、ターミナルで Claude Code または再開した会話が動いている場合に残ります。そこにあるその他のターミナルは失われます。'],
+    ['What is kept', 'A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.', zhSays('A chat running on a paired machine keeps running there. After the restart it shows as stopped; Resume joins the same running chat.'), 'ペアリング済みのマシンで実行中のチャットは、そこで実行を続けます。再起動後は停止中と表示されます。「再開」で同じ実行中のチャットにつながります。'],
+    ['What is kept', 'A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.', zhSays('A terminal on a paired machine is kept where that machine has dtach and the terminal runs Claude Code or a resumed conversation. Any other terminal there is lost.'), 'ペアリング済みのマシンのターミナルは、そのマシンに dtach があり、ターミナルで Claude Code または再開した会話が動いている場合に残ります。そこにあるその他のターミナルは失われます。'],
   ];
   const broken = PROMISES.filter(([g, en, zh, ja]) => !group(g).includes(`'${en}'`) || ZH[en] !== zh || JA[en] !== ja).map(([g, en]) => [g, en.slice(0, 60), ZH[en], JA[en]]);
   ok(broken.length === 0, 'the cost dialog\'s three sentences about terminals and chats on machines, each in its group, English, Chinese and Japanese', broken);

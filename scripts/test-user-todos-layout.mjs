@@ -34,6 +34,7 @@ import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 import { execFileSync } from 'node:child_process';
 import { verdictOf as verdictOfGuard, gateOf } from './lib/check.mjs';
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // the viewer's zone (page-time prints the For-you instants in the page's zone = this process's when none is set — lane
 // ui-language): pinned, so a UTC runner reads the same clock as this box
 process.env.TZ = 'America/Los_Angeles';
@@ -1229,7 +1230,7 @@ console.log('lane vault-job-approval (L2): a Background job\'s approval card is 
       'the card model (foryou-actions jobCardOf over the door\'s facts — stage L3\'s F1, ONE card a job): job · what it will use · program · folder · where it sends · what a lock does — no warn accent on any row, no «Always», no reference anywhere (no internal id on a person\'s card)', card && card.rows.map((r) => [r.key, r.warn]));
     ok(answersOf(en).join() === 'allow,deny' && gateOf(en.includes('<pre class="ut-run-cmd">')) && gateOf(en.includes('bot.js --port 8080</pre>')) && gateOf(en.includes(prog)) && gateOf(/data-fact="program"/.test(en)) && gateOf(en.includes('An agent can change this script.')) && !/ut-run-warn/.test(en) && !en.includes('Where it sends the secret'),
       'the row draws the FACTS: the command in its mono box, the program\'s real path, «An agent can change this script.» as a plain line (no warn class — the scratch script is ours, whoever owns node), 允许 / 拒绝 — never the server\'s prose lines', { answers: answersOf(en), html: en.slice(0, 600) });
-    ok(gateOf(zh.includes('后台任务')) && gateOf(zh.includes('锁上保险库时')) && gateOf(zh.includes('agent 能改这个脚本。')) && gateOf(zh.includes('未知——VibeSpace 读不出一个程序会连到哪里')) && !/When the vault locks|An agent can change this script|Background job</.test(zh)
+    ok(gateOf(zh.includes('后台任务')) && gateOf(zh.includes('锁上保险库时')) && gateOf(zh.includes(zhSays('An agent can change this script.'))) && gateOf(zh.includes('未知——VibeSpace 读不出一个程序会连到哪里')) && !/When the vault locks|An agent can change this script|Background job</.test(zh)
       && gateOf(ja.includes('バックグラウンドジョブ')) && gateOf(ja.includes('保管庫をロックしたとき')) && gateOf(ja.includes('agent がこのスクリプトを変更できます。')) && !/When the vault locks|An agent can change this script/.test(ja),
       'in Chinese and in Japanese the card is drawn in that language — its labels and every fact\'s words from the dictionary (closed codes, never a sentence from the server)', { zh: zh.slice(0, 500), ja: ja.slice(0, 300) });
     // the second adversarial read: the conversation's DOCK draws the card's strip — the secret and the program ride it, so Allow is never offered there without them
@@ -3256,7 +3257,7 @@ console.log('— device-update unit 3: the agent update item\'s nested words dra
     try { return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', drive], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } }).trim().split('\n').pop()); } catch (e) { return { error: String(e.stderr || e.message).slice(0, 400) }; }
   };
   const WANT = {
-    zh: { title: 'M1 的代理暂时没能更新到 2.369.2', tried: '已试 3 次。最近一次：连接在更新途中断开。', ahead: /^它会在 .*14:00.*，或在那之后机器下次连上时，自己再试。$/, past: '它会等机器连上并空闲时自己再试。', stop: '已停止更新 M1 的代理', stopTried: '已试 6 次。最近一次：这个 VibeSpace 发送更新时自己出了问题。' },
+    zh: { title: zhSays("{machine}'s agent could not update to {to} yet", { machine: 'M1', to: '2.369.2' }), tried: '已试 3 次。最近一次：连接在更新途中断开。', ahead: new RegExp(String.raw`^它会${zhLike('at {time}, or when the machine next connects after that', { as: { time: '.*14:00.*' } }).source}自己再试。$`), past: `它会${zhSays('once the machine is connected and free')}自己再试。`, stop: zhSays("Stopped updating {machine}'s agent", { machine: 'M1' }), stopTried: '已试 6 次。最近一次：这个 VibeSpace 发送更新时自己出了问题。' },
     ja: { title: 'M1 のエージェントはまだ 2.369.2 に更新できていません', tried: '3 回試しました。最後の試み：更新の途中で接続が切れました。', ahead: /14:00.*、またはその後マシンが次に接続したときに自動でもう一度試します。$/, past: 'マシンが接続されて空いたら自動でもう一度試します。', stop: 'M1 のエージェントの更新を停止しました', stopTried: '6 回試しました。最後の試み：この VibeSpace が更新を送る途中で自分の側の問題に当たりました。' },
   };
   const clean = (g) => !/[{}]|object Object|link-lost|not-converged|ERR_/.test(Object.values(g).join(' '));

@@ -84,6 +84,7 @@ import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r1291: a
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every start of this suite is handed this folder of its own (0700, removed at its exit)
 const SCRUB_TMP = scrubTmpOf('stmp-wake-approve-card-chrome'); fs.chmodSync(SCRUB_TMP, 0o700); process.on('exit', () => { try { fs.rmSync(SCRUB_TMP, { recursive: true, force: true }); } catch { } });
@@ -689,7 +690,7 @@ try {
       text: (c.textContent || '').replace(/\\s+/g, ' ').trim(), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; })()`;
   const trayAt = (P, open) => P.evalJs(`(() => { const p = document.getElementById('user-todos-popup'); const shown = p && !p.classList.contains('hidden'); if (${open} !== shown) document.getElementById('taskbar-user-todos')?.click(); return true; })()`);
   const WORDS8 = { en: { approve: 'Approve (this session, this conversation)', deny: 'Deny', grant: /lets .+? see this ONE conversation — nothing else; the group defaults are untouched\. Deny tells the agent no\./ },
-    zh: { approve: '批准（仅这个会话，仅这个对话）', deny: '拒绝', grant: /只让 .+? 看到这一个对话——别的都不给；组的默认设置不变。「拒绝」会告诉 Agent 不行。/ } };
+    zh: { approve: zhSays('Approve (this session, this conversation)'), deny: '拒绝', grant: new RegExp(String(zhLike('Approve (this session, this conversation) lets {agent} see this ONE conversation — nothing else; the group defaults are untouched. Deny tells the agent no. Both presses are on this item; its line opens the conversation.')).slice(1, -1).split('两个按钮')[0]) } };
   const lang0 = await A.evalJs(`localStorage.getItem('vibespace.lang')`);
   const at8 = async (l, phone) => { await A.evalJs(`localStorage.setItem('vibespace.lang', ${J3(l)}); true`); await A.device(phone ? 390 : 1280, phone ? 844 : 800, phone ? {} : { mouse: true }); await A.load(); if (phone) await A.evalJs(`app.phoneHome?.hide?.(); true`).catch(() => null); await openChat(A); await A.waitFor(`!!document.querySelector(${J3(RQC)})`, 15000); await A.evalJs(`document.querySelector(${J3(RQC)})?.scrollIntoView({ block: 'center' }); true`); await sleep(500); };
   for (const l of ['en', 'zh']) for (const phone of [false, true]) {
@@ -967,7 +968,7 @@ try {
       const late = await surfaces(A, it, 'zh-1280-late');
       await B.front(); await B.waitFor(`!!document.querySelector('${CARD7(it.id)}')`, 8000); await unfold(B, CARD7(it.id)); await B.evalJs(`document.querySelector('${CARD7(it.id)}')?.scrollIntoView({ block: 'center' }); true`); await sleep(500);
       late.phone = await B.evalJs(LOOK7(CARD7(it.id))); await B.shot('r7-zh-390-late-chat.png'); await A.front();
-      const LATE_W = '已超时 — agent 的命令被拒绝；现在允许 = 它下次运行这条命令时直接放行（1 次）';
+      const LATE_W = zhSays('timed out — the agent\'s command was refused; Allow now = its next run of this command goes through (once)');
       check(`r7 ⑧ THE LATE CARD (the stand-in's \`late\` mark — r20b): the chat card, the tray and the window (and the 390 card) say «${LATE_W}» in place of the countdown and KEEP 允许一次 (primary) / 拒绝 — never «Always» (r8: the late door refuses it) (the base: no countdown, the card as it was)`, !!marked && verdictOf([late.chat, late.tray, late.win, late.phone].every((o) => !!o && o.deadline === LATE_W && o.dlState === 'late' && !!o.once && o.once.primary && !!o.deny && !o.always)), { marked: !!marked, ...Object.fromEntries(Object.entries(late).map(([k, o]) => [k, o && { deadline: o.deadline, once: o.once, deny: !!o.deny }])) });
       fs.rmSync(R7_LATE, { force: true });
       await until(async () => ran7() >= 1, 30000);   // its command was refused at 60 s — the turn is over
@@ -1026,7 +1027,7 @@ try {
       fs.rmSync(R9_RULED, { force: true });
       closed.push([name, await until(async () => (await api()).resolved.find((i) => i.id === it.id) || null, 15000)]);
     }
-    const WANT9 = { zh: ['你已放行 1 次 · 等它重跑', '你已拒绝', '回答前保险库已锁定'], en: ['let through once by you · waiting for it to run again', 'denied by you', 'the vault locked before it was answered'], ja: ['あなたが 1 回だけ通しました · 再実行待ち', 'あなたが拒否しました', '回答の前に保管庫がロックされました'] };
+    const WANT9 = { zh: [zhSays('let through once by you · waiting for it to run again'), '你已拒绝', '回答前保险库已锁定'], en: ['let through once by you · waiting for it to run again', 'denied by you', 'the vault locked before it was answered'], ja: ['あなたが 1 回だけ通しました · 再実行待ち', 'あなたが拒否しました', '回答の前に保管庫がロックされました'] };
     // a decided card folds into its tool run: open the run that holds it (the nearest preceding run header) before looking
     const reveal9 = (id) => A.evalJs(`(() => { const c = document.querySelector('.cn-card[data-item="${id}"]'); if (!c) return 'none'; if (c.getClientRects().length) return 'shown'; const h = [...document.querySelectorAll('.chat-run-header')].filter((x) => x.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING).pop(); if (h) h.click(); return h ? 'opened' : 'hidden'; })()`);
     for (const l of ['zh', 'en', 'ja']) {
@@ -1058,7 +1059,7 @@ try {
       return { again: again ? again.textContent.trim() : null, againShown: !!again && !!again.getClientRects().length, line: row ? row.querySelector('.ut-run-val').textContent.trim() : null, boxLabel: boxRow ? boxRow.querySelector('.ut-run-lbl').textContent.trim() : null,
         whole: !!box && box.textContent === ${JSON.stringify(NOTE)}, inside: !!br && br.left >= cr.left - 0.5 && br.right <= cr.right + 0.5, scrolls: !!box && box.scrollHeight > box.clientHeight + 1, headline: (c.querySelector('.ut-text, .iw-title')?.textContent || '').trim().slice(0, 120), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; })()`;
     const W11 = {
-      zh: { again: '再次询问 — 与你放行过的命令不同：参数顺序不同', line: 'RUN_NOTE=（值共 2100 个字符 — 卡片上已截短，完整的值在下方）', box: 'RUN_NOTE（完整的值）' },
+      zh: { again: zhSays('Asked again — it differs from the command you let through: {why}', { why: '参数顺序不同' }), line: 'RUN_NOTE=（值共 2100 个字符 — 卡片上已截短，完整的值在下方）', box: 'RUN_NOTE（完整的值）' },
       en: { again: 'Asked again — it differs from the command you let through: its arguments are in another order', line: 'RUN_NOTE=(its value is 2100 characters — shortened on the card, the whole value below)', box: 'RUN_NOTE (its whole value)' },
       ja: { again: '再確認 — 通したコマンドと違います：引数の順番が違います', line: 'RUN_NOTE=（値は 2100 文字 — カードでは省略、値の全体は下にあります）', box: 'RUN_NOTE（値の全体）' },
     };
@@ -1080,7 +1081,7 @@ try {
     await release(it11);
     const itE = await runCard(LV['again-env']);
     const fE = await look11(A, itE.id, 'r11-zh-1280-again-env.png');
-    check(`r11 ⑩ an env var's change named — «${fE && fE.again}» (shot r11-zh-1280-again-env.png)`, !!fE && fE.again === '再次询问 — 与你放行过的命令不同：环境变量 RUN_TAG 变了', fE);
+    check(`r11 ⑩ an env var's change named — «${fE && fE.again}» (shot r11-zh-1280-again-env.png)`, !!fE && fE.again === zhSays('Asked again — it differs from the command you let through: {why}', { why: '环境变量 RUN_TAG 变了' }), fE);
     await release(itE);
     // THE REAL PRODUCER: no facts written — a producer door files its own (cardFactsOf); the card draws exactly them
     if (!PRODUCER_DOOR) check('r11 ⑩ THE REAL PRODUCER: SKIP by name — this tree\'s door has no cardFactsOf (the producer half rides the train; this leg runs on a scratch merge onto it)', true);

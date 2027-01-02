@@ -44,6 +44,7 @@ const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return en
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-turn-truth-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1051,7 +1052,7 @@ if (!opened?.ok) { console.error(pageErrors.join('\n')); done(); }
     const dead = { chips: chips(), state: sb._turnState, dot: dot(),
       held: live._inFlightTools ? live._inFlightTools.size : -1,
       readOnly: !!live._readOnly,
-      ended: /Session ended|会话已结束|セッションが終了/.test(live._messageList.textContent || '') };
+      ended: /Session ended|${zhSays('Session ended')}|セッションが終了/.test(live._messageList.textContent || '') };
     // teardown: only the window this chain created (never a heuristic match)
     try { live.dispose(); } catch (e) {}
     try { app.wm.closeWindow(window.__live.winId); } catch (e) {}

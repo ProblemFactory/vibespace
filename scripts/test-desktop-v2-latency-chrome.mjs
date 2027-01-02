@@ -167,6 +167,7 @@ R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true,
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openDesktopPicker } from ${JSON.stringify(path.join(REPO, 'src/lib/desktop-picker.js'))};
 import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {
@@ -292,7 +293,7 @@ console.log('① – ⑥ desk 1280 px (127.0.0.1 — a secure context)');
   const e0 = log(0, 'enc');
   ok(gateOf(up) && e0.length === 1 && e0[0].q === 8 && e0[0].c === 2, '① the first rung (8 / 2) rides noVNC\'s FIRST SetEncodings — nothing extra on connect', vnc.seen.log.slice(0, 6));
   const s1 = await strip(p);
-  ok(JSON.stringify(s1) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', '交给 agent', '已连接 · N ms · N fps', '清晰']), '① the strip: [WIN-DESK1 ▾][1 · 2 · 全部][⤢ 全屏][⌨ 捕获快捷键][交给 agent][已连接 · N ms · F fps][清晰] (the hand-over button of row B-cef0, record 2976, beside the keys button)', s1);
+  ok(JSON.stringify(s1) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', zhSays('Hand to an agent'), '已连接 · N ms · N fps', '清晰']), '① the strip: [WIN-DESK1 ▾][1 · 2 · 全部][⤢ 全屏][⌨ 捕获快捷键][交给 agent][已连接 · N ms · F fps][清晰] (the hand-over button of row B-cef0, record 2976, beside the keys button)', s1);
 
   await seg(p, '2');
   await sleep(300);
@@ -328,7 +329,7 @@ console.log('① – ⑥ desk 1280 px (127.0.0.1 — a secure context)');
   await sleep(1200);
   const cmp = await p.ev(`[...document.querySelectorAll('${WIN} .desktop-strip-compare > div')].map((d) => d.textContent)`);
   // the .305 integration: lane stream-cursor added the pointer line (指针是你的) to the comparison row when the machine paints none
-  ok((cmp.length === 2 || (cmp.length === 3 && gateOf(/指针是你的|Pointer: yours/.test(cmp[2])))) && gateOf(/^本次：浏览器 ⇄ hub \d+ ms · hub ⇄ 机器 \d+ ms · 更新往返 (\d+|—) ms · \d+ fps · \d+ kbps$/.test(cmp[0])) && verdictOf(/42\.0 ms.*0\.70 ms/.test(cmp[1])), '④ the status chip opens the comparison row: today\'s numbers · the recorded reference 42.0 → 0.70 ms', cmp);
+  ok((cmp.length === 2 || (cmp.length === 3 && gateOf(/指针是你的|Pointer: yours/.test(cmp[2])))) && gateOf(zhLike('Now: browser ⇄ hub {a} ms · hub ⇄ machine {b} ms · update round trip {c} ms · {fps} fps · {kbps} kbps', { whole: true, as: { a: '\\d+', b: '\\d+', c: '(\\d+|—)', fps: '\\d+', kbps: '\\d+' } }).test(cmp[0])) && verdictOf(/42\.0 ms.*0\.70 ms/.test(cmp[1])), '④ the status chip opens the comparison row: today\'s numbers · the recorded reference 42.0 → 0.70 ms', cmp);
   await p.shot('ladder.png', WIN);
   vnc.st.kbps = 0;
   await p.ev(`document.querySelector('${WIN} .desktop-strip-status').click()`);
@@ -357,7 +358,7 @@ console.log('① – ⑥ desk 1280 px (127.0.0.1 — a secure context)');
   const off = await keysBtn(p);
   await p.ev(`document.querySelector('${WIN} .desktop-strip-keys').click()`); await sleep(300);
   const l2 = (await p.ev('window.__locks')).slice(2);
-  ok(JSON.stringify(l2) === '["unlock","lock:0","held"]' && off.pressed === 'false' && verdictOf(/快捷键留在这台电脑上/.test(off.title)), '⑥ ⌨ off ⇒ unlock (its title says the shortcuts stay here); on ⇒ lock again', { l2, off });
+  ok(JSON.stringify(l2) === '["unlock","lock:0","held"]' && off.pressed === 'false' && verdictOf(zhLike('Off — shortcuts stay with this computer').test(off.title)), '⑥ ⌨ off ⇒ unlock (its title says the shortcuts stay here); on ⇒ lock again', { l2, off });
   await p.click(...(await fullBtnAt(p)));
   const left = await p.until('!document.fullscreenElement', 5000);
   await sleep(200);

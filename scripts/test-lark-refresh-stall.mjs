@@ -37,6 +37,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
@@ -233,11 +234,11 @@ console.log('\n① a refresh (and a consent\'s code exchange) in flight across a
     // r2: the words say what was MEASURED — the stall's length, first; no cause word (the hub's witness saw no disk call: the
     // hold was a wait), no vendor name in the cause (the item's {kind} names it once), one level of parentheses
     ok(gateOf(iB) && iB.urgency === 'urgent' && gateOf(p) && gateOf(p.cause) && p.cause.key === 'the hub stalled {seconds} s while refreshing the sign-in, and its single-use refresh token was used up' && secs >= 20 && secs <= 25
-      && gateOf(zhItem.includes(`需要重新授权（hub 在刷新令牌时卡住了 ${secs} 秒，一次性刷新令牌已被用掉）`)) && !/另一个 VibeSpace|NAS|磁盘/.test(zhItem) && zhItem.split('飞书').length === 2 && !nestedParens(zhItem),
+      && gateOf(zhItem.includes(`需要重新授权（${zhSays('the hub stalled {seconds} s while refreshing the sign-in, and its single-use refresh token was used up', { seconds: secs })}）`)) && !/另一个 VibeSpace|NAS|磁盘/.test(zhItem) && zhItem.split('飞书').length === 2 && !nestedParens(zhItem),
       `B's For-you item (urgent) names the MEASURED stall first, no unmeasured cause, the vendor once, one level of parentheses: «${zhItem}»`);
     const vB = view('lb');
     const rowZh = CC.signinLineText(vB, { t: tOf(zh) });
-    ok(vB.authState === 'expired' && vB.authCause === 'refresh-lost' && vB.authHeldMs >= 20000 && gateOf(rowZh.includes('hub 在刷新令牌时卡住了')) && !/另一个 VibeSpace|NAS|飞书/.test(rowZh),
+    ok(vB.authState === 'expired' && vB.authCause === 'refresh-lost' && vB.authHeldMs >= 20000 && gateOf(rowZh.includes(zhSays('the hub stalled {days} days while refreshing the sign-in, and its single-use refresh token was used up').split(' {days}')[0])) && !/另一个 VibeSpace|NAS|飞书/.test(rowZh),
       `B's row (the account view → the red line in zh): «${rowZh}»`);
     const logB = lines.find((s) => /lb: the sign-in expired \(refresh-lost; the hub's loop was held 2\d s while the refresh's answer waited\)/.test(s));
     const lostLine = lines.find((s) => /the token refresh's answer was lost after the request left .*the hub's loop was held 2\d s while it waited/.test(s));
@@ -659,7 +660,7 @@ console.log('\n⑤ R4: the words name the MEASURED stall');
   const bad = table.filter(([ms, want]) => JSON.stringify(span(ms)) !== JSON.stringify(want));
   ok(!bad.length, `r2: the units — seconds under a minute, minutes under 2 h (one decimal under ten), hours from 2 h, days from 2 days (${table.map(([ms, w]) => `${ms}→${JSON.stringify(w)}`).join(' ')})`, JSON.stringify(bad.map(([ms, w]) => [ms, w, span(ms)])));
   const zhRow = CC.signinLineText({ authState: 'expired', authCause: 'refresh-lost', authHeldMs: 5368840 }, { t: tOf(zh) });
-  ok(zhRow === '登录失效 — 需要重新授权 · hub 在刷新令牌时卡住了 89 分钟，一次性刷新令牌已被用掉', `the owner's MEASURED hold (5 368 840 ms), zh row: «${zhRow}»`);
+  ok(zhRow === `登录失效 — 需要重新授权 · ${zhSays('the hub stalled {minutes} min while refreshing the sign-in, and its single-use refresh token was used up', { minutes: 89 })}`, `the owner's MEASURED hold (5 368 840 ms), zh row: «${zhRow}»`);
   const zh36 = CC.signinLineText({ authState: 'expired', authCause: 'refresh-lost', authHeldMs: 129600000 }, { t: tOf(zh) });
   ok(verdictOf(zh36.includes('卡住了 36 小时')), `r2: 36 h is «36 小时», never «2160 分钟»: «${zh36}»`);
   const jaRow = CC.signinLineText({ authState: 'expired', authCause: 'refresh-lost', authHeldMs: 13e3 }, { t: tOf(ja) });
@@ -668,7 +669,7 @@ console.log('\n⑤ R4: the words name the MEASURED stall');
   ok(verdictOf(/the hub stalled 5\.3 min while refreshing the sign-in, and its single-use/.test(en)), `en: «${en}»`);
   // a cause word ONLY from the hub's witness of that window
   const disk = CC.signinLineText({ authState: 'expired', authCause: 'refresh-lost', authHeldMs: 5368840, authHeldWhy: 'disk' }, { t: tOf(zh) });
-  ok(disk === '登录失效 — 需要重新授权 · hub 在刷新令牌时被 NAS/磁盘读写卡住了 89 分钟，一次性刷新令牌已被用掉', `r2: the witness named the disk ⇒ the words say it (no parentheses): «${disk}»`);
+  ok(disk === `登录失效 — 需要重新授权 · ${zhSays('the hub stalled {minutes} min on slow disk / NAS calls while refreshing the sign-in, and its single-use refresh token was used up', { minutes: 89 })}`, `r2: the witness named the disk ⇒ the words say it (no parentheses): «${disk}»`);
   const W = has(CC.stallWitnessOf) ? CC.stallWitnessOf : () => 'n/a';
   const at = 1_800_000_000_000;
   ok(W([{ at: at - 21000, ms: 20000 }], { heldMs: 21500, windows: [{ from: at - 22500, to: at }] }) === 'disk' && W([{ at: at - 21000, ms: 831 }], { heldMs: 12777, windows: [{ from: at - 13777, to: at }] }) === null && W([], { heldMs: 21500, windows: [{ from: at - 22500, to: at }] }) === null,

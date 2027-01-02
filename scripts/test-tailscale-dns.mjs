@@ -31,6 +31,7 @@ import { landingWriter } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds, armEnds, shBirth, birthsIn } from './lib/held-ends.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -283,7 +284,7 @@ console.log('⑤ the row\'s DNS words (zh / ja)');
   const words = (lang) => { const tbl = dict(lang); return new Function('t', `${m[0]}; return tunnelDnsWords;`)((s) => tbl[s] || s); };
   const zh = words('zh'), ja = words('ja');
   ok('zh: the cluster line verbatim 「DNS：集群解析器（Tailscale 名字经插件解析）」', zh({ acceptDns: false, why: 'cluster' }) === 'DNS：集群解析器（Tailscale 名字经插件解析）' && zh({ acceptDns: false, why: 'cluster-resolver' }) === 'DNS：集群解析器（Tailscale 名字经插件解析）');
-  ok('zh: MagicDNS 「DNS：Tailscale MagicDNS」, the bare machine\'s own resolver, a rewrite still held', zh({ acceptDns: true, why: 'asked' }) === 'DNS：Tailscale MagicDNS' && zh({ acceptDns: false, why: 'not-asked' }) === 'DNS：本机解析器（Tailscale 名字经插件解析）' && verdictOf(/仍被 Tailscale 占着/.test(zh({ acceptDns: false, why: 'cluster', rewritten: true }))));
+  ok('zh: MagicDNS 「DNS：Tailscale MagicDNS」, the bare machine\'s own resolver, a rewrite still held', zh({ acceptDns: true, why: 'asked' }) === 'DNS：Tailscale MagicDNS' && zh({ acceptDns: false, why: 'not-asked' }) === zhSays('DNS: this machine\'s resolver (Tailscale names resolve through the plugin)') && verdictOf(/仍被 Tailscale 占着/.test(zh({ acceptDns: false, why: 'cluster', rewritten: true }))));
   ok('ja: every line translated (no English left)', gateOf([{ why: 'cluster' }, { why: 'userspace' }, { why: 'cluster', rewritten: true }].every((d) => /[ぁ-んァ-ン一-龯]/.test(ja(d)))) && ja({ acceptDns: true }) === 'DNS：Tailscale MagicDNS', [ja({ why: 'cluster' }), ja({ why: 'userspace' })]);
   const zhD = dict('zh'), jaD = dict('ja'), row = PS.PLUGIN_SETTINGS.tailscale.rows.find((x) => x.key === 'magicDns');
   ok('the MagicDNS row\'s label + description in zh and ja', verdictOf([row.label, row.description].every((s) => zhD[s] && jaD[s])));

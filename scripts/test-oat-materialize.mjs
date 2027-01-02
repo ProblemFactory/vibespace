@@ -36,6 +36,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { versionsBefore, RECORD_SHA256 } from './lib/oat-fixture.mjs'; // B-5e52
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const ALL_MEASURED = Object.keys(RECORD_SHA256).join(', '); // B-5e52: every build the fixture measured (test-cli-caps pins the fixture to that table) — a new build edits no leg here
 const require = createRequire(import.meta.url);
 const { waitEverySave } = require('./lib/accounts-landed.cjs');   // B-574d unit 1 (a): accounts.json is the store writer's — each save waited for (the suite's thread)
@@ -530,7 +531,7 @@ console.log('§5 THE DOORS — the row, the pool row, the client chip and model,
   const K = ['Long-lived token', 'this Claude Code version is not cleared on this machine yet', 'the subscription type is missing — sign in once, or choose it', 'could not write it to the account folder', 'long-lived token ends in {left}',
     'Written to this account’s folder; CLI {cli} verified. No usable OAuth login here, so pooled sessions run on this long-lived token too (valid until {date}). It never refreshes; only the quota refresh (⟳) needs you to sign in.',
     'Written to this account’s folder, but Claude Code {cli} is not in this VibeSpace’s records yet: running sessions continue, no new ones are placed here. The long-lived token is valid until {date}; only the quota refresh (⟳) needs you to sign in.'];
-  ok(zh[K[0]] === '长期 token' && ja[K[0]] === '長期トークン' && zh[K[1]] === '这个 Claude Code 版本还没有在本机确认通过' && zh[K[2]] === '还差订阅类型：登录一次，或自己选' && gateOf(zh[K[5]].startsWith('已写入此账号目录；CLI {cli} 已验。')) && verdictOf(zh[K[6]].startsWith('已写入这个账号的文件夹，但 Claude Code {cli} 还不在这个 VibeSpace 的记录里')), 'zh says the brief\'s words: chip 长期 token (ja 長期トークン), hover 已写入此账号目录；CLI {cli} 已验 / 这个 Claude Code 版本还没有在本机确认通过 (lane cli-self-measure: never «未测量») / 重新铸造一次以记录订阅类型');
+  ok(zh[K[0]] === '长期 token' && ja[K[0]] === '長期トークン' && zh[K[1]] === zhSays('this Claude Code version is not cleared on this machine yet') && zh[K[2]] === '还差订阅类型：登录一次，或自己选' && gateOf(zh[K[5]].startsWith('已写入此账号目录；CLI {cli} 已验。')) && verdictOf(zh[K[6]].startsWith('已写入这个账号的文件夹，但 Claude Code {cli} 还不在这个 VibeSpace 的记录里')), 'zh says the brief\'s words: chip 长期 token (ja 長期トークン), hover 已写入此账号目录；CLI {cli} 已验 / 这个 Claude Code 版本还没有在本机确认通过 (lane cli-self-measure: never «未测量») / 重新铸造一次以记录订阅类型');
   ok(verdictOf(K.every((k) => zh[k] && ja[k] && zh[k].includes('{cli}') === k.includes('{cli}') && ja[k].includes('{left}') === k.includes('{left}'))), 'every new door word has zh + ja with its placeholders');
   // the chip itself, rendered by the real manage-agents module (esbuild, a fake DOM)
   let MA = null, why = null;

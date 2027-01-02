@@ -19,6 +19,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-subagent-part-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -136,7 +137,7 @@ try {
   const w2 = await openViewer();
   const h2 = await until(`(() => { const h = ${headOf(w2)}; return h && h.cards > 1 ? h : null; })()`, 120000);
   if (!h2) console.log(`  · what the page showed (zh): ${JSON.stringify(await diagOf(w2))}`);
-  check(`the head line in zh: «${h2 && h2.text}»`, !!h2 && gateOf(/^只显示了该 agent 日志最新的一部分（\d+ MB 中的 \d+ MB）——其余部分太大，无法在这里显示。$/.test(h2.text)) && h2.above && h2.outside, h2);
+  check(`the head line in zh: «${h2 && h2.text}»`, !!h2 && gateOf(zhLike('Only the newest part of this agent’s log is shown ({shown} MB of {total} MB) — the rest is too large to show here.', { whole: true, as: { shown: '\\d+', total: '\\d+' } }).test(h2.text)) && h2.above && h2.outside, h2);
   await shot('desktop-1280-zh-part.png', h2 && h2.box);
   if (SHOTS) check('the shots are written (en and zh)', verdictOf(['desktop-1280-en-part.png', 'desktop-1280-zh-part.png'].every((f) => fs.existsSync(path.join(SHOTS, f)))));
 } catch (e) {

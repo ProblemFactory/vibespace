@@ -22,6 +22,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MUT = mutantCopies('apps-witness', ROOT);   // lane race-sweep §4b: the pre-fix re-list rule, a patched copy outside the tree
@@ -213,11 +214,11 @@ console.log('§6 the place words');
 {
   const en = W.installPlace({ hostId: 'local', localName: 'linux-box-hub' });
   const z = W.installPlace({ hostId: 'local', localName: 'linux-box-hub' }, tFor(zh)), j = W.installPlace({ hostId: 'local', localName: 'linux-box-hub' }, tFor(ja));
-  ok(en === 'this VibeSpace machine (linux-box-hub)' && z === '本 VibeSpace 机器（linux-box-hub）' && j === 'この VibeSpace マシン（linux-box-hub）', 'this hub by its own name (en / zh / ja)', [en, z, j]);
+  ok(en === 'this VibeSpace machine (linux-box-hub)' && z === zhSays('this VibeSpace machine ({name})', { name: 'linux-box-hub' }) && j === 'この VibeSpace マシン（linux-box-hub）', 'this hub by its own name (en / zh / ja)', [en, z, j]);
   ok(W.installPlace({ hostId: 'host-fe6eb215', label: 'WIN-DESK1' }) === 'WIN-DESK1' && W.installPlace({ hostId: 'host-fe6eb215' }) === 'host-fe6eb215' && W.installPlace({}) === 'this VibeSpace machine', 'a paired machine by its label (else its id); no name known ⇒ "this VibeSpace machine"');
   const CM = await import('../src/lib/app-card-model.js');
   const done = (host) => CM.progressWords({ state: 'done', kind: 'package', host, result: { rows: [{ id: 'app.x' }] } }, tFor(zh)).text;
-  ok(done('local') === '已安装到本 VibeSpace 机器' && done('host-1') === '已安装到host-1', 'the install card says where it landed (zh)', [done('local'), done('host-1')]);
+  ok(done('local') === `已安装到${zhSays('this VibeSpace machine')}` && done('host-1') === '已安装到host-1', 'the install card says where it landed (zh)', [done('local'), done('host-1')]);
   const src = fs.readFileSync(new URL('../src/server/apps-engine.js', import.meta.url), 'utf8');
   ok(gateOf(/is done on \$\{placeOf\(p\.host\)\}/.test(src)) && verdictOf(/It landed on \$\{placeOf\(p\.host\)\}/.test(src)), 'the helper\'s outcome (the agent\'s sentence) names the place through the same words');
   for (const k of ['Installed outside VibeSpace ({n})', 'Flatpak · yours', 'Desktop entry · yours', 'Its program is gone: {cmd}', 'Filter apps', 'Installed on {place}', 'this VibeSpace machine ({name})']) ok(gateOf(zh[k]) && verdictOf(ja[k]), `zh + ja: ${k}`);

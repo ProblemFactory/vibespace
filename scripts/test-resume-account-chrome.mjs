@@ -30,6 +30,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-resume-account-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -203,7 +204,7 @@ try {
   check('desk: the app is up with the accounts list loaded', !!D.ready);
   await D.ev(view(SID_DESK));
   const deskBar0 = await until(() => D.ev(`(() => { const f = ${barFacts(SID_DESK)}; return f && !f.account && f.btns.length ? f : null; })()`), 30000);
-  check('desk: the stopped conversation shows its history and the Resume bar', !!deskBar0 && verdictOf(/恢复此会话/.test(deskBar0.btns[0]?.text || '')), deskBar0);
+  check('desk: the stopped conversation shows its history and the Resume bar', !!deskBar0 && verdictOf(zhLike('Resume this session').test(deskBar0.btns[0]?.text || '')), deskBar0);
   await D.ev('(window.__creates.length = 0, window.__toasts.length = 0, true)');
   await press(D.S, D.ev, '.chat-resume-btn');
   const refusal = await until(() => D.ev(`(() => { const f = ${barFacts(SID_DESK)}; return f && f.account ? f : null; })()`), 15000, 150);
@@ -225,7 +226,7 @@ try {
   fs.writeFileSync(credsOf(B), JSON.stringify(LIVE('b')));
   await seenByHub(B, (a) => a.loggedIn === true, 'Account B signed in again');
   await D.ev(`app.refreshAccounts().then(() => { ${relayBroadcastJs(`{ type: 'accounts-updated', accounts: app._accounts.accounts, defaultAccountId: app._accounts.defaultAccountId, defaultCodexAccountId: app._accounts.defaultCodexAccountId }`, 'app.ws.globalHandlers')} return true; })`);
-  const back = await until(() => D.ev(`(() => { const f = ${barFacts(SID_DESK)}; return f && !f.account && /恢复此会话/.test(f.btns[0]?.text || '') ? f : null; })()`), 10000, 150);
+  const back = await until(() => D.ev(`(() => { const f = ${barFacts(SID_DESK)}; return f && !f.account && ${zhLike('Resume this session')}.test(f.btns[0]?.text || '') ? f : null; })()`), 10000, 150);
   check('desk: the re-login finished (accounts-updated) ⇒ the bar is Resume again', !!back, back);
   // wiped again ⇒ the press re-reads the list (fresh facts) and refuses again
   wipeB();

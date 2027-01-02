@@ -192,6 +192,7 @@ R.setup({ access, stream: bridge, vnc: { status: async () => ({ available: true,
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openDesktopPicker } from ${JSON.stringify(path.join(REPO, 'src/lib/desktop-picker.js'))};
 import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {
@@ -301,13 +302,13 @@ console.log('① – ⑨ desk 1280 px');
   await p.ev('window.__picker()');
   await p.until(`!!document.querySelector('.desktop-picker-row[data-group="remote"]')`, 15000);
   const rows = await p.ev(`[...document.querySelectorAll('.desktop-picker > *')].map((e) => e.classList.contains('desktop-picker-group') ? '#' + e.textContent : e.classList.contains('desktop-picker-row') ? e.dataset.group + ':' + e.querySelector('.desktop-picker-name').textContent + '=' + e.querySelector('.desktop-picker-state').textContent : '~' + e.textContent)`);
-  ok(JSON.stringify(rows) === JSON.stringify(['#本机', 'local:VibeSpace 虚拟桌面=就绪', '#远程', 'remote:WIN-DESK1=就绪']), '① the picker: 本机 (VibeSpace 虚拟桌面) + 远程 (WIN-DESK1 就绪), no recent row yet', rows);
+  ok(JSON.stringify(rows) === JSON.stringify([`#${zhSays('This machine')}`, 'local:VibeSpace 虚拟桌面=就绪', '#远程', 'remote:WIN-DESK1=就绪']), '① the picker: 本机 (VibeSpace 虚拟桌面) + 远程 (WIN-DESK1 就绪), no recent row yet', rows);
   await p.shot('picker.png', '.desktop-picker');
   await p.ev(`document.querySelector('.desktop-picker-row[data-group="remote"]').click()`);
   const asked = await signIn(p);
   const up = await connected(p);
   const strip = await p.ev(`[...document.querySelector('${WIN} .desktop-strip').children].filter((e) => !e.hidden && !e.classList.contains('desktop-strip-hdr')).map((e) => e.classList.contains('desktop-strip-displays') ? [...e.children].map((b) => b.textContent).join(' · ') : e.classList.contains('desktop-strip-status') ? e.textContent.replace(/\\d+|—/g, 'N') : e.textContent)`);
-  ok(gateOf(asked) && gateOf(up) && vnc.seen.authed === 1 && vnc.seen.sessions === 1 && JSON.stringify(strip) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', '交给 agent', '已连接 · N ms · N fps', '清晰']), '② the press opens the window: the sign-in asked; the strip [WIN-DESK1 ▾] [1 · 2 · 全部] [⤢ 全屏] [⌨ 捕获快捷键] [交给 agent] [已连接 · N ms · N fps] [清晰] (P1 added ⌨ + the rung; B-cef0 U1 L3: a picture without the stream still draws «交给 agent», before the status)', { asked, up, seen: { a: vnc.seen.authed, s: vnc.seen.sessions }, strip });
+  ok(gateOf(asked) && gateOf(up) && vnc.seen.authed === 1 && vnc.seen.sessions === 1 && JSON.stringify(strip) === JSON.stringify(['WIN-DESK1 ▾', '1 · 2 · 全部', '⤢ 全屏', '⌨ 捕获快捷键', zhSays('Hand to an agent'), '已连接 · N ms · N fps', '清晰']), '② the press opens the window: the sign-in asked; the strip [WIN-DESK1 ▾] [1 · 2 · 全部] [⤢ 全屏] [⌨ 捕获快捷键] [交给 agent] [已连接 · N ms · N fps] [清晰] (P1 added ⌨ + the rung; B-cef0 U1 L3: a picture without the stream still draws «交给 agent», before the status)', { asked, up, seen: { a: vnc.seen.authed, s: vnc.seen.sessions }, strip });
   // the machine's own table is an HTTP read through the agent, the -308 rects ride the first frame: either lands first
   // (⑮ holds the table to prove both orders) — the names are WAITED for, never read the moment the strip says 已连接
   await p.until(`[...document.querySelectorAll('${WIN} .desktop-strip-seg')].map((b) => b.title).join('|') === ${JSON.stringify(NAMED)}`, 10000);
@@ -338,7 +339,7 @@ console.log('① – ⑨ desk 1280 px');
   const chip = await p.ev(`(() => { const s = document.querySelector('${WIN} .desktop-strip-status'); return { text: s.textContent, title: s.title }; })()`);
   const trip = Number((/更新往返 (\d+) ms/.exec(chip.title) || [])[1]);
   const fps = Number((/· (\d+) fps$/.exec(chip.text) || [])[1]);
-  ok(gateOf(/^已连接 · \d+ ms · \d+ fps$/.test(chip.text)) && trip >= 190 && trip <= 450 && fps >= 2 && fps <= 6 && verdictOf(/浏览器 ⇄ hub \d+ ms · hub ⇄ 机器 \d+ ms/.test(chip.title)), `⑥ the stats strip: ${chip.text}; a 200 ms server delay reads as an update round trip of ${trip} ms at ${fps} fps; both link numbers measured`, chip);
+  ok(gateOf(/^已连接 · \d+ ms · \d+ fps$/.test(chip.text)) && trip >= 190 && trip <= 450 && fps >= 2 && fps <= 6 && verdictOf(zhLike('Browser ⇄ hub {a} ms · hub ⇄ machine {b} ms · update round trip {c} ms · {fps} fps', { as: { a: '\\d+', b: '\\d+' } }).test(chip.title)), `⑥ the stats strip: ${chip.text}; a 200 ms server delay reads as an update round trip of ${trip} ms at ${fps} fps; both link numbers measured`, chip);
   vnc.st.delayMs = 40;
   // ⑦ reload: the last choice is the picker's FIRST row; Enter opens it on display 2, the sign-in asked again
   await seg(p, '2');
@@ -438,14 +439,14 @@ console.log('⑫ – ⑭ the pointer at the picture\'s scale (DPR 2) + the HDR c
   const encsArrived = async (pred, from, ms = ENC_ARRIVE_MS) => { const t0 = Date.now(); for (;;) { const hit = vnc.seen.encs.slice(from).find(pred); if (hit) return hit; if (Date.now() - t0 >= ms) return null; await sleep(20); } };
   const before13 = vnc.seen.encs.length;
   vnc.st.cursor = { side: 256, hx: 8, hy: 8 };
-  const again = await p.until(`(() => { const c = document.querySelector('${WIN} .desktop-strip-status'); return /由机器画进画面/.test(c.title); })()`, 8000);
+  const again = await p.until(`(() => { const c = document.querySelector('${WIN} .desktop-strip-status'); return ${zhLike('Pointer: painted by the machine into the picture — its {px} px pointer is too big to draw here')}.test(c.title); })()`, 8000);
   const arrived13 = await encsArrived((e) => e.session === sess, before13);   // r11896: the first resend has reached the machine
   const c13 = await p.ev(CURSOR);
   const title13 = await p.ev(`document.querySelector('${WIN} .desktop-strip-status').title`);
   // the list is read HERE, at the assert, after the two page reads (主开发 r11896): a later resend that carried the pointer is still
   // seen — «every resent one leaves the pointer out» covers what had reached the machine by then
   const resent = vnc.seen.encs.slice(before13);
-  ok(gateOf(again) && gateOf(arrived13) && resent.length >= 1 && gateOf(resent.every((e) => e.session === sess && !e.cursor && !e.vmware)) && vnc.seen.sessions === sess && gateOf(c13) && c13.w === 3 && verdictOf(/指针：由机器画进画面 —— 它的 256 px 指针太大，这里画不了/.test(title13)),
+  ok(gateOf(again) && gateOf(arrived13) && resent.length >= 1 && gateOf(resent.every((e) => e.session === sess && !e.cursor && !e.vmware)) && vnc.seen.sessions === sess && gateOf(c13) && c13.w === 3 && verdictOf(zhLike('Pointer: painted by the machine into the picture — its {px} px pointer is too big to draw here', { as: { px: '256' } }).test(title13)),
     '⑬ a 256 px pointer ⇒ SetEncodings again on the same session, without the pointer pseudo-encodings (the machine paints it; the ladder\'s later rungs keep them out), a 3 px dot here, the stats row says so', { again, arrived: arrived13 ? 'yes' : `no SetEncodings of this session reached the machine within ${ENC_ARRIVE_MS / 1000} s of the page's title`, resent, sessions: vnc.seen.sessions, sess, c13: c13 && { w: c13.w, css: c13.css } });
   const enc0 = vnc.seen.encs.length;
   vnc.drop();

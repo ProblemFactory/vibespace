@@ -23,6 +23,7 @@ import { endAgent } from './lib/ends-by-identity.mjs';   // B-0bd4 U1 (r6740): a
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-machine-desktop-apps-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -214,9 +215,9 @@ console.log('⑤ an old agent: the update words, answered at once');
   ok(r.code === 'host_needs_daemon' && gateOf(Array.isArray(r.rows)) && ms < 2000, `the old agent is never asked: host_needs_daemon in ${ms} ms (never a hang)`, r);
   const p = await page(900, 760);
   await p.ev(`window.__open(${ROW('win-old', 'OLD-PC')})`);
-  ok(verdictOf(await p.until(`/VibeSpace 代理/.test(document.querySelector('.machine-apps-note').textContent)`)), 'the dialog says the list needs that machine\'s agent updated (zh)');
+  ok(verdictOf(await p.until(`/${zhSays('The list needs {machine}’s VibeSpace agent updated (it updates itself; check again in a minute)').match(/VibeSpace [^（]+/)[0]}/.test(document.querySelector('.machine-apps-note').textContent)`)), 'the dialog says the list needs that machine\'s agent updated (zh)');
   const note = await p.ev(`document.querySelector('.machine-apps-note').textContent`);
-  ok(note === '这份列表需要更新OLD-PC上的 VibeSpace 代理（它会自动更新；一分钟后再检查一次）', 'the words, verbatim', note);
+  ok(note === zhSays('The list needs {machine}’s VibeSpace agent updated (it updates itself; check again in a minute)', { machine: 'OLD-PC' }), 'the words, verbatim', note);
   await p.shot('old-daemon.png');
   p.close();
 }

@@ -32,6 +32,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so the browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-artifacts-handover-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -299,7 +300,7 @@ try {
   await reloadLanded();   // r9561: the landing by its own request, every read across it bounded short
   await waitFor(`(${CARDS}).length >= 4`, 20000); await sleep(600);
   const z = await cardsNow();
-  check('zh: the hand-over cards say "移交自 helper", the subagent card "子代理 Draft the notes"', z.filter((c) => /移交自 helper/.test(c.meta || '')).length === 3 && gateOf(/子代理 Draft the notes/.test(z.find((c) => c.key === ':' + NOTES)?.meta || '')) && !z.some((c) => /Handed over|By subagent/.test(c.meta || '')), z);
+  check('zh: the hand-over cards say "移交自 helper", the subagent card "子代理 Draft the notes"', z.filter((c) => /移交自 helper/.test(c.meta || '')).length === 3 && gateOf(zhLike('By subagent {name}', { as: { name: 'Draft the notes' } }).test(z.find((c) => c.key === ':' + NOTES)?.meta || '')) && !z.some((c) => /Handed over|By subagent/.test(c.meta || '')), z);
   const census = await evalJs(`(() => {
     const vw = innerWidth, bad = [];
     const inV = (r) => r.width > 0 && r.left >= -0.5 && r.right <= vw + 0.5;

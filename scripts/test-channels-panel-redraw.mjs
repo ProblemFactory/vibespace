@@ -45,6 +45,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 2 (主开发 r11064, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 2 (主开发 r11064, lane bl-ci): the start's own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 2 (主开发 r11064, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channels-panel-redraw'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -562,7 +563,7 @@ const endOf = `document.querySelector('.chan-groups .chan-list-end')`;
     return out;
   })()`);
   ok(S.buttons === 0, '⑤d no "Show more" / "Show all" button anywhere in the panel', J(S));
-  ok(!!S.skel && S.skel.role === 'status' && S.skel.busy === 'true' && gateOf(/加载更多会话/.test(S.skel.label || '')) && S.skel.h >= 20 && !S.skel.button, `⑤d while the next page is read a SKELETON ROW stands at the end (role=status, "${S.skel && S.skel.label}", ${S.skel && S.skel.h} px) — not a button`, J(S.skel));
+  ok(!!S.skel && S.skel.role === 'status' && S.skel.busy === 'true' && gateOf(zhLike('Loading more conversations…').test(S.skel.label || '')) && S.skel.h >= 20 && !S.skel.button, `⑤d while the next page is read a SKELETON ROW stands at the end (role=status, "${S.skel && S.skel.label}", ${S.skel && S.skel.h} px) — not a button`, J(S.skel));
   ok(S.g0 >= 60 && S.g1 > S.g0, `⑤d the end coming into view reads the next page — row 61 appears (${S.g0} → ${S.g1} rows)`, J(S));
   ok(S.g2 > S.g2a && S.focusTop < 50, `⑤d keyboard / a screen reader: focus reaching the end reads on with no scroll at all (${S.g2a} → ${S.g2} rows, scrollTop ${S.focusTop})`, J(S));
   ok(S.g3 > 200 && S.g4mid >= S.g3 && S.g4 >= S.g3 && Math.abs(S.top4 - S.top3) <= 2, `⑤d a WHOLE broadcast keeps the range read (${S.g3} rows → ${S.g4mid} at once → ${S.g4} after the re-read, past one 200-row page) and the scroll (${S.top3} → ${S.top4} px) — never back to the top`, J(S));

@@ -27,6 +27,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
 import { holdGroup, endGroup, endId } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-refresh-note-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -164,7 +165,7 @@ try {
   };
   const press = async (S, ev, sel) => doorOf(S, ev)(sel);
   const tap = async (S, ev, sel) => doorOf(S, ev)(sel, { touch: true });
-  const MENU_ITEM = "JS:[...document.querySelectorAll('.context-menu-item')].find((n) => /刷新所有活着的会话/.test(n.textContent))";
+  const MENU_ITEM = `JS:[...document.querySelectorAll('.context-menu-item')].find((n) => ${zhLike('Refresh all live sessions')}.test(n.textContent))`;
   const winOf = (sid) => `[...app.wm.windows.values()].find((w) => w._openSpec && w._openSpec.backendSessionId === ${JSON.stringify(sid)})`;
   const stripOf = (sid) => `(() => { const w = ${winOf(sid)}; if (!w) return { win: false }; const el = w.element.querySelector('.chat-stash-strip'); const v = app.sessions.get(w.id);
     return { win: true, readOnly: !!(v && v._readOnly), shown: !!el && !el.hidden, head: el ? (el.querySelector('.chat-stash-head') || {}).textContent || '' : '', parts: el ? (el.querySelector('.chat-stash-parts') || {}).textContent || '' : '',
@@ -191,17 +192,17 @@ try {
   await D.ev('(app.sidebar.toggle(true), true)');
   await until(() => D.ev("document.getElementById('session-list-menu')?.offsetParent ? true : null"), 5000, 100);
   const btn = await D.ev(`(() => { const b = document.getElementById('session-list-menu'); if (!b) return null; const q = b.getBoundingClientRect(); return { shown: b.offsetParent !== null, svg: !!b.querySelector('svg'), title: b.title, w: Math.round(q.width), row: b.parentElement.id }; })()`);
-  check(`desk: the ⋯ sits in the session list's own header row, an SVG icon, titled 「${btn?.title}」`, !!btn && gateOf(btn.shown) && gateOf(btn.svg) && btn.row === 'session-filter-row' && btn.title === '会话列表操作', btn);
+  check(`desk: the ⋯ sits in the session list's own header row, an SVG icon, titled 「${btn?.title}」`, !!btn && gateOf(btn.shown) && gateOf(btn.svg) && btn.row === 'session-filter-row' && btn.title === zhSays('Session list actions'), btn);
   await press(D.S, D.ev, '#session-list-menu');
   const menu = await until(() => D.ev(`(() => { const m = [...document.querySelectorAll('.context-menu')].pop(); if (!m) return null; return [...m.querySelectorAll('.context-menu-item')].map((n) => ({ text: n.textContent.trim(), svg: !!n.querySelector('svg') })); })()`), 5000, 100);
   // lane auto-resume-bulk (.349): the ⋯ also holds the two bulk auto-resume acts now — the refresh entry stays FIRST
-  check(`desk: the menu's FIRST entry is 「${menu?.[0]?.text}」 with its SVG icon (the list-wide actions: refresh + the bulk auto-resume acts)`, !!menu && menu.length === 4 && menu[0].text === '刷新所有活着的会话…' && gateOf(menu.every((x) => x.svg)) && verdictOf(/^对所有会话开启自动继续$/.test(menu[1].text)), menu);
+  check(`desk: the menu's FIRST entry is 「${menu?.[0]?.text}」 with its SVG icon (the list-wide actions: refresh + the bulk auto-resume acts)`, !!menu && menu.length === 4 && menu[0].text === zhSays('Refresh all live sessions…') && gateOf(menu.every((x) => x.svg)) && verdictOf(menu[1].text === zhSays('Turn auto-continue on for every session')), menu);
   const sideRect = await D.ev(`(() => { const m = [...document.querySelectorAll('.context-menu')].pop(); const s = document.getElementById('sidebar').getBoundingClientRect(); const q = m.getBoundingClientRect(); return { x: 0, y: 0, width: Math.min(innerWidth, Math.max(s.right, q.right) + 12), height: Math.min(innerHeight, Math.max(q.bottom + 40, 260)) }; })()`);
   const pMenu = await shot(D.S, 'desk-menu.png', sideRect);
   await press(D.S, D.ev, MENU_ITEM);
   const dlg = await until(() => D.ev(dialogFacts), 5000, 100);
-  check(`desk: the confirm — 「${dlg?.count}」`, !!dlg && dlg.title === '刷新所有活着的会话' && dlg.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）', dlg);
-  check(`desk: …the stopped one named — 「${dlg?.skip}」; the note pre-filled in Chinese, editable (${dlg?.chars})`, !!dlg && dlg.skip === '打开着的 1 个已停止 / 只读的会话会跳过' && dlg.note === NOTE_ZH && dlg.chars === `${[...NOTE_ZH].length} / 2000` && dlg.btns.map((b) => b.text).join('|') === '取消|提醒活着的会话（下一轮）' /* lane ui-plain-words sidebar-sessions-14: the press says what it does */ && !dlg.btns[1].disabled, dlg);
+  check(`desk: the confirm — 「${dlg?.count}」`, !!dlg && dlg.title === zhSays('Refresh all live sessions') && dlg.count === zhSays('{n} live session(s) will be reminded (on their next turn — no wake, no charge)', { n: 2 }), dlg);
+  check(`desk: …the stopped one named — 「${dlg?.skip}」; the note pre-filled in Chinese, editable (${dlg?.chars})`, !!dlg && dlg.skip === zhSays('{n} open session(s) that stopped or are read-only will be skipped', { n: 1 }) && dlg.note === NOTE_ZH && dlg.chars === `${[...NOTE_ZH].length} / 2000` && dlg.btns.map((b) => b.text).join('|') === `取消|${zhSays('Remind the live sessions (next turn)')}` /* lane ui-plain-words sidebar-sessions-14: the press says what it does */ && !dlg.btns[1].disabled, dlg);
   const pDialog = await shot(D.S, 'desk-dialog.png', dlg && { x: Math.max(0, dlg.rect.x - 16), y: Math.max(0, dlg.rect.y - 16), width: Math.min(1100, dlg.rect.width + 32), height: Math.min(800, dlg.rect.height + 32) });
   // an emptied note cannot be confirmed (said inline); the words back ⇒ 确定
   await D.ev(`(() => { const t = document.querySelector('#refresh-live-dialog textarea'); t.value = '  '; t.dispatchEvent(new Event('input')); return true; })()`);
@@ -219,7 +220,7 @@ try {
   check('desk: no create / input / kill frame left the page (never a wake — the note waits for the next turn)', (await D.ev('window.__frames.length')) === 0, await D.ev('window.__frames'));
   check('desk: the server says it: 2 queued, 1 skipped, no spend path', gateOf(srvLog.join('').includes('[stash] refresh note queued for 2 live conversation(s) (0 replaced, 1 skipped, 0 failed)')) && !/\[spend\][^\n]*refresh/i.test(srvLog.join('')), srvLog.join('').split('\n').filter((l) => /refresh|spend/.test(l)).slice(-6));
   const strips = await until(() => D.ev(`(() => { const a = ${stripOf(SIDS[0])}, b = ${stripOf(SIDS[1])}, c = ${stripOf(SIDS[2])}; return a.shown && b.shown ? { a, b, c } : null; })()`), 10000, 150);
-  check(`desk: the strip above the composer on BOTH live windows — 「${strips?.a?.head}${strips?.a?.parts}」`, !!strips && strips.a.head === '有 1 条通知在等这个 agent 的下一轮' && gateOf(/VibeSpace 通知/.test(strips.a.parts)) && verdictOf(strips.b.shown), strips);
+  check(`desk: the strip above the composer on BOTH live windows — 「${strips?.a?.head}${strips?.a?.parts}」`, !!strips && strips.a.head === zhSays('1 notice is waiting for this agent’s next turn') && gateOf(/VibeSpace 通知/.test(strips.a.parts)) && verdictOf(strips.b.shown), strips);
   check('desk: …and none on the stopped window', !!strips && gateOf(strips.c.win) && !strips.c.shown, strips?.c);
   const winRect = (sid) => D.ev(`(() => { const q = ${winOf(sid)}.element.getBoundingClientRect(); const x = Math.max(0, q.left), y = Math.max(0, q.top); return { x, y, width: Math.min(innerWidth - x, q.width), height: Math.min(innerHeight - y, q.height) }; })()`);
   await D.ev(`(() => { const w = ${winOf(SIDS[0])}; app.wm.focusWindow ? app.wm.focusWindow(w.id) : null; const b = w.element.querySelector('.chat-stash-more'); b && b.click(); return true; })()`);
@@ -297,7 +298,7 @@ try {
   const w1 = await Ph.ev(`((app.sidebar._webuiSessions || []).find((s) => s.backendSessionId === ${JSON.stringify(SIDS[0])}) || {}).id || null`);
   await Ph.ev(`(app.attachSession(${JSON.stringify(w1)}, ${JSON.stringify(NAMES[0])}, ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude', backendSessionId: ${JSON.stringify(SIDS[0])} }), true)`);
   const pstrip = await until(() => Ph.ev(`(() => { const f = ${stripOf(SIDS[0])}; return f.shown ? f : null; })()`), 20000, 200);
-  check(`phone: its own view of the live conversation shows the SAME note waiting — 「${pstrip?.head}」 (the existing broadcast)`, !!pstrip && pstrip.head === '有 1 条通知在等这个 agent 的下一轮', pstrip);
+  check(`phone: its own view of the live conversation shows the SAME note waiting — 「${pstrip?.head}」 (the existing broadcast)`, !!pstrip && pstrip.head === zhSays('1 notice is waiting for this agent’s next turn'), pstrip);
   await Ph.ev(`(() => { const w = ${winOf(SIDS[0])}; const b = w.element.querySelector('.chat-stash-more'); b && b.click(); return true; })()`);
   await until(() => Ph.ev(`(${stripOf(SIDS[0])}).detailsOpen`), 3000, 100);
   const pPhoneStrip = await shot(Ph.S, 'phone-strip.png');
@@ -309,7 +310,7 @@ try {
   await until(async () => { const x = await Ph.ev("Math.round(document.getElementById('session-list-menu').getBoundingClientRect().left)"); const still = x === lastX; lastX = x; return still; }, 5000, 120);
   await tap(Ph.S, Ph.ev, '#session-list-menu');
   const pmenu = await until(() => Ph.ev(`(() => { const m = [...document.querySelectorAll('.context-menu')].pop(); return m ? [...m.querySelectorAll('.context-menu-item')].map((n) => n.textContent.trim()) : null; })()`), 5000, 100);
-  check('phone: the same entries, the refresh first', !!pmenu && pmenu.length === 4 && pmenu[0] === '刷新所有活着的会话…', { pmenu, clicks: await Ph.ev('window.__clicks.slice(-5)'), at: await Ph.ev(`(() => { const b = document.getElementById('session-list-menu').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e ? (e.id || e.className || e.tagName) + '' : null; })()`) });
+  check('phone: the same entries, the refresh first', !!pmenu && pmenu.length === 4 && pmenu[0] === zhSays('Refresh all live sessions…'), { pmenu, clicks: await Ph.ev('window.__clicks.slice(-5)'), at: await Ph.ev(`(() => { const b = document.getElementById('session-list-menu').getBoundingClientRect(); const e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return e ? (e.id || e.className || e.tagName) + '' : null; })()`) });
   const pPhoneMenu = await shot(Ph.S, 'phone-menu.png');
   await tap(Ph.S, Ph.ev, MENU_ITEM);
   const pdlg = await until(() => Ph.ev(dialogFacts), 5000, 100);
@@ -319,15 +320,15 @@ try {
   // view, or an attached window gone read-only) — never «none» by assumption
   const stoppedHere = `[...app.wm.windows.values()].filter((w) => { const s = w && w._openSpec; const cid = s && (s.backendSessionId || s.claudeSessionId); if (!cid) return false; if (s.action === 'viewSession') return true; const v = app.sessions && app.sessions.get(w.id); return s.action === 'attachSession' && !!(v && v._readOnly); }).length`;
   const pStopped = Number(await Ph.ev(stoppedHere)) || 0;
-  const skipWords = (m) => (m ? `打开着的 ${m} 个已停止 / 只读的会话会跳过` : '');
-  check(`phone: the confirm — 「${pdlg?.count}」, the skip named as the phone's OWN window manager holds it (${pStopped} open stopped / read-only: 「${pdlg?.skip}」)`, !!pdlg && pdlg.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）' && pdlg.skip === skipWords(pStopped) && pdlg.note === NOTE_ZH, { pdlg, pStopped });
+  const skipWords = (m) => (m ? zhSays('{n} open session(s) that stopped or are read-only will be skipped', { n: m }) : '');
+  check(`phone: the confirm — 「${pdlg?.count}」, the skip named as the phone's OWN window manager holds it (${pStopped} open stopped / read-only: 「${pdlg?.skip}」)`, !!pdlg && pdlg.count === zhSays('{n} live session(s) will be reminded (on their next turn — no wake, no charge)', { n: 2 }) && pdlg.skip === skipWords(pStopped) && pdlg.note === NOTE_ZH, { pdlg, pStopped });
   check('phone: 取消 / 确定 ≥ 44 px tall and inside the viewport', !!pdlg && pdlg.btns.length === 2 && verdictOf(pdlg.btns.every((b) => b.h >= 44 && b.l >= 0 && b.r <= pdlg.vw)), pdlg?.btns);
   const NOTE2 = NOTE_ZH + '（第二次：release-notes skill 改了模板）';
   await Ph.ev(`(() => { const t = document.querySelector('#refresh-live-dialog textarea'); t.value = ${JSON.stringify(NOTE2)}; t.dispatchEvent(new Event('input')); return true; })()`);
   const pPhoneDialog = await shot(Ph.S, 'phone-dialog.png');
   await tap(Ph.S, Ph.ev, '#refresh-live-dialog .btn-create');
   const ptoast = await until(() => Ph.ev(`window.__toastTexts().find((x) => /已排给/.test(x)) || null`), 10000, 150);
-  check(`phone: the toast 「${ptoast}」 (the phone's ${pStopped} skipped)`, ptoast === (pStopped ? `已排给 2 个，跳过 ${pStopped} 个已停止的` : '已排给 2 个活着的会话——下一轮生效'), { ptoast, pStopped });
+  check(`phone: the toast 「${ptoast}」 (the phone's ${pStopped} skipped)`, ptoast === (pStopped ? `已排给 2 个，跳过 ${pStopped} 个已停止的` : zhSays('Queued for {n} live session(s) — on their next turn', { n: 2 })), { ptoast, pStopped });
   const second = await oneEach(NOTE2), notes2 = second.notes;
   check('a second press REPLACES the waiting note — still ONE per live conversation, the edited words', gateOf(second.one) && notes2[SIDS[0]].length === 1 && notes2[SIDS[1]].length === 1 && notes2[SIDS[0]][0] === NOTE2 && notes2[SIDS[2]].length === 0 && verdictOf(srvLog.join('').includes(`(2 replaced, ${pStopped} skipped, 0 failed)`)), { notes2, pStopped });
   {
@@ -338,7 +339,7 @@ try {
     check('RED CONTROL — the old note left standing beside the new one for good: the same wait ends without «one each»', red.one === false && red.notes[SIDS[0]].length === 1 && red.notes[SIDS[1]].join('|') === [NOTE_ZH, NOTE2].join('|'), red.notes);
   }
   const deskAfter = await until(() => D.ev(`(() => { const f = ${stripOf(SIDS[0])}; return f.rows.some((r) => r.includes('第二次')) ? f : null; })()`), 10000, 150);
-  check('desk (the first client): its strip still counts ONE, now the edited note', !!deskAfter && deskAfter.head === '有 1 条通知在等这个 agent 的下一轮' && deskAfter.rows.length === 1, deskAfter || await D.ev(stripOf(SIDS[0])));
+  check('desk (the first client): its strip still counts ONE, now the edited note', !!deskAfter && deskAfter.head === zhSays('1 notice is waiting for this agent’s next turn') && deskAfter.rows.length === 1, deskAfter || await D.ev(stripOf(SIDS[0])));
   // THE OLD CASE KEPT ALIVE where it can still be formed (r9348): the phone closes the stopped window it holds (the shared workspace's
   // own close) — then a phone with NO stopped window open says NOTHING skipped. Its RED: the same «nothing skipped» read on the
   // confirm above, while that window was open, names the skip
@@ -352,7 +353,7 @@ try {
     await until(() => Ph.ev(`(() => { const m = [...document.querySelectorAll('.context-menu')].pop(); return m ? true : null; })()`), 5000, 100);
     await tap(Ph.S, Ph.ev, MENU_ITEM);
     const pdlg0 = await until(() => Ph.ev(dialogFacts), 5000, 100);
-    check('phone: with NO stopped window open on it (closed there), the confirm names NOTHING skipped — the old case, formed', gateOf(none) && !!pdlg0 && pdlg0.count === '将提醒 2 个活着的会话（下一轮生效，不唤醒、不计费）' && pdlg0.skip === '', { none, pdlg0 });
+    check('phone: with NO stopped window open on it (closed there), the confirm names NOTHING skipped — the old case, formed', gateOf(none) && !!pdlg0 && pdlg0.count === zhSays('{n} live session(s) will be reminded (on their next turn — no wake, no charge)', { n: 2 }) && pdlg0.skip === '', { none, pdlg0 });
     check('phone: RED CONTROL — the same «nothing skipped» read on the confirm while the stopped window was open names the skip', !!pdlg && pdlg.skip !== '', pdlg && pdlg.skip);
     if (pdlg0) await tap(Ph.S, Ph.ev, '#refresh-live-dialog .btn-cancel');
     await until(() => Ph.ev("document.getElementById('refresh-live-dialog') ? null : true"), 5000, 100);

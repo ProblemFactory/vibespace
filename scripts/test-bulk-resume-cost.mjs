@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -129,7 +130,7 @@ const tZh = (s, p) => fill(zh[s] !== undefined ? zh[s] : s, p);
   ok('…and where one of them has no price, or nobody knows how much it holds, no sum is said: «要花多少还估不出来»', [BC.estimateBatch({ items: two, priceOf: (m, it) => (it.id === two[0].id ? OPUS : null), members: paid }), BC.estimateBatch({ items: [two[0], { ...two[1], contextTokens: null }], priceOf: () => OPUS, members: paid })].map((e) => BC.costWords(e, tZh)).every((x) => x.members[0] === 'Max A：按用量付费，要花多少还估不出来' && x.passive === null));
   { const m2 = mutant([['if (m.byUse) return whole(m)', 'if (m) return whole(m)']]); ok('RED (every account in dollars, as it was): a subscription is told a sum that nobody pays', !m2.err && m2.mod.costWords(est, tZh).members.some((x) => /[$]/.test(x)), m2.err); }
   const own = (key) => BC.costWords(BC.estimateBatch({ items: [{ id: 'g', at: 1, model: 'opus', contextTokens: 1, member: key ? { key, name: key } : null }], priceOf: () => OPUS, members: {} }), tZh).members[0];
-  ok('the machine\'s own login, and an account that nobody can name, are said in the person\'s words, never by a key', own('__global__') === '本机自己的登录：要用掉多少还估不出来' && !/__/.test(own(null)), [own('__global__'), own(null)]);
+  ok('the machine\'s own login, and an account that nobody can name, are said in the person\'s words, never by a key', own('__global__') === `${zhSays('This machine’s own login')}：要用掉多少还估不出来` && !/__/.test(own(null)), [own('__global__'), own(null)]);
   ok('with nothing measured anywhere the Settings row says nothing of a cost', BC.costWords(BC.estimateBatch({ items: items.slice(3), priceOf: () => OPUS, members }), null).passive === null);
   ok('how many of them have no known size is said; where all have one, nothing', /^有 1 个要用多少不清楚/.test(BC.costWords(BC.estimateBatch({ items: [{ ...items[0], contextTokens: null }], priceOf: () => OPUS, members }), tZh).unknown) && BC.costWords(BC.estimateBatch({ items: items.slice(0, 2), priceOf: () => OPUS, members }), null).unknown === null);
   const miss = BC.WORD_KEYS.filter((k) => zh[k] === undefined || ja[k] === undefined);

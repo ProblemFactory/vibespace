@@ -39,6 +39,7 @@ import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into 
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-task-detail-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -198,7 +199,7 @@ try {
   check('the Context table: four rows', !!shape && shape.rows === 4, shape && shape.rows);
   const rowFacts = await D.ev(`(() => [...(${W(ir.id)}).element.querySelectorAll('.ctx-row:not(.ctx-headrow)')].map((r) => ({ path: (r.querySelector('.ctx-path-input') || {}).value, note: (r.querySelector('.ctx-note-input') || {}).value, tell: [...r.querySelectorAll('.ctx-tell .ctx-seg-btn')].map((b) => b.textContent + (b.classList.contains('active') ? '*' : '')).join('|'), tags: [...r.querySelectorAll('.ctx-tag.on')].map((b) => b.textContent).join('|'), res: (r.querySelector('.ctx-res') || {}).textContent, plan: (r.querySelector('.ctx-plan') || {}).textContent })))()`);
   check('a folder row offers the FOUR levels (its default 文件名 + 关键文件内容), a file row three (its default 内容)', rowFacts[0].tell === '只说明|文件名|文件名 + 关键文件内容*|内容' && rowFacts[2].tell === '只说明|文件名|内容*', rowFacts.map((r) => r.tell));
-  check('the verbs are words on the row (自动发现会话 · agent 在这里记笔记)', rowFacts[0].tags === '自动发现会话' && rowFacts[1].tags === 'agent 在这里记笔记', rowFacts.map((r) => r.tags));
+  check('the verbs are words on the row (自动发现会话 · agent 在这里记笔记)', rowFacts[0].tags === zhSays('Discover sessions') && rowFacts[1].tags === zhSays('Agents keep notes here'), rowFacts.map((r) => r.tags));
   check('a relative row keeps its text as typed and says where it resolved (按本表上一行解析)', rowFacts[1].path === '共享资料' && gateOf(rowFacts[1].res.includes('= ~/work/ir/共享资料')) && verdictOf(rowFacts[1].res.includes('按本表上一行解析')), rowFacts[1]);
   const ctx0 = await api('GET', `/api/tasks/${ir.id}/context`);
   const pv0 = await preview(D, ir.id);
@@ -226,7 +227,7 @@ try {
   const added = await until(async () => { const g = await groupOf(ir.id); return g.ctx.length === 5 ? g.ctx[4] : null; }, 10000);
   check('a relative path typed into ＋ 添加路径… takes effect on BLUR: a row, its text as typed (a file: 内容, no auto-join)', !!added && added.path === '共享资料/进度.md' && added.tags.length === 0, added || await addFacts());
   const toastAdd = await until(() => D.ev("window.__toastTexts().find((x) => /已添加第 5 行/.test(x)) || null"), 5000);
-  check(`…and the toast says what it became (${toastAdd})`, !!toastAdd && verdictOf(/告诉 agent「内容」/.test(toastAdd)), toastAdd);
+  check(`…and the toast says what it became (${toastAdd})`, !!toastAdd && verdictOf(toastAdd.includes(`${zhSays('Tell the agent')}「内容」`)), toastAdd);
   // …one that does not resolve: keeps its text, says 未生效, adds nothing
   await typeInto(D, IN(ir.id, '.ctx-add-input'), 'nowhere-zz');
   await blurAway(D, ir.id);
@@ -489,7 +490,7 @@ try {
     await D.ev(`(app.sidebar._upsertTaskLocal({ id: ${id}, notesLeft: ${JSON.stringify(LEFT)}, notesKept: ${JSON.stringify({ n: 4, files: ['周报 (kept from harbour 2026-12-29 01.21).md', 'b (kept from harbour 2026-12-29 01.22).md', 'c (kept from harbour 2026-12-29 01.23).md', 'd (kept from harbour 2026-12-29 01.24).md'] })} }), app.openTaskDetail(${id}), true)`);
     const said = await until(() => D.ev(`(() => { const w = ${W(g.id)}; if (!w) return null; const r = [...w.element.querySelectorAll('.ctx-row:not(.ctx-headrow)')], l = r.map((x) => [...x.querySelectorAll('.ctx-left')].map((y) => y.textContent)), one = r[0] && r[0].querySelector('.ctx-left'); const k = r.map((x) => [...x.querySelectorAll('.ctx-kept')].map((y) => y.textContent)); return one && one.textContent.includes('书房的电脑') ? { l, k, fits: one.scrollWidth <= one.clientWidth + 1, h: one.getBoundingClientRect().height } : null; })()`), 10000);
     check('two machines that do not agree: the row of the notes names the machine, three files with their reasons, and how many more; those that nobody could compare, and a list that ended early, each on a line of its own', !!said && JSON.stringify(said.l[0]) === JSON.stringify(['与 书房的电脑 上的不一致，两边都保持原样：周报/十二月第四周的计划和还没有定下来的几件事.md (这里是一个文件夹), b.md (那边的超过 16 MB), c.md (这里的文件超过 1000 个), 还有 2 个', '没有与 书房的电脑 上的比较过，两边都保持原样：e.md (那边读不到)', '书房的电脑 只给出了一部分文件列表：列表之外的文件都保持原样']) && said.l[1].length === 0 && said.fits && said.h > 0, said);
-    check('…and one line more, once, for the earlier versions that are kept beside their files', !!said && said.k[0].join() === '可能在两台机器上同时被修改过，较早的版本保留在这台电脑上，在原文件旁边：周报 (kept from harbour 2026-12-29 01.21).md, b (kept from harbour 2026-12-29 01.22).md, c (kept from harbour 2026-12-29 01.23).md, 还有 1 个。不再需要时可以删除。' && said.k[1].length === 0, said);
+    check('…and one line more, once, for the earlier versions that are kept beside their files', !!said && said.k[0].join() === zhSays('May have been changed on two machines at once, so the earlier version is kept beside the file, on this computer: {files}. You can delete it once you have what you want from it.', { files: '周报 (kept from harbour 2026-12-29 01.21).md, b (kept from harbour 2026-12-29 01.22).md, c (kept from harbour 2026-12-29 01.23).md, 还有 1 个' }) && said.k[1].length === 0, said);
     await shot(D.S, 'desk-left-alone.png'); await D.ev(`(window.__hosts(), app.wm.closeWindow((${W(g.id)}).id), true)`);
   }
 
@@ -501,7 +502,7 @@ try {
       const g = (await api('POST', '/api/tasks', { title: '没有权限的文件夹', ctx: ['~/work/shut', '~/work/shut/inner', '~/work/ir', '~/work/nowhere'].map((p) => ({ path: p, tell: 'names' })) })).task;
       await until(() => D.ev(`!!app.sidebar._taskById(${JSON.stringify(g.id)})`), 10000); await D.ev(`(app.openTaskDetail(${JSON.stringify(g.id)}), true)`);
       const said = () => D.ev(`(() => { const w = ${W(g.id)}; return w ? [...w.element.querySelectorAll('.ctx-row:not(.ctx-headrow)')].map((r) => ({ res: r.querySelector('.ctx-res').textContent, plan: r.querySelector('.ctx-plan').textContent, warn: r.querySelector('.ctx-plan').classList.contains('ctx-warn') })) : null; })()`);
-      const NO = '这台机器不能读它（没有权限）', GONE = '现在找不到', full = (s) => !!s && s.length === 4 && s.every((r, i) => (i === 3 ? r.res.includes(GONE) : r.plan)), rows = await until(async () => { const s = await said(); return full(s) ? s : null; }, 15000) || await said() || [], closed = rows.slice(0, 2);   // (what stands at a row is a look of its own, which lands behind the preview's)
+      const NO = zhSays('This machine may not read it (permission denied)'), GONE = '现在找不到', full = (s) => !!s && s.length === 4 && s.every((r, i) => (i === 3 ? r.res.includes(GONE) : r.plan)), rows = await until(async () => { const s = await said(); return full(s) ? s : null; }, 15000) || await said() || [], closed = rows.slice(0, 2);   // (what stands at a row is a look of its own, which lands behind the preview's)
       check('a folder that may not be read, and one inside it, say «这台机器不能读它（没有权限）» on their rows, and neither «0 个文件» nor «现在找不到»', closed.length === 2 && gateOf(closed.every((r) => r.plan === NO && r.warn)) && verdictOf(closed.every((r) => !r.res.includes(GONE))), rows);
       check('…a folder that is there keeps its count, and one that is gone «现在找不到»', rows.length === 4 && gateOf(/^✓ \d+/.test(rows[2].plan) && !rows[2].warn) && verdictOf(rows[3].res.includes(GONE)), rows);
       const told = await preview(D, g.id);

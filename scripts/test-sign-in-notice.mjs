@@ -60,6 +60,7 @@ import { scratchDir, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { judgeInChild } from './work-meter.mjs';
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const { ok, report } = checker();
@@ -1147,7 +1148,7 @@ console.log('§9 the look (r7117): the file word is PLAIN on every surface; «Al
   ok(IW.includes("wordsInto(c.title, v.title, fieldWhole(it, 'text', v.title), plainOf(it));") && IW.includes("else wordsInto(c.detail, v.detail, fieldWhole(it, 'detail', v.detail), plainOf(it));") && /function wordsInto\(el, src, whole = false, plain = false\) \{\n  if \(plain\) \{ el\.textContent = String\(src \|\| ''\); return; \}/.test(IW), 'the For-you window draws the same item\'s title and detail as plain text too (textContent — never the link renderer)');
   // (2) «Always» has its own end words in both dictionaries — never the raw code on a Chinese page
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  ok(R.resolvedByText('always', ctx.t, { id: 'ut-s', status: 'done', resolvedBy: 'always', resolvedAt: Date.now(), action: { type: 'sign-in-ask', askId: 'a1', kind: 'ssh' } }) === 'allowed for this conversation' && /\n  "allowed for this conversation": "已对这个会话允许"/.test(zh) && /\n  "allowed for this conversation": "/.test(ja), '(2) a resolved card\'s «Always» reads «allowed for this conversation» (zh 已对这个会话允许) — never «always»');
+  ok(R.resolvedByText('always', ctx.t, { id: 'ut-s', status: 'done', resolvedBy: 'always', resolvedAt: Date.now(), action: { type: 'sign-in-ask', askId: 'a1', kind: 'ssh' } }) === 'allowed for this conversation' && new RegExp(String.raw`\n  "allowed for this conversation": "${zhLike('allowed for this conversation').source}"`).test(zh) && /\n  "allowed for this conversation": "/.test(ja), '(2) a resolved card\'s «Always» reads «allowed for this conversation» (zh 已对这个会话允许) — never «always»');
   ok(R.resolvedByText('always', ctx.t, { action: { type: 'nothing-declared' } }) === 'always', 'RED (a row with no end words): the raw code «always» is what the page would draw');
   // (3) the «Seen» sentence: the title names the file, the sentence names the tool
   const EN = require(path.join(REPO, ENGINE_REL)), T9 = todos();

@@ -48,6 +48,7 @@ import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-fold-ux'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -109,15 +110,15 @@ check('files/errors/running composition', S.runSummaryLabel({ byKind: S.countKin
   const owner = { byKind: S.countKinds(['bash', 'bash', 'bash', 'bash', 'bash']), mcpServers: new Set(), nErr: 1, linked: 4 };
   const words = [S.runSummaryLabel(owner, t), S.runSummaryLabel(owner, tr(ZH)), S.runSummaryLabel(owner, tr(JA))];
   check('linked part: the owner\'s run reads "5 Bash · 1 ✗ · 4 with a conversation link" / 「5 条 Bash · 1 ✗ · 4 条带会话入口」 / 「Bash 5 件 · 1 ✗ · 会話リンク付き 4 件」',
-    JSON.stringify(words) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link', '5 条 Bash · 1 ✗ · 4 条带会话入口', 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件']), words);
+    JSON.stringify(words) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link', `5 条 Bash · 1 ✗ · ${zhSays('{n} with a conversation link', { n: 4 })}`, 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件']), words);
   check('…no linked member ⇒ no part (every other run\'s label byte-identical)', S.runSummaryLabel({ ...owner, linked: 0 }, t) === '5 Bash · 1 ✗' && S.runSummaryLabel({ ...owner, linked: undefined }, t) === '5 Bash · 1 ✗');
   // lane chat-proposal-card (the owner, 2026-10-23: 「最下面那个是 outbox 请求吗？」): the proposals the run's calls filed are
   // counted BESIDE the conversation links — the cards the closed fold keeps on screen; decided, the count stays, the wait goes
   const filed = (n, awaiting) => [S.runSummaryLabel({ ...owner, proposals: { n, awaiting } }, t), S.runSummaryLabel({ ...owner, proposals: { n, awaiting } }, tr(ZH)), S.runSummaryLabel({ ...owner, proposals: { n, awaiting } }, tr(JA))];
   const waits = filed(1, 1), done = filed(1, 0), two = filed(3, 2);
   check('proposals part: «5 Bash · 1 ✗ · 4 with a conversation link · 1 proposal awaiting approval» / 「… · 4 条带会话入口 · 1 条提案待批准」 / ja; decided ⇒ «1 proposal» / 「1 条提案」; several waiting ⇒ «2 proposals awaiting approval»',
-    JSON.stringify(waits) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link · 1 proposal awaiting approval', '5 条 Bash · 1 ✗ · 4 条带会话入口 · 1 条提案待批准', 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件 · 承認待ちの提案 1 件'])
-    && JSON.stringify(done) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link · 1 proposal', '5 条 Bash · 1 ✗ · 4 条带会话入口 · 1 条提案', 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件 · 提案 1 件'])
+    JSON.stringify(waits) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link · 1 proposal awaiting approval', `5 条 Bash · 1 ✗ · ${zhSays('{n} with a conversation link', { n: 4 })} · 1 条提案待批准`, 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件 · 承認待ちの提案 1 件'])
+    && JSON.stringify(done) === JSON.stringify(['5 Bash · 1 ✗ · 4 with a conversation link · 1 proposal', `5 条 Bash · 1 ✗ · ${zhSays('{n} with a conversation link', { n: 4 })} · 1 条提案`, 'Bash 5 件 · 1 ✗ · 会話リンク付き 4 件 · 提案 1 件'])
     && two[0] === '5 Bash · 1 ✗ · 4 with a conversation link · 2 proposals awaiting approval' && verdictOf(two[1].endsWith('· 2 条提案待批准')), { waits, done, two });
   check('…no proposal ⇒ no part (every other run\'s label byte-identical)', S.runSummaryLabel({ ...owner, proposals: { n: 0, awaiting: 0 } }, t) === '5 Bash · 1 ✗ · 4 with a conversation link' && S.runSummaryLabel({ ...owner, proposals: null }, t) === '5 Bash · 1 ✗ · 4 with a conversation link');
   check('commandHeadWords: the first non-blank line, whitespace folded, capped at HEAD_WORDS_MAX code points with "…"; "" for no command',
@@ -910,7 +911,7 @@ const readWfWindow = (runId, stub) => evaljs(`(async () => {
   } finally { window.fetch = realFetch; }
 })()`);
 const judgeWf = (r) => !!r && !r.err && r.chip === '已中断' && !r.pulse && r.phases.join('|') === WF_PHASES.join('|') && r.labels.join('|') === WF_AGENTS.map((a) => a.label).join('|')
-  && !r.labels.includes('(agent)') && /最后活动 2 天前；1 个 agent 未完成/.test(r.meta) && /最后活动 2 天前；1 个 agent 未完成/.test(r.tip) && !/运行中…/.test(r.meta)
+  && !r.labels.includes('(agent)') && zhLike('Last activity {ago}; {n} unfinished agent(s)', { as: { ago: '2 天前', n: '1' } }).test(r.meta) && zhLike('Last activity {ago}; {n} unfinished agent(s)', { as: { ago: '2 天前', n: '1' } }).test(r.tip) && !/运行中…/.test(r.meta)
   && r.states.filter((x) => x === '未完成——运行在它返回之前就停了').length === 1 && !/在运行结束后显示/.test(r.note) && /超过 10 分钟没有任何变化/.test(r.note);
 const f5 = await readWfWindow('wf_e2e0foldstall', null);
 check('F5: the View Workflow window over a REAL stalled run dir (zh): chip 已中断 (no pulse), the five phases and eleven labels from the run\'s files, "最后活动 2 天前；1 个 agent 未完成" in the meta line and the chip\'s tooltip, the one resultless agent 未完成, an honest note',
@@ -963,7 +964,7 @@ const f5card = await evaljs(`(async () => {
     chipRun: (() => { document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); sb.element.querySelector('.chat-status-tasks')?.click(); const r = [...document.querySelectorAll('.chat-status-dropdown .chat-status-wf-row')].map((e) => e.dataset.wfRun); document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); return r; })() };
 })()`);
 check('F5 card: the SAME verdict reaches the chat card — the stalled run\'s chip reads 已中断 (warn) with the last-activity sentence as its tooltip; the status bar keeps the stalled run TRACKED (re-asked every 15 s) but its «后台» door names only the live run',
-  f5card?.stalled?.text === '已中断' && gateOf(/\bwarn\b/.test(f5card.stalled.cls)) && gateOf(/最后活动 2 天前；1 个 agent 未完成/.test(f5card.stalled.tip)) && f5card.stalledTracked === true
+  f5card?.stalled?.text === '已中断' && gateOf(/\bwarn\b/.test(f5card.stalled.cls)) && gateOf(zhLike('Last activity {ago}; {n} unfinished agent(s)', { as: { ago: '2 天前', n: '1' } }).test(f5card.stalled.tip)) && f5card.stalledTracked === true
   && JSON.stringify(f5card.running) === '["wf_e2e0foldlive"]' && gateOf(f5card.chipRun.includes('wf_e2e0foldlive')) && !f5card.chipRun.includes('wf_e2e0foldstall'), JSON.stringify(f5card));
 check('CONTROL (a run written just now): its card keeps ⟳ 运行中 and stays in the status bar\'s running chip — the verdict is the files\', not a blanket rule',
   f5card?.live?.text === '⟳ 运行中' && !/\bwarn\b/.test(f5card.live.cls) && f5card.wfChip === true, JSON.stringify(f5card));
@@ -1136,7 +1137,7 @@ const chC = await evaljs(`window.__ch.state()`);
 await chShot(cdp, evaljs, 'channel-run-closed.png');
 const cardsOf = (st, ks) => ks.map((k) => st?.cards?.[k]).filter(Boolean);
 check(`CLOSED (the default): ONE header over the owner's run, and it says what stays — 「${chC?.label}」 names 「4 条带会话入口」 beside 「5 条 Bash · 1 ✗」`,
-  gateOf(chC?.header) && !chC.open && chC.label === '5 条 Bash · 1 ✗ · 4 条带会话入口', JSON.stringify({ label: chC?.label, header: chC?.header, open: chC?.open }));
+  gateOf(chC?.header) && !chC.open && chC.label === `5 条 Bash · 1 ✗ · ${zhSays('{n} with a conversation link', { n: 4 })}`, JSON.stringify({ label: chC?.label, header: chC?.header, open: chC?.open }));
 check('CLOSED: the 4 touched cards are COMPACT and on screen — the head drawn with the first words of the command, every row visible and inside its card (lane touch-chip-cause: or folded into "+N more" by the readable-minimum fit), the input/output bodies hidden',
   cardsOf(chC, TOUCHED).length === 4 && verdictOf(cardsOf(chC, TOUCHED).every((c) => c.compact && !c.collapsed && c.display !== 'none' && c.headVis && /^vibespace-channels search "季度汇报 \d" --adapter lark/.test(c.cmd)
     && c.rows > 0 && c.rowsVis >= 1 && (c.rowsVis === c.rows || c.more) && c.rowsClipped === 0 && c.bodies === 2 && c.bodiesVis === 0)),
@@ -1386,7 +1387,7 @@ for (const [size, metrics] of [[1280, D1280], [390, P390]]) {
     check(`THE OWNER'S SHAPE: the 17 conversations touched while \`vibespace-status\` ran hang on the turn's VibeSpace NOTE row (「VibeSpace 把任务背景交给了助手」) — vibespace-status carries NONE; the read stays on its read call (1)`,
       st?.notes?.[0] === 17 && st.cards[0] === 0 && st.cards[1] === 1 && st.cards[2] === 0 && st.cards[3] === 0, JSON.stringify({ notes: st?.notes, cards: st?.cards }));
     check(`…the note row is a member of the closed run and COMPACT, and the run's head counts it among its linked rows: 「${st?.label}」`,
-      gateOf(st?.noteIn) && !st.open && gateOf(st.holderCompact) && gateOf(/把任务背景交给了助手/.test(st.label)) && gateOf(/4 条 Bash/.test(st.label)) && verdictOf(/2 条带会话入口/.test(st.label)), JSON.stringify(st));
+      gateOf(st?.noteIn) && !st.open && gateOf(st.holderCompact) && gateOf(/把任务背景交给了助手/.test(st.label)) && gateOf(/4 条 Bash/.test(st.label)) && verdictOf(zhLike('{n} with a conversation link', { as: { n: '2' } }).test(st.label)), JSON.stringify(st));
     check(`H1 the CHAINED command keeps its 17 search rows, and its compact head opens at the channels segment: 「${st?.head4}」`, st?.cards?.[4] === 17 && st.head4 === '… vibespace-channels search "pairing review" --full', JSON.stringify({ c4: st?.cards?.[4], head4: st?.head4 }));
     check('H2 the PARALLEL batch: the read loop (it runs the CLI) owns its three unnamed reads — not vibespace-status, which started 40 ms later', st?.cards?.[6] === 3 && st.cards[7] === 0, JSON.stringify({ c6: st?.cards?.[6], c7: st?.cards?.[7] }));
   }

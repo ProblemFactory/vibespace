@@ -29,6 +29,7 @@ import { socketPlaces } from './lib/keeper-record-ends.mjs';   // 主开发 r981
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -121,13 +122,13 @@ console.log('— ① PURE: the click verdict, the watch verb, the strip\'s drive
   const hisMenu = W.foldMenuRows(MR.map((r) => ({ ...r, canSwitch: r.targetId !== T1 })), () => ({ act: 'none' }), null).map((m) => m.act + ':' + m.targetId.slice(0, 2)).join(' ');
   ok(!mbad.length && hisMenu === 'switch:B2 switch:C3', 'G1 the "▾+N" menu asks the chip\'s click verdict: Watch / Back / Switch, his own window keeps the row\'s switch, a row with nothing to do is not listed', { mbad, hisMenu });
   const allE = [{}, { watching: T2 }, { driving: true }, { driving: true, mediated: true }].flatMap((o) => menuOf(o, tOfD(ZH)));
-  ok(allE.length === 6 && verdictOf(allE.every((e) => !('disabled' in e) && /^(查看|回到 agent 的标签页|提到最前面|切换到) — (Docs|Agent now|Other conv)$/.test(e.label))), 'G1 no menu entry is ever disabled; each says its act and the tab (zh)', allE);
+  ok(allE.length === 6 && verdictOf(allE.every((e) => !('disabled' in e) && ["查看", zhSays('Back to the agent’s tab'), "提到最前面", "切换到"].some((w) => ["Docs", "Agent now", "Other conv"].some((x) => e.label === `${w} — ${x}`)))), 'G1 no menu entry is ever disabled; each says its act and the tab (zh)', allE);
   const lwG = read('src/lib/browser-live-window.js');
   // (G1's menu wiring source pin — MOVED to the fast scripts/test-browser-windows-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
   // G2 — the watch line names both tabs (bounded; en / zh / ja)
   const longT = 'L'.repeat(300) + '<b>x</b>';
   const g2 = { en: W.watchLineWords({ watched: 'Docs', current: 'Agent now' }, null), poll: W.watchLineWords({ watched: 'Docs', current: 'Agent now', mode: 'polling' }, null), zh: W.watchLineWords({ watched: 'Docs', current: 'Agent now' }, tOfD(ZH)), ja: W.watchLineWords({ watched: 'Docs', current: 'Agent now', mode: 'polling' }, tOfD(JA)), cut: W.watchLineWords({ watched: longT, current: 'B' }, null), none: W.watchLineWords({ watched: 'Docs', current: '' }, null) };
-  ok(g2.en === 'Watching “Docs” — the agent is on “Agent now”' && g2.poll === 'Watching “Docs” — a new picture every half second; the agent is on “Agent now”' && g2.zh === '正在查看“Docs” — agent 在“Agent now”上' && gateOf(g2.ja.includes('「Docs」')) && gateOf(g2.ja.includes('「Agent now」')) && verdictOf(g2.ja.includes('0.5 秒')), 'G2 the watch line names BOTH tabs — en, the polling clause kept, zh, ja', g2);
+  ok(g2.en === 'Watching “Docs” — the agent is on “Agent now”' && g2.poll === 'Watching “Docs” — a new picture every half second; the agent is on “Agent now”' && g2.zh === zhSays('Watching “{watched}” — the agent is on “{current}”', { watched: 'Docs', current: 'Agent now' }) && gateOf(g2.ja.includes('「Docs」')) && gateOf(g2.ja.includes('「Agent now」')) && verdictOf(g2.ja.includes('0.5 秒')), 'G2 the watch line names BOTH tabs — en, the polling clause kept, zh, ja', g2);
   const cutT = (g2.cut.match(/“(.*?)”/) || [])[1] || '';
   ok(Array.from(cutT).length === W.WATCH_TITLE_MAX && gateOf(cutT.endsWith('…')) && !g2.cut.includes('<b>') && g2.none === 'Watching another tab of the agent’s — the agent’s current tab is unchanged', `G2 a 300-character page title is cut to ${W.WATCH_TITLE_MAX} characters (…) before it is said; a title not known keeps the unnamed sentence`, g2);
   // G3 — the watched chip never folds
@@ -151,7 +152,7 @@ console.log('— ① PURE: the click verdict, the watch verb, the strip\'s drive
   // (G4's hello source pin — MOVED to the fast scripts/test-browser-windows-pins.mjs — lane lg-text-legs-3, B-94d3: a leg that reads only source text runs in every lane's gate)
   const RW = (refused, why, d = null) => W.watchRefusalWords({ refused, why, error: 'SERVER ENGLISH' }, d ? tOfD(d) : null);
   const g5 = { en: W.WATCH_REFUSALS.map((c) => RW(c)), why: ['unreachable', 'no_screencast', 'no_tab', 'odd'].map((w) => RW('unreadable', w)), zh: [RW('unavailable', '', ZH), RW('unreadable', 'no_tab', ZH)], ja: RW('unreadable', 'unreachable', JA), unknown: RW('brand_new') };
-  ok(![...g5.en, ...g5.why, ...g5.zh, g5.ja].some((x) => /SERVER ENGLISH/.test(x)) && g5.why.join('|') === 'the tab could not be reached|the tab refused a screencast|the tab is gone|the tab could not be shown' && g5.zh.join('|') === '这台服务器无法显示另一个标签页|那个标签页已经关闭' && g5.ja === JA['the tab could not be reached'] && g5.unknown === 'SERVER ENGLISH' && verdictOf(/watchRefusalWords\(\{ refused: m\.refused, why: m\.why, error: m\.error \}, t\)/.test(lwG)), 'G5 a refusal is worded BY CODE (driving / not_your_tab / unavailable / unreadable + the capture\'s why) in en/zh/ja — never the server\'s sentence; an unknown code keeps it', g5);
+  ok(![...g5.en, ...g5.why, ...g5.zh, g5.ja].some((x) => /SERVER ENGLISH/.test(x)) && g5.why.join('|') === 'the tab could not be reached|the tab refused a screencast|the tab is gone|the tab could not be shown' && g5.zh.join('|') === `${zhSays('this server cannot show another tab')}|那个标签页已经关闭` && g5.ja === JA['the tab could not be reached'] && g5.unknown === 'SERVER ENGLISH' && verdictOf(/watchRefusalWords\(\{ refused: m\.refused, why: m\.why, error: m\.error \}, t\)/.test(lwG)), 'G5 a refusal is worded BY CODE (driving / not_your_tab / unavailable / unreadable + the capture\'s why) in en/zh/ja — never the server\'s sentence; an unknown code keeps it', g5);
 }
 
 // ═══ ② THE REAL BRIDGE ════════════════════════════════════════════════════

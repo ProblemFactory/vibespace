@@ -121,6 +121,7 @@ import { frontState, becameFront, frontShot, bringTab } from './cdp-front-shot.m
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): the starts' own temp folder
+import { zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice D (主开发 r11409 / r11420 / r11428, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-integrations-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1074,7 +1075,7 @@ const p2 = await newPage();
   const ctl = await p1.evaljs(`(async () => { localStorage.setItem('vs-paste-app:ckpt61-control', '{"appId":"A0CONTROL"}'); const v = await window.__vsGoneWithin('vs-paste-app:ckpt61-control', 5, 20); localStorage.removeItem('vs-paste-app:ckpt61-control'); return v; })()`);
   ok(typeof ctl === 'string' && verdictOf(ctl.includes('A0CONTROL')), 'CONTROL: the same bounded read stays RED on a remembered app nothing forgets (a planted key, removed after)');
   const cardText = await p1.evaljs(`(async () => { for (let i = 0; i < 100; i++) { const c = document.querySelector('.rail-panel-channels .chan-account[data-adapter=${JSON.stringify((acct && acct.id) || 'slack')}]'); if (c && /免费版/.test(c.textContent)) return c.textContent; await new Promise((r) => setTimeout(r, 150)); } const c = document.querySelector('.rail-panel-channels .chan-account[data-adapter=${JSON.stringify((acct && acct.id) || 'slack')}]'); return c ? c.textContent : null; })()`);
-  ok(gateOf(/保存在这台服务器上/.test(cardText || '')) && verdictOf(/Anthropic/.test(cardText || '')), 'the account card says where the copy lives and that agents\' reads go to the model provider (owner Q2), in 中文');
+  ok(gateOf((cardText || '').includes(zhClause('Stored on this server. Messages an agent reads are sent to that agent’s model provider (Anthropic for Claude, OpenAI for Codex) to answer, not for training. Removing the account deletes this copy.'))) && verdictOf(/Anthropic/.test(cardText || '')), 'the account card says where the copy lives and that agents\' reads go to the model provider (owner Q2), in 中文');
   ok(verdictOf(/免费版/.test(cardText || '')), 'and the setup report\'s free-plan fact (is_limited) — Slack hides older messages');
   await p1.probe('Slack account card (zh)', `.rail-panel-channels .chan-account[data-adapter=${JSON.stringify((acct && acct.id) || 'slack')}]`);
   const page = JSON.stringify(await p1.evaljs(`document.body.innerText + document.body.innerHTML`));

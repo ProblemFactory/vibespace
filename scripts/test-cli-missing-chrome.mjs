@@ -25,6 +25,7 @@ import { standInsOnly } from './lib/standin-reach.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice B (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice B (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-cli-missing-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -129,7 +130,7 @@ try {
       manage: q('.cli-missing-manage')?.textContent || '', docs: q('.cli-missing-docs')?.textContent || '', bTags: d.querySelectorAll('.dialog-body b').length, native: typeof window.__nativeDialogs === 'number' ? window.__nativeDialogs : 0 }; })()`;
   const WORDS = {
     en: { title: 'claude was not found', asked: 'your login-shell, as a login shell', manage: 'Open Manage agents', docs: 'How to install', what: 'Nothing was started.' },
-    zh: { title: '找不到 claude', asked: '你的 login-shell（作为登录 shell）', manage: '打开「管理 agent」', docs: '如何安装', what: '没有启动任何东西' },
+    zh: { title: '找不到 claude', asked: '你的 login-shell（作为登录 shell）', manage: zhSays('Open Manage agents'), docs: '如何安装', what: '没有启动任何东西' },
     ja: { title: 'claude が見つかりません', asked: 'あなたの login-shell（ログインシェルとして）', manage: '「エージェントを管理」を開く', docs: 'インストール方法', what: '何も起動していません' },
   };
   const hubClaude = path.join(HUBONLY, 'claude');

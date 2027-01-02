@@ -25,6 +25,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-lark-consent-chain'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -210,10 +211,10 @@ console.log('§5 主开发 r8849 — THE EDIT DIALOG\'s DIRECTORY SWITCHES by th
   const CHAT = acct('lark:d', 'Lark team', { directoryClass: 'kind', agentDirectory: { groups: true, singles: false }, grants: [] });
   const saved = adapters; adapters = [MAIL, CHAT];
   const READY2 = `document.querySelectorAll('.chan-account .chan-sec-head').length === 2`;
-  const DLG = `(() => { const t = document.body.innerText || ''; return { mail: /Agents see the list of mail subjects|agent 可以看到邮件主题列表/.test(t), groups: /Agents see the list of group chats|agent 可以看到群聊列表/.test(t), singles: /Agents see the list of single chats|agent 可以看到单聊列表/.test(t), mailHint: /SUBJECTS of mail threads|邮件会话的主题/.test(t) }; })()`;
+  const DLG = `(() => { const t = document.body.innerText || ''; return { mail: /Agents see the list of mail subjects|${zhSays('Agents see the list of mail subjects')}/.test(t), groups: /Agents see the list of group chats|${zhSays('Agents see the list of group chats')}/.test(t), singles: /Agents see the list of single chats|${zhSays('Agents see the list of single chats')}/.test(t), mailHint: /SUBJECTS of mail threads|${zhSays('An agent sees the SUBJECTS of mail threads it cannot read only while this is on, so it can ask you for one. A subject often names people and matters, so it is off unless you turn it on. Never a message, never an address.').match(/看到它读不了的(.+?)，/)[1]}/.test(t) }; })()`;
   const editOf = async (pg, id, file) => {
     await pg.ev(`(() => { document.querySelector('[data-adapter="${id}"] .chan-sec-edit').click(); return 1; })()`);
-    for (let i = 0; i < 40; i++) { await sleep(150); if (await pg.ev(`/Agents see the list of|agent 可以看到/.test(document.body.innerText || '')`)) break; }
+    for (let i = 0; i < 40; i++) { await sleep(150); if (await pg.ev(`/Agents see the list of|${zhSays('Agents see the list of group chats').split('群聊')[0]}/.test(document.body.innerText || '')`)) break; }
     await sleep(300);
     const x = await pg.ev(DLG); if (file) await pg.shot(file);
     await pg.ev(`(() => { const c = [...document.querySelectorAll('.btn-cancel')].pop(); if (c) c.click(); return 1; })()`); await sleep(300);

@@ -441,7 +441,7 @@ if (!probe) {
   ar.noteFireOutcome('s1', false, 'limit rejection');
   arm(); ok('…and once the first came back REJECTED, the same identity is refused outright', ar.fireNow('s1', '账号池已切换到 Account A') === false && sent.length === 1);
   ok("…the refusal is journaled once, with its reason and when it may retry", journal.filter((l) => /refused an? immediate continue onto sub-a \(same-identity, not before /.test(l)).length === 1, journal.join(' | '));
-  ok('…and the conversation gets ONE honest line: it names the identity that refused US and claims nothing about the rest of the pool (nobody has told us)', notes.filter((t) => /^账号 Account A 刚刚拒绝了这个会话的自动续跑，已暂停立即重试。/.test(t)).length === 1 && !notes.some((t) => /没有其它可用成员/.test(t)), JSON.stringify(notes));
+  ok('…and the conversation gets ONE honest line: it names the identity that refused US and claims nothing about the rest of the pool (nobody has told us)', notes.filter((t) => /^账号 Account A 刚刚拒绝了.+的自动续跑，已暂停立即重试。/.test(t)).length === 1 && !notes.some((t) => /没有其它可用成员/.test(t)), JSON.stringify(notes));
   const nBefore = notes.length;
   arm(); ar.fireNow('s1', '账号池已切换到 Account A');
   arm(); ar.fireNow('s1', '账号池已切换到 Account A');
@@ -538,7 +538,7 @@ if (!probe) {
       w.ar.noteFireOutcome('s1', false, 'limit rejection');           // the CLI answers OUR fire (Account A) with a limit
       w.st.ident = { key: 'sub-a', name: 'Account A' };               // the pool puts us back on the rejector
       w.arm(); w.ar.fireNow('s1', '账号池已切换到 Account A');        // same identity ⇒ the real thing
-      return w.notes.length === 1 && /^账号 Account A 刚刚拒绝了这个会话的自动续跑/.test(w.notes[0]);   // the continue's own card is not in `notes` since 2.369.97
+      return w.notes.length === 1 && /^账号 Account A 刚刚拒绝了.+的自动续跑/.test(w.notes[0]);   // the continue's own card is not in `notes` since 2.369.97
     })()), JSON.stringify(w.notes));
     ok('…a BACKOFF refusal is journal-only for the same reason (a 60s pacer on a live promise)', verdictOf((() => {
       const before = w.notes.length;
@@ -562,12 +562,12 @@ if (!probe) {
     w.ar._fires.get('s1').lastFireAt = Date.now() - 400000;
     w.arm(); w.ar.fireNow('s1', '账号池已切换到 Account D');
     const capLine = w.notes[w.notes.length - 1];
-    ok('the cap speaks ONE true line — the count and the pause, never "Account D refused us"', gateOf(/^自动续跑在一小时内已连续尝试 3 次仍未见这个会话恢复，暂停立即重试。/.test(capLine)) && !/Account D/.test(capLine) && !/没有其它可用成员/.test(capLine), JSON.stringify(capLine));
+    ok('the cap speaks ONE true line — the count and the pause, never "Account D refused us"', gateOf(/^自动续跑在一小时内已连续尝试 3 次仍未见.+恢复，暂停立即重试。/.test(capLine)) && !/Account D/.test(capLine) && !/没有其它可用成员/.test(capLine), JSON.stringify(capLine));
     ok('…and it did NOT eat the exhaustion budget: a same-identity refusal still speaks in the same window', verdictOf((() => {
       const before = w.notes.length;
       w.st.ident = { key: 'sub-a', name: 'Account A' };   // in `fails` ⇒ same-identity, which outranks the cap
       w.arm(); w.ar.fireNow('s1', '账号池已切换到 Account A');
-      return w.notes.length === before + 1 && /^账号 Account A 刚刚拒绝了这个会话的自动续跑/.test(w.notes[before]);
+      return w.notes.length === before + 1 && /^账号 Account A 刚刚拒绝了.+的自动续跑/.test(w.notes[before]);
     })()), JSON.stringify(w.notes));
     ok('…NEGATIVE CONTROL: with round 1\'s SINGLE budget (both classes sharing one stamp) that line is suppressed — the split is what carries it', verdictOf((() => {
       const r = w.ar._fires.get('s1');

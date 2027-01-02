@@ -57,6 +57,7 @@ import { scratch, freePort } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { writeFakeAgentBrowser } from './fixtures/fake-agent-browser.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
@@ -437,7 +438,7 @@ let ARG = null;
   const mid = await driveMidLookup(DOOR);
   ok('r5 m2 — THE REFUSAL REACHES THE CLIENT: the road off without a word while a name the PAC listed is looked up ⇒ the client READS the 403 in the person\'s words, in the owner\'s language, by the input that is off (absolute GET, the plugin stopped, en: «left.… is a Tailscale name — the Tailscale plugin is off: start it…»; CONNECT, the row off, zh: «…从浏览器访问 Tailscale 设备已关闭：…打开「从浏览器访问 tailnet 里的机器」») — nothing dialled — and the door closes AFTER it',
     gateOf(mid.get) && mid.get.asked === 1 && mid.get.status === 'HTTP/1.1 403 Forbidden' && mid.get.body === `left.${SUF} is a Tailscale name — the Tailscale plugin is off: start it in ⚙ → Plugins → Tailscale\n` && mid.get.dials === 0 && mid.get.after === null
-      && mid.connect.asked === 1 && mid.connect.status === 'HTTP/1.1 403 Forbidden' && mid.connect.body === `left.${SUF} 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「从浏览器访问 tailnet 里的机器」\n` && mid.connect.dials === 0 && mid.connect.after === null, mid);
+      && mid.connect.asked === 1 && mid.connect.status === 'HTTP/1.1 403 Forbidden' && mid.connect.body === `left.${SUF} 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「${zhSays('Reach tailnet hosts from browsers')}」\n` && mid.connect.dials === 0 && mid.connect.after === null, mid);
   const sib = await driveSibling(DOOR);
   ok('B-05e8 ① A SIBLING STILL LOOKED UP IS NEVER CUT: the road off without a word, one request refused at once closes the door while another\'s name is being looked up ⇒ that one is not cut — it READS its own 403 in the person\'s words, nothing is dialled, and the door is closed after',
     sib.a.status === 'HTTP/1.1 403 Forbidden' && sib.b.asked === 1 && sib.b.cutBefore === false && sib.b.status === 'HTTP/1.1 403 Forbidden' && sib.b.body === `sib.${SUF} is a Tailscale name — the Tailscale plugin is off: start it in ⚙ → Plugins → Tailscale\n` && sib.dials === 0 && sib.after === null, sib);

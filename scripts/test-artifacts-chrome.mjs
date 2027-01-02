@@ -30,6 +30,7 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedPro
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-artifacts-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -412,7 +413,7 @@ try {
   const plantOn = await waitFor(`${ON_SHOW} === 'files'`, 10000);
   await afOpen();
   const pr = await afRect(), cr = await evalJs(CARD6), prShown = await evalJs(CHAT_SHOWN);
-  check('RED AT WILL (r5865): a file explorer on show over the chat ⇒ the old judgment reads the hosted signature (the sheet 0 × 0 with its rows and its count, the service card w 0), so it is red there; the fact the cure waits on reads false there', plantOn === true && prShown === false && !!pr && pr.top === 0 && pr.bottom === 0 && pr.left === 0 && pr.width === 0 && pr.scrolls === false && pr.rows > 0 && gateOf(/43 项产出/.test(pr.count)) && !!cr && cr.w === 0 && cr.kind === '服务', { plantOn, prShown, pr, cr });
+  check('RED AT WILL (r5865): a file explorer on show over the chat ⇒ the old judgment reads the hosted signature (the sheet 0 × 0 with its rows and its count, the service card w 0), so it is red there; the fact the cure waits on reads false there', plantOn === true && prShown === false && !!pr && pr.top === 0 && pr.bottom === 0 && pr.left === 0 && pr.width === 0 && pr.scrolls === false && pr.rows > 0 && gateOf(zhLike('{n} artifacts', { as: { n: '43' } }).test(pr.count)) && !!cr && cr.w === 0 && cr.kind === '服务', { plantOn, prShown, pr, cr });
   await evalJs(`document.body.click(); ${AF_PANEL}?.remove(); for (const w of [...app.wm.windows.values()]) if (w.type === 'files') app.wm.closeWindow(w.id); true`);
   const shown6 = await showChat();
   check('the conversation is the window on show before the phone legs read: the restore\'s span over, the other windows closed, the chat shown (r5865)', booted6 === true && shown6 === true, { booted6, shown6, onShow: await evalJs(ON_SHOW), n: await evalJs('app.wm.windows.size') });
@@ -421,7 +422,7 @@ try {
   await evalJs(`document.documentElement.setAttribute('data-theme', 'light'); true`);
   await afOpen();
   const p1 = await afRect();
-  check('phone 390 (zh): the Artifacts popover is a FULL-HEIGHT sheet (lane artifacts-by-intent) — full width, from under the phone\'s top bar to the bottom — and scrolls; the words are Chinese', gateOf(p1) && p1.left === 0 && p1.width === p1.w && Math.abs(p1.bottom - p1.h) <= 2 && p1.top <= 64 && gateOf(p1.scrolls) && verdictOf(/43 项产出/.test(p1.count)), p1);
+  check('phone 390 (zh): the Artifacts popover is a FULL-HEIGHT sheet (lane artifacts-by-intent) — full width, from under the phone\'s top bar to the bottom — and scrolls; the words are Chinese', gateOf(p1) && p1.left === 0 && p1.width === p1.w && Math.abs(p1.bottom - p1.h) <= 2 && p1.top <= 64 && gateOf(p1.scrolls) && verdictOf(zhLike('{n} artifacts', { as: { n: '43' } }).test(p1.count)), p1);
   await afShot('A-390-light-zh');
   await evalJs(`document.documentElement.setAttribute('data-theme', 'dark'); true`); await sleep(150); await afShot('A-390-dark-zh');
   await evalJs(afStubFetch); await evalJs(`${AF_PANEL}.querySelector('.af-expand').click(); true`);
@@ -434,7 +435,7 @@ try {
   const shownB = await showChat(); // r5865: the ⤢ window closed, the chat shown again if the close left another window on show (window.js _focusMostRecent: the highest z); the card is read ON SHOW
   check('the ⤢ window closed: the conversation is the window on show (shown again if the close left another) before its card is read (r5865)', shownB === true, { shownB, onShow: await evalJs(ON_SHOW) });
   const z6 = await evalJs(CARD6);
-  check('zh at 390 px: the service card says 服务 · 运行中 · 经本实例代理, its url LTR, inside the viewport', gateOf(z6) && z6.kind === '服务' && gateOf(/运行中/.test(z6.meta)) && z6.via === '经本实例代理' && z6.dir === 'ltr' && z6.firstLeft === true && z6.w > 0 && z6.w <= z6.vw, z6);
+  check('zh at 390 px: the service card says 服务 · 运行中 · 经本实例代理, its url LTR, inside the viewport', gateOf(z6) && z6.kind === '服务' && gateOf(/运行中/.test(z6.meta)) && z6.via === zhSays('Through this VibeSpace') && z6.dir === 'ltr' && z6.firstLeft === true && z6.w > 0 && z6.w <= z6.vw, z6);
   await evalJs(`${SVC}[0].scrollIntoView(); ${SVC}[0].click(); true`);
   const webOk = await waitFor(`[...app.wm.windows.values()].some((w) => w.type === 'browser' && w.content?.querySelector('iframe')?.src === ${JSON.stringify(href)})`, 10000);
   const pmode = await evalJs(`[...app.wm.windows.values()].filter((w) => w.type === 'browser').map((w) => ({ input: w.content?.querySelector('input.file-path-input')?.value, proxy: w._openSpec && w._openSpec.proxy }))`);
@@ -457,7 +458,7 @@ try {
   const pubOk = await waitFor(`(() => { const c = ${CARD6}; return !!c && c.n === 1 && c.href === 'https://house-web.relay.example.test/' && c.via === '已发布'; })()`, 10000);
   check('after a scratch publish the SAME card links the published address + 已发布 (patched in place by the forwards broadcast)', verdictOf(pubOk), { fw6, pub6, card: await evalJs(CARD6) });
   if (fw6 && fw6.id) await fetch(`http://127.0.0.1:${PORT}/api/port-forward/${encodeURIComponent(fw6.id)}/publish`, { method: 'DELETE' }).catch(() => null);
-  const backOk = await waitFor(`(() => { const c = ${CARD6}; return !!c && c.n === 1 && c.href === ${JSON.stringify(href)} && c.via === '经本实例代理'; })()`, 10000);
+  const backOk = await waitFor(`(() => { const c = ${CARD6}; return !!c && c.n === 1 && c.href === ${JSON.stringify(href)} && c.via === ${JSON.stringify(zhSays('Through this VibeSpace'))}; })()`, 10000);
   check('unpublish ⇒ the card is back on the proxy url + 经本实例代理', verdictOf(backOk), await evalJs(CARD6));
   await evalJs(`localStorage.removeItem('vibespace.lang'); true`);
   // ── int232 (the integration brief): THE REAL LAYOUT RESTORE of the Artifacts window — the ⑦ replay above re-opens the

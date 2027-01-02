@@ -21,6 +21,7 @@ import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out sa
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-feed-miss-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -253,7 +254,7 @@ const s2 = await seed(ta, port, s1, NEW, MEMO);
 ok(!!s2, 'the owner\'s measured state is seeded (a feed row + its miss memo) and the server restarted');
 const p1 = await page(port);
 const r1 = await card(p1, 'after.png');
-ok(gateOf(r1) && r1.text === '新消息：搜索每 30 秒 + 每会话核对（核实中）' && r1.warn === false, `① ONE quiet status line, no warning style: ${JSON.stringify(r1 && r1.text)}`, JSON.stringify(r1));
+ok(gateOf(r1) && r1.text === zhSays('New messages: a search every {s} s + each chat checked (confirming)', { s: 30 }) && r1.warn === false, `① ONE quiet status line, no warning style: ${JSON.stringify(r1 && r1.text)}`, JSON.stringify(r1));
 ok(gateOf(r1) && !r1.threadsLine && !r1.notes.some((n) => /检查新话题|搜索漏掉了/.test(n)), '① the topic-check line left the row; no note says the old warning', JSON.stringify(r1 && r1.notes));
 const tipWant = ['实测：搜索漏掉 194 条中的 1 条（0.5%）', '搜索窗口重叠 223 秒', '不计入（搜索不返回这些）：搜索不返回的消息类型 ×6', '搜索最近没找到的消息：', 'post — 索引尚未收录（写入后 90 秒内）', 'system — 搜索不返回的消息类型（system）', '检查新话题 7872 次，发现 159 个'];
 ok(gateOf(r1) && verdictOf(tipWant.every((x) => r1.title.includes(x))), '① the FACTS are the tooltip: the live numbers, the learned overlap, the classes not counted, the named misses, the topic checks', JSON.stringify(r1 && r1.title));

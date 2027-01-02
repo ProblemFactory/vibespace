@@ -71,6 +71,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): the starts' own temp folder
+import { zhSays, zhLike, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-automation-keys-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -227,7 +228,7 @@ try {
   await evalJs(`(() => { const c = document.querySelector('#vault-ak-mint input[value="conversations.rename"]'); c.checked = true; return true; })()`);
   await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const row = await until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); return r ? { label: r.querySelector('.vw-label').textContent, why: (r.querySelector('.vw-show') || {}).title, line: r.querySelectorAll('.vw-ak-why').length, none: (r.querySelector('.vw-ak-none') || {}).textContent, scopes: (r.querySelector('.vw-ak-verbs-chip') || {}).textContent } : null; })()`, 15000);
-  check('the row: the key\'s name, its verbs COUNTED in the head (「1 个动作」 — lane vault-key-row-compact), the reason as 「显示」\'s HELP (lane vault-window-v2 — the owner read the old line beside it as the key\'s state), no grant yet', gateOf(row) && row.label === 'Lane dispatch' && row.why === '显示密钥值——只在要交给外部系统时；内部 agent 按授权使用，不需要看到值' && row.line === 0 && row.scopes === '1 个动作' && row.none === '还没有授权给任何会话或任务组', row);
+  check('the row: the key\'s name, its verbs COUNTED in the head (「1 个动作」 — lane vault-key-row-compact), the reason as 「显示」\'s HELP (lane vault-window-v2 — the owner read the old line beside it as the key\'s state), no grant yet', gateOf(row) && row.label === 'Lane dispatch' && row.why === zhSays('Show the key\'s value — only to hand it to an outside system; agents inside use it by grant and never need to see it') && row.line === 0 && row.scopes === '1 个动作' && row.none === zhSays('Not granted to anything yet'), row);
   check('no value anywhere in the page (markup + every input)', !/vsak_/.test(await pageText()));
   await evalJs(`(() => { document.querySelector('.vw-group[data-purpose="automation"]').scrollIntoView({ block: 'start' }); return true; })()`);
   await shot('ak-1-window.png');
@@ -238,9 +239,9 @@ try {
   const card = await until(`(() => { const b = document.querySelector('#user-todos-popup .ut-item .ut-hub-always'); if (!b) return null; const it = b.closest('.ut-item'); return { always: b.textContent, once: (it.querySelector('.ut-hub-once') || {}).textContent, deny: (it.querySelector('.ut-hub-deny') || {}).textContent, text: (it.querySelector('.ut-text') || {}).textContent,
     lbl: (it.querySelector('.ut-ak-reach-lbl') || {}).textContent, reach: [...it.querySelectorAll('.ut-ak-reach label')].map((l) => ({ text: l.textContent.trim(), value: l.querySelector('input').value, checked: l.querySelector('input').checked, red: l.classList.contains('ut-ak-reach-instance'), title: l.title })) }; })()`, 20000);
   const early = card ? null : await Promise.race([call, sleep(3000).then(() => 'still waiting')]);
-  check('ONE urgent card in For you — 「允许一次 / 一直（授权给这个会话） / 拒绝」, naming the key and the verb', gateOf(card) && card.always === '一直（授权给这个会话）' && card.once === '允许一次' && card.deny === '拒绝' && gateOf(/Lane dispatch/.test(card.text)) && verdictOf(/conversations\.rename/.test(card.text)), card || { cli: early, items: await api('GET', '/api/user-todos') });
+  check('ONE urgent card in For you — 「允许一次 / 一直（授权给这个会话） / 拒绝」, naming the key and the verb', gateOf(card) && card.always === zhSays('Always for this conversation') && card.once === '允许一次' && card.deny === '拒绝' && gateOf(/Lane dispatch/.test(card.text)) && verdictOf(/conversations\.rename/.test(card.text)), card || { cli: early, items: await api('GET', '/api/user-todos') });
   check('the card offers the REACH beside its answers (lane key-instance-scope): 作用范围 — 只有它开的会话 (checked) · 整个 VibeSpace (red; its title says it reaches your own conversations too); no Task Group row for a conversation in none',
-    gateOf(card) && card.lbl === '作用范围' && card.reach.length === 2 && card.reach[0].text === '只有它开的会话' && card.reach[0].value === 'opened' && gateOf(card.reach[0].checked) && !card.reach[0].red && card.reach[1].text === '整个 VibeSpace' && card.reach[1].value === 'instance' && gateOf(card.reach[1].red) && card.reach[1].title === '这把 key 可以对这里的每一个会话动手，包括你自己的', card && { lbl: card.lbl, reach: card.reach });
+    gateOf(card) && card.lbl === '作用范围' && card.reach.length === 2 && card.reach[0].text === zhSays('Only the conversations it opens') && card.reach[0].value === 'opened' && gateOf(card.reach[0].checked) && !card.reach[0].red && card.reach[1].text === '整个 VibeSpace' && card.reach[1].value === 'instance' && gateOf(card.reach[1].red) && card.reach[1].title === zhSays('This key may act on every conversation here, including yours'), card && { lbl: card.lbl, reach: card.reach });
   if (!card) throw new Error('no card — the legs below need it');
   await shot('ak-2-card.png');
   await sleep(1100);   // the press-arm: an Allow shown less than 700 ms ago is not the one the person read
@@ -270,16 +271,16 @@ try {
   check('the head counts the grant (「授权给 1 个」) and opens the list in place: the conversation\'s name', !!(await until(`(() => { const b = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-grants-chip')}); if (!b || b.textContent !== '授权给 1 个') return false; const f = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-gfold')}); if (f.hidden) b.click(); const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g')}); return !f.hidden && c && /自动改名/.test(c.textContent); })()`, 10000)));
   // lane key-instance-scope: the grant's REACH chip on the 授权给 chip — a click opens the reach dialog; 整个 VibeSpace is red and says what it means
   const chip0 = await evalJs(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach')}); return c ? { text: c.textContent, reach: c.dataset.reach, red: c.classList.contains('vw-ak-reach-instance') } : null; })()`);
-  check('…and its REACH chip: 只有它开的会话 (the card\'s default)', gateOf(chip0) && chip0.text === '只有它开的会话' && chip0.reach === 'opened' && !chip0.red, chip0);
+  check('…and its REACH chip: 只有它开的会话 (the card\'s default)', gateOf(chip0) && chip0.text === zhSays('Only the conversations it opens') && chip0.reach === 'opened' && !chip0.red, chip0);
   await click(ROW + ' .vw-ak-g .vw-ak-reach');
   const dlgRows = (await until(visible('#vault-ak-reach'), 5000)) ? await evalJs(`[...document.querySelectorAll('#vault-ak-reach .vw-ak-reach-row')].map((r) => r.querySelector('span').textContent + ':' + r.querySelector('input').checked + ':' + r.classList.contains('vw-ak-reach-instance')).join('|')`) : null;
-  check('the chip opens the reach dialog: 只有它开的会话 checked · 整个 VibeSpace red (no Task Group row — there is no Task Group here)', dlgRows === '只有它开的会话:true:false|整个 VibeSpace:false:true', dlgRows);
+  check('the chip opens the reach dialog: 只有它开的会话 checked · 整个 VibeSpace red (no Task Group row — there is no Task Group here)', dlgRows === `${zhSays('Only the conversations it opens')}:true:false|整个 VibeSpace:false:true`, dlgRows);
   await evalJs(`document.querySelector('#vault-ak-reach input[value="instance"]').click()`);
   await shot('ak-3b-reach-dialog.png');
   await click('.vw-ak-reach-save'); await formGone('#vault-ak-reach');
   const chip1 = await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach-instance')}); return c ? { text: c.textContent, title: c.title, reach: c.dataset.reach } : null; })()`, 10000);
   const grantNow = (((await api('GET', '/api/automation/keys')).json || {}).keys || []).find((k) => k.name === 'Lane dispatch');
-  check('整个 VibeSpace + 保存 ⇒ the chip is RED and its title says what it means; the hub\'s grant row holds reach: instance', gateOf(chip1) && chip1.text === '整个 VibeSpace' && chip1.reach === 'instance' && chip1.title === '这把 key 可以对这里的每一个会话动手，包括你自己的' && gateOf(grantNow) && gateOf(grantNow.grants[0]) && grantNow.grants[0].reach === 'instance', { chip1, grants: grantNow && grantNow.grants });
+  check('整个 VibeSpace + 保存 ⇒ the chip is RED and its title says what it means; the hub\'s grant row holds reach: instance', gateOf(chip1) && chip1.text === '整个 VibeSpace' && chip1.reach === 'instance' && chip1.title === zhSays('This key may act on every conversation here, including yours') && gateOf(grantNow) && gateOf(grantNow.grants[0]) && grantNow.grants[0].reach === 'instance', { chip1, grants: grantNow && grantNow.grants });
   await shot('ak-3c-reach-chip.png');
   // lane key-grant-everyone (R3 — reading B on the reach dialog): the reach SAVED survives a RELOAD — the chip re-read from the hub,
   // the grants store's reach row {to:[{kind:everyone}]} (a PIN: 91bf7e18 passes it — the dialog's road was never the broken one)
@@ -305,19 +306,19 @@ try {
   await until(`!!document.querySelector(${JSON.stringify(chipSel)})`, 8000);
   await click('.vw-ak-save'); await formGone('#vault-ak-grant');
   check('picked again + 保存 ⇒ it is back', !!(await until(`!!document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g')})`, 10000)));
-  check('…a grant the picker adds reads 只有它开的会话 (the picker\'s default reach — lane key-instance-scope)', !!(await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach')}); return c && c.dataset.reach === 'opened' && c.textContent === '只有它开的会话'; })()`, 10000)));
+  check('…a grant the picker adds reads 只有它开的会话 (the picker\'s default reach — lane key-instance-scope)', !!(await until(`(() => { const c = document.querySelector(${JSON.stringify(ROW + ' .vw-ak-g .vw-ak-reach')}); return c && c.dataset.reach === 'opened' && c.textContent === ${JSON.stringify(zhSays('Only the conversations it opens'))}; })()`, 10000)));
 
   console.log('⑥b 编辑… — the key\'s verbs after minting (lane key-folder-picker-all: a verb a later release added, given to a key already granted)');
   await clickWait(ROW + ' .vw-ak-edit');
   const editBoxes = await until(`(() => { const d = document.querySelector('#vault-ak-edit'); if (!d) return null; const cbs = [...d.querySelectorAll('.vw-ak-verbs input[type=checkbox]')]; const l = d.querySelector('.vw-ak-limwrap'); const r = l && l.getBoundingClientRect(); return cbs.length ? { n: cbs.length, on: cbs.filter((c) => c.checked).map((c) => c.value).join(), hint: (d.querySelector('.vw-ak-grant-hint') || {}).textContent, title: (d.querySelector('h3') || {}).textContent, lim: !!(r && r.width && r.height) } : null; })()`, 8000);
   check('编辑… opens on the key\'s own verbs — the same checkboxes as 铸造…, one a verb of the closed table (B-2083 unit A: + conversations.pin, 15; lane conversation-facts: + conversations.list; piece 4: + conversations.resume; piece 7: + jobs.wakeGrant; lane login-request-card piece 3b: + conversations.propose; lane browsers-stop: + browsers.stop) (its own ticked, the others unticked), the grant hint, no limits (it does not open)',
-    gateOf(editBoxes) && editBoxes.n === TABLE_N && editBoxes.on === 'conversations.rename' && gateOf(/授权是按「key × 会话」给的/.test(editBoxes.hint || '')) && editBoxes.title === '编辑「Lane dispatch」' && !editBoxes.lim, editBoxes);
+    gateOf(editBoxes) && editBoxes.n === TABLE_N && editBoxes.on === 'conversations.rename' && gateOf((editBoxes.hint || '').includes(zhClause('A verb you add works at once wherever this key is granted — a grant is for the key and a conversation, not for each verb; a verb you take away is refused from its next call.'))) && editBoxes.title === '编辑「Lane dispatch」' && !editBoxes.lim, editBoxes);
   await evalJs(`(() => { for (const v of ['feedback.handled', 'feedback.list']) document.querySelector('#vault-ak-edit input[value="' + v + '"]').click(); return true; })()`);
   await shot('ak-3b-edit-verbs.png');
   await saveEdit();
   // lane vault-key-row-compact: the head counts them (「3 个动作」); the chip's popover lists them by family
   const scopesNow = await until(`(() => { const r = document.querySelector(${JSON.stringify(ROW)}); const x = r && r.querySelector('.vw-ak-verbs-chip'); if (!x || x.textContent !== '3 个动作') return null; if (!document.querySelector('.vw-ak-verbs-pop')) x.click(); const p = document.querySelector('.vw-ak-verbs-pop'); return p ? [...p.querySelectorAll('.vw-ak-vrow')].map((v) => v.textContent).join(' · ') : null; })()`, 10000);
-  check('保存 ⇒ the row says the new verbs (「3 个动作」; its popover lists them)', scopesNow === '给对话改名 · 把 agent 的反馈标为已处理 · 读 agent 未处理的反馈', scopesNow);
+  check('保存 ⇒ the row says the new verbs (「3 个动作」; its popover lists them)', scopesNow === `给对话改名 · ${zhSays("Mark an agent's feedback handled")} · ${zhSays("Read the agents' open feedback")}`, scopesNow);
   await evalJs(`(() => { const p = document.querySelector('.vw-ak-verbs-pop'); if (p) p.remove(); return true; })()`);
   const fl = await cli(['call', 'feedback.list'], { token });
   const flLines = await auditLines((l) => l.verb === 'feedback.list');
@@ -394,7 +395,7 @@ try {
   // lane key-folder-picker-all: two choices above the browser — 所有路径 (red, its title) / 只有这些文件夹（含子文件夹） (checked: a fresh key picks)
   const seg = await evalJs(`(() => { const d = document.querySelector('#vault-ak-mint'); const all = d.querySelector('.vw-ak-seg .vw-ak-allpaths'), some = d.querySelector('.vw-ak-seg .vw-ak-somepaths'); return all && some ? { all: all.textContent, allOn: all.querySelector('input').checked, title: all.title, red: (() => { const probe = document.createElement('span'); probe.style.color = 'var(--bad-text)'; d.append(probe); const want = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(all).color === want && want !== getComputedStyle(some).color; })(), some: some.textContent, someOn: some.querySelector('input').checked, add: d.querySelector('.vw-ak-add-root').textContent } : null; })()`);
   check('铸造…\'s folders: 「所有路径」 (red-tinted, its title «这台 VibeSpace 上的任何文件夹，包括你的主目录») above 「只有这些文件夹（含子文件夹）」 (picked — a fresh key has no folder); the add button says 「加入这个文件夹及其子文件夹」',
-    gateOf(seg) && seg.all === '所有路径' && !seg.allOn && seg.title === '这台 VibeSpace 上的任何文件夹，包括你的主目录' && gateOf(seg.red) && seg.some === '只有这些文件夹（含子文件夹）' && gateOf(seg.someOn) && seg.add === '加入这个文件夹及其子文件夹', seg);
+    gateOf(seg) && seg.all === '所有路径' && !seg.allOn && seg.title === zhSays('Any folder on this VibeSpace, including your home') && gateOf(seg.red) && seg.some === '只有这些文件夹（含子文件夹）' && gateOf(seg.someOn) && seg.add === '加入这个文件夹及其子文件夹', seg);
   // the folder picker over the hub's file tree: type a path ⇒ its subfolders; open one; ↑ back; 加入这个文件夹及其子文件夹
   await listed('#vault-ak-mint');   // B-1217 (5): typed once the first listing has come (a late first answer drew its own folder over the typed one)
   await typePath('#vault-ak-mint', CWD, { enter: true });
@@ -418,7 +419,7 @@ try {
   await click('.vw-ak-mint-go'); await formGone('#vault-ak-mint');
   const OPENER = `${ROW}:has(.vw-ak-limits-line)`;   // the one live key that opens (Lane dispatch was revoked in ⑨)
   const line = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => x.querySelector('.vw-label').textContent === 'Opener'); return r && r.querySelector('.vw-ak-limits-line') ? [...r.querySelectorAll('.vw-ak-limits-line .vw-ak-lim')].map((e) => e.textContent).join(' · ') : null; })()`, 10000);
-  check('the row says what its conversations may use (one line per field): the folder, the program\'s own sign-in, 照程序自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: 程序自己的登录 · 权限模式: 照程序自己的设置 / 全部放行，不问 · 模型: 任何 · 模式: 聊天`, line);
+  check('the row says what its conversations may use (one line per field): the folder, the program\'s own sign-in, 照程序自己的设置 + 全部放行，不问, any model, chat', line === `文件夹: ${CWD} 及子文件夹 · 账号: 程序自己的登录 · 权限模式: 照程序自己的设置 / ${zhSays('Allow everything, never ask')} · 模型: 任何 · 模式: 聊天`, line);
   const keysNow = async () => ((await api('GET', '/api/automation/keys')).json || {}).keys || [];
   const opener = (await keysNow()).find((k) => k.name === 'Opener');
   check('…and the hub\'s record holds exactly that pick', gateOf(opener) && JSON.stringify(opener.limits) === JSON.stringify({ cwdRoots: [CWD], accounts: ['subscription'], permissionModes: ['default', 'bypassPermissions'], models: 'any', modes: ['chat'] }), opener && opener.limits);
@@ -455,7 +456,7 @@ try {
   await evalJs(`(() => { const real = window.fetch; window.__auditLost = real; window.fetch = async (u, ...a) => { const r = await real(u, ...a); if (!/\\/audit(?:\\?|\\/read$)/.test(String(u && u.url || u))) return r; const b = await r.json(); return new Response(JSON.stringify({ ...b, lost: { total: 3, lastAt: Date.now() } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }; const row = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Opener'); row.querySelector('.vw-ak-audit').click(); return true; })()`);
   const lostSaid = await until(`(() => { const l = document.querySelector('#vault-ak-audit .vw-ak-lost'); return l && document.querySelector('#vault-ak-audit .vw-ak-audit-line') ? l.textContent : null; })()`, 8000);
   await evalJs(`(() => { window.fetch = window.__auditLost; return true; })()`); await shutAudit();
-  check('审计… says how many lines the storage did not take in time, above the ones it has; and nothing of it where none was lost', wholeWord === null && /^自 hub 启动以来，所有自动化密钥共用的审计记录丢弃了 3 行，最后一次在 .+：存储没能及时写入它们/.test(String(lostSaid)), { wholeWord, lostSaid });
+  check('审计… says how many lines the storage did not take in time, above the ones it has; and nothing of it where none was lost', wholeWord === null && zhLike('Since the hub started, the audit of all automation keys dropped {n} lines, the last at {when}: the storage did not write them in time — this list may miss some', { as: { n: '3' } }).test(String(lostSaid)), { wholeWord, lostSaid });
 
   console.log('⑨b2 WHAT ANSWERS IN YOUR PLACE (row B-36ef, 主开发 r18726): on the row, on its page, in the answer of a start and in the chat it opens');
   {
@@ -531,14 +532,14 @@ try {
   const anyRow = await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); const f = r && r.querySelector('.vw-ak-limits-line .vw-ak-lim'); return f ? { text: f.textContent, red: f.classList.contains('vw-ak-allpaths'), title: f.title } : null; })()`, 10000);
   const anyKey = (await keysNow()).find((k) => k.name === 'Anywhere');
   check('所有路径 ⇒ the hub\'s record holds exactly ["/"]', gateOf(anyKey) && JSON.stringify(anyKey.limits.cwdRoots) === '["/"]', anyKey && anyKey.limits);
-  check('…and the row says 「文件夹: 所有路径」 (red, its title) — never a bare /', gateOf(anyRow) && anyRow.text === '文件夹: 所有路径' && gateOf(anyRow.red) && anyRow.title === '这台 VibeSpace 上的任何文件夹，包括你的主目录', anyRow);
+  check('…and the row says 「文件夹: 所有路径」 (red, its title) — never a bare /', gateOf(anyRow) && anyRow.text === '文件夹: 所有路径' && gateOf(anyRow.red) && anyRow.title === zhSays('Any folder on this VibeSpace, including your home'), anyRow);
   await until(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(ROW)})].find((x) => (x.querySelector('.vw-label') || {}).textContent === 'Anywhere'); if (!r) return false; r.scrollIntoView({ block: 'center' }); return true; })()`);
   await shot('ak-11-row-allpaths.png');
   // the first-use card says 所有路径 (the conversation asks to open with the key — no grant yet)
   const anyCall = cli(['conversations', 'open', '--key', 'Anywhere', '--cwd', CWD, '--name', 'anywhere probe'], { token });
   await evalJs(`(() => { const p = document.getElementById('user-todos-popup'); if (p && p.classList.contains('hidden')) document.getElementById('taskbar-user-todos').click(); return true; })()`);
   const anyCard = await until(`(() => { const it = [...document.querySelectorAll('#user-todos-popup .ut-item')].find((x) => x.querySelector('.ut-hub-deny') && /Anywhere/.test((x.querySelector('.ut-text') || {}).textContent || '')); return it ? { text: it.querySelector('.ut-text').textContent, plan: (it.querySelector('.ut-proposal-plan') || {}).textContent || '' } : null; })()`, 20000);
-  check('the first-use card of an all-paths key says 「这把 key 的文件夹：所有路径」', gateOf(anyCard) && gateOf(anyCard.plan.includes('这把 key 的文件夹：所有路径——这台 VibeSpace 上的任何文件夹。')) && verdictOf(anyCard.plan.includes(`这次调用会在 ${CWD} 开一个叫「anywhere probe」的对话。`)), anyCard);
+  check('the first-use card of an all-paths key says 「这把 key 的文件夹：所有路径」', gateOf(anyCard) && gateOf(anyCard.plan.includes(zhSays('The key\'s folders: all paths — any folder on this VibeSpace.'))) && verdictOf(anyCard.plan.includes(`这次调用会在 ${CWD} 开一个叫「anywhere probe」的对话。`)), anyCard);
   await shot('ak-12-card-allpaths.png');
   await sleep(1100);   // the press-arm
   const denyAt = await evalJs(`(() => { const it = [...document.querySelectorAll('#user-todos-popup .ut-item')].find((x) => x.querySelector('.ut-hub-deny') && /Anywhere/.test((x.querySelector('.ut-text') || {}).textContent || '')); const b = it && it.querySelector('.ut-hub-deny'); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -632,13 +633,13 @@ try {
     !!FLEET && ALL_PERMS.length >= 5 && groupIds.length === 8 && gateOf(gr2.json) && gateOf(gr2.json.added) && gr2.json.added.length === 2 && gateOf(gr.json) && gateOf(gr.json.added) && gr.json.added.length === 10, { FLEET, perms: ALL_PERMS.length, groups: groupIds.length, gr: gr.json });
   check(`the row does not grow with its grants: 12 grants draw it no taller than 2 (desk ${H2.desk} → ${H12.desk} px, phone ${H2.phone} → ${H12.phone} px)`, !!H2.desk && H12.desk === H2.desk && !!H2.phone && H12.phone === H2.phone, { H2, H12 });
   await closeWindows(); await openWindow();
-  const m0 = await until(`(() => { const r = ${FROW}; if (!r) return null; r.scrollIntoView({ block: 'start' }); const txt = r.innerText; return { h: Math.round(r.getBoundingClientRect().height), enumerated: ['全部放行', '只做计划', '跑命令前问', '只看，不改'].filter((w) => txt.includes(w)), grantsShown: [...r.querySelectorAll('[data-subject]')].filter((x) => x.getBoundingClientRect().height > 0).length }; })()`, 10000);
+  const m0 = await until(`(() => { const r = ${FROW}; if (!r) return null; r.scrollIntoView({ block: 'start' }); const txt = r.innerText; return { h: Math.round(r.getBoundingClientRect().height), enumerated: [${JSON.stringify(zhSays('Allow everything, never ask').split('，')[0])}, '只做计划', '跑命令前问', '只看，不改'].filter((w) => txt.includes(w)), grantsShown: [...r.querySelectorAll('[data-subject]')].filter((x) => x.getBoundingClientRect().height > 0).length }; })()`, 10000);
   await shot('ak-13-many-folded.png');
   check(`THE ROW WITH 12 GRANTS IS SHORT: folded, ≤ ${CAP_FOLDED} px tall at 1280×800 (no grant drawn until 「授权给 12 个」 opens them)`, !!m0 && m0.h <= CAP_FOLDED && m0.grantsShown === 0, m0);
   check('…and it never enumerates the permission modes (every mode allowed ⇒ 任何; the names only in the title)', !!m0 && m0.enumerated.length === 0, m0 && m0.enumerated);
   const head = await evalJs(`(() => { const r = ${FROW}; if (!r) return null; const l = r.querySelector('.vw-ak-limits-line'); const perm = l && l.querySelector('[data-field="permissionModes"]'); return { verbs: (r.querySelector('.vw-ak-verbs-chip') || {}).textContent || null, grants: (r.querySelector('.vw-ak-grants-chip') || {}).textContent || null, line: l ? l.innerText.replace(/\\s+/g, ' ').trim() : null, lineH: l ? Math.round(l.getBoundingClientRect().height) : 0, permTitle: perm ? perm.title : null, meta: !!r.querySelector('.vw-meta'), used: (r.querySelector('.vw-used') || {}).textContent, scopesLine: !!r.querySelector('.vw-ak-scopes') }; })()`);
   check('THE HEAD counts: 「12 个动作」 · 「授权给 12 个」 · 从未使用 — no run-on verbs line, no meta line (the kind is the chip)', !!head && head.verbs === '12 个动作' && head.grants === '授权给 12 个' && head.used === '从未使用' && !head.meta && !head.scopesLine, head);
-  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/照程序自己的设置/.test(head.permTitle || '')) && verdictOf(/ \/ 全部放行，不问/.test(head.permTitle || '')), head);
+  check('THE LIMITS in ONE line of words: 「文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何」 (one visual line); 权限模式\'s title names every mode', !!head && head.line === '文件夹: 所有路径 · 账号: 任何 · 权限模式: 任何 · 模型: 任何 · 模式: 任何' && head.lineH <= 22 && gateOf(/照程序自己的设置/.test(head.permTitle || '')) && verdictOf(new RegExp(String.raw` / ${zhLike('Allow everything, never ask').source}`).test(head.permTitle || '')), head);
   // the head in lines: the distinct rows the name, the chips, the last use and the doors sit on (the default 980-px window: two — name · chips · last use, then the doors; maximized: ONE)
   const headLines = `(() => { const r = ${FROW}; const items = [r.querySelector('.vw-label'), ...r.querySelectorAll('.vw-chips > *'), r.querySelector('.vw-used'), ...r.querySelectorAll('.vw-act .vw-btn:not([hidden])')].filter(Boolean); const mids = items.map((e) => { const q = e.getBoundingClientRect(); return Math.round(q.top + q.height / 2); }).sort((a, b) => a - b); return { lines: mids.filter((m, i) => i === 0 || m - mids[i - 1] > 12).length, h: Math.round(r.getBoundingClientRect().height), w: Math.round(r.getBoundingClientRect().width) }; })()`;
   const hl980 = await evalJs(headLines);
@@ -676,7 +677,7 @@ try {
     await evalJs(`${FROW}.querySelector('.vw-ak-verbs-chip').click()`);
     const vp = await until(`(() => { const p = document.querySelector('.vw-ak-verbs-pop'); if (!p || !p.getBoundingClientRect().height) return null; return { fams: [...p.querySelectorAll('.vw-ak-vfam')].map((f) => f.querySelector('.vw-ak-vfam-name').textContent + ':' + f.querySelectorAll('.vw-ak-vrow').length).join('|'), first: (p.querySelector('.vw-ak-vrow') || {}).textContent, edit: (p.querySelector('.vw-ak-vedit') || {}).textContent }; })()`, 5000);
     await shot('ak-15-verbs.png');
-    check('「12 个动作」 opens the verbs as a popover grouped by family — 对话 8 · Agent 群组 1 · 后台工作 1 · 反馈 2 (a billed verb says so) — with 编辑… beside', !!vp && vp.fams === '对话:8|Agent 群组:1|后台工作:1|反馈:2' && vp.first === '开一个对话 （会开始一个计费回合）' && vp.edit === '编辑…', vp);
+    check('「12 个动作」 opens the verbs as a popover grouped by family — 对话 8 · Agent 群组 1 · 后台工作 1 · 反馈 2 (a billed verb says so) — with 编辑… beside', !!vp && vp.fams === `对话:8|${zhSays('Agent groups')}:1|后台工作:1|反馈:2` && vp.first === '开一个对话 （会开始一个计费回合）' && vp.edit === '编辑…', vp);
     await evalJs(`document.querySelector('.vw-ak-verbs-pop .vw-ak-vedit').click()`);
     check('…its 编辑… opens the key\'s edit dialog (the popover closes)', !!(await until(`!!document.querySelector('#vault-ak-edit') && !document.querySelector('.vw-ak-verbs-pop')`, 5000)) && (await textOf('#vault-ak-edit h3')) === '编辑「Fleet」');
     // lane dialog-unsaved-guard (B-bc31): 编辑… closing with an unsaved change ASKS — a clean ✕ closes at once; a verb taken
@@ -725,7 +726,7 @@ try {
     await evalJs(`(() => { const b = document.querySelector('.vw-band'); if (b) b.scrollIntoView({ block: 'start' }); return true; })()`);
     await shot('ak-16-band.png');
     check(`THE 需要你 NOTICE'S HEAD SPEAKS: «${who} 用 key「Fleet」做「归档一个对话」被拒» (actor · the key · the verb in the table's words) — the CLI was refused not_granted`, ar.code === 1 && gateOf(/\(not_granted\)/.test(ar.err)) && !!band && band.head === `${who} 用 key「Fleet」做「归档一个对话」被拒`, { ar, band, who });
-    check('…the cause is its SECOND line (the reach it has + the door); the count and the rest under ONE closed fold (详情); 打开行 / 知道了 stay', !!band && band.cause === '这把 key 没有开过 lane-zz，而授权只触及它开的会话——在保险库窗口该 key 的行里扩大作用范围（这些岗位的会话 / 整个 VibeSpace）' && band.foldOpen === false && band.summary === '详情' && gateOf(/1/.test(band.fold || '')) && band.doors === 'open,ack', band);
+    check('…the cause is its SECOND line (the reach it has + the door); the count and the rest under ONE closed fold (详情); 打开行 / 知道了 stay', !!band && band.cause === zhSays("The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)", { target: 'lane-zz' }) && band.foldOpen === false && band.summary === '详情' && gateOf(/1/.test(band.fold || '')) && band.doors === 'open,ack', band);
     await evalJs(`(() => { const p = document.getElementById('user-todos-popup'); if (p && p.classList.contains('hidden')) document.getElementById('taskbar-user-todos').click(); return true; })()`);
     const tray = await until(`(() => { const it = [...document.querySelectorAll('#user-todos-popup .ut-item')].find((x) => /Fleet/.test((x.querySelector('.ut-text') || {}).textContent || '')); return it ? it.querySelector('.ut-text').textContent : null; })()`, 10000);
     check('…and For you\'s row says the same head (the same item, the verb a param that IS words)', tray === `${who} 用 key「Fleet」做「归档一个对话」被拒`, tray);
@@ -788,10 +789,10 @@ try {
   await RCK('#vault-ak-grant .vw-ak-reach-row.vw-ak-reach-opened');
   await RCK('#vault-ak-grant .pp-input');
   const allRow = await until(`(() => { const rows = [...document.querySelectorAll('#vault-ak-grant .pp-row')].filter((r) => !r.closest('.pp-except-picker')); const a = document.querySelector('#vault-ak-grant .pp-row[data-key="everyone:*"]'); return a && a.getBoundingClientRect().height > 0 ? { first: rows[0] === a, text: a.textContent } : null; })()`, 8000);
-  check('READING A: 授权给… offers ALL AGENTS — its FIRST row, 「所有 agent」 (RED on 91bf7e18: the picker lists conversations and Task Groups only)', !!allRow && gateOf(allRow.first) && verdictOf(/所有 agent/.test(allRow.text)), allRow);
+  check('READING A: 授权给… offers ALL AGENTS — its FIRST row, 「所有 agent」 (RED on 91bf7e18: the picker lists conversations and Task Groups only)', !!allRow && gateOf(allRow.first) && verdictOf(zhLike('All agents').test(allRow.text)), allRow);
   await RCK('#vault-ak-grant .pp-row[data-key="everyone:*"]');
   const allChip = await until(`(() => { const c = document.querySelector('#vault-ak-grant .pp-chip[data-key="everyone:*"]'); const x = document.querySelector('#vault-ak-grant .pp-except-toggle'); return c && x && x.getBoundingClientRect().height > 0 ? { chip: c.textContent, toggle: x.textContent } : null; })()`, 6000);
-  check('picked ⇒ its chip 「所有 agent」 and the «除了（可选）» row beside it (the same picker road as a Task Group)', !!allChip && verdictOf(/所有 agent/.test(allChip.chip)), allChip);
+  check('picked ⇒ its chip 「所有 agent」 and the «除了（可选）» row beside it (the same picker road as a Task Group)', !!allChip && verdictOf(zhLike('All agents').test(allChip.chip)), allChip);
   // «除了»: the live conversation left out
   await RCK('#vault-ak-grant .pp-except-toggle');
   await until(visible('#vault-ak-grant .pp-except-picker .pp-input'), 6000);
@@ -815,12 +816,12 @@ try {
   await RCK(`${EROW} .vw-ak-grants-chip`);
   const chipA = await until(`(() => { const g = document.querySelector(${JSON.stringify(EROW + ' .vw-ak-g')}); if (!g || g.getBoundingClientRect().height === 0) return null; return { all: g.classList.contains('vw-ak-g-everyone'), name: (g.querySelector('.vw-ak-gname') || {}).textContent, title: (g.querySelector('.vw-ak-gname') || {}).title, state: !!g.querySelector('.vw-ak-gstate'), except: (g.querySelector('.vw-ak-gexcept') || {}).textContent, reach: (g.querySelector('.vw-ak-reach') || {}).textContent, head: (document.querySelector(${JSON.stringify(EROW + ' .vw-ak-grants-chip')}) || {}).textContent, bare: /everyone:\\*/.test(document.querySelector(${JSON.stringify(EROW)}).textContent) }; })()`, 10000);
   check('after a reload: the grants fold\'s FIRST row 「所有 agent」 (its title: every conversation, now and later), no running / ended state, «除了：1 个已排除», reach 只有它开的会话 — never the bare everyone:*',
-    !!chipA && gateOf(chipA.all) && chipA.name === '所有 agent' && gateOf(/每个会话，现在和以后/.test(chipA.title || '')) && !chipA.state && chipA.except === '除了：1 个已排除' && chipA.reach === '只有它开的会话' && chipA.head === '授权给 1 个' && !chipA.bare, chipA);
+    !!chipA && gateOf(chipA.all) && chipA.name === zhSays('All agents') && gateOf(zhLike('every conversation, now and later').test(chipA.title || '')) && !chipA.state && chipA.except === '除了：1 个已排除' && chipA.reach === zhSays('Only the conversations it opens') && chipA.head === '授权给 1 个' && !chipA.bare, chipA);
   await shot('ak-6c-all-agents-row.png');
   // 审计… says it in words
   await RCK(`${EROW} .vw-ak-audit`);
   const auditA = await until(`(() => { const l = document.querySelector('#vault-ak-audit .vw-ak-audit-line[data-verb="key.grant"]'); return l ? l.textContent : null; })()`, 8000);
-  check('审计… names the grant 「→ 所有 agent」 — never everyone:*', !!auditA && gateOf(/→ 所有 agent/.test(auditA)) && !/everyone/.test(auditA), auditA);
+  check('审计… names the grant 「→ 所有 agent」 — never everyone:*', !!auditA && gateOf(new RegExp(String.raw`→ ${zhLike('All agents').source}`).test(auditA)) && !/everyone/.test(auditA), auditA);
   await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await until(`!document.querySelector('#vault-ak-audit')`, 5000);
@@ -864,7 +865,7 @@ try {
   const g2 = (await keyNow() || { grants: [] }).grants.find((g) => g.subject === 'everyone:*');
   const reachRow = g2 ? storeRows('automation-key-reach').find((r) => r.resource === g2.id) : null;
   check('R3: the reach dialog\'s 整个 VibeSpace + 保存 ⇒ after a RELOAD the chip reads 整个 VibeSpace (red, its title: every conversation here, yours included); the hub says instance; the grants store holds the reach row {to:[{kind:everyone}]}',
-    !!chipR && chipR.text === '整个 VibeSpace' && gateOf(chipR.red) && chipR.title === '这把 key 可以对这里的每一个会话动手，包括你自己的' && !!g2 && g2.reach === 'instance' && !!reachRow && JSON.stringify(reachRow.to) === '[{"kind":"everyone"}]', { chipR, g2, reachRow });
+    !!chipR && chipR.text === '整个 VibeSpace' && gateOf(chipR.red) && chipR.title === zhSays('This key may act on every conversation here, including yours') && !!g2 && g2.reach === 'instance' && !!reachRow && JSON.stringify(reachRow.to) === '[{"kind":"everyone"}]', { chipR, g2, reachRow });
   await shot('ak-6d-reach-instance.png');
   const after = await cli(['conversations', 'rename', LIVE_SID, '被别组改名', '--key', 'Everyone key'], { token: stoken });
   check('…and the stranger (Task Group B) now renames the live conversation of Task Group A — reached through 整个 VibeSpace', after.code === 0 && verdictOf(/被别组改名/.test(after.out)), after);
@@ -962,7 +963,7 @@ try {
     // the person ticks one mode here; on the other device a verb and a permission mode are taken away meanwhile
     await click('#vault-ak-edit .vw-ak-perms input[value="plan"]');
     const was = await now(), less = await api('POST', `/api/automation/keys/${was.id}/edit`, { scopes: ['conversations.open', 'conversations.rename'], limits: { ...was.limits, permissionModes: ['default'] }, base: was.stamp });
-    const rowSays = await inRow('(r) => { const m = r.querySelector(\'.vw-ak-limits-line .vw-ak-lim[data-field="permissionModes"]\'); return m && !/全部放行/.test(m.textContent) ? m.textContent : null; }');
+    const rowSays = await inRow('(r) => { const m = r.querySelector(\'.vw-ak-limits-line .vw-ak-lim[data-field="permissionModes"]\'); return m && !m.textContent.includes(' + JSON.stringify(zhSays('Allow everything, never ask').split('，')[0]) + ') ? m.textContent : null; }');
     const still = await form('(d, on, said) => ({ end: on(\'input[value="conversations.end"]\'), bypass: on(\'.vw-ak-perms input[value="bypassPermissions"]\'), said: !!said && !said.hidden })');
     check('the other device takes a verb and a permission mode away: the row behind the form says it by itself, the open form is not redrawn under the person', less.status === 200 && !!rowSays && gateOf(still) && still.end === true && still.bypass === true && still.said === false, { less: less.status, rowSays, still });
     await clickWait('.vw-ak-edit-save');

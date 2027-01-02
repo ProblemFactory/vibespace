@@ -41,6 +41,7 @@ import { mintRoot, startHub } from './hub-boot.mjs';   // THE SUITES' ONE HUB BO
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-auto-resume-bulk-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -265,27 +266,27 @@ try {
   // Settings → the auto-resume row
   await D.ev(`(app._settingsUI.open({ category: 'Spending' }), true)`);
   const row = await until(() => D.ev(`(() => { const b = document.querySelector('.auto-resume-bulk'); if (!b) return null; const btn = [...b.querySelectorAll('button')].map((x) => x.textContent); const counts = (b.querySelector('.auto-resume-bulk-counts') || {}).textContent || ''; if (!btn.length) return null; b.scrollIntoView({ block: 'center' }); return { counts, btn, passive: (b.querySelector('.auto-resume-bulk-passive') || {}).textContent || '', note: (b.querySelector('.auto-resume-bulk-note') || {}).textContent || '' }; })()`), 15000, 250);
-  check(`desk: Settings — the auto-resume row says «${row?.counts}» with its three buttons`, !!row && row.counts === '将开启 3 个会话；已开启 1 个' && row.btn.join('|') === '对所有会话开启自动继续|全部关闭|恢复所有因用量上限/过载停止的会话 (3)', row);
+  check(`desk: Settings — the auto-resume row says «${row?.counts}» with its three buttons`, !!row && row.counts === zhSays('Will turn on {n} sessions; {m} already on', { n: 3, m: 1 }) && row.btn.join('|') === `${zhSays('Turn auto-continue on for every session')}|全部关闭|${zhSays('Resume every session a usage limit or overload stopped ({n})', { n: 3 })}`, row);
   check(`desk: …no cost stands where nothing was measured: no line, and never a list price («${row?.passive}»)`, !!row && !row.passive, row);
-  check('desk: …and it says the default above still decides for NEW sessions', !!row && /新会话仍按上面的默认值/.test(row.note), row);
+  check('desk: …and it says the default above still decides for NEW sessions', !!row && row.note.includes(zhSays('These buttons change the sessions you have now — the default above decides for new ones.')), row);
   const pSettings = await shot(D.S, 'desk-settings.png');
   await press(D.S, D.ev, '.auto-resume-bulk .auto-resume-all-on');
-  const afterOn = await until(() => D.ev(`(() => { const c = (document.querySelector('.auto-resume-bulk-counts') || {}).textContent; return c === '将开启 0 个会话；已开启 4 个' ? c : null; })()`), 10000, 200);
+  const afterOn = await until(() => D.ev(`(() => { const c = (document.querySelector('.auto-resume-bulk-counts') || {}).textContent; return c === ${JSON.stringify(zhSays('Will turn on {n} sessions; {m} already on', { n: 0, m: 4 }))} ? c : null; })()`), 10000, 200);
   const toastOn = await until(() => D.ev(`window.__toastTexts().find((x) => /开启了自动继续/.test(x)) || null`), 5000, 150);
-  check(`desk: «对所有会话开启自动继续» ⇒ «${afterOn}», the toast «${toastOn}»`, afterOn === '将开启 0 个会话；已开启 4 个' && /^又为 3 个会话开启了自动继续✕?$/.test(String(toastOn)), { afterOn, toastOn, toasts: await D.ev('window.__toastTexts()') });
+  check(`desk: «对所有会话开启自动继续» ⇒ «${afterOn}», the toast «${toastOn}»`, afterOn === zhSays('Will turn on {n} sessions; {m} already on', { n: 0, m: 4 }) && String(toastOn).replace(/✕$/, '') === zhSays('Auto-continue is on for {n} more sessions', { n: 3 }), { afterOn, toastOn, toasts: await D.ev('window.__toastTexts()') });
   const togglesOn = await until(() => D.ev(`(() => { const m = ${marks}; return [0, 1].every((k) => m[${JSON.stringify(NAMES)}[k]].toggle === ${JSON.stringify(ON_PASSED)} && m[${JSON.stringify(NAMES)}[k]].pressed === 'true') && m[${JSON.stringify(NAMES[2])}].toggle === '' && m[${JSON.stringify(NAMES[3])}].toggle === '' ? m : null; })()`), 8000, 200);
   const carriers = await D.ev(`${JSON.stringify(SIDS)}.map((sid) => (app.sidebar.getSessionConfig((app.sidebar._allSessions || []).find((s) => s.backendSessionId === sid)) || {}).autoResume)`);
   check(`desk: every walled card's toggle now reads «${ON_PASSED}», pressed (one broadcast); the overloaded and the normal card draw none; every resume carrier says on`, !!togglesOn && carriers.every((x) => x === true), { carriers, m: togglesOn || await D.ev(marks) });
   await press(D.S, D.ev, '.auto-resume-bulk .auto-resume-all-off');
-  const afterOff = await until(() => D.ev(`(() => { const c = (document.querySelector('.auto-resume-bulk-counts') || {}).textContent; return c === '将开启 4 个会话；已开启 0 个' ? c : null; })()`), 10000, 200);
-  check(`desk: «全部关闭» ⇒ «${afterOff}»`, afterOff === '将开启 4 个会话；已开启 0 个');
+  const afterOff = await until(() => D.ev(`(() => { const c = (document.querySelector('.auto-resume-bulk-counts') || {}).textContent; return c === ${JSON.stringify(zhSays('Will turn on {n} sessions; {m} already on', { n: 4, m: 0 }))} ? c : null; })()`), 10000, 200);
+  check(`desk: «全部关闭» ⇒ «${afterOff}»`, afterOff === zhSays('Will turn on {n} sessions; {m} already on', { n: 4, m: 0 }));
   // the confirm, opened from the row: the cost FIRST
   await press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open');
   const dlg = await until(() => D.ev(dialogFacts), 8000, 150);
-  check(`desk: the confirm — «${dlg?.lead?.slice(0, 40)}…»`, !!dlg && dlg.title === '恢复停下的会话' && dlg.lead === '从停下的地方接着做。', dlg);
+  check(`desk: the confirm — «${dlg?.lead?.slice(0, 40)}…»`, !!dlg && dlg.title === zhSays('Resume what was stopped') && dlg.lead === '从停下的地方接着做。', dlg);
   const planned = await D.ev(`fetch('/api/sessions/stopped').then((r) => r.json()).then((p) => p.eligible.map((e) => e.name))`);
   check('desk: …FIRST who goes on, how many and by name, in the order of the plan (whoever stopped first before the others); the cost after it', !!dlg && planned.slice().sort().join() === NAMES.slice(0, 3).sort().join() && JSON.stringify(dlg.goes) === JSON.stringify(['会恢复（3 个）', ...planned]) && dlg.order.join() === 'resume-stopped-goes,resume-stopped-lead,resume-stopped-cost', dlg);
-  check(`desk: …what it takes said BEFORE anything runs, a line an account, in words: «${dlg?.member?.[0]}» (the login by its name, never its ledger key; nothing measured here, so no figure is made up, and no list price of a subscription stands)`, !!dlg && dlg.member.length === 1 && /^本机自己的登录：.*还估不出来$/.test(dlg.member[0]) && !/[$]|token/.test(dlg.all), dlg);
+  check(`desk: …what it takes said BEFORE anything runs, a line an account, in words: «${dlg?.member?.[0]}» (the login by its name, never its ledger key; nothing measured here, so no figure is made up, and no list price of a subscription stands)`, !!dlg && dlg.member.length === 1 && new RegExp(String.raw`^${zhLike('This machine’s own login').source}：.*还估不出来$`).test(dlg.member[0]) && !/[$]|token/.test(dlg.all), dlg);
   check('desk: …«恢复这 3 个» + 关闭 (one press for all — no «first K», the owner\'s ruling 2026-11-18)', !!dlg && dlg.btns.map((b) => b.text).join('|') === '恢复这 3 个|关闭', dlg && dlg.btns);
   const pDialog = await shot(D.S, 'desk-dialog.png');
   await press(D.S, D.ev, '#resume-stopped-dialog .btn-cancel');
@@ -348,7 +349,7 @@ try {
   // when, 3 planned, 3 continued, on the machine's own login in words
   await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`);
   const pressesRow = await until(() => D.ev(`(() => { const h = document.querySelector('.auto-resume-bulk-presses'); const li = [...document.querySelectorAll('.auto-resume-bulk-press-list li')].map((x) => x.textContent); return h && li.length ? { head: h.textContent, li } : null; })()`), 10000, 200);
-  check('desk: Settings → Spending lists the press of the day — «你今天的批量恢复（1 次）», «计划 3 个，已继续 3 个», on «本机自己的登录：3»', !!pressesRow && /你今天的批量恢复（1 次）/.test(pressesRow.head) && pressesRow.li.some((x) => /计划 3 个，已继续 3 个/.test(x) && /本机自己的登录：3/.test(x)), pressesRow);
+  check('desk: Settings → Spending lists the press of the day — «你今天的批量恢复（1 次）», «计划 3 个，已继续 3 个», on «本机自己的登录：3»', !!pressesRow && /你今天的批量恢复（1 次）/.test(pressesRow.head) && pressesRow.li.some((x) => /计划 3 个，已继续 3 个/.test(x) && new RegExp(String.raw`${zhLike('This machine’s own login').source}：3`).test(x)), pressesRow);
   // THE DIALOG'S WORDS, RENDERED (主开发 2026-11-18 21:55Z (2)): a crafted plan through the page's own fetch — (c) the quiet preview
   // read NOTHING (overage null) ⇒ «现在读不到…是否会被拒绝», never «仍会被拒绝»; (d) an instance that ALLOWS paid overage and NO estimate ⇒
   // the account billed is still named. Each scene proves its plant first (the crafted plan is what the dialog read)
@@ -402,7 +403,7 @@ try {
     for (const [who, P, door, file] of [['desk', D, () => press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open'), 'desk-who.png'], ['phone', Ph, async () => { await tap(Ph.S, Ph.ev, '#session-list-menu'); await until(() => Ph.ev("document.querySelectorAll('.context-menu-item').length >= 4 || null"), 5000, 100); await tap(Ph.S, Ph.ev, "JS:[...document.querySelectorAll('.context-menu-item')].find((n) => /恢复所有因用量/.test(n.textContent))"); }, 'phone-who.png']]) {
       const planted = await P.ev(plantSrc(PLAN)) === true && await P.ev(team) === true; await P.ev(`(app.sidebar._mergeAndRender(), document.getElementById('resume-stopped-dialog')?.remove(), true)`); await door();   // (a new list of the hub comes between, as it did by itself on a public runner: it took the planted rows away, and the dialog named each member by itself)
       const w = await until(() => P.ev(WHO), 8000, 150); await P.ev(`(document.querySelectorAll('#global-toasts .global-toast').forEach((e) => e.remove()), true)`); await shot(P.S, file);
-      check(`${who}: WHO — the first list says who goes on and how many, a team as one line with how many of it; whoever does not stands last, by reason`, planted && !!w && JSON.stringify(w.heads) === JSON.stringify(['会恢复（5 个）', '不会恢复（5 个）']) && JSON.stringify(w.goes) === JSON.stringify(['网站改版', '小组：结算 · 3 个会话', '周报']) && w.order === 'goes,lead,cost,skipped' && w.btns[0] === '恢复这 5 个' && /工作账号：5 小时用量已用 12%，光接上这几个就到大约 21%/.test(w.says) && /备用账号的用量已用完 —— 3 个/.test(w.says) && /画图账号的用量已用完 —— 1 个/.test(w.says) && /翻译手册 — (明天 )?\d\d:\d\d 用量恢复后自己接着做/.test(w.says) && /图片整理 — 用量 周[一二三四五六日] \d\d:\d\d 恢复，到时再来按/.test(w.says) && /小组：结算 · 2 个会话 — (明天 )?\d\d:\d\d 用量恢复后自己接着做/.test(w.says) && JSON.stringify(w.tips) === JSON.stringify(['自动继续：开', '自动继续：关']) && !/[$]/.test(w.says) && w.fits, { planted, w });
+      check(`${who}: WHO — the first list says who goes on and how many, a team as one line with how many of it; whoever does not stands last, by reason`, planted && !!w && JSON.stringify(w.heads) === JSON.stringify(['会恢复（5 个）', '不会恢复（5 个）']) && JSON.stringify(w.goes) === JSON.stringify(['网站改版', `小组：结算 · ${zhSays('{n} sessions', { n: 3 })}`, '周报']) && w.order === 'goes,lead,cost,skipped' && w.btns[0] === '恢复这 5 个' && /工作账号：5 小时用量已用 12%，光接上这几个就到大约 21%/.test(w.says) && /备用账号的用量已用完 —— 3 个/.test(w.says) && /画图账号的用量已用完 —— 1 个/.test(w.says) && /翻译手册 — (明天 )?\d\d:\d\d 用量恢复后自己接着做/.test(w.says) && /图片整理 — 用量 周[一二三四五六日] \d\d:\d\d 恢复，到时再来按/.test(w.says) && new RegExp(String.raw`小组：结算 · ${zhLike('{n} sessions', { as: { n: '2' } }).source} — (明天 )?\d\d:\d\d 用量恢复后自己接着做`).test(w.says) && JSON.stringify(w.tips) === JSON.stringify(['自动继续：开', '自动继续：关']) && !/[$]/.test(w.says) && w.fits, { planted, w });
       const red = await P.ev(`(() => { const g = document.querySelector('#resume-stopped-dialog .resume-stopped-goes'); if (!g) return null; g.remove(); return (${WHO}).says; })()`); check(`${who}: WHO, red — without that list no name of whoever goes on is said anywhere`, !!w && /网站改版/.test(w.says) && /周报/.test(w.says) && typeof red === 'string' && !/网站改版|周报/.test(red), red);
       await P.ev(untold);
     }
@@ -420,7 +421,7 @@ try {
     await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`);
     await press(D.S, D.ev, '.auto-resume-bulk .resume-stopped-open');
     const ov = await until(() => D.ev(`(() => { const o = document.getElementById('resume-stopped-dialog'); if (!o) return null; const heads = [...o.querySelectorAll('.resume-stopped-group-head')].map((n) => n.textContent); if (!heads.length) return null; return { heads, hints: [...o.querySelectorAll('.resume-stopped-group .dialog-hint')].map((n) => n.textContent), links: o.querySelectorAll('.resume-stopped-group .dialog-hint .global-toast-setting').length, btns: [...o.querySelectorAll('.dialog-footer button')].map((b) => b.textContent) }; })()`), 10000, 200);
-    check('desk: FORM TWO on the page — the account NAMED in words before the press, its door under it, and no «恢复这 … 个»', !!ov && ov.heads.some((h) => /留在停止状态（本机自己的登录 正在使用付费超额）/.test(h)) && ov.hints.some((h) => /修改「[^」]+」：/.test(h) && !/设置 → 花费/.test(h)) && ov.links > 0 && !ov.btns.some((b) => /恢复/.test(b)), JSON.stringify(ov));
+    check('desk: FORM TWO on the page — the account NAMED in words before the press, its door under it, and no «恢复这 … 个»', !!ov && ov.heads.some((h) => new RegExp(String.raw`留在停止状态（${zhLike('This machine’s own login').source} 正在使用付费超额）`).test(h)) && ov.hints.some((h) => /修改「[^」]+」：/.test(h) && !/设置 → 花费/.test(h)) && ov.links > 0 && !ov.btns.some((b) => /恢复/.test(b)), JSON.stringify(ov));
     await shot(D.S, 'desk-overage.png');
     await D.ev(`(document.getElementById('resume-stopped-dialog')?.remove(), true)`);
     fs.rmSync(path.join(cacheDir, '__global__.json'), { force: true });

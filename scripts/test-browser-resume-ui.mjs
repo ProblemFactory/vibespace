@@ -60,6 +60,7 @@ import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16
 import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-browser-resume-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -486,7 +487,7 @@ else await (async () => {
     ok(gateOf(asked) && gateOf(/^Close all tabs of “.+”\?$/.test(qa.title)) && gateOf(/every tab of it closes/.test(qa.message)) && !cmds().slice(n9).some((c) => /^close/.test(c)) && (verdictOf(await ev('return L().state().connected && !L().state().stopped;'))), '"Close all…" asks ONCE, naming the browser ("Close all tabs of “…”?"); cancelled ⇒ nothing stopped', S({ qa, q6, after: cmds().slice(n9), row: await row6() }));
     // zh + ja: the row at 360 px — whole, the tab on show never folded
     await cli(['tab', 'new', 'https://d.test/a-long-page-title-that-goes-on']); await cli(['tab', 'new', 'https://e.test/']);
-    for (const [lang, mark, quitWord] of [['zh', 'agent 的', '全部关闭…'], ['ja', 'エージェントの', 'すべて閉じる…']]) {
+    for (const [lang, mark, quitWord] of [['zh', zhSays('The agent’s'), '全部关闭…'], ['ja', 'エージェントの', 'すべて閉じる…']]) {
       await send('Runtime.evaluate', { expression: `localStorage.setItem('vibespace.lang', ${S(lang)}); true` });
       if (!ok(verdictOf(await boot()), `${lang}: the app booted again in ${lang}`)) continue;
       await sleep(600);
@@ -536,7 +537,7 @@ else await (async () => {
           const watched = !!pick && await until(async () => { const t = await ev('return L().state().tabRow;'); return !!(t.watch && t.watch.targetId === pick.targetId && !t.watch.pending && /^正在查看“/.test(t.watchLine)); }, 8000, 150);
           const t1 = await ev('return L().state().tabRow;');
           const cur = t1.rows.find((x) => x.active) || {};
-          ok(gateOf(watched) && gateOf(t1.watchLine.includes('“' + pick.title + '”')) && gateOf(t1.watchLine.includes('agent 在“' + cur.title + '”上')) && !t1.folded.includes(pick.targetId) && opened(pick.targetId) > 0 && (tabsOf().find((x) => x.active) || {}).targetId === agentTab0,
+          ok(gateOf(watched) && gateOf(t1.watchLine.includes('“' + pick.title + '”')) && gateOf(t1.watchLine.includes(zhSays('Watching “{watched}” — the agent is on “{current}”', { watched: '', current: cur.title }).split('” — ')[1])) && !t1.folded.includes(pick.targetId) && opened(pick.targetId) > 0 && (tabsOf().find((x) => x.active) || {}).targetId === agentTab0,
             'G2/G3 zh: the view watches the folded tab — the line names BOTH tabs ("正在查看“…” — …agent 在“…”上"), the watched chip is kept on the row, the capture opened on it, the agent\'s tab untouched', S({ t1, pages: pages.map((p) => p.id), agentTab0 }));
           // G4: the view's socket drops — the reconnected view re-sends its watch; the line and the picture tell ONE truth
           const p0 = pick ? opened(pick.targetId) : 0;

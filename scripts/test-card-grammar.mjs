@@ -27,6 +27,7 @@ import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -235,7 +236,7 @@ const WANT = {
   en: { gen: 'Odd jobs wants to batch-delete document block children “DocFixtu…”', docxDelete: 'Odd jobs wants to delete 3 blocks (1–3) from the document “DocFixtu…”', unknown: 'Odd jobs wants to call the Lark API (POST users)', send: 'Odd jobs wants to send a message in Product room', chip: 'Delete · always asks', fold: 'Technical details',
     alwaysSend: 'Run and never ask again (send a message in Product room)', alwaysUnknown: 'Run and never ask again (call the Lark API)', allowLine: 'Allowed from then on: POST open.feishu.cn/open-apis/im/*/messages' },
   zh: { gen: 'Odd jobs 想批量删除 文档块的子块（DocFixtu…）', docxDelete: 'Odd jobs 想删除文档《DocFixtu…》里的 3 个块（第 1–3 个）', unknown: 'Odd jobs 想调用 Lark API（POST users）', send: 'Odd jobs 想在 Product room 发消息', chip: '删除 · 总是询问', fold: '技术细节',
-    alwaysSend: '执行，并以后不再问（在 Product room 发消息）', alwaysUnknown: '执行，并以后不再问（调用 Lark API）', allowLine: '以后放行：POST open.feishu.cn/open-apis/im/*/messages' },
+    alwaysSend: '执行，并以后不再问（在 Product room 发消息）', alwaysUnknown: '执行，并以后不再问（调用 Lark API）', allowLine: zhSays('Allowed from then on: {shape}', { shape: 'POST open.feishu.cn/open-apis/im/*/messages' }) },
 };
 // lane outbox-window-scroll-filter: the Outbox ROW is «actor · action» — an object known by its id alone is not on it (the card's fold has it)
 Object.assign(WANT.en, { docxRow: 'Odd jobs · delete 3 blocks (1–3) from a document', objLine: 'Object id: ' });
@@ -397,7 +398,7 @@ const OLD = mk('div', 'chan-api-card', [
   mk('div', 'chan-api-req', [mk('code', '', [`DELETE open.feishu.cn/open-apis/docx/v1/documents/${DOC}/blocks/${BLK}/children/batch_delete`]), mk('div', 'chan-api-hdr', ['content-type: application/json'])]),
   mk('details', 'chan-api-body', [mk('summary', '', ['请求体 · 38 B · sha256 5144aa00bb11cc22']), mk('pre', '', ['{"start_index":0,"end_index":3}'])], { open: true }),
   mk('div', 'chan-api-sensitive', ['敏感操作 —— 总是会问你（delete）']),
-  mk('div', 'chan-api-actions', [mk('input', 'chan-api-why', [], { placeholder: '原因（agent 会看到）' })]),
+  mk('div', 'chan-api-actions', [mk('input', 'chan-api-why', [], { placeholder: zhSays('Why (the agent reads it)') })]),
 ]);
 const vOld = violations(OLD);
 ok(verdictOf(['url', 'sha', 'bytes', 'raw-id', 'sentence', 'title-long'].every((k) => vOld.includes(k))), `CONTROL: the .263 API card fails the grammar (${vOld.join(', ')})`, vOld);
@@ -487,7 +488,7 @@ if (B) {
     return { posts, said };
   };
   const ANS = [{ ok: false, code: 'in-use' }, { ok: false, code: 'a-word-of-its-own' }, { ok: false, code: 'not-connected' }, { ok: true, code: 'started' }];
-  const PW = { en: ['In use — try again once the machine is free', 'The update could not be tried', 'The machine is not connected — try again once it connects'], zh: ['正在使用中，等空了再试', '这次没能试成更新', '机器没有连上，等连上了再试'] };
+  const PW = { en: ['In use — try again once the machine is free', 'The update could not be tried', 'The machine is not connected — try again once it connects'], zh: ['正在使用中，等空了再试', '这次没能试成更新', zhSays('The machine is not connected — try again once it connects')] };
   for (const lang of ['en', 'zh']) {
     const g = await pressLeg(B[lang], ANS), w = PW[lang];
     ok(g.posts.length === 4 && g.posts.every((p) => p === 'POST /api/hosts/host-dial-P1/agent-update') && g.said[0][0] === false && g.said[0][1] === w[0] && g.said[1][1] === w[1] && g.said[2][1] === w[2] && g.said[3][0] === true && verdictOf(g.said[3][1] === ''),

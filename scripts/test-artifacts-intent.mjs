@@ -36,6 +36,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const AF = require(path.join(REPO, 'src/artifacts.js'));
@@ -306,13 +307,13 @@ const TW = [{ key: 'gpu1:' + CWD + '/README.md', path: CWD + '/README.md', host:
 const remoteN = M.shownNames(TW, { host: 'gpu1' }), localN = M.shownNames(TW, { host: '' });
 ok(remoteN.get(TW[0].key) === 'proj/README.md' && remoteN.get(TW[1].key) === 'Local:proj/README.md', `a REMOTE conversation (gpu1): its own copy bare, the hub's says so (${remoteN.get(TW[0].key)} · ${remoteN.get(TW[1].key)})`);
 ok(localN.get(TW[0].key) === 'gpu1:proj/README.md' && localN.get(TW[1].key) === 'proj/README.md', `a LOCAL conversation: the gpu1 copy says «gpu1:», the hub's bare (${localN.get(TW[0].key)} · ${localN.get(TW[1].key)})`);
-ok(M.folderOf(TW[1], { cwd: CWD, host: 'gpu1' }) === 'Local:~/proj' && M.shownNames(TW, { host: 'gpu1', hubWord: '本机' }).get(TW[1].key) === '本机:proj/README.md' && M.hostTag({ host: 'gpu1' }, { host: 'gpu1' }) === '' && M.hostTag({ host: '' }, { host: '' }) === '',
+ok(M.folderOf(TW[1], { cwd: CWD, host: 'gpu1' }) === 'Local:~/proj' && M.shownNames(TW, { host: 'gpu1', hubWord: zhSays('Local') }).get(TW[1].key) === `${zhSays('Local')}:proj/README.md` && M.hostTag({ host: 'gpu1' }, { host: 'gpu1' }) === '' && M.hostTag({ host: '' }, { host: '' }) === '',
   'the folders by the same rule (the hub\'s folder in a remote conversation «Local:~/proj»); the hub\'s word in the person\'s language («本机:»); the own machine never');
 console.log('  r4: a machine is named AS THE PERSON READS IT — the host pickers\' name (the view\'s hostNames), never its internal id');
 const HID = 'host-1a2b3c4d', HN = { [HID]: 'gpu1' };
 const HV = { cwd: CWD, host: '', hostNames: HN, items: [{ key: HID + ':/srv/w/out/q.md', path: '/srv/w/out/q.md', host: HID, name: 'q.md', kind: 'doc' }, { key: HID + ':' + CWD + '/README.md', path: CWD + '/README.md', host: HID, name: 'README.md', kind: 'doc' }, { key: ':' + CWD + '/README.md', path: CWD + '/README.md', host: '', name: 'README.md', kind: 'doc' }, { key: 'host-dead1234:/srv/x/a.md', path: '/srv/x/a.md', host: 'host-dead1234', name: 'a.md', kind: 'doc' }], code: [] };
-const HC = M.listCtx(HV, { hubWord: '本机' });
-ok(M.folderOf(HV.items[0], HC) === 'gpu1:…/out' && HC.names.get(HV.items[1].key) === 'gpu1:proj/README.md' && M.folderOf(HV.items[3], HC) === 'host-dead1234:…/x' && M.folderOf(HV.items[2], M.listCtx({ ...HV, host: HID }, { hubWord: '本机' })) === '本机:~/proj',
+const HC = M.listCtx(HV, { hubWord: zhSays('Local') });
+ok(M.folderOf(HV.items[0], HC) === 'gpu1:…/out' && HC.names.get(HV.items[1].key) === 'gpu1:proj/README.md' && M.folderOf(HV.items[3], HC) === 'host-dead1234:…/x' && M.folderOf(HV.items[2], M.listCtx({ ...HV, host: HID }, { hubWord: zhSays('Local') })) === `${zhSays('Local')}:~/proj`,
   `the folder and the told-apart name say «gpu1:» (the record\'s name), never «${HID}:»; a machine gone from the list by its id; the hub\'s own by the hub\'s word (${M.folderOf(HV.items[0], HC)} · ${HC.names.get(HV.items[1].key)})`);
 ok(M.whereOf({ path: '/home/u/a.md' }, { cwd: '/home/u' }).folder === '~' && M.whereOf({ path: '/home/u/a.md' }, { cwd: '/home/u' }).key === ':/home/u', 'a conversation AT a home: its root reads «~» (key = the directory — a sub-folder of the same name stays apart)');
 const made = sec('i:made');

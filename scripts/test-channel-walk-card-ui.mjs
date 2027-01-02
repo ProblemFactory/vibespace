@@ -25,6 +25,7 @@ import { checker } from './lib/check.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-walk-card-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -205,29 +206,29 @@ const W = {
     off: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — disabled$/,   // r7958: the card's own word, one word for one state
     boundedon: /^Fetching earlier messages is paused — 3 of 12 conversations done, 420 messages fetched · oldest day reached .+? — keeping is bounded on this hub$/ },
   zh: { never: /^更早的消息只在你向上滚动时抓取。$/, start: '抓取全部更早的消息', stop: '停止',
-    run: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息/,
-    wait: /^正在抓取更早的消息 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 平台说到了上限——按它要求的时间等待$/,
-    held: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 本实例的频道已暂停$/,
-    stopped: [/^已停止抓取更早的消息 — 12 个会话中已完成 3 个/, /3 MB/],
-    done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: /^抓取更早的消息已结束——有些会话提前结束了 — 12 个会话中已完成 12 个（2 个提前结束），已抓取 1500 条消息/,
-    full: /^抓取更早的消息已结束：同时等待的会话太多——再次抓取会重新开始$/,
+    run: new RegExp(String.raw`^正在抓取更早的消息 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}`),
+    wait: new RegExp(String.raw`^正在抓取更早的消息 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 平台说到了上限——按它要求的时间等待$`),
+    held: new RegExp(String.raw`^抓取更早的消息已暂停 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 本实例的频道已暂停$`),
+    stopped: [new RegExp(`^已停止抓取更早的消息 — ${zhSays('{done} of {all} conversations done, {n} messages fetched', { done: 3, all: 12 }).split('，')[0]}`), /3 MB/],
+    done: /^更早的消息已全部抓到（以平台提供的为限） — /, early: new RegExp(String.raw`^${zhLike('Fetching earlier messages finished — some conversations ended early').source} — ${zhLike('{done} of {all} conversations done ({failed} ended early), {n} messages fetched', { as: { all: '12', done: '12', failed: '2', n: '1500' } }).source}`),
+    full: new RegExp(String.raw`^抓取更早的消息已结束：${zhLike('too many conversations waited at once — fetching again starts anew').source}$`),
     bounded: /^本实例的保存有上限/, made: /^没有可从平台抓取的更早消息——这些消息就是在这里产生的。$/,
     mailStart: '抓取全部更早的邮件',
-    mailNever: /^抓取全部更早的邮件：在后台读取每个更早会话的标题、参与人和日期，新邮件始终优先 — 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
-    mailOrder: /^更早邮件的列表按每个会话开始的时间排序；会话里的邮件在你打开它时才抓取。它在后台持续进行，重启后也会继续，直到你停止它；不会删除任何内容。$/,
+    mailNever: new RegExp(String.raw`^${zhLike("Fetch all earlier mail: every earlier thread's title, people and date is read in the background, so new mail always comes first").source} — ${zhLike('about {n} threads a day, at the {units} vendor units a minute this account gives the background', { as: { n: '53,731', units: '750' } }).source}$`),
+    mailOrder: zhLike("The older mail's list is ordered by when each thread began; a thread's messages are fetched when you open it. It goes on in the background, also after a restart, until you stop it; nothing is deleted.", { whole: true }),
     mailCovers: /^它抓取这个账号「邮箱范围」设置所涵盖的邮件：收件箱。要抓取更多，请在这个账号的设置里放宽该设置；改动从下一页起生效，已保存的内容不会被移除。$/,
-    mailOn: /^正在抓取更早的邮件 — 已保存 4,096 个会话 · 每天约 53,731 个会话（按这个账号每分钟分给后台的 750 个平台额度单位）$/,
-    mailUnread: /^目前有 3 个会话没能读取$/,
-    mailFull: /^抓取更早的邮件已结束：归档最多存 16,384 批，现已存满——没有丢弃任何内容 — 已保存 2,048 个会话$/,
-    mailDone: /^更早的邮件已全部列出 — 已保存 2,147 个会话$/, mailDoneUnread: /^2 个会话没能读取——再次抓取时会重新列出它们$/,   // r9523
+    mailOn: new RegExp(String.raw`^正在抓取更早的邮件 — ${zhLike('{n} threads kept', { as: { n: '4,096' } }).source} · ${zhLike('about {n} threads a day, at the {units} vendor units a minute this account gives the background', { as: { n: '53,731', units: '750' } }).source}$`),
+    mailUnread: zhLike('{n} threads could not be read so far', { whole: true, as: { n: '3' } }),
+    mailFull: new RegExp(String.raw`^抓取更早的邮件已结束：归档最多存 16,384 批，现已存满——没有丢弃任何内容 — ${zhLike('{n} threads kept', { as: { n: '2,048' } }).source}$`),
+    mailDone: new RegExp(String.raw`^更早的邮件已全部列出 — ${zhLike('{n} threads kept', { as: { n: '2,147' } }).source}$`), mailDoneUnread: zhLike('{n} threads could not be read — a new fetch lists them again', { whole: true, as: { n: '2' } }),   // r9523
     mailFetched: /^它抓取了这个账号「邮箱范围」设置所涵盖的邮件：收件箱。要抓取更多，请先放宽该设置，再抓取一次——新的抓取会跳过已保存的内容。$/,
-    mailFailed: /^抓取更早的邮件已结束：无法继续 — 已保存 300 个会话$/,
+    mailFailed: new RegExp(String.raw`^抓取更早的邮件已结束：无法继续 — ${zhLike('{n} threads kept', { as: { n: '300' } }).source}$`),
     mailNow: /^新的抓取会取这个账号「邮箱范围」设置现在所涵盖的邮件：全部邮件（不含垃圾邮件和已删除）；要抓取更多，请先放宽该设置——已保存的内容会被跳过。$/,
     mailUnknown: /^不知道这个账号对应哪个邮箱，因此无法保存它更早的邮件——请重新登录它。$/, foreign: /^这个账号抓取更早消息的记录是这个版本读不懂的格式——原样保留，不会抓取任何消息。$/,
-    signin: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 登录已过期——请在这个账号上重新登录$/,
-    vault: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 保险库已锁定$/,
-    off: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 已禁用$/,
-    boundedon: /^抓取更早的消息已暂停 — 12 个会话中已完成 3 个，已抓取 420 条消息.* — 本实例的保存有上限$/ },
+    signin: new RegExp(String.raw`^抓取更早的消息已暂停 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 登录已过期——请在这个账号上重新登录$`),
+    vault: new RegExp(String.raw`^抓取更早的消息已暂停 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 保险库已锁定$`),
+    off: new RegExp(String.raw`^抓取更早的消息已暂停 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 已禁用$`),
+    boundedon: new RegExp(String.raw`^抓取更早的消息已暂停 — ${zhLike('{done} of {all} conversations done, {n} messages fetched', { as: { all: '12', done: '3', n: '420' } }).source}.* — 本实例的保存有上限$`) },
 };
 const judge = (S, lang, label) => {
   const w = W[lang], C = S.cards, one = (id) => C[id] || { lines: [] };

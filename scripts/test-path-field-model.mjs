@@ -47,6 +47,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { anchored } from './scratch.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SRC = fs.readFileSync(path.join(REPO, 'src', 'path-field-model.js'), 'utf8');
@@ -421,7 +422,7 @@ console.log('\n── ③ the home read · New Session\'s footer ──');
   ok('③ CONTROL: askedOf without the late filter marks the late probe asked', unfiltered.askedOf(['~/a', '~/b'], { ...L0, probesLate: ['~/a'] }).includes('~/a'));
   const NSM = fs.readFileSync(path.join(REPO, 'src', 'lib', 'new-session-model.js'), 'utf8');
   const refusalOf = (src) => { const a = src.indexOf('export function createRefusal('), b = src.indexOf('\n}\n', a); if (a < 0 || b < a) throw new Error('createRefusal moved'); return new Function(`${src.slice(a, b + 2).replace(/^export /, '')}\nreturn createRefusal;`)(); };
-  const said = { status: 'unanswered', text: '这台机器没有回答' };
+  const said = { status: 'unanswered', text: zhSays('the machine did not answer') };
   const rf = refusalOf(NSM)({ cwd: said });
   ok('③ New Session: a folder the machine did not answer for refuses Create with the line\'s words', !!rf && rf.row === 'cwd' && rf.text === said.text, rf);
   ok('③ CONTROL: without «unanswered» the footer lets Create run', refusalOf(anchored(NSM, " || st === 'unanswered'", '', 'the footer without unanswered'))({ cwd: said }) === null);

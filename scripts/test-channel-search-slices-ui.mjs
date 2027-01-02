@@ -22,6 +22,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { checker } from './lib/check.mjs';
 import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279: the browser starts through THE ONE SCRUB — its own home and temp folder in its root
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -144,7 +145,7 @@ const takenPast = async (p, n0, ms = 12000) => { const t0 = Date.now(); while (D
 const WORDS = {
   en: { running: 'Searching… 10 of 40 conversations read', runStatus: '3 found so far', end: 'Searched the 40 conversations saved here · 2 got messages saved while this search ran — search again to be sure they are included', endUnknown: 'Searched the 40 conversations saved here · messages may have been saved while this search ran — search again to be sure they are included', none: 'No message matches.', bounded: 'Searched the 10 most recently active of 40 conversations saved here',
     bounded20: 'Searched the 20 most recently active of 40 conversations saved here', failed: (why) => `The search could not finish: ${why}`, hub: 'a made-up hub fault (this suite)', net: 'Could not reach the server' },
-  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', runStatus: '目前找到 3 条', end: '搜了本机保存的 40 个对话 · 2 个对话在这次搜索期间存入了消息 —— 再搜一次可确保包含它们' },
+  zh: { running: '正在搜索… 已读 40 个对话中的 10 个', runStatus: '目前找到 3 条', end: `${zhSays('Searched the {n} conversations saved here', { n: 40 })} · 2 个对话在这次搜索期间存入了消息 —— 再搜一次可确保包含它们` },
 };
 try {
   for (const lang of ['en', 'zh']) for (const [view, w, h] of [['desk', 1100, 900], ['phone', 390, 844]]) {

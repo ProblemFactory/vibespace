@@ -37,6 +37,7 @@ import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16
 import { startFakeKernel } from './fixtures/fake-kernel.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-browser-takeover-queue-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -261,9 +262,9 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     const v1 = await look();
     const r1 = v1.rows.find((r) => r.id === R1.id), r2 = v1.rows.find((r) => r.id === R2.id);
     ok(gateOf(v1.firstIsQueue) && v1.title === tr('zh', 'takeover::Waiting for you') && v1.title === '等你接管', '① the Agent browser window\'s FIRST section is «等你接管» (above Profiles)', v1);
-    ok(gateOf(r1) && gateOf(r2) && r1.conv === 'Bank reconcile' && r2.conv === 'Mail sweep' && r1.words === 'agent 请你：' + W1 && gateOf(/^在等你 · /.test(r1.state)) && JSON.stringify(r1.acts) === JSON.stringify(['接管', '已处理好 · 告诉 agent', '回复 agent…']) /* lane ui-plain-words browser-live-15 */, '① one row per request: the conversation, «agent 请你：<words>», «在等你 · …», 接管 / 已完成 / 回复', v1.rows);
+    ok(gateOf(r1) && gateOf(r2) && r1.conv === 'Bank reconcile' && r2.conv === 'Mail sweep' && r1.words === zhSays('The agent asks you: {words}', { words: W1 }) && gateOf(/^在等你 · /.test(r1.state)) && JSON.stringify(r1.acts) === JSON.stringify(['接管', zhSays('Handled · tell the agent'), zhSays('Reply to the agent…')]) /* lane ui-plain-words browser-live-15 */, '① one row per request: the conversation, «agent 请你：<words>», «在等你 · …», 接管 / 已完成 / 回复', v1.rows);
     ok(gateOf(r1) && r1.prof === '它自己的浏览器', '① …and which browser (the conversation\'s own one here)', r1);
-    ok(v1.winTitle === 'Agent 浏览器 · 2 等你接管' && v1.badge === '2', '① the window title and the rail\'s Browser badge say the count (2)', { title: v1.winTitle, badge: v1.badge });
+    ok(v1.winTitle === zhSays('Agent browser · {n} waiting for you', { n: 2 }) && v1.badge === '2', '① the window title and the rail\'s Browser badge say the count (2)', { title: v1.winTitle, badge: v1.badge });
     // the For-you tray: the SAME two requests as urgent items with the takeover button
     const ut = await j('GET', '/api/user-todos');
     const tItems = ((ut.json && ut.json.todos && ut.json.todos.open) || []).filter((i) => i.action && i.action.type === 'browser-takeover');
@@ -304,11 +305,11 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     ok(verdictOf(await press(`${rowEl(R1.id)}.querySelector('.btq-take')`)), '③ the row\'s 接管 is pressed (a real mouse press where it is drawn)');
     const liveSel = `[...window.app.wm.windows.values()].find((w) => w.type === 'browser-live' && w._browserLive && w._browserLive.state().sessionId === ${JSON.stringify(S1)})`;
     const lv = await until(() => evaluate(`(() => { const w = ${liveSel}; if (!w) return null; const s = w._browserLive.state(); const a = w._browserLive.ask(); return s.mode === 'takeover' && s.mine && a.shown ? { mode: s.mode, mine: s.mine, ask: a } : null; })()`), 20000);
-    ok(gateOf(lv) && lv.ask.text === 'agent 请你：' + W1, '③ Take over opens THAT session\'s live view with the input side TAKEN (mode takeover, mine) and the agent\'s words in its bar', lv);
+    ok(gateOf(lv) && lv.ask.text === zhSays('The agent asks you: {words}', { words: W1 }), '③ Take over opens THAT session\'s live view with the input side TAKEN (mode takeover, mine) and the agent\'s words in its bar', lv);
     await until(() => evaluate(`(() => { const r = ${rowEl(R1.id)}; return !!(r && r.classList.contains('btq-taken')); })()`), 10000);
     const v3 = await look();
     const r1t = v3.rows.find((r) => r.id === R1.id);
-    ok(gateOf(r1t) && gateOf(r1t.taken) && gateOf(/^你正在操作 · 自 \d\d:\d\d/.test(r1t.state)) && JSON.stringify(r1t.acts) === JSON.stringify(['打开实时视图', '交还控制']) && v3.winTitle === 'Agent 浏览器 · 1 等你接管' && v3.badge === '1', '③ the row says «你正在操作 · 自 …» with 交还控制; the title and the badge count 1', v3);
+    ok(gateOf(r1t) && gateOf(r1t.taken) && gateOf(/^你正在操作 · 自 \d\d:\d\d/.test(r1t.state)) && JSON.stringify(r1t.acts) === JSON.stringify(['打开实时视图', '交还控制']) && v3.winTitle === zhSays('Agent browser · {n} waiting for you', { n: 1 }) && v3.badge === '1', '③ the row says «你正在操作 · 自 …» with 交还控制; the title and the badge count 1', v3);
     await winShot('desk-zh-one-driven');
     const liveShot = await evaluate(`(() => { const w = ${liveSel}; const r = w.element.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: Math.min(r.height, 160) }; })()`); if (liveShot) await shot(path.join(SHOTS, 'live-zh-ask-line.png'), liveShot);
     // ④ HAND BACK in the live view
@@ -316,7 +317,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     const gone = await until(() => evaluate(`(() => { const w = ${liveSel}; return !${rowEl(R1.id)} && w && !w._browserLive.ask().shown && w._browserLive.state().mode !== 'takeover'; })()`), 15000);
     const v4 = await look();
     const keptRow = await evaluate(`(() => { const r = ${rowEl(R2.id)}; return r ? r.dataset.mark : null; })()`);
-    ok(gateOf(gone) && v4.rows.length === 1 && keptRow === 'kept' && v4.winTitle === 'Agent 浏览器 · 1 等你接管', '④ Hand back resolves the request: its row leaves, the line hides, the other row is the SAME element (keyed, patched in place)', { gone, v4, keptRow });
+    ok(gateOf(gone) && v4.rows.length === 1 && keptRow === 'kept' && v4.winTitle === zhSays('Agent browser · {n} waiting for you', { n: 1 }), '④ Hand back resolves the request: its row leaves, the line hides, the other row is the SAME element (keyed, patched in place)', { gone, v4, keptRow });
     const q4 = await j('GET', '/api/browser/takeovers');
     const n1 = await runCli(env1, ['open', URL0]);
     ok(q4.json.requests.length === 1 && n1.code === 0 && !/human_asked/.test(n1.o), '④ …the hub agrees (one left) and the agent\'s next verb runs', n1.o.slice(0, 300));
@@ -325,7 +326,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     ok(verdictOf(await press(`${rowEl(R2.id)}.querySelector('.btq-done')`)), '⑤ the row\'s 已完成 is pressed');
     await until(() => evaluate(`!${rowEl(R2.id)}`), 10000);
     const v5 = await look();
-    ok(v5.rows.length === 0 && v5.empty === '没有等你接管的浏览器' && v5.winTitle === 'Agent 浏览器' && v5.badge === null, '⑤ Done resolves it without a takeover: the quiet empty line, the plain title, no badge', v5);
+    ok(v5.rows.length === 0 && v5.empty === '没有等你接管的浏览器' && v5.winTitle === zhSays('Agent browser') && v5.badge === null, '⑤ Done resolves it without a takeover: the quiet empty line, the plain title, no badge', v5);
     await winShot('desk-zh-empty');
     // ⑥ THE FOR-YOU DOOR: the input side OFFERED
     const a3 = await runCli(env2, ['ask-human', 'Pick the right mailbox']);
@@ -337,7 +338,7 @@ out({ success: false, error: 'fake agent-browser: unknown verb ' + process.argv.
     ok(gateOf(btn) && verdictOf(await press(`document.querySelector('#user-todos-popup .ut-action-takeover')`)), '⑥ the request\'s item carries the takeover button in the tray — pressed');
     const live2Sel = `[...window.app.wm.windows.values()].find((w) => w.type === 'browser-live' && w._browserLive && w._browserLive.state().sessionId === ${JSON.stringify(S2)})`;
     const lv2 = await until(() => evaluate(`(() => { const w = ${live2Sel}; if (!w) return null; const s = w._browserLive.state(); const a = w._browserLive.ask(); return s.connected !== false && a.shown ? { mode: s.mode, mine: s.mine, ask: a, take: getComputedStyle(w.element.querySelector('.browser-live-mode-btn')).display } : null; })()`), 20000);
-    ok(a3.code === 0 && gateOf(lv2) && lv2.mode !== 'takeover' && lv2.ask.text === 'agent 请你：Pick the right mailbox' && lv2.take !== 'none', '⑥ the For-you door opens the live view with the input side OFFERED (watching, the agent\'s words shown, its 接管 there)', lv2);
+    ok(a3.code === 0 && gateOf(lv2) && lv2.mode !== 'takeover' && lv2.ask.text === zhSays('The agent asks you: {words}', { words: 'Pick the right mailbox' }) && lv2.take !== 'none', '⑥ the For-you door opens the live view with the input side OFFERED (watching, the agent\'s words shown, its 接管 there)', lv2);
     const wd = await runCli(env2, ['ask-human', '--withdraw']);
     const hid = await until(() => evaluate(`(() => { const w = ${live2Sel}; return w && !w._browserLive.ask().shown; })()`), 10000);
     const ut2 = await j('GET', '/api/user-todos');

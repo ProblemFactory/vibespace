@@ -63,6 +63,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -479,7 +480,7 @@ const tFor = (lang) => (str, params) => { let x = (dicts[lang] && dicts[lang][st
   }
   {   // B-574d's read mark (主开发 r15483 (3)): the title of a part says what the agent was given — never that it read the conversation
     const title = (lang, part) => Wd.statusTagParts({ code: 'read', name: 'Gamma', at: NOW - 5 * 60e3, ...(part ? { part: true } : {}) }, { now: NOW, t: tFor(lang) }).title;
-    const WANT = { en: ['Gamma was given messages of this conversation 5m ago', 'Gamma read this conversation 5m ago'], zh: ['Gamma 5分钟前拿到了这个会话里的消息', 'Gamma 5分钟前读过这个会话'], ja: ['Gamma に5分前、この会話のメッセージが渡されました', 'Gamma が5分前にこの会話を読みました'] };
+    const WANT = { en: ['Gamma was given messages of this conversation 5m ago', 'Gamma read this conversation 5m ago'], zh: [zhSays('{agent} was given messages of this conversation {ago}', { agent: 'Gamma', ago: '5分钟前' }), zhSays('{agent} read this conversation {ago}', { agent: 'Gamma', ago: '5分钟前' })], ja: ['Gamma に5分前、この会話のメッセージが渡されました', 'Gamma が5分前にこの会話を読みました'] };
     for (const lang of ['en', 'zh', 'ja']) ok(title(lang, true) === WANT[lang][0] && title(lang, false) === WANT[lang][1], `${lang} a part's title: "${title(lang, true)}"; a read's: "${title(lang, false)}"`);
   }
   ok(Wd.statusTagParts(null) === null && Wd.statusTagParts({ code: 'nonsense' }) === null, 'no tag ⇒ no words (a code the words do not know is never guessed)');

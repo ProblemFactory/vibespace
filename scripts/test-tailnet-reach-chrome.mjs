@@ -41,6 +41,7 @@ import { launchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRI
 import { idOf, endId, endChild } from './lib/ends-by-identity.mjs'; // 主开发 r5980: a suite signals a process only by its pid AND its start time
 import { createHeld, endHeld, holdSocketDaemons, verdict, tiedUnder, withoutSession, ownProcesses, armSignalEnd, verdictJudged, driverEnv, nameRoad } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r8217 / r8222): the run's own facts, ended by identity
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0, skipped = 0;
@@ -378,7 +379,7 @@ console.log('④ LAW 2\'s page in the in-page browser (/proxy) AFTER the ordinar
     ok(`the in-page browser, the person's own device with the plugin off (${l}): «${want[l]}…» — by name, never «cannot resolve»; the error's own text under it`, gateOf(r.text.startsWith(want[l])) && gateOf(r.text.includes('ENOTFOUND')) && !/cannot resolve|无法解析|解決できません/.test(r.text) && size > 1000, r);
   }
   // r5: the person's own device with «Reach tailnet hosts from browsers» OFF (the plugin up): the row's words — the person's
-  const rowOff = { en: 'peer-alpha is a Tailscale name — reaching Tailscale devices from browsers is off: turn on «Reach tailnet hosts from browsers» in ⚙ → Plugins → Tailscale', zh: 'peer-alpha 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「从浏览器访问 tailnet 里的机器」', ja: 'peer-alpha は Tailscale の名前です — ブラウザーから Tailscale のデバイスへの接続がオフです：⚙ → プラグイン → Tailscale で「ブラウザーから tailnet のマシンに接続」をオンにしてください' };
+  const rowOff = { en: 'peer-alpha is a Tailscale name — reaching Tailscale devices from browsers is off: turn on «Reach tailnet hosts from browsers» in ⚙ → Plugins → Tailscale', zh: `peer-alpha 是 Tailscale 里的名字 — 从浏览器访问 Tailscale 设备已关闭：在 ⚙ → 插件 → Tailscale 打开「${zhSays('Reach tailnet hosts from browsers')}」`, ja: 'peer-alpha は Tailscale の名前です — ブラウザーから Tailscale のデバイスへの接続がオフです：⚙ → プラグイン → Tailscale で「ブラウザーから tailnet のマシンに接続」をオンにしてください' };
   reach = { ...UP, mode: 'kernel', browsers: false };
   for (const l of ['en', 'zh', 'ja']) {
     lang = l;

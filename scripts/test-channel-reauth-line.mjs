@@ -21,6 +21,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-reauth-line'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -182,7 +183,7 @@ console.log('§7 lane lark-refresh-stall: a Lark sign-in lost to a hub stall say
   adapters = [DEAD, PENDING, LOST];
   const lp = await page(1100, 900, 'b=after.js');
   const L = (await lp.ev(SECS)).secs['lark:a'] || {};
-  ok(typeof L.line === 'string' && gateOf(L.line.startsWith('登录失效')) && gateOf(L.line.includes('hub 在刷新令牌时卡住了 89 分钟，一次性刷新令牌已被用掉')) && !/另一个 VibeSpace/.test(L.line) && !/[（(]/.test(L.line) && !/飞书|Lark/.test(L.line), `⑦ the Lark row's red line names the MEASURED stall (zh, r2: 89 min, no unmeasured cause word, no parentheses, no vendor name): «${L.line}»`, JSON.stringify(L));
+  ok(typeof L.line === 'string' && gateOf(L.line.startsWith('登录失效')) && gateOf(L.line.includes(zhSays('the hub stalled {minutes} min while refreshing the sign-in, and its single-use refresh token was used up', { minutes: 89 }))) && !/另一个 VibeSpace/.test(L.line) && !/[（(]/.test(L.line) && !/飞书|Lark/.test(L.line), `⑦ the Lark row's red line names the MEASURED stall (zh, r2: 89 min, no unmeasured cause word, no parentheses, no vendor name): «${L.line}»`, JSON.stringify(L));
   await lp.shot('lark-refresh-lost.png');
   lp.close();
   adapters = [DEAD, PENDING, LIVE];

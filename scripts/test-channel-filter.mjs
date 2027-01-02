@@ -27,6 +27,7 @@ import './scratch.mjs';   // FIRST (B-ba47 B2): it loads scratch.mjs at run time
 import { engineSource } from './channels-engine-src.mjs';
 import { judgeInChild } from './work-meter.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -550,11 +551,11 @@ console.log('⑫ the Notify preview sentence: one sentence per watcher, every la
       ja: 'このアカウントのすべてのメッセージで 工作 をすぐに起こします（1 日最大 20 回）。' }],
     [{ principal: A, mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'mention', value: '@Member A' }] }, notify: 'wake', dailyWakeCap: 40 }, 'conversation', {
       en: 'Scout will be woken right away for the messages mentioning Member A in this conversation, at most 40 times a day.',
-      zh: '这个会话里的提到 Member A 的消息会立即唤醒 Scout，每天最多 40 次。',
+      zh: `${zhSays('in this conversation')}的提到 Member A 的消息会立即唤醒 Scout，每天最多 40 次。`,
       ja: 'この会話のMember A へのメンションを含むメッセージで Scout をすぐに起こします（1 日最大 40 回）。' }],
     [{ principal: A, mode: 'filtered', filter: { match: 'any', rules: [{ kind: 'keyword', value: 'deploy' }] }, notify: 'digest', digestMinutes: 60, dailyWakeCap: 40 }, 'pattern', {
       en: 'Scout will get one digest every 60 minutes of the messages matching its rule in the conversations matching the rule, woken at most 40 times a day.',
-      zh: '符合规则的会话里的符合规则的消息每 60 分钟汇总成一份摘要发给 Scout，每天最多唤醒 40 次。',
+      zh: `${zhSays('in the conversations matching the rule')}的符合规则的消息每 60 分钟汇总成一份摘要发给 Scout，每天最多唤醒 40 次。`,
       ja: 'ルールに合う会話のルールに合うメッセージを 60 分ごとに 1 通のまとめにして Scout に送ります（1 日最大 40 回起こします）。' }],
     [{ principal: G, mode: 'all', notify: 'wake', dailyWakeCap: 0 }, 'conversation', {
       en: '工作 will not be woken here — at most 0 times a day.',

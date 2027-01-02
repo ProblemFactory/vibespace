@@ -46,6 +46,7 @@ import { buildClientBundle } from './client-bundle.mjs';   // 主开发 r13965: 
 import { mintRoot, startHub } from './hub-boot.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so the browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-may-use-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -431,13 +432,13 @@ console.log('— ㉓ B-1bdf unit 2a: a paired machine\'s conversation — «Sign
   };
   const WORDS = {
     en: { on: 'its paired machine asks you', off: 'Not on there', unknown: 'Not known there', card: 'Ledger agent on build-box tried to read an SSH key' },
-    zh: { on: '它所在的配对机器上的 Claude Code 会话', off: '那里没有开启', unknown: '那里未知', card: '（build-box 上）试图读取一个 SSH 密钥' },
+    zh: { on: zhSays('Nothing allowed — a Claude Code conversation on its paired machine asks you before a tool call reads a credential').split('——')[1].split('在工具调用')[0], off: '那里没有开启', unknown: '那里未知', card: '（build-box 上）试图读取一个 SSH 密钥' },
   };
   for (const lang of ['en', 'zh']) {
     if (lang === 'zh') await evalJs(`(() => { localStorage.setItem('vibespace.lang', 'zh'); return true; })()`);
     for (const st of ['on', 'off', 'unknown']) {
       const got = await openAt(V[st]);
-      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «Sign-in credentials» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»${st === 'off' ? ', and «Not on there» says its reason (r9243 (5))' : ''}`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes('这台机器上') && (st !== 'off' || got.text.includes('(could not read ~/.claude/settings.json)')), got);
+      check(`㉓ ${lang}: a paired conversation whose receipt says ${st}: the «Sign-in credentials» card says so in its own words («${WORDS[lang][st]}») — never «nothing allowed … on this machine»${st === 'off' ? ', and «Not on there» says its reason (r9243 (5))' : ''}`, !!got && got.text.includes(WORDS[lang][st]) && !got.text.includes('on this machine') && !got.text.includes(zhSays('Nothing allowed — a Claude Code conversation on this machine asks you before a tool call reads a credential').split('——')[1].split('在工具调用')[0]) && (st !== 'off' || got.text.includes('(could not read ~/.claude/settings.json)')), got);
       await clearView(); await sleep(300);
       await shot(`may-use-signin-paired-${st}-${lang}.png`);
     }

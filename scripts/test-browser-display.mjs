@@ -34,6 +34,7 @@ import { scratch, scratchHome, endRootedProcesses, anchored } from './scratch.mj
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { suiteBirths } from './lib/suite-births.mjs';   // B-a2fc (主开发 r16016): what the stand-in below starts is held by its own birth, pid AND start, and ended by it
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const landedU5b = () => { try { require('../src/store-writer.js').storeWriter().flushSync(); } catch { } };   // lane lg-store-writes U5b: browser-profiles.json is the store writer's — a read or a fixture write of the FILE lands what the writer owes first (the release's order)
 const D = require('../src/browser-display.js');
@@ -863,7 +864,7 @@ console.log('— ④ the words every surface says it with, and where they are dr
   const zh = fs.readFileSync(path.join(REPO, 'src/lib/i18n-zh.js'), 'utf8'), ja = fs.readFileSync(path.join(REPO, 'src/lib/i18n-ja.js'), 'utf8');
   const missing = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(keys.length >= 7 && !missing.length, `every sentence has a zh AND a ja entry (${keys.length} keys)`, missing);
-  ok(verdictOf(zh.includes('"This machine has no desktop session — the browser runs headless (the live view can still take over)": "这台机器没有桌面会话 — 浏览器以 headless 运行（实时视图可正常接管）"')), 'zh says the brief\'s words exactly');
+  ok(verdictOf(zh.includes(`"This machine has no desktop session — the browser runs headless (the live view can still take over)": "${zhSays('This machine has no desktop session — the browser runs headless (the live view can still take over)')}"`)), 'zh says the brief\'s words exactly');
   const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8');
   const tv = read('src/lib/browser-trace-view.js'), sv = read('src/server/browser-trace.js'), sw = read('src/lib/browser-switcher.js'), lv = read('src/lib/browser-live-window.js'), ss = read('src/lib/settings-schema.js'), su = read('src/lib/settings-ui.js'), css = read('public/style.css');
   ok(gateOf(/r\.display = keeper && typeof keeper\.browserOf === 'function'/.test(sv)) && gateOf(/display: displayFactText,/.test(tv)) && gateOf(/\{ key: 'display', k: t\('Display'\), v: disp \}/.test(read('src/lib/browser-panel-model.js'))) /* design 015: the row's fold */ && verdictOf(/displayLine\(st, e\.display\);/.test(tv)), 'WIRING: the Agent browser panel\'s profile rows (the housekeeping row carries the record\'s fact) and ephemeral rows draw it');

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { scratch, anchored } from './scratch.mjs';
 import { checker } from './lib/check.mjs';
 import { dictEntries } from './i18n-extract.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -147,7 +148,7 @@ console.log('④ the page words a code in the reader\'s language');
 const tOf = (dictText) => { const d = new Map(dictEntries(dictText).map((e) => [e.key, e.value])); return (s, p) => MW.fill(d.has(s) ? d.get(s) : s, p); };
 const tZh = tOf(ZH), tJa = tOf(JA);
 const held = { machine: 'Box', remotePath: '/srv', mountpoint: '/m', kind: 'inside', held: true };
-ok(MW.wordsFor('machine_offline_start', {}, { t: tZh, lang: 'zh' }) === '机器离线——先启动它的守护进程' && MW.wordsFor('reconnecting', { n: 4 }, { t: tJa, lang: 'ja' }) === 'ストレージが切断されました — 自動で再接続しています（4 回目）…'
+ok(MW.wordsFor('machine_offline_start', {}, { t: tZh, lang: 'zh' }) === zhSays('machine is offline — start its daemon first') && MW.wordsFor('reconnecting', { n: 4 }, { t: tJa, lang: 'ja' }) === 'ストレージが切断されました — 自動で再接続しています（4 回目）…'
   && MW.wordsFor('mount_point_nested', held, { t: tZh, lang: 'zh' }) === '这个文件夹在 /m 里面，那是 “Box”的 /srv 的挂载位置——卸载其中一个会把另一个一起带走；请删掉两行中的一行',
   '④ a code in zh and in ja, a composed one with its {who} worded first', [MW.wordsFor('mount_point_nested', held, { t: tZh, lang: 'zh' })]);
 ok(MW.wordsFor('liveness_slow', { s: 12 }, { t: tZh, lang: 'zh' }) === LIVENESS.wordsFor('slow', 'zh', { s: 12 }) && MW.wordsFor('liveness_wedged', { N: 2 }, { lang: 'ja' }) === LIVENESS.wordsFor('wedged', 'ja', { N: 2 }) && MW.wordsFor('liveness_slow', { s: 12 }) === LIVENESS.wordsFor('slow', 'en', { s: 12 }),
@@ -234,7 +235,7 @@ console.log('RED CONTROLS');
   if (!route.includes("require('./src/mount-error-words.js').errorBody(e)")) ok(false, 'CONTROL: the remount route moved in server.js — update this suite');
   else {
     const real = await answer(route), released = await answer(route.replace("require('./src/mount-error-words.js').errorBody(e)", '{ error: e.message }'));
-    ok(page(real) === '机器离线——先启动它的守护进程' && page(released) === 'machine is offline — start its daemon first',
+    ok(page(real) === zhSays('machine is offline — start its daemon first') && page(released) === 'machine is offline — start its daemon first',
       'CONTROL (RED), planted in the REAL route (server.js\'s remount handler, lifted by its text): its errorBody answer reaches a zh reader worded; the release\'s answer ({ error } only) in the same handler leaves the English', { real, released });
   }
   const cut = ZH.split('\n').filter((l) => !l.startsWith('  "machine is offline — start its daemon first":')).join('\n');

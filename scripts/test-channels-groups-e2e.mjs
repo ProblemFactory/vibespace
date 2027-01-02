@@ -74,6 +74,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channels-groups-e2e'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -946,7 +947,7 @@ ok(watcher === false, 'CONTROL: the Message watcher section (never folded) is op
     const png = await pg.cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shotDir, name), Buffer.from(png.result.data, 'base64'));
   };
-  const SAID = { en: 'The messages of this conversation could not be read just now — press Retry to read them again', zh: '这个会话的消息暂时无法读取 —— 按「重试」再读一次' };   // r7698: the sentence names its button
+  const SAID = { en: 'The messages of this conversation could not be read just now — press Retry to read them again', zh: zhSays('The messages of this conversation could not be read just now — press Retry to read them again') };   // r7698: the sentence names its button
   const page = async (lang, width, height, mobile) => {
     const pg = await newPage();
     try { await pg.cdp('Network.setCacheDisabled', { cacheDisabled: true }); } catch {}

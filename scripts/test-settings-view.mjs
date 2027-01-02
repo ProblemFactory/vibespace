@@ -30,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ok = (c, name, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.error(`  ✗ ${name}${extra !== undefined ? '\n    ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : ''}`); } };
@@ -95,7 +96,7 @@ console.log('§2 the reasons, in words');
   ok(V.whyHidden({ when: { setting: 'chat.compactMode', is: false } }, c, tEn) === '', 'a relevant row has no reason ("")');
   const zhW = [why({ setting: 'chat.compactMode', is: true }, tZh), why({ fact: 'desktopApps' }, tZh), why({ harness: 'codex' }, tZh), why({ channel: 'lark' }, tZh), why({ setting: 'channels.offHoursTz', isNot: '' }, tZh)];
   const jaW = [why({ setting: 'chat.compactMode', is: true }, tJa), why({ fact: 'desktopApps' }, tJa), why({ harness: 'codex' }, tJa), why({ channel: 'lark' }, tJa), why({ setting: 'channels.offHoursTz', isNot: '' }, tJa)];
-  ok(zhW.join('|') === '需先开启“Compact mode”|这台机器没有显示后端|这台机器没有安装 Codex CLI|没有关联的 Lark 账号|需先填写“Working-hours time zone”', 'zh words', zhW);
+  ok(zhW.join('|') === ['需先开启“Compact mode”', zhSays('this machine has no display backend'), zhSays('the {name} CLI is not installed on this machine', { name: 'Codex' }), zhSays('no {name} account is linked', { name: 'Lark' }), '需先填写“Working-hours time zone”'].join('|'), 'zh words', zhW);
   ok(jaW.join('|') === '先に「Compact mode」をオンにしてください|このマシンには表示バックエンドがありません|このマシンには Codex CLI がインストールされていません|Lark アカウントが連携されていません|先に「Working-hours time zone」を入力してください', 'ja words', jaW);
   const keys = ['Show advanced settings', 'advanced', 'not in use here: {why}', '1 advanced setting hidden', '{n} advanced settings hidden', 'An advanced setting — shown while “Show advanced settings” is on', 'Advanced settings: timers, budgets, paces and operator switches', 'turn off “{label}” first', 'only used while “{label}” is {value}', 'not used while “{label}” is {value}', 'not used in this setup', 'Agents on your real desktop: off', 'Off until you allow agents to use windows on your desktop.'];
   const missing = keys.filter((k) => !zh[k] || !ja[k]);

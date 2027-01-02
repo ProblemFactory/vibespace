@@ -99,6 +99,7 @@ import Module, { createRequire } from 'node:module';
 import * as ACORN from 'acorn';   // r6: the writer census reads the route files over their AST
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays, zhLike, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(REPO, 'src');
@@ -1218,7 +1219,7 @@ try {
   const clock = [0, 50, 61].map((s) => { const d = dl(ask('vault-run-ask'), s); return d && [d.state, d.warn, d.text]; });
   const hub61 = dl(ask('hub-act-ask'), 61), lateMark = dl(ask('vault-run-ask', { expiresAt: T0 + 86400e3, action: { type: 'vault-run-ask', askId: 'f'.repeat(32), late: true } }), 61), wake = dl(ask('channel-watch-request', { expiresAt: T0 + 7 * DAY }), 0), notice = dl(ask('vault-run-ask', { kind: 'notice' }), 0);
   const DUE = '按服务器时间已到期 — 等服务器确认';
-  ok(J(clock) === J([['live', false, '60 秒内有效 · 按服务器时间还剩 60 秒'], ['live', true, '60 秒内有效 · 按服务器时间还剩 10 秒'], ['due', true, DUE]]) && gateOf(hub61) && hub61.state === 'due' && hub61.text === DUE && gateOf(lateMark) && lateMark.state === 'late' && lateMark.text === '已超时 — agent 的命令被拒绝；现在允许 = 它下次运行这条命令时直接放行（1 次）' && wake === null && notice === null,
+  ok(J(clock) === J([['live', false, '60 秒内有效 · 按服务器时间还剩 60 秒'], ['live', true, '60 秒内有效 · 按服务器时间还剩 10 秒'], ['due', true, DUE]]) && gateOf(hub61) && hub61.state === 'due' && hub61.text === DUE && gateOf(lateMark) && lateMark.state === 'late' && lateMark.text === zhSays('timed out — the agent\'s command was refused; Allow now = its next run of this command goes through (once)') && wake === null && notice === null,
     'THE FAKE CLOCK (zh, the HUB\'s time — r8): +0 s «60 秒内有效 · 按服务器时间还剩 60 秒» · +50 s the warning accent «还剩 10 秒» · +61 s with no settle yet «按服务器时间已到期 — 等服务器确认» (the run card and a hub act alike — the client never infers «late» or «timed out» by its own clock); the server\'s `late` mark reads late whatever the clock; the 7-day wake ask keeps «expires in 7 d» (no ticker), a notice its own window', { clock, hub61, lateMark, wake, notice });
   // B-ba7b («还剩 61 秒» at +0, 1 run in 5; red then green on the .390 master heavy job): the item's two stamps, the hub-clock note
   // (its caller's Date.now() and its own default) and the render each READ THE CLOCK — a millisecond edge between them put the
@@ -1230,7 +1231,7 @@ try {
   // r9 (the acceptance's low: a snapshot with no `todos.now` — an older hub — counted by the DEVICE's clock while saying «按服务器
   // 时间»): before any snapshot named the hub's time the line says whose clock it counts by; then the hub's (offset 0 here)
   const dev0 = drawn(at(0)), dev61 = drawn(at(61));
-  ok(dev0.deadline === '60 秒内有效 · 按本机时间还剩 60 秒' && dev61.deadline === '按本机时间已到期 — 等服务器确认' && J(dev61.answers) === J(['once', 'deny']),
+  ok(dev0.deadline === zhSays("valid for {total} · {left} left by this device's clock", { total: '60 秒', left: '60 秒' }) && dev61.deadline === zhSays('time is up by this device\'s clock — waiting for the server') && J(dev61.answers) === J(['once', 'deny']),
     `THE CLOCK FALLBACK (r9): no snapshot has said the hub's time yet ⇒ «${dev0.deadline}» / «${dev61.deadline}» — never «按服务器时间» on the device's own clock (db19b0a2: «按服务器时间还剩 60 秒»), the answers kept`, J({ dev0, dev61 }));
   if (typeof ROW3.noteHubClock === 'function') ROW3.noteHubClock(Date.now());   // a snapshot said the hub's time (this box's — offset 0)
   const d0 = drawn(at(0)), d50 = drawn(at(50)), d61 = drawn(at(61)), h61 = drawn(at(61, 'hub-act-ask')), l61 = drawn(at(61, 'vault-run-ask', { expiresAt: Date.now() + 86400e3, action: { type: 'vault-run-ask', askId: 'f'.repeat(32), always: true, late: true } }));
@@ -1269,7 +1270,7 @@ try {
   // time they carry is built from that instant by the page's own clockWords, in the run's zone (never a literal pattern)
   const words = (it, l, now = T0 + 91e3) => { const was = Date.now; Date.now = () => now; try { return { status: ROW3.statusWords(it, T[l]), by: ROW3.resolvedByText(it.resolvedBy, T[l], it), card: FA.decisionCard(it, { t: T[l], now }).stamp }; } finally { Date.now = was; } };
   const e3 = ['en', 'zh', 'ja'].map((l) => words(ended, l)), la = words(lateAllow, 'zh'), late24 = words({ ...lateAllow, resolvedBy: 'expired', resolvedFact: null }, 'zh');
-  ok(e3[0].status === 'timed out — the agent\'s command was refused (it may ask again)' && e3[1].status === '已超时 — agent 的命令被拒绝（它可能会再问）' && gateOf(/^タイムアウト/.test(e3[2].status)) && gateOf(e3.every((x) => x.by === '' && x.card === x.status)) && la.card === '你已放行 1 次 · 等它重跑 · ' + FA.clockWords(T0 + 90e3, T0 + 91e3) && la.by === la.card && verdictOf(/^已过期/.test(late24.card)),
+  ok(e3[0].status === 'timed out — the agent\'s command was refused (it may ask again)' && e3[1].status === zhSays('timed out — the agent\'s command was refused (it may ask again)') && gateOf(/^タイムアウト/.test(e3[2].status)) && gateOf(e3.every((x) => x.by === '' && x.card === x.status)) && la.card === `${zhSays('let through once by you · waiting for it to run again')} · ` + FA.clockWords(T0 + 90e3, T0 + 91e3) && la.by === la.card && verdictOf(/^已过期/.test(late24.card)),
     'ITS END STAYS IN WORDS — an ask nobody answered (\'ask-expired\') reads «已超时 — agent 的命令被拒绝（它可能会再问）» on the row, the window and the chat card (en / ja too; RED: the base said «expired (no answer in 60 s)» — the raw outcome\'s words); a late Allow «你已放行 1 次 · 等它重跑 · HH:MM» (the person mark); the late card\'s 24 h end «已过期»', { e3, la, late24 });
   // THE MIDNIGHT EDGE, in the run's own zone: a late Allow 30 s before the local midnight after T0, read 30 s after it — the row and
   // the card both carry its DATED time («M/D HH:MM», clockWords of that instant against that now); RED control (the base's road: the
@@ -1277,7 +1278,7 @@ try {
   {
     const MID = (() => { const m = new Date(T0); m.setHours(24, 0, 0, 0); return m.getTime(); })();
     const edge = { ...lateAllow, resolvedAt: MID - 30e3, resolvedFact: { ...lateAllow.resolvedFact, decidedAt: MID - 30e3 } };
-    const le = words(edge, 'zh', MID + 30e3), want = '你已放行 1 次 · 等它重跑 · ' + FA.clockWords(MID - 30e3, MID + 30e3);
+    const le = words(edge, 'zh', MID + 30e3), want = `${zhSays('let through once by you · waiting for it to run again')} · ` + FA.clockWords(MID - 30e3, MID + 30e3);
     ok(le.by === want && le.card === want && verdictOf(/\d+\/\d+ \d\d:\d\d$/.test(want)), `the midnight edge in the run's zone: the late Allow 30 s before midnight, read 30 s after, says its DATED time on the row and the card alike («${want}»)`, le);
     const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
     const otherBy = words(edge, 'zh', MID - 60e3).by;   // the base's road: the row read on a clock that is not the card's
@@ -1341,14 +1342,14 @@ try {
       `THE DOOR'S v 2 (r23): its four fixture variants and a long command in its chunked fold file BYTE-IDENTICAL; the fold reassembles the whole command (2 973) and the template's text (${T2.length}), says WHY IT ASKS and the plain env`, J({ same, pres }));
     const lost = { ...it2, facts: FX8.variants.find((v) => v.name === 'late').facts, action: { type: 'vault-run-ask', askId: 'c'.repeat(32), always: true, late: true, lateAt: Date.now(), restartLost: true }, expiresAt: Date.now() + 86400e3, createdAt: Date.now() - 61e3 };
     const hl = ROW3.renderRow({ item: lost, resolved: false, band: 1 }, { ...rctx3, t: Z }).innerHTML;
-    ok(J([...hl.matchAll(/data-answer="(\w+)"/g)].map((x) => x[1])) === J(['deny']) && gateOf(hl.includes('之后服务器重启过，现在允许也不会放行任何东西')) && verdictOf(/data-deadline-lost="1"/.test(hl)),
+    ok(J([...hl.matchAll(/data-answer="(\w+)"/g)].map((x) => x[1])) === J(['deny']) && gateOf(hl.includes(zhClause("timed out — the agent's command was refused; the server restarted since, so an Allow now would let nothing through — its next run asks again", 2))) && verdictOf(/data-deadline-lost="1"/.test(hl)),
       'a LATE card after a restart (r23 `action.restartLost` — the door would mint no pass) says «…之后服务器重启过，现在允许也不会放行任何东西 — 它下次运行时会再问» and offers 拒绝 alone (a card never offers what its door would not do)', hl.slice(0, 300));
   } finally { done(); }
 } catch (e) { ok(false, '⑯ (a) threw on this tree: ' + ((e && e.message) || e)); }
 try {
   // (b) THE LATE CARD'S SETTLES — scripts/fixtures/vault-run-late-settles.json (vault-agent-own 4ff55fb4's door, driven by this lane
   // through its store: the open late card + each settle as the door writes it, beside the RULED shape both lanes agreed)
-  const WANT = { 'late-allow': ['allowed', '已放行 1 次 · 等它重跑', /^你已放行 1 次 · 等它重跑 · /], 'late-deny': ['denied', '已拒绝', /^你已拒绝 · /], 'late-24h-end': ['expired', '已过期 · 助手可以再次请求', null], 'late-lock': ['vault_locked', '回答前保险库已锁定', null] };
+  const WANT = { 'late-allow': ['allowed', zhSays('let through once · waiting for it to run again'), new RegExp(String.raw`^${zhLike('let through once by you · waiting for it to run again').source} · `)], 'late-deny': ['denied', '已拒绝', /^你已拒绝 · /], 'late-24h-end': ['expired', '已过期 · 助手可以再次请求', null], 'late-lock': ['vault_locked', '回答前保险库已锁定', null] };
   const look8 = [];
   for (const st of LS.settles) {
     const [end, words, stampRe] = WANT[st.name];
@@ -1527,9 +1528,9 @@ try {
   const odd = FA.runCardOf(runItem({ ...LV['again-args'], whyAgain: { code: 'arg-weather' } }), { t: tt3 });
   const html = ROW3.runFactsHtml(runItem(LV['again-env']), Z);
   ok(J(Object.keys(said).sort()) === J([...LEGS.codes.whyAgain].sort()) && words(said['arg-order'].en) === W['arg-order'] && words(said.env.en) === W.env
-    && words(said['arg-order'].zh) === '再次询问 — 与你放行过的命令不同：参数顺序不同' && words(said.env.zh) === '再次询问 — 与你放行过的命令不同：环境变量 RUN_TAG 变了' && words(said['arg-space'].ja) === '再確認 — 通したコマンドと違います：引数の間の空白が違います'
+    && words(said['arg-order'].zh) === zhSays('Asked again — it differs from the command you let through: {why}', { why: '参数顺序不同' }) && words(said.env.zh) === zhSays('Asked again — it differs from the command you let through: {why}', { why: '环境变量 RUN_TAG 变了' }) && words(said['arg-space'].ja) === '再確認 — 通したコマンドと違います：引数の間の空白が違います'
     && gateOf(Object.values(said).every((x) => !/\[/.test(words(x.zh)) && !/\[/.test(words(x.ja)))) && gateOf(/\[arg-weather\]$/.test(words(odd.again)))
-    && gateOf(html.includes('<div class="ut-run-again">再次询问 — 与你放行过的命令不同：环境变量 RUN_TAG 变了</div>')) && FA.runCardOf(runItem(LV.ops), { t: tt3 }).again === null,
+    && gateOf(html.includes(`<div class="ut-run-again">${zhSays('Asked again — it differs from the command you let through: {why}', { why: '环境变量 RUN_TAG 变了' })}</div>`)) && FA.runCardOf(runItem(LV.ops), { t: tt3 }).again === null,
     `(c) WHY IT ASKS AGAIN — the door's ${Object.keys(said).length} dimensions named on the card's face: «${words(said['arg-order'].en)}» · «${words(said.env.zh)}» · «${words(said['arg-space'].ja)}»; an unknown code drawn as a code; a first ask says nothing (704a0f4c: no line — «mentions arg-order? false»)`, J(Object.fromEntries(Object.entries(said).map(([k, x]) => [k, words(x.zh)]))));
 } catch (e) { ok(false, '⑲ (c) threw on this tree: ' + ((e && e.stack) || e)); }
 try {
@@ -1560,7 +1561,7 @@ try {
   const both = (t) => [FA.settledWords(ended, t), ROW3.resolvedByText(ended.resolvedBy, t, ended)];
   const seen = { en: both(tt3), zh: both(Z), ja: both(JA) };
   // (⑲ (f)'s source half — the press road's not-covered toast in src/lib/user-todos-actions.js: MOVED to the fast scripts/test-wake-approve-card-pins.mjs — lane lg-text-legs-2, B-94d3: a leg that reads only source text runs in every lane's gate)
-  ok(J(seen.en) === J(['the rule no longer covers this conversation — 30 messages discarded', 'the rule no longer covers this conversation — 30 messages discarded']) && seen.zh[0] === seen.zh[1] && seen.zh[0] === '规则已不再覆盖这个会话 — 已丢弃 30 条消息' && seen.ja[0] === seen.ja[1] && seen.ja[0] === 'ルールがこの会話を対象にしなくなりました — 30 件のメッセージを破棄しました',
+  ok(J(seen.en) === J(['the rule no longer covers this conversation — 30 messages discarded', 'the rule no longer covers this conversation — 30 messages discarded']) && seen.zh[0] === seen.zh[1] && seen.zh[0] === zhSays('the rule no longer covers this conversation — {n} messages discarded', { n: 30 }) && seen.ja[0] === seen.ja[1] && seen.ja[0] === 'ルールがこの会話を対象にしなくなりました — 30 件のメッセージを破棄しました',
     `(f) a held decision out of its rule's reach reads «${seen.en[0]}» / «${seen.zh[0]}» / «${seen.ja[0]}» on the card AND the tray row; the press road toasts it (704a0f4c: «settled») — its source half: the fast …-pins`, J({ seen }));
 } catch (e) { ok(false, '⑲ (f) threw on this tree: ' + ((e && e.stack) || e)); }
 
@@ -1639,7 +1640,7 @@ try {
   ok(J(seen.en[0]) === J(Array(2).fill('delivered · the rule no longer covers 1 of 2 conversations — 30 held messages dropped'))
     && J(seen.en[1]) === J(Array(2).fill('discarded — nothing was sent · 1 of 2 conversations no longer wake Worker — 30 held messages dropped'))
     && J(seen.en[2]) === J(Array(2).fill('the rule no longer covers its 2 conversations — 60 messages discarded'))
-    && J(seen.zh[0]) === J(Array(2).fill('已投递 · 规则已不再覆盖 2 个会话中的 1 个 — 已丢弃 30 条搁置的消息')) && J(seen.zh[1]) === J(Array(2).fill('规则已不再覆盖它的 2 个会话 — 已丢弃 60 条消息'))
+    && J(seen.zh[0]) === J(Array(2).fill(`已投递 · ${zhSays('the rule no longer covers {k} of {m} conversations — {d} held messages dropped', { m: 2, k: 1, d: 30 })}`)) && J(seen.zh[1]) === J(Array(2).fill(zhSays('the rule no longer covers its {m} conversations — {n} messages discarded', { m: 2, n: 60 })))
     && seen.ja[0][0] === seen.ja[0][1] && seen.ja[0][0] === '配信済み · ルールが 2 件中 1 件の会話を対象にしなくなりました — 保留中のメッセージ 30 件を破棄しました'
    ,
     `(d) PER CONVERSATION, SAID — its source half: the fast …-pins: the record and the tray row «${seen.en[0][0]}» / «${seen.zh[0][0]}» / «${seen.ja[0][0]}»; a digest whose every conversation went «${seen.en[2][0]}»; the press road toasts the part (1ad060a82: «delivered» for 60 with 30 of them dropped unsaid)`, J({ seen }));

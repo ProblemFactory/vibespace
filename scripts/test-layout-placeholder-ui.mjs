@@ -30,6 +30,7 @@ import { loadPage } from './cdp-page-load.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A2 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-layout-placeholder-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -166,14 +167,14 @@ else await (async () => {
     ok(gateOf(await P1.boot()) && verdictOf(await want(P1, 12)), '① the desktop page (zh) booted on 个人 and built TWELVE placeholder tiles (2.369.363: none — the record\'s windows were unbuildable)', await P1.tiles().catch((e) => e.message));
     const t1 = await P1.tiles();
     const stopped = t1.filter((t) => t.kind === 'stopped'), gone = t1.filter((t) => t.kind === 'unavailable');
-    ok(stopped.length === 4 && gone.length === 8 && gateOf(stopped.every((t) => t.say === '会话已停止 — 点击恢复' && t.tag === 'BUTTON')) && verdictOf(gone.every((t) => t.say === '会话不可用' && t.tag === 'DIV')), `① four «会话已停止 — 点击恢复» (buttons) + eight «会话不可用» (the seven nameless + the remote one) (${stopped.length} + ${gone.length})`, t1.map((t) => [t.kind, t.say]));
+    ok(stopped.length === 4 && gone.length === 8 && gateOf(stopped.every((t) => t.say === zhSays('Session stopped — click to resume') && t.tag === 'BUTTON')) && verdictOf(gone.every((t) => t.say === zhSays('Session unavailable') && t.tag === 'DIV')), `① four «会话已停止 — 点击恢复» (buttons) + eight «会话不可用» (the seven nameless + the remote one) (${stopped.length} + ${gone.length})`, t1.map((t) => [t.kind, t.say]));
     ok(verdictOf(t1.every((t) => [...NAMES, LONG].includes(t.name) && t.inside && t.shown && t.w >= 120 && t.h >= 60)), '① each tile says its window\'s NAME (the title\'s, not the first message) and sits inside its window, drawn (≥ 120×60)', t1.map((t) => [t.name, t.w, t.h, t.inside, t.shown]));
     // ⑤ r3: why, and the three doors — every «会话不可用» tile
-    const WHY = ['这个窗口保存时没有记下它的会话和文件夹，所以无法从这里重新打开。', '它的会话记录已经不在这台 hub 上了。', '它所在的机器「host-gpu」没有与这台 hub 配对。'];
-    ok(verdictOf(gone.every((t) => WHY.includes(t.why) && t.doors.length === 3 && t.doors.map((d) => d.text).join('|') === '恢复之前的布局…|打开会话列表|移除' && t.doors.every((d) => d.h >= 44 && d.w >= 44))), '⑤ every «会话不可用» tile SAYS WHY in one line and offers three doors — 恢复之前的布局… · 打开会话列表 · 移除 — each ≥ 44 px (2.369.365 r2: none)', gone.map((t) => [t.name, t.why, t.doors.map((d) => [d.text, d.w, d.h])]));
+    const WHY = [zhSays('This window was saved without its conversation or its folder, so it cannot be reopened from here.'), zhSays('The record of its conversation is gone from this hub.'), zhSays('Its machine “{host}” is not paired with this hub.', { host: 'host-gpu' })];
+    ok(verdictOf(gone.every((t) => WHY.includes(t.why) && t.doors.length === 3 && t.doors.map((d) => d.text).join('|') === `恢复之前的布局…|${zhSays('Open the session list')}|移除` && t.doors.every((d) => d.h >= 44 && d.w >= 44))), '⑤ every «会话不可用» tile SAYS WHY in one line and offers three doors — 恢复之前的布局… · 打开会话列表 · 移除 — each ≥ 44 px (2.369.365 r2: none)', gone.map((t) => [t.name, t.why, t.doors.map((d) => [d.text, d.w, d.h])]));
     ok(verdictOf(t1.every((t) => t.fits && t.nameShown)), '⑤ at 1440 every tile FITS its window and shows its name (r3 run 1: the remote tile overflowed and its name line had shrunk away — the name now never shrinks, the tile scrolls from its top)', t1.filter((t) => !t.fits || !t.nameShown).map((t) => [t.id, t.fits, t.nameShown]));
     const rt = t1.find((t) => t.id === 'win-p-r');
-    ok(gateOf(rt) && rt.name === LONG && gateOf(rt.nameCut) && rt.host === '在 host-gpu' && gateOf(rt.hostWhole) && rt.where === '/srv/remote/build' && verdictOf(['它的会话记录已经不在这台 hub 上了。', '它所在的机器「host-gpu」没有与这台 hub 配对。'].includes(rt.why)), '⑤ the REMOTE tile: its 60-char title is cut by the ellipsis, its machine «在 host-gpu» is its OWN line, seen whole (r2: « · host-gpu» was cut off with the title), its folder shown, its reason the record\'s (gone) or the hub\'s (not paired)', rt);
+    ok(gateOf(rt) && rt.name === LONG && gateOf(rt.nameCut) && rt.host === '在 host-gpu' && gateOf(rt.hostWhole) && rt.where === '/srv/remote/build' && verdictOf([zhSays('The record of its conversation is gone from this hub.'), zhSays('Its machine “{host}” is not paired with this hub.', { host: 'host-gpu' })].includes(rt.why)), '⑤ the REMOTE tile: its 60-char title is cut by the ellipsis, its machine «在 host-gpu» is its OWN line, seen whole (r2: « · host-gpu» was cut off with the title), its folder shown, its reason the record\'s (gone) or the hub\'s (not paired)', rt);
     const st0 = t1.find((t) => t.id === 'win-p-0');
     ok(gateOf(st0) && st0.where === '/srv/u/proj-0' && gone.find((t) => t.id === 'win-p-4')?.where === '', '⑤ the folder the record holds is on the tile (the stopped one\'s); a nameless record holds none and its reason says so', { st: st0 && st0.where, un: gone.find((t) => t.id === 'win-p-4') });
     await P1.shot('desktop-zh-1440');
@@ -229,7 +230,7 @@ else await (async () => {
     await PH.ev(`(() => { app.wm.focusWindow('win-p-r'); return true; })()`);
     await until(async () => (await PH.tiles()).some((t) => t.shown && t.id === 'win-p-r'), 5000, 200);
     const ph = (await PH.tiles()).filter((t) => t.shown);
-    ok(ph.length >= 1 && ph[0].w >= 300 && ph[0].h >= 300 && gateOf(ph[0].inside) && verdictOf(['会话已停止 — 点击恢复', '会话不可用'].includes(ph[0].say)), '③ the phone\'s tile fills its window (≥ 300×300), words in zh', ph);
+    ok(ph.length >= 1 && ph[0].w >= 300 && ph[0].h >= 300 && gateOf(ph[0].inside) && verdictOf([zhSays('Session stopped — click to resume'), zhSays('Session unavailable')].includes(ph[0].say)), '③ the phone\'s tile fills its window (≥ 300×300), words in zh', ph);
     const pr = ph.find((t) => t.id === 'win-p-r');
     ok(gateOf(pr) && pr.minPx >= 16 && pr.doors.length === 3 && gateOf(pr.doors.every((d) => d.h >= 44 && d.w >= 44 && d.px >= 16)) && gateOf(pr.hostWhole) && pr.host === '在 host-gpu' && verdictOf(pr.nameShown), '③ on the phone the «会话不可用» tile\'s every word is ≥ 16 px and its three doors ≥ 44 px; its machine is seen whole', pr && { minPx: pr.minPx, doors: pr.doors, host: pr.host, hostWhole: pr.hostWhole });
     await PH.shot('phone-zh-390');

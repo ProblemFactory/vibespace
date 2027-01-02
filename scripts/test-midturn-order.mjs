@@ -74,6 +74,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 let pass = 0, fail = 0;
@@ -311,7 +312,7 @@ await guard('§10', () => {
   const T = 'Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again';
   ok(gateOf(rend.includes(`state === 'kept' ? t('${L}')`)) && gateOf(rend.includes(`state === 'kept' ? t('${T}')`)) && !rend.includes("t('Stays with the stopped turn')"), 'the label says the agent had not read it and where it goes; the title says when it arrives and that nothing needs resending', L);
   const zhL = new RegExp(`\\n  "${L}": "停止时未读 · 随你的下一条消息送达",`), jaL = new RegExp(`\\n  "${L}": "停止時は未読 · 次のメッセージと一緒に届きます",`);
-  ok(gateOf(zhL.test(zh)) && gateOf(jaL.test(ja)) && gateOf(zh.includes(`"${T}": "停止先于 agent 读到它。`)) && verdictOf(ja.includes(`"${T}": "エージェントが読む前に停止しました。`)), 'zh + ja carry both new keys (the label and the title)');
+  ok(gateOf(zhL.test(zh)) && gateOf(jaL.test(ja)) && gateOf(zh.includes(`"${T}": "${zhSays('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again').split('。')[0]}。`)) && verdictOf(ja.includes(`"${T}": "エージェントが読む前に停止しました。`)), 'zh + ja carry both new keys (the label and the title)');
   ok(!zh.includes('"Stays with the stopped turn"') && !ja.includes('"Stays with the stopped turn"'), 'the retired label left both dictionaries');
   ok(![rend, zh, ja].some((t) => t.includes('a notice that wakes it') || t.includes('starts no turn of its own before yours')), 'the retired titles (one promised «a notice that wakes it», one «no turn of its own before yours») left the renderer and both dictionaries');   // stale-pins: kept — an absence check
 });

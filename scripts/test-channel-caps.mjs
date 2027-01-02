@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -274,7 +275,7 @@ const rec = (push) => ({ push: { enabled: true, state: 'live', lastEventAt: NOW 
   const ZH = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default;
   const zh = (s2, p) => t(ZH[s2] || s2, p);
   const zb = C.budgetText({ unit: 'quota-unit', limit: 3000, exhausted: true, waiting: 12, resetInSeconds: 30, spentBy: { agent: 400 }, perSec: 40 }, { t: zh });
-  ok(gateOf(zb.includes('其中 400 来自 agent 主动刷新')) && !zb.includes('次是') && gateOf(ZH['about {h} h {min} min left']) && verdictOf(ZH['about {h} h left']), `the zh budget sentence names the agents' units without 次 ("${zb}"), and the hours ETA has its zh entries`, zb);
+  ok(gateOf(zb.includes(zhSays('Vendor budget reached — {n} {unit}/min (at most {r}/s) for this account, {a} of them by agent refreshes; {k} conversations waiting, next refresh in {s} s', { a: 400 }).match(/其中[^；]+/)[0])) && !zb.includes('次是') && gateOf(ZH['about {h} h {min} min left']) && verdictOf(ZH['about {h} h left']), `the zh budget sentence names the agents' units without 次 ("${zb}"), and the hours ETA has its zh entries`, zb);
   const pillSrc = require('node:fs').readFileSync(path.join(REPO, 'src/channel-caps.js'), 'utf-8');
   const pausedReturns = (pillSrc.match(/state: 'paused'/g) || []).length;
   ok(pausedReturns === 1 && verdictOf(/if \(cad\.paused\) return \{ kind: 'within', state: 'paused'/.test(pillSrc)), 'the row pill\'s "paused" has ONE producer — the owner\'s own override (cadenceFor) — so a vendor\'s rate wait can never read "refresh paused"');
@@ -709,7 +710,7 @@ console.log('lane channel-row-notices: the push notice + the re-authorization wo
     ['read-only', 'send-scope-not-granted', { scopes: ['https://www.googleapis.com/auth/gmail.send'] }, { zh: '可读，回复需要再授权一次（缺 gmail.send 权限）' }],
     ['more-pending', 'paged-consent', { n: 248 }, { zh: '继续授权以获取应用下一组权限，总计剩余 248 个权限（具体是哪些，授权时才知道）；现在的收发消息不受影响' }],
     ['more-pending', 'paged-consent', { n: 248, next: 115, families: FAM }, { zh: '继续授权以获取应用下一组权限（115 个），总计剩余 248 个权限 — 下一组：云文档、日历、通讯录、审批…；现在的收发消息不受影响' }],
-    ['more-pending', 'paged-consent', { n: 248, next: 115, families: FAM, api: true }, { zh: '继续授权以获取应用下一组权限（115 个），总计剩余 248 个权限 — 授权后 agent 可通过 API 使用云文档、日历、通讯录、审批…；现在的收发消息不受影响' }],
+    ['more-pending', 'paged-consent', { n: 248, next: 115, families: FAM, api: true }, { zh: zhSays('{head} — with it an agent can use {what} through the API', { head: '继续授权以获取应用下一组权限（115 个），总计剩余 248 个权限', what: '云文档、日历、通讯录、审批…；现在的收发消息不受影响' }) }],
     ['more-pending', 'paged-consent', { n: 248, next: 115, pages: 3, chain: true, families: FAM }, { zh: '继续授权一次补齐剩余 248 项权限（共 3 页，逐页同意） — 云文档、日历、通讯录、审批…；现在的收发消息不受影响' }],
     ['expiring', 'expires', { eta: '3d' }, { zh: '登录将在 3d 后到期 — 到期前再授权一次即可' }],
     ['expiring', 'renewals-stopped', { eta: '5h' }, { zh: '自动续期已停止 — 登录将在 5h 后到期，到期前再授权一次即可' }],

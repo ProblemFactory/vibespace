@@ -35,6 +35,7 @@ import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedPro
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { holdGroup, endGroup } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const VNC_ENV = await vncEnv();
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -313,7 +314,7 @@ try {
   await choose('1280x720');
   z = await size();
   check('zh phone: 「画面尺寸」 on its OWN row (below the head\'s first row, nearly the head\'s width), a phone-sized target, the hint in Chinese',
-    !!z && z.label === '画面尺寸' && z.labels[0] === '跟随窗格' && z.top > z.instTop + 4 && z.w >= z.headW - 4 && z.h >= 36 && z.hint === '画面像素固定，窗格里按比例缩放；agent 看到的就是这个尺寸', z);
+    !!z && z.label === '画面尺寸' && z.labels[0] === '跟随窗格' && z.top > z.instTop + 4 && z.w >= z.headW - 4 && z.h >= 36 && z.hint === zhSays('Fixed pixels, scaled to fit the pane; an agent sees exactly this size'), z);
   const wide = await evalJs(`[...document.querySelectorAll('${D} .desktop-launch-head *, ${D} .desktop-launch-size-hint')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className)`);
   check('zh phone: nothing in the head is wider than the screen', gateOf(Array.isArray(wide)) && !wide.length, wide);
   await sleep(150); await shot('size-phone');

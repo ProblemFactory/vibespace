@@ -13,6 +13,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { scratchDir } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra !== undefined ? '\n    ' + JSON.stringify(extra) : '')); } };
@@ -63,7 +64,7 @@ console.log('— ② a row\'s words, en / zh / ja');
 {
   const words = (t) => run(M, t).groups[1].rows.map((r) => r.words);
   ok(words().join(' | ') === 'from another conversation | from Publisher | no longer published', '② en: no live publisher name / the publisher\'s name / gone', words());
-  ok(words(tOf(zh)).join(' | ') === '来自另一个会话 | 来自 Publisher | 已不再发布' && run(M, tOf(zh)).groups.map((g) => g.label).join() === '本会话发布的,在这里展示过的', '② zh', words(tOf(zh)));
+  ok(words(tOf(zh)).join(' | ') === `${zhSays('from another conversation')} | 来自 Publisher | 已不再发布` && run(M, tOf(zh)).groups.map((g) => g.label).join() === `${zhSays('Published by this conversation')},在这里展示过的`, '② zh', words(tOf(zh)));
   ok(words(tOf(ja)).join(' | ') === '別の会話から | Publisher から | 公開終了' && run(M, tOf(ja)).groups.map((g) => g.label).join() === 'この会話が公開したもの,ここで表示されたもの', '② ja', words(tOf(ja)));
   ok(gateOf(run(M, tOf(zh)).tip.includes('3')) && run(M, tOf(zh)).tip !== run(M).tip && run(M, tOf(ja)).tip !== run(M).tip, '② the split tooltip is translated (zh, ja)');
   const g = run(M).groups[1].rows.find((r) => r.id === 'pgshow000003');

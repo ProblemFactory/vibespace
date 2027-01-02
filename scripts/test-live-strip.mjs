@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MODEL = 'src/lib/live-strip-layout.js';
@@ -92,7 +93,7 @@ const realFailed = foldLegs(L);
 }
 {
   // the design's realistic six (§2 A1: "6 枚标签 ≈ 780–1260 px")
-  const zh = [['bp-1', '工作(默认)'], ['bp-2', '个人'], ['~ephemeral', '本会话的浏览器'], ['bk-0000000a.1', '帮手：查价格'], ['bk-0000000a.2', '帮手：订酒店和机票并比较三家的价格'], ['bk-0000000a.3', '帮手 3']];
+  const zh = [['bp-1', '工作(默认)'], ['bp-2', '个人'], ['~ephemeral', zhSays('This conversation’s browser')], ['bk-0000000a.1', '帮手：查价格'], ['bk-0000000a.2', '帮手：订酒店和机票并比较三家的价格'], ['bk-0000000a.3', '帮手 3']];
   const en = [['bp-1', 'Work account (default)'], ['bp-2', 'Personal'], ['~ephemeral', 'This conversation’s browser'], ['bk-0000000a.1', 'Helper: Check the prices'], ['bk-0000000a.2', 'Helper: Book the hotel and the flights'], ['bk-0000000a.3', 'Helper 3']];
   for (const [lang, set] of [['zh', zh], ['en', en]]) {
     const rows = set.map(([ref, label], i) => ({ ref, label: L.shortLabel(label), state: i === 3 ? 'running' : 'idle' }));

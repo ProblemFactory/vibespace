@@ -81,6 +81,7 @@ import { scratchDir, scratchHome, landingWriter, anchored } from './scratch.mjs'
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';
 import { NONE_FAKE } from './lib/probe-walk-fakes.mjs';   // r10686: the boot probe's ONE WALK answered as the tools print it
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const LIB = path.join(REPO, 'src/lib');
@@ -605,7 +606,7 @@ await section('§4 THE DOOR TO RECOVER — one desktop restored alone (the real 
   ok(gateOf(/class="lh-desk" data-id="\$\{escHtml\(e\.id\)\}" data-desk="\$\{escHtml\(n\)\}"/.test(SF)) && gateOf(/body: JSON\.stringify\(\{ desktop: desk, rid: end\.rid \}\)/.test(SF)) && verdictOf(/registerMenuItem\(\{ menu: M, parent: 'system', order: 40,[^\n]*Restore a previous layout…/.test(read('src/lib/gear-menu.js'))), '§4 the door: ⚙ → System → «Restore a previous layout…» (恢复之前的布局…) lists each point with its desktops — each desktop a button posting { desktop } to its restore (and the rid of the press — lane phone-dock-restore r2)');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = ['Session stopped — click to resume', 'Session unavailable', 'Press a desktop to restore it alone — your other desktops stay as they are now.', 'Restore only “{desktop}”', 'Restore only “{desktop}” as it was then? Your other desktops stay as they are now; the current layout becomes a rollback point too, so this is undoable.', '“{desktop}” restored — reloading…'];
-  ok(gateOf(keys.every((k) => zh.includes(J(k) + ':') && ja.includes(J(k) + ':'))) && gateOf(zh.includes('"Session stopped — click to resume": "会话已停止 — 点击恢复"')) && verdictOf(zh.includes('"Session unavailable": "会话不可用"')), '§4 every new word has a zh AND a ja entry (会话已停止 — 点击恢复 / 会话不可用)', keys.filter((k) => !zh.includes(J(k) + ':') || !ja.includes(J(k) + ':')));
+  ok(gateOf(keys.every((k) => zh.includes(J(k) + ':') && ja.includes(J(k) + ':'))) && gateOf(zh.includes(`"Session stopped — click to resume": "${zhSays('Session stopped — click to resume')}"`)) && verdictOf(zh.includes(`"Session unavailable": "${zhSays('Session unavailable')}"`)), '§4 every new word has a zh AND a ja entry (会话已停止 — 点击恢复 / 会话不可用)', keys.filter((k) => !zh.includes(J(k) + ':') || !ja.includes(J(k) + ':')));
 });
 
 await section('§6 r2 ① A REPLAY IS IDEMPOTENT — two replays 50 ms apart build each window once, nothing outside wm.windows', async () => {
@@ -788,7 +789,7 @@ await section('§7 r3 the rollback door opens the dialog ON the newest point tha
 await section('§7 r3 the words have zh + ja', async () => {
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const keys = ['Its machine “{host}” is not paired with this hub.', 'The record of its conversation is gone from this hub.', 'This window was saved without its conversation, so it cannot be reopened from here.', 'This window was saved without its conversation or its folder, so it cannot be reopened from here.', 'Open the session list', 'Remove this window?', '“{name}” is deleted from this desktop’s layout for good. Only an older rollback point (Restore a previous layout…) still holds it.', 'Selected: the newest point that still names the conversation of “{name}” — press it to restore that desktop as it was then.', 'No rollback point names the conversation of “{name}”.', 'on {host}', 'Remove', 'Restore a previous layout…'];
-  ok(gateOf(keys.every((k) => zh.includes(J(k) + ':') && ja.includes(J(k) + ':'))) && gateOf(zh.includes('"Open the session list": "打开会话列表"')) && gateOf(zh.includes('"Remove": "移除"')) && verdictOf(zh.includes('"Restore a previous layout…": "恢复之前的布局…"')), '§7 every word of the tile and the dialog has a zh AND a ja entry (恢复之前的布局… / 打开会话列表 / 移除)', keys.filter((k) => !zh.includes(J(k) + ':') || !ja.includes(J(k) + ':')));
+  ok(gateOf(keys.every((k) => zh.includes(J(k) + ':') && ja.includes(J(k) + ':'))) && gateOf(zh.includes(`"Open the session list": "${zhSays('Open the session list')}"`)) && gateOf(zh.includes('"Remove": "移除"')) && verdictOf(zh.includes('"Restore a previous layout…": "恢复之前的布局…"')), '§7 every word of the tile and the dialog has a zh AND a ja entry (恢复之前的布局… / 打开会话列表 / 移除)', keys.filter((k) => !zh.includes(J(k) + ':') || !ja.includes(J(k) + ':')));
 });
 
 await section('§8 r4 «Open the session list» opens ALL with the search — the tile\'s REAL door → the REAL Sidebar', async () => {

@@ -30,6 +30,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-hub-act-ask-'));
@@ -137,7 +138,7 @@ console.log('— ③ the words');
     'Always allowed on {machine} — its Hub automation is Always allow now', 'Hub automation on paired and SSH machines (default)', 'Auto (a cluster instance asks, a local one does not)'];
   const miss = keys.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(miss.length === 0, `the card's, the dialog's and the setting's words (${keys.length} keys) are in zh and ja`, miss);
-  ok(gateOf(zh.includes('"Always on this machine": "这台机器总是允许"')) && verdictOf(zh.includes('"{who} wants to run a command on {machine}": "{who} 想在 {machine} 上运行命令"')), 'the brief\'s words: 「<who> 想在 <machine> 上 <kind> … 允许一次 / 这台机器总是允许 / 拒绝」');
+  ok(gateOf(zh.includes(`"Always on this machine": "${zhSays('Always on this machine')}"`)) && verdictOf(zh.includes('"{who} wants to run a command on {machine}": "{who} 想在 {machine} 上运行命令"')), 'the brief\'s words: 「<who> 想在 <machine> 上 <kind> … 允许一次 / 这台机器总是允许 / 拒绝」');
 }
 
 // ── the fake daemon link (test-device-acts ③'s shape) with a gate ──

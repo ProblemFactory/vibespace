@@ -142,6 +142,7 @@ const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openMachineDesktop, showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { signinWords } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-signin-chip.js'))};
 import { showContextMenu } from ${JSON.stringify(path.join(REPO, 'src/lib/utils.js'))};
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {
@@ -253,7 +254,7 @@ console.log('① – ⑥ zh');
   await p.ev('window.__open()');
   ok(verdictOf(await asked(p)), '① the window asks for the sign-in (nothing kept yet)');
   const f0 = await dialogFacts(p);
-  ok(gateOf(f0) && f0.said === 'WIN-DESK1 需要它的 VNC 密码。VibeSpace 不会保存。' && gateOf(f0.keep) && f0.keep.checked === false && f0.keep.label === '记住这台机器的登录' && !f0.refused && !f0.locked, '① 「…VibeSpace 不会保存。」 and the tick 「记住这台机器的登录」, unticked', f0);
+  ok(gateOf(f0) && f0.said === 'WIN-DESK1 需要它的 VNC 密码。VibeSpace 不会保存。' && gateOf(f0.keep) && f0.keep.checked === false && f0.keep.label === zhSays('Remember this machine’s sign-in') && !f0.refused && !f0.locked, '① 「…VibeSpace 不会保存。」 and the tick 「记住这台机器的登录」, unticked', f0);
   await tick(p);
   const f1 = await dialogFacts(p);
   ok(gateOf(f1) && f1.keep.checked === true && f1.said === 'WIN-DESK1 需要它的 VNC 密码。VibeSpace 会把它封进保险库，保险库解锁时自动登录。', '① ticked ⇒ the sentence says it is sealed in the vault and signs in by itself', f1 && f1.said);
@@ -361,8 +362,8 @@ console.log('⑧ RED CONTROL');
 
 console.log('⑨ – ⑫ B-e16b: a Mac');
 {
-  const ZH_BYTES = 'VibeSpace 这次无法使用记住的登录：这次没能核对这台机器的登录。请手动登录。';   // 主开发 r7425 (2): what a person can do
-  const ZH_CANNOT = 'VibeSpace 无法自行登录这台 Mac（它的登录使用的密钥比 VibeSpace 支持的更长），所以不提供记住登录。';
+  const ZH_BYTES = zhSays('VibeSpace could not use the remembered sign-in this time: the machine’s sign-in could not be checked. Sign in by hand.');   // 主开发 r7425 (2): what a person can do
+  const ZH_CANNOT = zhSays('VibeSpace cannot sign in to this Mac by itself (its sign-in uses a key longer than VibeSpace speaks), so it does not offer to remember it.');
   const p = await page('zh');
   store.setMachineValues('desktop-signin', MAC5, { auth: 'ard', username: MACU, password: PWA });   // sealed as a person sealed it before the fix
   const n9 = mMac5.seen.length;

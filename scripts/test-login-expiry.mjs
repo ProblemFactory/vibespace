@@ -31,6 +31,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10864, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-login-expiry'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1550,7 +1551,7 @@ console.log('— §12 the row says why its reading ages: never probed / the last
     const usage = { O: u(35 * H), N: u(40 * H), Q: u(20 * 60e3), F: u(3 * H), X: u(3 * H), S: u(1.5 * H), K: u(2 * H) };
     const W = {
       en: { never: 'Long-lived token only, and Claude Code 2.1.308 isn’t cleared for it on this machine yet: can’t be probed — refreshes when a session uses it', noProfile: 'Long-lived token only, without the profile scope: can’t be probed — refreshes when a session uses it', failed: 'Last probe failed: ' },
-      zh: { never: '只有长期 token，而 Claude Code 2.1.308 还没有在本机为它确认通过：无法探测——会话使用它时会刷新', noProfile: '仅长期 token（无 profile 权限）：无法主动探测，用到时才刷新', failed: '上次探测失败：' },
+      zh: { never: zhSays('Long-lived token only, and Claude Code {cli} isn’t cleared for it on this machine yet: can’t be probed — refreshes when a session uses it', { cli: '2.1.308' }), noProfile: '仅长期 token（无 profile 权限）：无法主动探测，用到时才刷新', failed: '上次探测失败：' },
       ja: { never: '長期トークンのみで、Claude Code 2.1.308 はまだこのマシンでその確認が通っていません：調べられません——セッションが使うときに更新されます', noProfile: '長期トークンのみ（profile 権限なし）：自動では確認できません。セッションで使われたときに更新されます', failed: '前回の確認に失敗しました：' },
     };
     const has = (r, w) => r.head.some((x) => x.includes(w)), read = (r) => r.head.length > 0;

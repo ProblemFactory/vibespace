@@ -56,6 +56,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhSays, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-api-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -248,7 +249,7 @@ ok(gateOf(seen1) && seen1.cc[0].id === pid1 && seen1.cc[0].fate === 'pending' &&
 ok(gateOf(seen1) && seen1.ob.length === 1 && seen1.ob[0].fate === 'pending', 'ONE Outbox "API calls" row for it (pending)', seen1 && seen1.ob);
 const fy1 = await until(async () => { const f = await forYou(p1); return Array.isArray(f) && f.filter((i) => i.id === pid1).length === 1 ? f : null; });
 ok(verdictOf(fy1), 'ONE For-you item names the proposal', await forYou(p1));
-ok(gateOf(seen1) && gateOf(seen1.cc[0].always) && gateOf(/以后不再问|never ask again/.test(seen1.cc[0].alwaysText)) && !/chat\.postMessage|POST /.test(seen1.cc[0].alwaysText) && gateOf(/chat\.postMessage/.test(seen1.cc[0].tech)) && verdictOf(/以后放行|Allowed from then on/.test(seen1.cc[0].tech)), 'a non-sensitive write card offers "Run and never ask again (<phrase>)"; the shape it allows + the frozen request sit in the 技术细节 fold', seen1 && seen1.cc[0]);
+ok(gateOf(seen1) && gateOf(seen1.cc[0].always) && gateOf(/以后不再问|never ask again/.test(seen1.cc[0].alwaysText)) && !/chat\.postMessage|POST /.test(seen1.cc[0].alwaysText) && gateOf(/chat\.postMessage/.test(seen1.cc[0].tech)) && verdictOf([zhClause('Allowed from then on: {shape}'), 'Allowed from then on'].some((w) => seen1.cc[0].tech.includes(w))), 'a non-sensitive write card offers "Run and never ask again (<phrase>)"; the shape it allows + the frozen request sit in the 技术细节 fold', seen1 && seen1.cc[0]);
 ok(verdictOf(await p1.shot('api-card-chat-zh.png', '.chat-api-cards')), 'api-card-chat-zh.png');
 
 // ③ Approve in the chat ⇒ the Outbox row and the For-you item resolve in place
@@ -384,8 +385,8 @@ const dialogOf = (p) => until(() => p.evaljs(`(async () => {
 const d9 = await dialogOf(p9);
 const me = d9 && d9.rows.find((r) => r.key === `agent:${sid}`), all = d9 && d9.rows.find((r) => r.key === 'everyone:*');
 ok(gateOf(me) && me.tier === 'write-all' && me.opt === '完全信任 — 写和删除等敏感操作都不再问你' && gateOf(me.warn) && me.color !== (all && all.color), `the dialog: the agent's row at 「${me && me.opt}」 in the warning colour (${me && me.color})`, d9);
-ok(gateOf(d9) && d9.note === '只给你完全信任的 agent；仍会记日志，每日上限照旧' && d9.noteColor === (me && me.color), 'the dialog: its second line says who it is for, that it is still logged and capped', d9 && d9.note);
-ok(gateOf(all) && all.tier === 'read' && all.disabled === true && all.opt === '完全信任只能给单个 agent 或对话；岗位、规则和“所有 agent”最高到“读 + 写，自动”', `the dialog: the All agents row's 完全信任 is refused, saying why — one agent only (tier-verify M1) (「${all && all.opt}」)`, all);
+ok(gateOf(d9) && d9.note === zhSays('Only for an agent you fully trust; still logged, daily cap unchanged') && d9.noteColor === (me && me.color), 'the dialog: its second line says who it is for, that it is still logged and capped', d9 && d9.note);
+ok(gateOf(all) && all.tier === 'read' && all.disabled === true && all.opt === zhSays('Full trust goes to one agent or conversation only; groups, rules and All agents go up to "Read + write, auto"'), `the dialog: the All agents row's 完全信任 is refused, saying why — one agent only (tier-verify M1) (「${all && all.opt}」)`, all);
 ok(gateOf(d9) && gateOf(d9.logs.some((l) => /你授予了完全信任/.test(l))) && verdictOf(d9.logs.some((l) => /chat\.delete[\s\S]*完全信任 · 敏感/.test(l))), 'the dialog\'s API log: the grant line + the sensitive call that ran, in the warning colour', d9 && d9.logs);
 { const f9 = await formInFront(p9); ok(gateOf(f9) && gateOf(f9.window) && gateOf(f9.active) && verdictOf(f9.onTop), 'the API access form stands IN FRONT on the desktop (its window active, nothing over it) — dialog-desk.png is the form', f9); }
 ok(verdictOf(await p9.shot('dialog-desk.png', '#chan-api-dialog .modal-content, #chan-api-dialog > *')), 'dialog-desk.png');

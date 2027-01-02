@@ -66,6 +66,7 @@ import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { fakeVncMachine, novncDes, OAKLEY2, modpPrime, machineDh } from './fake-vnc-machine.mjs';
 import { verdictOf, gateOf as gateOfGuard } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RS = require(path.join(repo, 'src/server/rfb-signin.js'));
@@ -1003,7 +1004,7 @@ await section('§10 the words', async () => {
     'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read. Sign in by hand.', 'VibeSpace is not using the remembered sign-in for now: its record of earlier sign-in tries is not read.'];
   const missing = keys.filter((k) => !zh[k] || !ja[k]);
   ok(!missing.length, `every new key has zh + ja (${keys.length})`, missing);
-  ok(zh['Remember this machine’s sign-in'] === '记住这台机器的登录' && zh['The remembered password did not work — type it again'] === '上次记住的密码不对，请重输' && zh['The vault is locked — unlock it to sign in automatically'] === '保险库已锁定——先解锁后可自动登录' && zh['Forget sign-in'] === '忘掉登录' && zh['Desktop sign-in remembered…'] === '已记住桌面登录…', 'the brief\'s zh words verbatim: 记住这台机器的登录 · 上次记住的密码不对，请重输 · 保险库已锁定——先解锁后可自动登录 · 忘掉登录; and the line in the machine\'s «…» on Manage agents: 已记住桌面登录…');
+  ok(zh['Remember this machine’s sign-in'] === zhSays('Remember this machine’s sign-in') && zh['The remembered password did not work — type it again'] === '上次记住的密码不对，请重输' && zh['The vault is locked — unlock it to sign in automatically'] === '保险库已锁定——先解锁后可自动登录' && zh['Forget sign-in'] === '忘掉登录' && zh['Desktop sign-in remembered…'] === '已记住桌面登录…', 'the brief\'s zh words verbatim: 记住这台机器的登录 · 上次记住的密码不对，请重输 · 保险库已锁定——先解锁后可自动登录 · 忘掉登录; and the line in the machine\'s «…» on Manage agents: 已记住桌面登录…');
 });
 
 for (const r of copiesCensus(MUT.files, MUT.dir, repo, { minCopies: 5 })) ok(verdictOf(r.pass), 'tree: ' + r.name, r.pass ? undefined : r.detail);

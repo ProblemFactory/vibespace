@@ -60,6 +60,7 @@ import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out sa
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10864, lane lg-vault-file): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10864, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-vault-standing-request-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -199,7 +200,7 @@ try {
   const view = await cardView('/常驻使用/');
   const rowOf = (v, k) => (v && v.rows.find((r) => r.k === k)) || null;
   check('its words in 中文: who asks for a STANDING grant on WHICH secret (its name), the command python3 transcribe.py, «直到你收回»', !!view && gateOf(/Transcriber 请求常驻使用「TTS API key」/.test(view.text)) && gateOf(/python3 transcribe\.py/.test((rowOf(view, 'command') || {}).v || '')) && verdictOf(/直到你收回/.test((rowOf(view, 'until') || {}).v || '')), view && view.text.slice(0, 600));
-  check('r2 (visual): LABEL ROWS — 密钥 = the entry\'s NAME, 用途, 命令, 运行 = the program\'s real path, 期限, and (a closed entry) 另外: Allow turns «可供 agent 运行使用» on', !!view && view.rows.map((r) => r.k).join() === 'secret,purpose,command,program,until,switch' && rowOf(view, 'secret').l === '密钥' && rowOf(view, 'secret').v === LABEL && rowOf(view, 'purpose').l === '用途' && rowOf(view, 'command').l === '命令' && rowOf(view, 'program').l === '运行' && gateOf(rowOf(view, 'program').v.includes(fs.realpathSync(PY))) && gateOf(rowOf(view, 'switch').warn) && verdictOf(/可供 agent 运行使用/.test(rowOf(view, 'switch').v)), view && view.rows);
+  check('r2 (visual): LABEL ROWS — 密钥 = the entry\'s NAME, 用途, 命令, 运行 = the program\'s real path, 期限, and (a closed entry) 另外: Allow turns «可供 agent 运行使用» on', !!view && view.rows.map((r) => r.k).join() === 'secret,purpose,command,program,until,switch' && rowOf(view, 'secret').l === '密钥' && rowOf(view, 'secret').v === LABEL && rowOf(view, 'purpose').l === '用途' && rowOf(view, 'command').l === '命令' && rowOf(view, 'program').l === '运行' && gateOf(rowOf(view, 'program').v.includes(fs.realpathSync(PY))) && gateOf(rowOf(view, 'switch').warn) && verdictOf(zhLike('Usable by agent runs').test(rowOf(view, 'switch').v)), view && view.rows);
   check('r2 (visual): the vault:// reference is NOT on the face — only under «技术细节», as code; nothing on the card is a link', !!view && !view.face.includes('vault://') && gateOf(view.codes.includes(REF)) && !view.links.length, view && { codes: view.codes, links: view.links });
   check('its answers: «允许（常驻）» and «拒绝» — never 允许一次 / 8 小时', !!view && gateOf(view.buttons.includes('允许（常驻）')) && gateOf(view.buttons.includes('拒绝')) && !view.buttons.includes('允许一次') && !view.buttons.includes('8 小时'), view && view.buttons);
   await A.shot('vsr-1-standing-card-desktop.png');
@@ -216,7 +217,7 @@ try {
   console.log('③ THE VAULT ROW — the chip says the command and who asked; 「谁可以用…」 explains 主机 and «让 agent 自己申请»');
   await A.evalJs(`app.replayOpenSpec({ action: 'openVault' })`);
   const chip = await A.until(`(() => { const r = ${LIST_ROW(LABEL)}; const c = r && [...r.querySelectorAll('.vw-use-chip')].find((x) => /Transcriber/.test(x.textContent)); if (!c) return null; c.scrollIntoView({ block: 'center' }); return c.textContent; })()`, { timeout: 15000 });
-  check(`the chip: «Transcriber · 命令 ${PYN} transcribe.py · 无限期 · 已用 2 次 · agent 申请 · HH:MM ✕» (the real program and ITS OWN end — r4; the source and its time last)`, verdictOf(new RegExp(`^Transcriber · 命令 ${reEsc(PYN)} transcribe\\.py · 无限期 · 已用 2 次 · agent 申请 · \\d\\d:\\d\\d✕$`).test(String(chip))), chip);
+  check(`the chip: «Transcriber · 命令 ${PYN} transcribe.py · 无限期 · 已用 2 次 · agent 申请 · HH:MM ✕» (the real program and ITS OWN end — r4; the source and its time last)`, verdictOf(new RegExp(`^Transcriber · 命令 ${reEsc(PYN)} transcribe\\.py · 无限期 · 已用 2 次 · ${zhSays('asked by the agent')} · \\d\\d:\\d\\d✕$`).test(String(chip))), chip);
   await sleep(300);
   await A.shot('vsr-2-vault-row-desktop.png');
   await A.evalJs(`(() => { const r = ${LIST_ROW(LABEL)}; const b = r && r.querySelector('.vw-use-grant'); if (b) b.click(); return !!b; })()`);
@@ -224,7 +225,7 @@ try {
   // bl-vault-ckpt61-hosted-cure (the hosted proof of checkpoint 61, ac70cf7ee): the hint is PLAIN WORDS since ui-plain-words pick 4
   // (1714e3f61, vault-grants-3) — the agent asks for exactly this grant, one card to allow; NO command and NO CLI name in the sentence.
   // The leg pins the sentence as drawn and the ABSENCE of a flag / a CLI name (it pinned «--standing» there before)
-  const askPlain = (ask) => /不知道怎么填？让 agent 自己申请。/.test(ask) && /它会发给你一张卡片，正好是这条授权，你点允许即可——命令它自己知道。/.test(ask) && !/--[a-z]|vibespace-[a-z]/.test(ask);
+  const askPlain = (ask) => zhLike('Not sure what to fill in? Let the agent ask.').test(ask) && /它会发给你一张卡片，正好是这条授权，你点允许即可——命令它自己知道。/.test(ask) && !/--[a-z]|vibespace-[a-z]/.test(ask);
   check('RED control (ckpt61): the same hint with a command back in its sentence (the shape before pick 4) is refused', !!dlg && !askPlain(anchored(dlg.ask, '它会发给你一张卡片', '它会用 vibespace-vault request --standing 申请，发给你一张卡片', 'ckpt61: a command back in the hint')), dlg && dlg.ask);
   check('「谁可以用…」 says what a 主机 is (e.g. api.openai.com), and «不知道怎么填？让 agent 自己申请。» — in plain words, the agent asks for exactly this grant, NO command and no CLI name — sits right under the host field; the command member is kept', !!dlg && gateOf(/主机就是命令带着它连去的地方/.test(dlg.what)) && gateOf(/api\.openai\.com/.test(dlg.what)) && gateOf(askPlain(dlg.ask)) && gateOf(new RegExp(`${reEsc(PYN)} transcribe\\.py（保留）`).test(dlg.cmds)) && dlg.order === true, dlg);
   await A.evalJs(`(() => { const a = document.querySelector('#vault-use-grant .vw-use-ask-agent'); if (a) a.scrollIntoView({ block: 'center' }); return true; })()`);
@@ -547,7 +548,7 @@ try {
   // r9 (MAJOR A): the owner ✕'s the «All agents» member — the row KEEPS its 除了 (an except-only row; r8 dropped the exception
   // with the last member, so the next grant would have admitted the conversation the owner excluded)
   await A.evalJs(`app.replayOpenSpec({ action: 'openVault' })`);
-  const allX = await A.until(`(() => { const r = ${LIST_ROW(LABEL)}; const c = r && [...r.querySelectorAll('.vw-use-chip')].find((x) => !x.classList.contains('vw-use-except') && /^所有 agent/.test(x.textContent)); const x = c && c.querySelector('.vw-use-x'); if (!x) return null; x.click(); return true; })()`, { timeout: 15000 });
+  const allX = await A.until(`(() => { const r = ${LIST_ROW(LABEL)}; const c = r && [...r.querySelectorAll('.vw-use-chip')].find((x) => !x.classList.contains('vw-use-except') && x.textContent.startsWith(${JSON.stringify(zhSays('All agents'))})); const x = c && c.querySelector('.vw-use-x'); if (!x) return null; x.click(); return true; })()`, { timeout: 15000 });
   const exOnly = await A.until(`(() => { const r = ${LIST_ROW(LABEL)}; if (!r) return null; const live = [...r.querySelectorAll('.vw-use-chip')].filter((x) => !x.classList.contains('vw-use-except')); const ex = [...r.querySelectorAll('.vw-use-except')].map((x) => x.textContent); const to = r.querySelector('.vw-use-to'); if (live.length || !ex.length) return null; const c = r.querySelector('.vw-use-chips'); if (c) c.scrollIntoView({ block: 'center' }); return { to: to ? to.textContent : null, ex }; })()`, { timeout: 10000 });
   check('(r9, MAJOR A) the owner ✕\'s the «All agents» member: the row KEEPS its 除了 — the Vault row says «无需卡片即可使用：没有人» and «除了 Transcriber»', !!allX && !!exOnly && exOnly.to === '无需卡片即可使用：没有人' && verdictOf(exOnly.ex.some((x) => /^除了 Transcriber/.test(x))), { allX, exOnly });
   await sleep(300);
@@ -662,7 +663,7 @@ try {
   // here the window's ✕ from another page: the hub no longer holds Transcriber); that dialog's Save (所有 agent → 90 天) LANDS
   const pageS = await reveal();
   const addAll = await A.api('POST', '/api/vault/use-grants', { id: EID, rev: await revNow(), to: [{ kind: 'everyone', scopes: [{ host: 'x.example', until: Date.now() + 30 * 86400e3 }] }, { kind: 'conversation', key: PKEY, scopes: [] }], except: [], page: pageS }, { 'X-Vault-Page': pageS || '' });
-  await A.until(`(() => { const f = ${rowFacts}; return f && f.chips.some((c) => /^所有 agent/.test(c)) && f.chips.some((c) => /Transcriber/.test(c)) ? true : null; })()`, { timeout: 8000 });
+  await A.until(`(() => { const f = ${rowFacts}; return f && f.chips.some((c) => c.startsWith(${JSON.stringify(zhSays('All agents'))})) && f.chips.some((c) => /Transcriber/.test(c)) ? true : null; })()`, { timeout: 8000 });
   const sOpen = await openUse();
   const sIn = await A.evalJs(`(() => { const d = document.getElementById('vault-use-grant'); const s = d && d.querySelector('.vw-use-end'); if (!s) return null; s.value = '90d'; s.dispatchEvent(new Event('change')); const p = d.querySelector('.vw-use-preview'); return { chips: [...d.querySelectorAll('.pp-chip')].map((c) => c.textContent), preview: p ? p.textContent : null }; })()`);
   const sX = await A.api('POST', '/api/vault/use-grants/revoke', { id: EID, principal: `conversation:${PKEY}`, scope: 'window' });
@@ -674,7 +675,7 @@ try {
   const sPre = await settled(`(() => { const f = ${rowFacts}; return f && !f.chips.some((c) => /Transcriber/.test(c)) ? f : null; })()`, 8000, 'the Vault window row redrawn after the window ✕');   // the window's own redraw of the ✕ first: the Save's redraw is the one waited next
   const sSave = await saveUse();
   const sRow = await rowRedrawn(sPre, 'the Vault window row redrawn after the 所有 agent Save');
-  check('(r10, MINOR — the probe\'s P1) a dialog drawn while Transcriber held its 1-hour window; the hub then dropped that member (the window\'s ✕ elsewhere — as the hour-end sweep does): the dialog — once its own re-read landed — Saves (所有 agent → 90 天) and it LANDS — never «请写明 Transcriber 可用于哪些主机…»; the row: 所有 agent, no Transcriber', !!(addAll && addAll.json && addAll.json.ok) && gateOf(sOpen) && !!sIn && gateOf(sIn.chips.some((c) => /^所有 agent/.test(c))) && gateOf(sIn.chips.some((c) => /Transcriber/.test(c))) && !!(sX && sX.json && sX.json.ok) && !!sHeard && sSave === 'closed' && !!sRow && gateOf(sRow.chips.some((c) => /^所有 agent/.test(c))) && !sRow.chips.some((c) => /Transcriber/.test(c)), { addAll: addAll && addAll.json, sIn, sX: sX && sX.json, sHeard, sSave, sRow });
+  check('(r10, MINOR — the probe\'s P1) a dialog drawn while Transcriber held its 1-hour window; the hub then dropped that member (the window\'s ✕ elsewhere — as the hour-end sweep does): the dialog — once its own re-read landed — Saves (所有 agent → 90 天) and it LANDS — never «请写明 Transcriber 可用于哪些主机…»; the row: 所有 agent, no Transcriber', !!(addAll && addAll.json && addAll.json.ok) && gateOf(sOpen) && !!sIn && gateOf(sIn.chips.some((c) => c.startsWith(zhSays('All agents')))) && gateOf(sIn.chips.some((c) => /Transcriber/.test(c))) && !!(sX && sX.json && sX.json.ok) && !!sHeard && sSave === 'closed' && !!sRow && gateOf(sRow.chips.some((c) => c.startsWith(zhSays('All agents')))) && !sRow.chips.some((c) => /Transcriber/.test(c)), { addAll: addAll && addAll.json, sIn, sX: sX && sX.json, sHeard, sSave, sRow });
   await A.api('POST', '/api/vault/use-grants/revoke', { id: EID, principal: 'everyone' });
   // r11 (主开发's acceptance of r10, MAJOR): a row with a TASK GROUP member (Team, live in the roster) and 除了 Transcriber — the
   // member is known by its principal: a policy-only Save posts NO row, a members-edit Save keeps Team as `group:<its id>`

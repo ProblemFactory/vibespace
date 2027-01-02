@@ -34,6 +34,7 @@ import { createRequire } from 'node:module';
 import { scratch } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
 const BS = require('../src/browser-sessions.js');
@@ -675,14 +676,14 @@ console.log('— ⑦ the words (en through the module; zh + ja in the dictionari
   ok(gateOf(/^You · .+ · 4 min$/.test(W.sessionRowText({ holder: 'user', startAt: Date.now(), durationMs: 4 * MIN, count: 0 }))) && gateOf(/^You · .+ · 4 min · 3 actions$/.test(W.sessionRowText({ holder: 'user', startAt: Date.now(), durationMs: 4 * MIN, count: 3 }))) && W.sessionReplays({ holder: 'user', count: 3 }) === true && W.sessionReplays({ holder: 'user', count: 0 }) === false && W.sessionReplays({ count: 2 }) === true && W.emptyText('yours-not-recorded') === 'Only when you started and stopped is kept.' && W.emptyText('yours-no-actions') === 'You did not act on the page in this session', 'the user\'s own session: "You · {time} · {dur}" (+ its actions when recorded, then Replay), the opt-out\'s "Only when you started and stopped is kept."');
   const zh = (await import('../src/lib/i18n-zh.js')).default, ja = (await import('../src/lib/i18n-ja.js')).default;
   const OWNER = {
-    'Browser session started · {profile} · {time}': ['浏览器会话开始 · {profile} · {time}', 'ブラウザセッション開始 · {profile} · {time}'],
-    'Browser session ended · {duration} · {n} actions': ['浏览器会话结束 · 用时 {duration} · {n} 步操作', 'ブラウザセッション終了 · {duration} · {n} 操作'],
+    'Browser session started · {profile} · {time}': [zhSays('Browser session started · {profile} · {time}'), 'ブラウザセッション開始 · {profile} · {time}'],
+    'Browser session ended · {duration} · {n} actions': [zhSays('Browser session ended · {duration} · {n} actions'), 'ブラウザセッション終了 · {duration} · {n} 操作'],
     'a browser of its own': ['自己的临时浏览器', '専用ブラウザ'],
     'Replay': ['回放', '再生'],
-    'Session {k} · started {time}': ['第 {k} 次会话 · {time} 开始', null],
+    'Session {k} · started {time}': [zhSays('Session {k} · started {time}'), null],
     'Browser replay · {name}': ['浏览回放 · {name}', null],
-    'No browser sessions recorded for this conversation': ['这个会话还没有浏览记录', null],
-    'Frames of this session were removed to stay under the {size} limit; the action list is kept': ['为了不超过 {size} 的上限，这次会话的截图已被清理；操作列表保留', null],
+    'No browser sessions recorded for this conversation': [zhSays('No browser sessions recorded for this conversation'), null],
+    'Frames of this session were removed to stay under the {size} limit; the action list is kept': [zhSays('Frames of this session were removed to stay under the {size} limit; the action list is kept'), null],
     // ja says スクリーンショット like zh's 截图 (the naive-user verifier, 2026-09-28: フレーム is jargon)
     "Frames are kept until this profile's records reach {size}; the oldest are removed first.": [null, 'スクリーンショットはこのプロファイルの記録が {size} に達するまで保存され、古いものから削除されます。'],
     'frames removed': ['截图已清理', 'スクリーンショット削除済み'],

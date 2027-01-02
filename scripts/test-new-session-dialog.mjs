@@ -100,6 +100,7 @@ import { markTimedOut, never } from './lib/timed-out.mjs';   // a wait that runs
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 third slice (主开发 r11039, lane lg-vault-file): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 third slice (主开发 r11039, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-new-session-dialog'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -477,7 +478,7 @@ try {
     await waitFor(dialogVisible, 5000);
     await waitFor(`[...document.querySelectorAll('#input-permission option')].some((o) => o.value === 'dontAsk')`, 8000);
     const zh = await evalJs(`[...document.querySelectorAll('#input-permission option')].find((o) => o.value === 'bypassPermissions')?.textContent`);
-    check('zh: the same option reads "全部放行，不问 · bypassPermissions"', zh === '全部放行，不问 · bypassPermissions', zh);
+    check('zh: the same option reads "全部放行，不问 · bypassPermissions"', zh === `${zhSays('Allow everything, never ask')} · bypassPermissions`, zh);
     await escape();
     await evalJs(`localStorage.setItem('vibespace.lang', 'en'); true`);
     await cdp('Page.reload', {});
@@ -1589,7 +1590,7 @@ try {
     await shot('k6-chan-1280');
     await evalJs(`(() => { app.sidebar._allSessions = app.sidebar._allSessions.filter((s) => s.sessionId !== 'k-q3'); return true; })()`);
     // K7 zh / ja
-    for (const [lang, words] of [['zh', { title: '新建会话', term: '终端', tg: '任务组', none: '不加入任务组：只列在「会话」里，用自己的文件夹和上下文', tui: '终端界面', nameHint: '也是「由名字」推荐文件夹的那个名字' }], ['ja', { title: '新規セッション', term: 'ターミナル', tg: 'タスクグループ', none: 'タスクグループに入れない：「セッション」にだけ並び、自分のフォルダと文脈を使います', tui: 'ターミナル画面', nameHint: 'フォルダの「名前から」提案にも使う名前' }]]) {
+    for (const [lang, words] of [['zh', { title: zhSays('New Session'), term: '终端', tg: '任务组', none: zhSays('No Task Group: listed only under «Sessions», with its own folder and context'), tui: '终端界面', nameHint: '也是「由名字」推荐文件夹的那个名字' }], ['ja', { title: '新規セッション', term: 'ターミナル', tg: 'タスクグループ', none: 'タスクグループに入れない：「セッション」にだけ並び、自分のフォルダと文脈を使います', tui: 'ターミナル画面', nameHint: 'フォルダの「名前から」提案にも使う名前' }]]) {
       await evalJs(`localStorage.setItem('vibespace.lang', ${JSON.stringify(lang)}); true`);
       await cdp('Page.reload'); await waitApp(); await sleep(800); await stubCreate();
       await openNs(); await sleep(600);

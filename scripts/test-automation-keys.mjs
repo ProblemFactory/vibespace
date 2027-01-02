@@ -88,6 +88,7 @@ import { seedAutomationGrants, storeOf } from './grant-fixtures.mjs';   // lane 
 import { scratch } from './scratch.mjs';
 import { keysWorld, onDisk } from './automation-keys-world.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const R = (rel) => require(path.join(ROOT, rel));
@@ -1735,8 +1736,8 @@ console.log('⑭ THE WINDOW + THE CLI (text pins) — the 「未设边界」 chi
   ok(!/\.disabled\s*=|setAttribute\('disabled'/.test(va), 'no control in the automation section is ever disabled (the owner\'s rule: no greyed controls)');
   const zhSrc = read('src/lib/i18n-zh.js'), jaSrc = read('src/lib/i18n-ja.js');
   ok(gateOf(zhSrc.includes('"Limits not set": "未设边界"')) && gateOf(zhSrc.includes('"Edit…": "编辑…"')) && gateOf(jaSrc.includes('"Limits not set": "制限未設定"')) && gateOf(jaSrc.includes('"Edit…": "編集…"')) && !zhSrc.includes('"Limits…"') && !jaSrc.includes('"Limits…"'), 'zh 「未设边界」/「编辑…」 · ja 「制限未設定」/「編集…」 (边界… is gone: 编辑… holds the limits)');
-  ok(gateOf(zhSrc.includes('"All paths": "所有路径"')) && gateOf(zhSrc.includes('"Only these folders (with their subfolders)": "只有这些文件夹（含子文件夹）"')) && gateOf(zhSrc.includes('"Add this folder and its subfolders": "加入这个文件夹及其子文件夹"')) && gateOf(zhSrc.includes('"and its subfolders": "及子文件夹"')) && gateOf(zhSrc.includes('"Any folder on this VibeSpace, including your home": "这台 VibeSpace 上的任何文件夹，包括你的主目录"'))
-    && gateOf(jaSrc.includes('"All paths": "すべてのパス"')) && gateOf(jaSrc.includes('"Add this folder and its subfolders": "このフォルダーとそのサブフォルダーを追加"')) && gateOf(jaSrc.includes('"and its subfolders": "とそのサブフォルダー"')) && verdictOf(zhSrc.includes('"The key\'s folders: all paths — any folder on this VibeSpace.": "这把 key 的文件夹：所有路径——这台 VibeSpace 上的任何文件夹。"')),
+  ok(gateOf(zhSrc.includes('"All paths": "所有路径"')) && gateOf(zhSrc.includes('"Only these folders (with their subfolders)": "只有这些文件夹（含子文件夹）"')) && gateOf(zhSrc.includes('"Add this folder and its subfolders": "加入这个文件夹及其子文件夹"')) && gateOf(zhSrc.includes('"and its subfolders": "及子文件夹"')) && gateOf(zhSrc.includes(`"Any folder on this VibeSpace, including your home": "${zhSays('Any folder on this VibeSpace, including your home')}"`))
+    && gateOf(jaSrc.includes('"All paths": "すべてのパス"')) && gateOf(jaSrc.includes('"Add this folder and its subfolders": "このフォルダーとそのサブフォルダーを追加"')) && gateOf(jaSrc.includes('"and its subfolders": "とそのサブフォルダー"')) && verdictOf(zhSrc.includes(`"The key's folders: all paths — any folder on this VibeSpace.": "${zhSays("The key's folders: all paths — any folder on this VibeSpace.")}"`)),
     'zh 「所有路径」 / 「只有这些文件夹（含子文件夹）」 / 「加入这个文件夹及其子文件夹」 / 「及子文件夹」 (its title: 这台 VibeSpace 上的任何文件夹，包括你的主目录), the card\'s 「所有路径」 line · ja the same');
   // lane automation-open-permission-resolve (q-049 M2): the picker's `default` row says what the program's own setting IS now
   ok(gateOf(/const pickWord = \(r, now, ch\) => \(r\.value !== 'default' \? t\(r\.label\) : now && now\.mode \? t\(now\.layer \? "The program's own setting \(now \{mode\}\)" : "The program's own setting \(it has none, so: \{mode\}\)", \{ mode: modeWord\(now\.mode, ch\) \}\) : t\("The program's own setting"\)\);/.test(va)) && gateOf(/limitsEditor\(limits, data, at\.permissionNow === undefined \? \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null : at\.permissionNow, beside\)/.test(va)) && verdictOf(/limitsEditor\(null, data, \(\(data && data\.limitChoices\) \|\| \{\}\)\.permissionNow \|\| null\)/.test(va)),

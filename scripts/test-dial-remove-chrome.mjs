@@ -25,6 +25,7 @@ import { loadPage } from './cdp-page-load.mjs';
 import { checker } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10985, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10985, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-dial-remove-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -111,12 +112,12 @@ const WORDS = {
     notConfirmed: 'The removal on "lab box" is not confirmed: it may still be running there — check that machine before you pair it again.',
     notReached: 'The removal did not reach "lab box": no connection to it could be made, so nothing was done there — its agent may still run there.',
     notRun: 'The removal did not run on "lab box" — its agent may still run there.' },
-  zh: { before: '移除拨出连接会停止经由它在“lab box”上运行的 2 个对话。', done: '已移除拨出连接——“lab box”恢复为普通 ssh 机器',
-    kept: '已从“lab box”移除拨出连接，但保留了它在那台机器上的文件夹：VibeSpace 在那里启动的 1 个进程可能仍在运行（4194321）——请在那台机器上结束它们。',
-    keptUnshown: '已从“lab box”移除拨出连接，但保留了它在那台机器上的文件夹：那里可能仍有进程在运行，但无法确认它属于 VibeSpace——请检查那台机器。',
-    notConfirmed: '在“lab box”上的移除没有得到确认：它可能仍在那里运行——再次配对之前请先检查那台机器。',
-    notReached: '移除没有到达“lab box”：无法与它建立连接，那里什么都没有做——它的代理可能仍在那里运行。',
-    notRun: '移除没有在“lab box”上执行——它的代理可能仍在那里运行。' },
+  zh: { before: '移除拨出连接会停止经由它在“lab box”上运行的 2 个对话。', done: zhSays('Dial-out removed — "{name}" is a plain ssh machine again', { name: 'lab box' }),
+    kept: zhSays('Dial-out removed from "{name}", but its folder on that machine was kept: {n} process(es) VibeSpace started there may still run ({pids}) — end them on that machine.', { name: 'lab box', n: 1, pids: 4194321 }),
+    keptUnshown: zhSays('Dial-out removed from "{name}", but its folder on that machine was kept: something there may still run that could not be shown to belong to VibeSpace — check that machine.', { name: 'lab box' }),
+    notConfirmed: zhSays('The removal on "{name}" is not confirmed: it may still be running there — check that machine before you pair it again.', { name: 'lab box' }),
+    notReached: zhSays('The removal did not reach "{name}": no connection to it could be made, so nothing was done there — its agent may still run there.', { name: 'lab box' }),
+    notRun: zhSays('The removal did not run on "{name}" — its agent may still run there.', { name: 'lab box' }) },
 };
 await cdp('Page.enable'); await cdp('Runtime.enable');   // the domains on BEFORE the new-document preset (gate 4's red: without them the preset never ran and the first-run wizard covered every press)
 const up = await hub.ready() === true;   // the hub's own listening line, then an answer on /api/home (gate 2's red: the page was loaded first)

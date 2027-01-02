@@ -54,6 +54,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): THE ONE SCRUB of this suite's browser starts
 import { holdGroup, endGroup, endChild } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3 (主开发 r15040): the page's Chrome ended as the group this run holds, never by a number
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-desktop-display-modes-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -357,7 +358,7 @@ console.log('① a window PER display — and THE PER-MACHINE CAP');
   await r4.ev(`window.__open(${JSON.stringify(M)}, { mode: 'switch' })`);
   const asked = await r4.until(`!!document.querySelector('#machine-desktop-signin input[type=password]')`, 15000); // the refused window shows the VNC picture (its sign-in first)
   if (asked) await r4.ev(`(() => { const f = document.querySelector('#machine-desktop-signin form'); f.querySelector('input[type=password]').value = 'pw'; f.requestSubmit(); })()`);
-  const said = await r4.until(`/没有串流：这台机器已在串流 3 个画面——它有 2 个显示器，最多 3 个（每个显示器一个，再加一个）/.test((document.querySelector('${WIN} .desktop-strip-status') || {}).title || '')`, 15000);
+  const said = await r4.until(`/没有串流：${zhLike('the machine already streams {live} pictures — at most {cap} for its {n} displays (one per display + one)', { as: { live: '3', n: '2', cap: '3' } }).source}/.test((document.querySelector('${WIN} .desktop-strip-status') || {}).title || '')`, 15000);
   ok(gateOf(third) && gateOf(asked) && gateOf(said) && (await live()).length === 3, 'THE PER-MACHINE CAP: a third stream (another tab) is taken; a fourth is refused — its window shows the VNC picture and says the count: 没有串流：这台机器已在串流 3 个画面——它有 2 个显示器，最多 3 个（每个显示器一个，再加一个）', { third, asked, said, live: (await live()).length, title: await r4.ev(`(document.querySelector('${WIN} .desktop-strip-status') || {}).title || ''`) });
   await r4.close(); await q.close();
   await p.close();
@@ -568,7 +569,7 @@ console.log('⑤ NEVER SILENT (lane stream-fallback-never-silent — incident in
   await p.shot('never-silent-plays.png', WIN);
   // the source runs out of restarts (capture_interrupted) ⇒ the window says so and starts the same display again
   fs.writeFileSync(DIE_N, '3');
-  const said = await p.until(`/串流中断：机器的屏幕采集一再中断——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 12000);
+  const said = await p.until(`/串流中断：${zhSays('the machine’s screen capture kept being interrupted')}——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 12000);
   const back = (await untilN(async () => { const l = await live(); return l.length === 1 && l[0].sid !== s1.sid && l[0].source && l[0].source.display === D1.id; }, 10000)) && (await playingIn(p, WIN));
   ok(gateOf(said) && gateOf(back) && (verdictOf(await noVnc(m0))), '⑤ the source ran out of restarts (capture_interrupted): 「串流中断：机器的屏幕采集一再中断——正在重新连接…」 and the SAME display again 1 s on — it plays; no VNC bridge, no sign-in', { said, back, live: (await live()).map((s) => s.source && s.source.display) });
   // … and ends again within the minute ⇒ the person chooses; nothing starts by itself
@@ -576,7 +577,7 @@ console.log('⑤ NEVER SILENT (lane stream-fallback-never-silent — incident in
   const asked = await p.until(`(() => { const s = document.querySelector('${WIN} .desktop-display-say'); return !!s && s.querySelectorAll('button').length === 2; })()`, 15000);
   await sleep(2500);
   const ask = await say(), quiet1 = (await live()).length === 0 && (await noVnc(m0)), held = await p.ev(`!!document.querySelector('${WIN} .desktop-display-still')`);
-  ok(gateOf(asked) && gateOf(ask) && ask.text === '串流中断：机器的屏幕采集一再中断' && gateOf(same(ask.buttons, ['重试', '显示 VNC 画面'])) && gateOf(quiet1) && verdictOf(held), '⑤ ended again within the minute: 「串流中断：机器的屏幕采集一再中断」 over the last picture with TWO buttons 「重试」 「显示 VNC 画面」 — 2.5 s on nothing started by itself: no stream, no VNC bridge, no sign-in', { ask, quiet1, held, note: await noteText() });
+  ok(gateOf(asked) && gateOf(ask) && ask.text === `串流中断：${zhSays('the machine’s screen capture kept being interrupted')}` && gateOf(same(ask.buttons, ['重试', '显示 VNC 画面'])) && gateOf(quiet1) && verdictOf(held), '⑤ ended again within the minute: 「串流中断：机器的屏幕采集一再中断」 over the last picture with TWO buttons 「重试」 「显示 VNC 画面」 — 2.5 s on nothing started by itself: no stream, no VNC bridge, no sign-in', { ask, quiet1, held, note: await noteText() });
   await p.shot('never-silent-ask.png', WIN);
   await p.ev(`document.querySelectorAll('${WIN} .desktop-display-say button')[0].click()`);
   const retried = (await untilN(async () => (await live()).length === 1, 8000)) && (await playingIn(p, WIN));

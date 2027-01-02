@@ -29,6 +29,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DR = createRequire(import.meta.url)('../src/device-runtime.js');
 
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -91,17 +92,17 @@ try {
   for (const lang of ['zh', 'en']) {
     const P = await W.openPage({ width: 1280, height: 820, lang, first: lang === 'zh' });
     await openRemote(P);
-    const want = lang === 'zh' ? '另一个 VibeSpace agent 也在从 ' : 'Another VibeSpace agent is also dialing in from ';
+    const want = lang === 'zh' ? zhSays('Another VibeSpace agent is also dialing in from {from} with an old token (refused every {every} s since {since}) — stop the extra agent on that machine (launchd / scheduled task / a second install), or pair again').split('{from}')[0] : 'Another VibeSpace agent is also dialing in from ';
     const drawn = await P.waitFor(`(${ROW(HID)}?.querySelector('.mounts-second-dialer')?.textContent || '').includes(${JSON.stringify(want)})`, 15000);
     const facts = await P.evalJs(`(() => { const l = ${ROW(HID)}?.querySelector('.mounts-second-dialer'); if (!l) return null; const b = l.querySelector('.mounts-second-dialer-copy'); const g = l.querySelector('.mounts-second-dialer-glyph svg'); const r = l.getBoundingClientRect(), rr = ${ROW(HID)}.getBoundingClientRect(); return { text: l.textContent, btn: b && b.textContent, title: b && b.title, glyph: !!g && g.getBoundingClientRect().width > 0, inRow: r.left >= rr.left - 1 && r.right <= rr.right + 1 && r.height > 0, color: getComputedStyle(l).color }; })()`);
     ok(gateOf(drawn) && gateOf(facts) && gateOf(facts.glyph) && gateOf(facts.inRow) && gateOf(facts.text.includes('127.0.0.1')) && verdictOf(/30/.test(facts.text)), `${lang}: the line under the machine — glyph, the address, every 30 s, inside the row`, facts);
-    const liveW = lang === 'zh' ? '那台机器上正在用的安装是 device@127.0.0.1；把其余的停掉' : 'The live install on that machine is device@127.0.0.1; stop the others';
-    const doorW = lang === 'zh' ? '把这台机器重新配对一次（在「远程」里它那一行），会替你停用这个 hub 的旧安装' : 'Pairing this machine again (its row in Remote) retires the older installs of this hub for you';
+    const liveW = lang === 'zh' ? zhSays('The live install on that machine is {live}; stop the others — the stop command stops its launch item and the agent itself.', { live: 'device@127.0.0.1' }).split(' ——')[0] : 'The live install on that machine is device@127.0.0.1; stop the others';
+    const doorW = lang === 'zh' ? zhSays('Pairing this machine again (its row in Remote) retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).').split('（').slice(0, 2).join('（') : 'Pairing this machine again (its row in Remote) retires the older installs of this hub for you';
     ok(gateOf(facts) && gateOf(facts.text.includes(liveW)) && verdictOf(facts.text.includes(doorW)), `${lang}: the line names the live install and the door (a re-pair retires the older installs of this hub)`, facts && facts.text);
     ok(gateOf(facts) && facts.btn === (lang === 'zh' ? '复制停止命令' : 'Copy the stop command') && facts.title === row.dialHealth.recipe, `${lang}: the Copy button carries the ${process.platform} recipe (WORDS, never run)`, facts && [facts.btn, facts.title]);
     await P.evalJs(`(() => { window.__copied = null; if (navigator.clipboard) navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }; return true; })()`);
     const clicked = await P.realClick(`(${ROW(HID)}.querySelector('.mounts-second-dialer-copy'))`);
-    const toast = lang === 'zh' ? '已复制 — 请在那台机器上运行' : 'Copied — run it on that machine';
+    const toast = lang === 'zh' ? zhSays('Copied — run it on that machine') : 'Copied — run it on that machine';
     ok(gateOf(clicked) && verdictOf(await P.waitFor(`document.body.innerText.includes(${JSON.stringify(toast)})`, 5000)), `${lang}: Copy ⇒ the toast "${toast}"`);
     const copied = await P.evalJs('window.__copied');
     ok(copied === row.dialHealth.recipe && gateOf(copied.includes("grep -vxF 'device@127.0.0.1'")) && verdictOf(/\nkill \$\(cat ~\/\.vibespace\/device@<x>\/state\/agentd\.lock\)$/.test(copied)), `${lang}: Copy COPIES the recipe naming the live install (left out of the listing) + the kill line — words, never run`, copied);
@@ -155,8 +156,8 @@ try {
       `${lang}: the row says which Node each agent runs (in its fold), and 「${CHIP}」 is said by the chips of the two below their floor on Manage agents`, { o, s });
     ok(gateOf(o) && gateOf(o.fix.includes('2026-10-21')) && gateOf(o.fix.includes('CVE-2026-111497')) && gateOf(o.fix.includes('22.23.4')) && verdictOf(s.fix.includes('24.22.1')), `${lang}: the row's own words name the floor, the advisory's date and its ids`, o && o.fix);
     ok(gateOf(n) && n.node.includes(lang === 'zh' ? 'Node：未知' : 'Node: unknown') && !n.chip.includes(CHIP) && n.fix === null, `${lang}: the device whose agent never said reads «${lang === 'zh' ? 'Node：未知' : 'Node: unknown'}» — no warning, no recipe`, n);
-    const OWNW = lang === 'zh' ? '它的 agent 运行的是安装器自带的 Node：在那台机器上再运行一次配对命令' : 'Its agent runs the Node its installer provisioned: run the pairing command again on the machine';
-    const SYSW = lang === 'zh' ? '它的 agent 运行的是这台机器原有的 Node，安装器从不替换它：请在那台机器上把它升级到 24.22.1 或更新' : 'Its agent runs a Node this machine already had, which the installer never replaces: upgrade it to 24.22.1 or newer on the machine';
+    const OWNW = lang === 'zh' ? zhSays('Its agent runs the Node its installer provisioned: run the pairing command again on the machine — the installer replaces it with the fixed release. The agent’s own updates never change its Node.').split('——')[0] : 'Its agent runs the Node its installer provisioned: run the pairing command again on the machine';
+    const SYSW = lang === 'zh' ? zhSays('Its agent runs a Node this machine already had, which the installer never replaces: upgrade it to {floor} or newer on the machine, then run the pairing command again so the agent restarts on it.', { floor: '24.22.1' }).split('，然后')[0] : 'Its agent runs a Node this machine already had, which the installer never replaces: upgrade it to 24.22.1 or newer on the machine';
     const DOOR = lang === 'zh' ? '重新安装…' : 'Install again…';
     ok(gateOf(o) && gateOf(o.fix.includes(OWNW)) && o.door === DOOR && o.line === null, `${lang}: the own node's recipe — run the pairing command again (the installer replaces it), the 「${DOOR}」 door`, o && o.fix);
     ok(gateOf(s) && gateOf(s.fix.includes(SYSW)) && s.line === line && s.door === DOOR, `${lang}: the system node's recipe — upgrade it (its line), then the pairing command`, s && [s.fix, s.line]);

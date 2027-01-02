@@ -36,6 +36,7 @@ import { parse as acornParse } from 'acorn';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { PI } from './lib/ends-by-identity.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const T0 = Date.now();
 let pass = 0, fail = 0;
@@ -249,14 +250,14 @@ try {
   const pd = patches(P).slice(pBefore);
   const body = pd[0] && JSON.parse(pd[0].body);
   ok(pd.length === 1 && gateOf(body) && typeof body.base === 'string' && body.run.mode === 'only' && body.run.ask === true && gateOf(body.run.who.some((r) => r.kind === 'session' && r.session === S[1].sid)) && verdictOf(body.run.who.some((r) => r.kind === 'group' && r.id === groups[0].id)), 'ONE PATCH: `session:<webui id>` rows + the group + ask + the base it read', pd.map((x) => x.body));
-  ok(verdictOf(await P.waitFor(`[...document.querySelectorAll('.global-toast')].some((t) => /^谁能使用 exmac：网络 — 所有 agent；命令 — 已选 2 个（每次问我）✕?$/.test(t.textContent.trim()))`, 4000)), 'the toast: 谁能使用 exmac：网络 — 所有 agent；命令 — 已选 2 个（每次问我）', await P.evalJs(`[...document.querySelectorAll('.global-toast')].map((t) => t.textContent).join(' | ')`));
+  ok(verdictOf(await P.waitFor(`[...document.querySelectorAll('.global-toast')].some((t) => /^谁能使用 exmac：网络 — ${zhSays('All agents')}；命令 — 已选 2 个（每次问我）✕?$/.test(t.textContent.trim()))`, 4000)), 'the toast: 谁能使用 exmac：网络 — 所有 agent；命令 — 已选 2 个（每次问我）', await P.evalJs(`[...document.querySelectorAll('.global-toast')].map((t) => t.textContent).join(' | ')`));
   ok(gateOf(body) && !('hub' in body), 'lane hub-act-ask: Hub 自动化 untouched ⇒ not in the PATCH (not set stays the instance\'s default)', body);
   const stored = (await W.hostRow('exmac')).exit;
   // lane grants-unify: the grants store names a conversation by its conversation id (the ONE spelling)
   ok(stored.run.mode === 'only' && stored.run.ask === true && verdictOf(stored.run.who.some((w) => w.kind === 'conversation' && w.key === S[1].cid)), 'the server resolved the live pick to its durable key (the conversation id)', stored.run);
   const P2 = await W.openPage({ width: 1280, height: 820, lang: 'zh' });
   await openRemote(P2);
-  ok(verdictOf(await P2.waitFor(`/^出口：网络 — 所有 agent · 命令 — 已选 2 个（每次问我）$/.test(${rowOf}?.querySelector('.mounts-exit-line')?.textContent || '')`, 10000)), 'a SECOND page\'s row shows the summary 出口：网络 — 所有 agent · 命令 — 已选 2 个（每次问我）');
+  ok(verdictOf(await P2.waitFor(`/^出口：网络 — ${zhSays('All agents')} · 命令 — 已选 2 个（每次问我）$/.test(${rowOf}?.querySelector('.mounts-exit-line')?.textContent || '')`, 10000)), 'a SECOND page\'s row shows the summary 出口：网络 — 所有 agent · 命令 — 已选 2 个（每次问我）');
   ok(verdictOf(await P.waitFor(`/已选 2 个（每次问我）/.test(${rowOf}?.querySelector('.mounts-exit-line')?.textContent || '')`, 10000)), '…and the first page\'s row repainted from the broadcast');
   ok(verdictOf(await P2.evalJs(`${exitIcon}.classList.contains('mounts-exit-door-open')`)), 'B-cb72: a grant that is not nobody ⇒ the door wears the accent');
   // B-cb72: the KEYBOARD reaches the door and Enter presses it (a button; no row handler swallows the key)
@@ -285,7 +286,7 @@ try {
   const pEmpty = patches(P).length;
   await P.realClick('#exit-access-dialog .exit-access-save');
   await sleep(300);
-  ok(await P.evalJs(`document.querySelector('#exit-access-dialog .exit-access-refuse').textContent`) === '选“所有 agent”，或至少选一个会话或任务组，或者选“没有人”。' && patches(P).length === pEmpty, '"Agents you pick" with nobody picked (not even All agents) is refused IN PLACE — no request sent');
+  ok(await P.evalJs(`document.querySelector('#exit-access-dialog .exit-access-refuse').textContent`) === zhSays('Pick All agents or at least one conversation or Task Group, or choose Nobody.') && patches(P).length === pEmpty, '"Agents you pick" with nobody picked (not even All agents) is refused IN PLACE — no request sent');
   // THE RECT CENSUS at 860 / 360
   await P.cdp('Emulation.setDeviceMetricsOverride', { width: 860, height: 760, deviceScaleFactor: 1, mobile: false });
   await sleep(300);

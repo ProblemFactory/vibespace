@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), M = mutantCopies('own-mode-row', REPO);
 const HOME = scratchHome('own-mode-row', fs, ['.claude', '.gemini/antigravity-cli', 'w/p/.claude', 'w/other']); endScratchAtExit(HOME); process.env.HOME = HOME;
 const read = (f) => fs.readFileSync(path.join(REPO, f), 'utf8'), page = (f) => import(pathToFileURL(path.join(REPO, f)).href), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -24,7 +25,7 @@ console.log('— ① THE WORDS');
   ok(same(all('claude', undefined), ['Claude Code’s own setting', '照 Claude Code 自己的设置', 'Claude Code 自体の設定に従う']) && same(all('claude', null).slice(0, 2), ['Claude Code’s own setting (which one it is now cannot be read)', '照 Claude Code 自己的设置（现在是哪一种，读不到）']), 'while it is asked the sentence has no brackets; not known is said as that', [all('claude', undefined), all('claude', null)]);
   const none = ROW.ownModeWords('antigravity', '', say('zh'));
   ok(none.text === '照 Antigravity 自己的设置（那里没选过）' && none.title.includes('能用「不问，危险的会拦下」就用它') && none.title.includes('不能用时每次都问') && ROW.ownModeWords('claude', 'plan', say('en')).title === '', 'none picked there is no mode: said so, and what the program does then stands in the line that a pointer brings', none);
-  ok(same(all('antigravity', 'default').slice(0, 2), ['Antigravity’s own setting (now: Ask every time)', '照 Antigravity 自己的设置（现在是：每次都问）']) && all('antigravity', 'always-proceed')[1].includes('全部放行'), 'a word of Antigravity\'s settings that the list uses for another thing is said as what it does', all('antigravity', 'default'));
+  ok(same(all('antigravity', 'default').slice(0, 2), ['Antigravity’s own setting (now: Ask every time)', '照 Antigravity 自己的设置（现在是：每次都问）']) && all('antigravity', 'always-proceed')[1].includes(zhSays('Allow everything, never ask').split('，')[0]), 'a word of Antigravity\'s settings that the list uses for another thing is said as what it does', all('antigravity', 'default'));
   ok(same(all('claude', 'plan'), ['Claude Code’s own setting (now: Plan only)', '照 Claude Code 自己的设置（现在是：只做计划）', 'Claude Code 自体の設定に従う（現在：計画だけ）']), 'a sentence that ends in brackets leaves them to the list below: no bracket stands in another', all('claude', 'plan'));
   ok(all('claude', 'someNewMode')[0] === 'Claude Code’s own setting (now: someNewMode)' && all('claude', 'constructor')[0].endsWith('(now: constructor)') && all('claude', 'x'.repeat(400))[0].length < 90, 'a mode this page does not know is shown by its raw word, and no more of it than fits a line');
   const two = await import(pathToFileURL(M.write(ROW_REL, anchored(read(ROW_REL), "const said = own(row.says, now),", 'const said = null,', 'the word of the settings is read as the list\'s'), 'settings-word-unread', { esm: true })).href);

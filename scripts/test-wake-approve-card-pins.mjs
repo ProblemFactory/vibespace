@@ -12,6 +12,7 @@ import './scratch.mjs';   // FIRST (B-ba47): a suite that reads a home or loads 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.join(REPO, 'src');
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -197,7 +198,7 @@ try {
   const keyed = KEYS12.filter((k) => !(k in DICT8.zh) || !(k in JA9) || !(SRVK.includes(`i18nKey('${k}')`) || UA.includes(`t('${k}'`) || read('src/foryou-actions.js').includes(`t('${k}'`)));
   const toast = /const droppedWords = dd \? ' · ' \+ \(r\.dropped\.why === 'not-covered' \? t\('the rule no longer covers \{k\} of \{m\} conversations — \{d\} held messages dropped', dd\) : t\('\{k\} of \{m\} conversations no longer wake \{agent\} — \{d\} held messages dropped', dd\)\)/.test(UA) && /\+ droppedWords \+ (?:pendingWords|stillWords) \+ skippedWords/.test(UA);   // r13: computed once for both toasts; r15: the still-held words in pendingWords' place (the not-in-effect one says it too)
   const head = Z(KEYS12[0], { n: 30, agent: 'Worker', date: '2026-10-26 17:01 PT', k: 1, m: 2, d: 30 });
-  ok(head === '30 条给 Worker 的消息自 2026-10-26 17:01 PT 起被搁置 — 投递还是丢弃 · 规则已不再覆盖 2 个会话中的 1 个 — 已丢弃 30 条搁置的消息' && !keyed.length && toast, `(d) PER CONVERSATION, SAID: the open card «${head}»; every key with zh + ja and its t() / i18nKey() site; the press road\'s dropped-words toast`, J({ keyed }));
+  ok(head === zhSays('{n} messages for {agent} held since {date} — deliver or discard · the rule no longer covers {k} of {m} conversations — {d} held messages dropped', { n: 30, agent: 'Worker', date: '2026-10-26 17:01 PT', m: 2, k: 1, d: 30 }) && !keyed.length && toast, `(d) PER CONVERSATION, SAID: the open card «${head}»; every key with zh + ja and its t() / i18nKey() site; the press road\'s dropped-words toast`, J({ keyed }));
 } catch (e) { ok(false, '⑳ (d) threw on this tree: ' + ((e && e.stack) || e)); }
 
 console.log('㉒ (a) the press road\'s two r15 sentences (source pins)');

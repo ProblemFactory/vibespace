@@ -56,6 +56,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { scratch, anchored } from './scratch.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -262,7 +263,7 @@ try {
   };
   const WANT2 = {
     en: { again: 'sending again · 37% · 1.8 MB/s · about 10 sec left', empty: '0 of 3 files · sent, being written…', cut: CUT_WORDS, allSent: ['8 of 8 files sent · 33.0 MB / 33.0 MB · being written…', 'being written…', '8 of 8 files sent · 33.0 MB / 33.0 MB'], twice: '8 of 8 files sent · 33.0 MB / 33.0 MB · sent, being written…', answered: '7 of 8 files · 33.0 MB / 33.0 MB · sent, being written…' },
-    zh: { again: '重新发送中 · 37% · 1.8 MB/秒 · 约剩 10 秒', empty: '0/3 个文件 · 已发送，正在写入…', cut: '连接在 hub 应答前中断了——文件可能没有送到；请再上传一次', allSent: ['已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 正在写入…', '正在写入…', '已发送 8/8 个文件 · 33.0 MB / 33.0 MB'], twice: '已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…', answered: '7/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…' },
+    zh: { again: '重新发送中 · 37% · 1.8 MB/秒 · 约剩 10 秒', empty: '0/3 个文件 · 已发送，正在写入…', cut: zhSays('the connection ended before the hub answered — the file may not have arrived; upload it again'), allSent: ['已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 正在写入…', '正在写入…', '已发送 8/8 个文件 · 33.0 MB / 33.0 MB'], twice: '已发送 8/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…', answered: '7/8 个文件 · 33.0 MB / 33.0 MB · 已发送，正在写入…' },
     ja: { again: '再送信中 · 37% · 1.8 MB/秒 · 残り約 10 秒', empty: '3 件中 0 件 · 送信済み、書き込み中…', cut: 'ハブが応答する前に接続が切れました — ファイルは届いていない可能性があります。もう一度アップロードしてください', allSent: ['8 件中 8 件を送信済み · 33.0 MB / 33.0 MB · 書き込み中…', '書き込み中…', '8 件中 8 件を送信済み · 33.0 MB / 33.0 MB'], twice: '8 件中 8 件を送信済み · 33.0 MB / 33.0 MB · 送信済み、書き込み中…', answered: '8 件中 7 件 · 33.0 MB / 33.0 MB · 送信済み、書き込み中…' },
   };
   const WANT = {

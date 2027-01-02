@@ -83,6 +83,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channels-aggregate-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -394,7 +395,7 @@ const older = await p1.evaljs(`(async () => {
   for (let k = 0; k < 6; k++) { list.scrollTop = 0; list.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); await new Promise((r) => setTimeout(r, 500)); }   // the person's wheel up at the top (round 3: a bare scroll event is displacement)
   return { before, after: w.content.querySelectorAll('.chanmsg').length, start: w.content.querySelector('.chanwin-start') ? w.content.querySelector('.chanwin-start').textContent : null };
 })()`);
-ok(gateOf(older.start) && verdictOf(/会话的开头|最早/.test(older.start)), 'scrolling past the local log asks the vendor for older history and says where the conversation begins', JSON.stringify(older));
+ok(gateOf(older.start) && verdictOf([zhSays('Beginning of the conversation'), '最早'].some((w) => older.start.includes(w))), 'scrolling past the local log asks the vendor for older history and says where the conversation begins', JSON.stringify(older));
 
 // ── ⑪ design 010 (B-c9be): THE SEARCH DIALOG IN ZH — the saved copy at once, the vendor's whole history on the SAME
 //    press (the fake vendor's archive: messages its history never served), the chip, scroll-to-load, the around sheet;
@@ -454,11 +455,11 @@ ok(gateOf(fsr) && !fsr.fail && fsr.typed === 0, '⑪ typing "budget" in the pane
 // ckpt61 hosted cure (633adcf2e, the plain-words pass): when nothing saved matched and the vendor was asked, section one's line
 // says so BESIDE what it covered («本机保存的消息里没有匹配 · 搜了本机保存的 N 个对话») — both clauses pinned, the coverage
 // clause no longer anchored at the line's start; the «nothing saved» clause required exactly when section one shows no hit
-const covLine = (f) => !!f && (f.saved === 0 ? /^本机保存的消息里没有匹配 · 搜了本机保存的 \d+ 个对话$/ : /^搜了本机保存的 \d+ 个对话$/).test(f.cov);   // the product's two shapes, exactly
-ok(!covLine({ cov: '搜了本机保存的 17 个对话', saved: 0 }) && !covLine({ cov: '本机保存的消息里没有匹配', saved: 0 }) && !covLine({ cov: '本机保存的消息里没有匹配 · 搜了本机保存的 17 个对话', saved: 3 }) && !covLine({ cov: '搜了本机保存的 17 个对话 · 本机保存的消息里没有匹配', saved: 0 }) && !covLine({ cov: '搜了本机保存的 17 个对话 · x', saved: 3 }) && gateOf(covLine({ cov: '本机保存的消息里没有匹配 · 搜了本机保存的 17 个对话', saved: 0 })) && verdictOf(covLine({ cov: '搜了本机保存的 17 个对话', saved: 3 })),
+const covLine = (f) => !!f && (f.saved === 0 ? [`${zhSays('No saved message matches')} · `] : ['']).some((head) => f.cov.startsWith(head) && zhLike('Searched the {n} conversations saved here', { whole: true, as: { n: '\\d+' } }).test(f.cov.slice(head.length)));   // the product's two shapes, exactly
+ok(!covLine({ cov: zhSays('Searched the {n} conversations saved here', { n: 17 }), saved: 0 }) && !covLine({ cov: zhSays('No saved message matches'), saved: 0 }) && !covLine({ cov: `${zhSays('No saved message matches')} · ${zhSays('Searched the {n} conversations saved here', { n: 17 })}`, saved: 3 }) && !covLine({ cov: `${zhSays('Searched the {n} conversations saved here', { n: 17 })} · ${zhSays('No saved message matches')}`, saved: 0 }) && !covLine({ cov: `${zhSays('Searched the {n} conversations saved here', { n: 17 })} · x`, saved: 3 }) && gateOf(covLine({ cov: `${zhSays('No saved message matches')} · ${zhSays('Searched the {n} conversations saved here', { n: 17 })}`, saved: 0 })) && verdictOf(covLine({ cov: zhSays('Searched the {n} conversations saved here', { n: 17 }), saved: 3 })),
   '⑪ RED CONTROL of the coverage leg: the release\'s line with no saved hit (the «nothing saved» clause missing), the clause alone (no coverage), the clause beside saved hits, the clauses reversed and an extra clause are each refused; the product\'s two shapes pass');
 ok(gateOf(fsr) && gateOf(fsr.heads) && fsr.heads[0] === '已保存的消息' && gateOf(/^更早的消息 — 来自.+的搜索$/.test(fsr.heads[1] || '')) && verdictOf(covLine(fsr)), '⑪ the press: section one "已保存的消息" with what it covered — and, when nothing saved matched and the vendor was asked, that nothing saved matched — section two "更早的消息 — 来自…的搜索" below it (zh)', JSON.stringify(fsr && { heads: fsr.heads, cov: fsr.cov, saved: fsr.saved }));
-ok(gateOf(fsr) && fsr.n1 === 20 && fsr.chips === fsr.n1 && fsr.chip === '未保存在本机' && fsr.unknown >= 1 && !fsr.snippetMarkup && verdictOf(fsr.vstat.some((x) => /又向.+查了全部历史：找到 20 条更早的/.test(x))), '⑪ two pages of the vendor\'s older hits, each chipped 未保存在本机, a conversation never synced named 一个尚未同步的对话, the snippet\'s markup stripped, the status line counts them', JSON.stringify(fsr && { n1: fsr.n1, chips: fsr.chips, chip: fsr.chip, unknown: fsr.unknown, vstat: fsr.vstat }));
+ok(gateOf(fsr) && fsr.n1 === 20 && fsr.chips === fsr.n1 && fsr.chip === zhSays('Not saved here') && fsr.unknown >= 1 && !fsr.snippetMarkup && verdictOf(fsr.vstat.some((x) => /又向.+查了全部历史：找到 20 条更早的/.test(x))), '⑪ two pages of the vendor\'s older hits, each chipped 未保存在本机, a conversation never synced named 一个尚未同步的对话, the snippet\'s markup stripped, the status line counts them', JSON.stringify(fsr && { n1: fsr.n1, chips: fsr.chips, chip: fsr.chip, unknown: fsr.unknown, vstat: fsr.vstat }));
 ok(gateOf(fsr) && fsr.n2 > fsr.n1 && fsr.pageAsks >= 1 && fsr.s1Moved === 0 && verdictOf(fsr.s1Same), '⑪ scrolling to the end loads the next page by itself (no "Show more"), section one never moves', JSON.stringify(fsr && { n1: fsr.n1, n2: fsr.n2, pageAsks: fsr.pageAsks, moved: fsr.s1Moved }));
 ok(gateOf(fsr) && gateOf(fsr.sheet) && gateOf(fsr.sheetTitle) && gateOf(fsr.sheetNote) && gateOf(fsr.found) && fsr.openBtn === false && fsr.storedArchive === 0, '⑪ a click opens 这条消息前后 — the found message marked among the vendor\'s records, said not saved, no "open" for a conversation never synced; nothing was stored', JSON.stringify(fsr && { sheet: fsr.sheet, title: fsr.sheetTitle, note: fsr.sheetNote, found: fsr.found, open: fsr.openBtn, stored: fsr.storedArchive }));
 ok(gateOf(fsr) && fsr.openAsks === 0 && fsr.openPeeks === 1 && verdictOf(fsr.openSaid), '⑪ lane vendor-search-memo: the pre-filled open asks the vendor NOTHING — one peek=1 look at the memo, 按“搜索”才会问…; the press asks', JSON.stringify(fsr && { asks: fsr.openAsks, peeks: fsr.openPeeks, said: fsr.openSaid }));
@@ -921,15 +922,15 @@ const allGrant = await p1.evaljs(`(async () => {
   const out = await (${SAVE_OUTCOME('chan-access-dialog')})([...dlg.querySelectorAll('button')].find((b) => b.textContent.trim() === '保存'));
   return { ...facts, chips, rows, ...out };
 })()`);
-ok(!allGrant.fail && gateOf(allGrant.firstIsAll) && allGrant.name === '所有 agent' && allGrant.hint === '每个会话，现在和以后' && allGrant.disabled === null, `授权访问… with ALL AGENTS (zh): the picker's FIRST row is "${allGrant.name}" · "${allGrant.hint}", never greyed`, JSON.stringify(allGrant));
-ok(!allGrant.fail && allGrant.chips.join('|') === '所有 agent|工作' && allGrant.rows[0] === '所有 agent' && allGrant.rows.length === 2 && gateOf(allGrant.closed) && !(allGrant.toasts || []).some((x) => x.error) && verdictOf((allGrant.toasts || []).some((x) => /访问权限已保存/.test(x.text) && /所有 agent/.test(x.text))), `…its chip and its access row come FIRST (${(allGrant.chips || []).join(' · ')} / ${(allGrant.rows || []).join(' · ')}); Save closes with "访问权限已保存：所有 agent, …"`, JSON.stringify(allGrant));
+ok(!allGrant.fail && gateOf(allGrant.firstIsAll) && allGrant.name === zhSays('All agents') && allGrant.hint === zhSays('every conversation, now and later') && allGrant.disabled === null, `授权访问… with ALL AGENTS (zh): the picker's FIRST row is "${allGrant.name}" · "${allGrant.hint}", never greyed`, JSON.stringify(allGrant));
+ok(!allGrant.fail && allGrant.chips.join('|') === `${zhSays('All agents')}|工作` && allGrant.rows[0] === zhSays('All agents') && allGrant.rows.length === 2 && gateOf(allGrant.closed) && !(allGrant.toasts || []).some((x) => x.error) && verdictOf((allGrant.toasts || []).some((x) => /访问权限已保存/.test(x.text) && zhLike('All agents').test(x.text))), `…its chip and its access row come FIRST (${(allGrant.chips || []).join(' · ')} / ${(allGrant.rows || []).join(' · ')}); Save closes with "访问权限已保存：所有 agent, …"`, JSON.stringify(allGrant));
 const accAll = ((await api('GET', '/api/channels')).json.adapters || []).find((x) => x.id === 'fake-poll').accountGrain;
 ok(gateOf(accAll) && accAll.access.length === 2 && gateOf(accAll.access.some((r) => r.principal.kind === 'everyone' && r.principal.id === '*' && r.authority === 'draft')) && verdictOf(accAll.access.some((r) => r.principal.name === '工作')), 'the wire: ONE {kind:everyone, id:*} access row beside 工作\'s — the payload\'s one spelling', JSON.stringify(accAll && accAll.access));
 const cardAll = await p1.evaljs(`(async () => {
-  for (let i = 0; i < 60; i++) { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"] .chan-grain-line[data-grain="account"]'); if (l && /所有 agent/.test(l.textContent)) return l.textContent; await new Promise((r) => setTimeout(r, 200)); }
+  for (let i = 0; i < 60; i++) { const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"] .chan-grain-line[data-grain="account"]'); if (l && ${zhLike('All agents')}.test(l.textContent)) return l.textContent; await new Promise((r) => setTimeout(r, 200)); }
   const l = document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"] .chan-grain-line[data-grain="account"]'); return l ? l.textContent : null;
 })()`);
-ok(typeof cardAll === 'string' && verdictOf(/^访问：所有 agent（起草）, 组 · 工作（起草）/.test(cardAll)), `the account card names 所有 agent FIRST: "${cardAll}"`, cardAll);
+ok(typeof cardAll === 'string' && verdictOf(new RegExp(String.raw`^访问：${zhLike('All agents').source}（起草）, 组 · 工作（起草）`).test(cardAll)), `the account card names 所有 agent FIRST: "${cardAll}"`, cardAll);
 const allDrop = await p1.evaljs(`(async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   document.querySelector('.rail-panel-channels .chan-sec[data-adapter="fake-poll"] .chan-sec-more').click(); await sleep(200);
@@ -1273,7 +1274,7 @@ ok(race.bars >= 3 && race.barsParsed === race.bars && race.parsed === race.start
   const diag = async () => JSON.stringify(await p1.evaljs('window.__mailDiag || null'));
   // ⓐ the BOT's line wears its mark
   const bot = await p1.evaljs(`(() => { const r = ${ROW(`${MAIL}-bot`)}; return r ? { name: r.querySelector('.chanmsg-head b') && r.querySelector('.chanmsg-head b').textContent, mark: !!r.querySelector('.chanmsg-head .chanmsg-bot svg'), title: r.querySelector('.chanmsg-bot') && r.querySelector('.chanmsg-bot').title, emoji: /[\\u{1F300}-\\u{1FAFF}]/u.test(r.textContent) } : null; })()`);
-  ok(gateOf(bot) && bot.name === 'Build Bot' && gateOf(bot.mark) && bot.title === '机器人' && !bot.emoji, 'D3: a bot\'s line shows its NAME with a small bot mark — the icon library\'s SVG (titled 机器人), never an emoji', JSON.stringify(bot));
+  ok(gateOf(bot) && bot.name === 'Build Bot' && gateOf(bot.mark) && bot.title === zhSays('the bot') && !bot.emoji, 'D3: a bot\'s line shows its NAME with a small bot mark — the icon library\'s SVG (titled 机器人), never an emoji', JSON.stringify(bot));
   // ⓑ a mail with NO html part renders as before (its markup-looking plain text is WORDS, no frame)
   const plain = await p1.evaljs(`(() => { const r = ${ROW(`${MAIL}-plain`)}; return r ? { frame: !!r.querySelector('.chanmail'), text: r.querySelector('.chanmsg-body').textContent } : null; })()`);
   ok(gateOf(plain) && !plain.frame && verdictOf(plain.text.includes('<td>markup in the plain part</td>')), 'a mail with no text/html part: no frame, its plain text as WORDS (a markup-looking line stays words)', JSON.stringify(plain));
@@ -1722,7 +1723,7 @@ ok(!pd.fail && pd.before.mode === 'review' && !pd.before.radios.includes('send')
     d.closest('.dialog-overlay') ? d.closest('.dialog-overlay').remove() : d.remove();
     return out;
   })()`);
-  ok(!cv.fail && cv.source === 'account' && cv.mode === 'direct' && cv.pick === '' && gateOf(/^沿用账户：/.test(cv.text)) && verdictOf(cv.opts.some((o) => /^沿用账户的设置（/.test(o))), 'POLICY DOOR: the conversation\'s 可见性与策略… says it inherits the account (direct), "沿用账户的设置" chosen', JSON.stringify(cv));
+  ok(!cv.fail && cv.source === 'account' && cv.mode === 'direct' && cv.pick === '' && gateOf(cv.text.startsWith(zhSays('Inherits the account: {mode} — pick one above to change it for this conversation only').split('{mode}')[0])) && verdictOf(cv.opts.some((o) => o.startsWith(zhSays("Use the account's ({mode})").split('{mode}')[0]))), 'POLICY DOOR: the conversation\'s 可见性与策略… says it inherits the account (direct), "沿用账户的设置" chosen', JSON.stringify(cv));
   // ── lane guards-door (owner 2026-10-09 "带文件是不是要直接允许也要加个开关，防止用户想要完全放权"): the guards drawn where
   // the policy is read. A switch on page 1 ⇒ page 3's rows follow (the settings broadcast, no reload); "完全放权" ONLY when
   // nothing asks; under direct a link waits while its guard asks and is SENT without a card once it is switched off (a

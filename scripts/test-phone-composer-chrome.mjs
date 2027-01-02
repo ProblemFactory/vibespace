@@ -39,6 +39,7 @@ import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so the browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-phone-composer-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -529,7 +530,7 @@ console.log('⑧ what the row under the box says at the first look (2026-12-31):
     ok(`⑧ ${lang}: at no width is more of a mark hidden, or the strip higher, for the sake of the small words`, at.every(([, x]) => x.is.cut <= x.bare.cut && x.is.h === x.bare.h), at.map(([w, x]) => [w, x.is, x.bare]));
     const W = { zh: ['推理', '已用'], en: ['Effort', 'used'], ja: ['推論', '使用'] }[lang], full = JSON.stringify(W); ok(`⑧ ${lang}: with room they stand there («${W.join('», «')}»), in the narrowest they do not, and they are back as it widens again`, JSON.stringify(at[0][1].is.more) === full && at[7][1].is.more.length === 0 && JSON.stringify(at[9][1].is.more) === full, at.map(([w, x]) => [w, x.is.more]));
     if (lang === 'en') ok('⑧ RED (the words stay whatever the room): at some width more of the marks is hidden', at.some(([, x]) => x.all.cut > x.bare.cut), at.map(([w, x]) => [w, x.all.cut, x.bare.cut]));
-    ok(`⑧ ${lang}: that everything is allowed is said as it stands, in words, with no lock beside them`, at[0][1].perm === `<span class="chat-status-words">${{ zh: '已全部放行', en: 'All allowed', ja: 'すべて許可中' }[lang]}</span>`, at[0][1].perm); p.close();
+    ok(`⑧ ${lang}: that everything is allowed is said as it stands, in words, with no lock beside them`, at[0][1].perm === `<span class="chat-status-words">${{ zh: zhSays('perm::All allowed'), en: 'All allowed', ja: 'すべて許可中' }[lang]}</span>`, at[0][1].perm); p.close();
   }
   // (审查 S1) the mark of a connection holds bare text, and a long title is cut either way: counted by number, neither says that the small words took its room
   for (const lang of ['zh', 'en']) {

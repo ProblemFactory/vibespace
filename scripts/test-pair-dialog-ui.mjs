@@ -45,6 +45,7 @@ import { mutantCopies } from './mutant-copy.mjs';
 import { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { heldEnds } from './lib/held-ends.mjs';   // B-a2fc (主开发 r16009): an end goes by the number AND the start, and its answer is read
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DF = createRequire(import.meta.url)(path.join(REPO, 'src/dial-facts.js'));
 
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -86,7 +87,7 @@ try {
   // (pre-fix: first + checked + "你现在正在用的地址" — a device anywhere else can never dial it)
   const originRow = rows.find((r) => r.kind === 'origin');
   const lastReach = rows.findLastIndex((r) => r.kind !== 'custom' && !/^http:\/\/(127\.|localhost|\[::1\])/.test(r.base));
-  ok(gateOf(originRow) && originRow.base === W.BASE && !originRow.checked && originRow.note === '你现在正在用的地址 — 但只有本机能访问，其他设备连不上' && rows.indexOf(originRow) > lastReach, 'N-loop: the browser\'s 127.0.0.1 origin is AFTER every reachable row, unchecked, worded "你现在正在用的地址 — 但只有本机能访问，其他设备连不上"', rows);
+  ok(gateOf(originRow) && originRow.base === W.BASE && !originRow.checked && originRow.note === zhSays('the address you are using now — only this machine can reach it; another device cannot') && rows.indexOf(originRow) > lastReach, 'N-loop: the browser\'s 127.0.0.1 origin is AFTER every reachable row, unchecked, worded "你现在正在用的地址 — 但只有本机能访问，其他设备连不上"', rows);
   const addrs = (await W.api('GET', '/api/device/dial-addresses?device=DEVICE')).j.candidates;
   const want = DF.dialDefaultChoice({ candidates: addrs });
   ok(want.kind === 'row' && rows.find((r) => r.checked)?.base === want.base && (want.why === 'first-reachable' || verdictOf(addrs.every((c) => c.loopback))), `N-loop: the CHECKED row is PURE dialDefaultChoice's — the first address a device elsewhere can reach (${want.base}, ${want.why})`, { want, checked: rows.find((r) => r.checked) });
@@ -226,7 +227,7 @@ try {
   // naive-user N-sheet: the sheet checks the DEVICE's address (the command was made on the origin row), never the
   // dialog's default for a new device (pre-fix: row 1 — "Generate" + the in-place push moved a working device onto it)
   const sheetPick = await P.evalJs(`(() => { const r = [...document.querySelectorAll('#device-pair-dialog .dap-row')].find((x) => x.querySelector('input').checked); return r ? { base: r.querySelector('.dap-base').textContent, own: r.querySelector('.dap-own')?.textContent || '' } : null; })()`);
-  ok(gateOf(sheetPick) && sheetPick.base === W.BASE && sheetPick.own === '这台设备当前命令用的地址', 'N-sheet: the sheet CHECKS the address this device\'s command was made for (the origin), saying "这台设备当前命令用的地址"', sheetPick);
+  ok(gateOf(sheetPick) && sheetPick.base === W.BASE && sheetPick.own === zhSays('the address of this device\'s current command'), 'N-sheet: the sheet CHECKS the address this device\'s command was made for (the origin), saying "这台设备当前命令用的地址"', sheetPick);
   // verify-r4 F8: what Generate does to a device that is not dialed in is said BEFORE the button (naive L-generate-before)
   const consNever = await P.evalJs(`document.querySelector('#device-pair-dialog .device-pair-consequence')?.textContent || ''`);
   ok(verdictOf(/^生成新命令会替换 \d\d:\d\d 生成的那条：那条随即失效 — 请在设备上运行新的这条。$/.test(consNever)), 'F8: the never-connected sheet says, before 生成新命令, that the command made at <time> stops working', consNever);
@@ -593,7 +594,7 @@ try {
       return r;
     };
     const c8 = await sheetCons(P);
-    ok(gateOf(off) && c8.cons === '这台设备现在离线。生成新命令会替换它手上的那条：它回来时会被拒绝，直到你在它上面运行新命令。' && verdictOf(c8.before), 'F8: 这台设备现在离线。生成新命令会替换它手上的那条：它回来时会被拒绝… — above 生成新命令', c8);
+    ok(gateOf(off) && c8.cons === zhSays('This device is offline. Generating replaces the command it holds: when it comes back it is refused until you run the new command on it.') && verdictOf(c8.before), 'F8: 这台设备现在离线。生成新命令会替换它手上的那条：它回来时会被拒绝… — above 生成新命令', c8);
     // CONTROL (F8): the pre-fix sheet (no sentence for a device that is not dialed in)
     const MUT8 = mutantCopies('paircons', REPO);
     const sm8 = fs.readFileSync(path.join(REPO, 'src/lib/sidebar-mounts.js'), 'utf8');

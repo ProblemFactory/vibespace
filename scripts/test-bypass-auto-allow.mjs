@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -202,7 +203,7 @@ console.log('§6 wiring + words: the door sits on the claude stdout path before 
   for (const k of ['Auto-allowed (bypass): {tool} — {head}', 'Auto-allowed (bypass), but the CLI did not run it: {tool} — {why}', 'Where everything is allowed, answer Claude Code’s own safety prompts too', 'Auto-allowed under bypass', '{n} this run']) {
     ok(`zh + ja carry "${k.slice(0, 44)}"`, gateOf(zh.includes(JSON.stringify(k) + ':')) && verdictOf(ja.includes(JSON.stringify(k) + ':')));
   }
-  ok('zh says 自动放行（bypass）', verdictOf(zh.includes('"自动放行（bypass）：{tool} — {head}"')));
+  ok('zh says 自动放行（bypass）', verdictOf(zh.includes(`"${zhSays('Auto-allowed (bypass): {tool} — {head}', { tool: '{tool}', head: '{head}' })}"`)));
   const cr = read('src/lib/chat-renderers.js');
   ok('the client draws the line from `say` (the card\'s words, a refused one in its own sentence)', gateOf(/b\.say === 'bypass-auto-allow' \? bypassLineWords\(p\)/.test(cr)) && verdictOf(/p\.refused\s*\? t\('Auto-allowed \(bypass\), but the CLI did not run it/.test(cr)));
   ok('Session Properties shows the count; the session list carries it', gateOf(/t\('Auto-allowed under bypass'\)/.test(read('src/lib/session-props.js'))) && verdictOf(/autoAllowed: s\._autoAllowed \|\| 0/.test(read('server.js'))));

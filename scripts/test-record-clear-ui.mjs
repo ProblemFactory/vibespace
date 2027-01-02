@@ -44,6 +44,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every start of this suite is handed this folder of its own (0700, removed at its exit)
 const SCRUB_TMP = scrubTmpOf('stmp-record-clear-ui'); fs.chmodSync(SCRUB_TMP, 0o700); process.on('exit', () => { try { fs.rmSync(SCRUB_TMP, { recursive: true, force: true }); } catch { } });
@@ -364,7 +365,7 @@ try {
   await pickMenu(P2, '清除内容…');
   const dz = await P2.waitFor(`!!document.getElementById('record-clear-dialog')`, 3000) && await dialogState(P2);
   check('zh: the dialog — 清除这条内容？ · 清除内容 · the sentence quoted in zh', gateOf(dz) && dz.title === '清除这条内容？' && dz.confirm === '清除内容' && verdictOf(dz.hint.includes(ZH)), dz);
-  check('zh: …and the delivered-copies line in zh', gateOf(dz) && dz.copies === '已经收到这些内容的 agent 会在它自己的对话里保留它们——这里只改 VibeSpace 的记录。', dz && dz.copies);
+  check('zh: …and the delivered-copies line in zh', gateOf(dz) && dz.copies === zhSays('An agent that already received these words keeps them in its own conversation — only VibeSpace\'s records change.'), dz && dz.copies);
   await shot(P2, 'confirm-dialog-zh', '#record-clear-dialog .dialog');
   await P2.evalJs(`document.querySelector('#record-clear-dialog .btn-cancel')?.click(); true`);
   check('Cancel clears nothing', !(await storeEntry('P-00000b')).clearedAt);

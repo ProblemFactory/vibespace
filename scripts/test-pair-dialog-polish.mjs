@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import { bootWorld, CHROME, sleep, rectCensusJs, labelRowCensusJs, swapStyleJs, REPO, CHECK_ROW_REVERT } from './pairing-ui-harness.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
@@ -186,7 +187,7 @@ try {
   const held = () => P.evalJs(`[...document.querySelectorAll('#device-pair-dialog .device-pair-allow-flag')].map((l) => { const i = l.querySelector('input'); return { f: l.dataset.flag, on: i.checked, held: l.classList.contains('is-held'), shown: getComputedStyle(i).visibility !== 'hidden', hint: l.querySelector('.device-pair-allow-hint').textContent }; })`);
   const h0 = await held();
   const runRow = h0.find((x) => x.f === 'run'), filesRow = h0.find((x) => x.f === 'files');
-  ok(h0.map((x) => x.f).join(' ') === 'run files sessions upgrade socks lan input' && gateOf(runRow.held) && gateOf(filesRow.held) && !runRow.shown && !filesRow.shown && gateOf(runRow.on) && gateOf(filesRow.on) && runRow.hint === (isZh ? '勾选了“会话”就一直开着——对话需要它。' : 'On while sessions is ticked — a conversation needs it.'), 'sessions on ⇒ 命令 and 文件 are ON and said in words (no box shown), every other row has its box', h0);
+  ok(h0.map((x) => x.f).join(' ') === 'run files sessions upgrade socks lan input' && gateOf(runRow.held) && gateOf(filesRow.held) && !runRow.shown && !filesRow.shown && gateOf(runRow.on) && gateOf(filesRow.on) && runRow.hint === (isZh ? zhSays('On while sessions is ticked — a conversation needs it.') : 'On while sessions is ticked — a conversation needs it.'), 'sessions on ⇒ 命令 and 文件 are ON and said in words (no box shown), every other row has its box', h0);
   ok(verdictOf(h0.filter((x) => !x.held).every((x) => x.shown && x.hint.length > 6)), 'every other item says in plain words what it lets this VibeSpace do there', h0.map((x) => x.hint));
   await P.realClick(`#device-pair-dialog .device-pair-allow-flag[data-flag="sessions"]`); await sleep(200);
   const h1 = await held();

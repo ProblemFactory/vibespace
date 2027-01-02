@@ -58,6 +58,7 @@ import { mutantCopies, copiesCensus, sweepLegacy } from './mutant-copy.mjs';
 import { askedCopy, landAtOnce, unasked } from './lib/ledger-asked.mjs';   // B-574d (r16329): every guard below was asked once already (its slots are booked) — a start books none; the start itself = test-spend-ledger-slots §14
 import { pathToFileURL } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // the viewer's zone the For-you lines are read in (page-time prints in the page's zone = this process's when none is set —
 // lane ui-language): pinned, so a UTC runner reads the same clock as this box
 process.env.TZ = 'America/Los_Angeles';
@@ -5947,7 +5948,7 @@ console.log('\n§10r the For-you spend notice, rendered in en / zh / ja: every f
   const has = (o, re) => re.test(o.text + '\n' + o.lines.join('\n'));
   ok('§10r hour-cap, en: the PRODUCER (the continue after a usage limit), the CONVERSATION («build-bot»), the account, the cap, the next free slot in the viewer\'s zone', gateOf(has(out.en, /the continue after a usage limit/)) && gateOf(has(out.en, /«build-bot»/)) && gateOf(has(out.en, /acct-1 has used its 30 turns/)) && verdictOf(has(out.en, /The next frees at 1:21 AM\./)), out.en.text);
   ok('§10r …the COUNTS per window and ONE «Spent by» row per producer, most first (job-notification ×20, peer-message ×10) — and the Spending door', gateOf(has(out.en, /30 of 30 this hour, 30 of 200 in 24 hours; this instance 30 of 800/)) && out.en.lines.filter((l) => /^Spent by /.test(l)).join('|') === 'Spent by a Background Work notification: 20|Spent by a message from another session: 10' && gateOf(has(out.en, /Held: the continue after a usage limit \(auto-resume\)/)) && verdictOf(has(out.en, /Settings → Spending/)), out.en.lines.join(' | '));
-  ok('§10r …in zh: the producer, the conversation, the counts and each «Spent by» row, in Chinese', gateOf(has(out.zh, /用量限制后的自动继续/)) && gateOf(has(out.zh, /「build-bot」/)) && gateOf(has(out.zh, /本小时 30\/30/)) && gateOf(has(out.zh, /由一条后台任务通知花掉：20/)) && gateOf(has(out.zh, /由一条来自其他会话的消息花掉：10/)) && !has(out.zh, /MISSING/), out.zh.text + ' / ' + out.zh.lines.join(' / '));
+  ok('§10r …in zh: the producer, the conversation, the counts and each «Spent by» row, in Chinese', gateOf(has(out.zh, /用量限制后的自动继续/)) && gateOf(has(out.zh, /「build-bot」/)) && gateOf(has(out.zh, /本小时 30\/30/)) && gateOf(has(out.zh, /由一条后台任务通知花掉：20/)) && gateOf(has(out.zh, new RegExp(String.raw`由${zhLike('a message from another session').source}花掉：10`))) && !has(out.zh, /MISSING/), out.zh.text + ' / ' + out.zh.lines.join(' / '));
   ok('§10r …in ja: the same facts in Japanese', gateOf(has(out.ja, /使用制限後の自動続行/)) && gateOf(has(out.ja, /「build-bot」/)) && gateOf(has(out.ja, /この 1 時間 30\/30/)) && gateOf(has(out.ja, /バックグラウンド作業の通知による消費：20/)) && !has(out.ja, /MISSING/), out.ja.text);
   const later = render('en', hour, Date.parse('2026-10-28T08:21:33Z') + 330 * 60e3);
   ok('§10r a next-free instant already PAST is said «The next is free now.» at render (the 6-hour notice at +330 min) — never the stale clock', gateOf(/The next is free now\.$/.test(later.text)) && !/01:21/.test(later.text), later.text);

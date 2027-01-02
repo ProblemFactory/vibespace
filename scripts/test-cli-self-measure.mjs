@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 import { anchored } from './scratch.mjs';   // 主开发 r1393: the heavy census pin's RED (a planted text)
 import { mutantCopies } from './mutant-copy.mjs'; // B-f1a2's RED CONTROL: the release's lines of src/message-window.js
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -222,7 +223,7 @@ console.log('§3 the store: held while unknown, placed on THIS hub\'s PASS for e
   ok(!!ck3 && ck3.promise === false, 'LAW G1: a member held by something else (a dead login in the same roster) ⇒ no promise either', ck3);
   ok(APA.poolCheckingNotice({ unplaceable: [{ id: 'r9', name: 'R', why: { code: 'login-expired' } }] }, { poolName: 'P' }) === null, '…and no check running ⇒ no checking line at all');
   const Z = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-zh.js')).href)).default, J = (await import(pathToFileURL(path.join(REPO, 'src/lib/i18n-ja.js')).href)).default;
-  ok(verdictOf([ck, ck2, APA.poolCheckingNotice({ unplaceable: roster.slice(0, 1) }, { poolName: 'P' }), APA.poolCheckingNotice({ unplaceable: roster.slice(0, 1), quotaBlocked: [{}] }, { poolName: 'P' })].every((c) => c && !!Z[c.i18n.key] && !!J[c.i18n.key] && /正在本机确认新版 Claude Code \{v\}/.test(Z[c.i18n.key]) && /このマシンで確認しています/.test(J[c.i18n.key]) && /确认通过后/.test(Z[c.i18n.key]))), 'zh / ja carry all four pool-card lines (one / many × promise / addition), each saying «if it passes»');
+  ok(verdictOf([ck, ck2, APA.poolCheckingNotice({ unplaceable: roster.slice(0, 1) }, { poolName: 'P' }), APA.poolCheckingNotice({ unplaceable: roster.slice(0, 1), quotaBlocked: [{}] }, { poolName: 'P' })].every((c) => c && !!Z[c.i18n.key] && !!J[c.i18n.key] && Z[c.i18n.key].includes(zhSays('Pool "{pool}": checking the new Claude Code {v} on this machine — about {typ} min. If it passes, 1 account it holds rejoins the pool.').split('：')[1].split('——')[0]) && /このマシンで確認しています/.test(J[c.i18n.key]) && /确认通过后/.test(Z[c.i18n.key]))), 'zh / ja carry all four pool-card lines (one / many × promise / addition), each saying «if it passes»');
   ok(verdictOf(/for a few minutes: Claude Code 2\.1\.399 is being checked on this machine \(about 5 min, started 2 min ago\)/.test(C.cliHeldSpawnText({ pool: 'P', cli: '2.1.399', local: w.local }))), 'a new conversation asked during the check is told the check and its bound, never «wait for a measured CLI»');
   h.am.noteCliMeasured({ cli: '2.1.399', sha256: 'sha-OTHER', state: 'pass', startedAt: now });
   ok(!h.am.oatFileCaps().ok && !h.am.oatFileCaps().local, 'LAW 2: a PASS for OTHER bytes of the same version grants nothing (never another build)');

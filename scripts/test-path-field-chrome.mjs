@@ -57,6 +57,7 @@ import { mutantCopies } from './mutant-copy.mjs';   // r4927: ⑪'s red — the 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): the start's own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE START'S OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so the browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-path-field-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -203,7 +204,7 @@ window.sel = [];
 const host = document.getElementById('host'), name = document.getElementById('name');
 window.pf = pathField(document.getElementById('cwd'), {
   groupsOf: () => appGroups(window.sel), host: () => host.value || null, name: () => name.value, kind: 'folder', chips: true, id: 'harness-cwd',
-  createWhen: '创建会话时新建这个文件夹',
+  createWhen: ${JSON.stringify(zhSays('Create this folder when the session starts'))},
   onCommit: (i) => { window.__log.push({ ev: 'commit', path: i.path, display: i.display, how: i.how, create: i.create, exists: i.exists, base: i.via.base }); window.__tl.push({ t: Math.round(performance.now()), ev: 'commit', how: i.how, display: i.display }); },
 });
 host.onchange = () => window.pf.refresh();
@@ -453,7 +454,7 @@ console.log('\n── ⑧ «不存在 — 创建？» ──');
   await until(async () => /不存在 — 创建？/.test(await under()), 4000);
   await press('#other');
   const u = await until(async () => { const t = await under(); return /未生效/.test(t) ? t : null; }, 4000);
-  ok('a missing folder, left without the tick: not taken, 未生效 says tick 「创建会话时新建这个文件夹」', !!u && gateOf(/勾上「创建会话时新建这个文件夹」/.test(u)) && !(await log()).some((x) => x.ev === 'commit'), u);
+  ok('a missing folder, left without the tick: not taken, 未生效 says tick 「创建会话时新建这个文件夹」', !!u && gateOf(u.includes(`勾上「${zhSays('Create this folder when the session starts')}」`)) && !(await log()).some((x) => x.ev === 'commit'), u);
   await press('.pf-under input[data-act="tick"]');
   const c = await until(async () => (await log()).find((x) => x.ev === 'commit'), 4000);
   ok('ticked ⇒ committed with create (exists false)', gateOf(c) && c.create === true && c.exists === false && c.path === HOME + '/work/新项目', c);
@@ -550,15 +551,15 @@ console.log('\n── ⑧b the door refreshes a closed field (the name typed, th
     const after = { line: await under(), tick: await tickOn(), status: await ev('window.pf.verdict().status') };
     const remote0 = await ev(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/hosts/h-mac/dir-complete')).length`);
     await ev(`(() => { const h = document.getElementById('host'); h.value = 'h-mac'; h.dispatchEvent(new Event('change')); return true; })()`);
-    const machine = await until(async () => (await ev(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/hosts/h-mac/dir-complete')).length`)) > remote0 && !/正在问这台机器/.test(await under()), 8000);
+    const machine = await until(async () => (await ev(`performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/hosts/h-mac/dir-complete')).length`)) > remote0 && !zhLike('Asking the machine…').test(await under()), 8000);
     const onMac = await under();
     await ev(`(() => { const h = document.getElementById('host'); h.value = ''; h.dispatchEvent(new Event('change')); return true; })()`);
     return { said: !!said, taken: !!taken, stands: !!stands, after, machine: !!machine, onMac };
   };
   const now = await scene('t.html');
   ok('⑧b the scene\'s own start: the tick TAKEN — the box reads checked and the commit with create is in the log — before the name is typed (else the legs below prove nothing)', gateOf(now.said) && verdictOf(now.taken), now);
-  ok('⑧b a missing folder ticked, then the name typed (refresh() per keystroke, the field closed): the line still says «不存在 — 创建？» with its tick checked, never «正在问这台机器…» (the coordinator\'s MUST)', gateOf(now.said) && gateOf(now.stands) && now.after.status === 'missing' && !/正在问这台机器/.test(now.after.line), now);
-  ok('⑧b …the machine changed (refresh() with the field closed): the field ASKS that machine and its answer lands — the pending words never stay with no ask out', gateOf(now.machine) && !/正在问这台机器/.test(now.onMac), now);
+  ok('⑧b a missing folder ticked, then the name typed (refresh() per keystroke, the field closed): the line still says «不存在 — 创建？» with its tick checked, never «正在问这台机器…» (the coordinator\'s MUST)', gateOf(now.said) && gateOf(now.stands) && now.after.status === 'missing' && !zhLike('Asking the machine…').test(now.after.line), now);
+  ok('⑧b …the machine changed (refresh() with the field closed): the field ASKS that machine and its answer lands — the pending words never stay with no ask out', gateOf(now.machine) && !zhLike('Asking the machine…').test(now.onMac), now);
   // THE WIRING (主开发's MUST 1 on 9daebd507 — the page never sent the model «closed», so after one touch it held the list open for good
   // and every refresh asked at once): typed, then LEFT (the blur closes the list: the model hears «closed»), then the door's refresh
   // with the list closed asks NOTHING — the answer stands. Its control is the model suite's event census (the wiring without «closed»)
@@ -619,7 +620,7 @@ console.log('\n── ⑨b setDerived + the live 由名字 chips (lane new-sessi
   await ev(`window.sel = ['g-ir']; window.pf.refresh(); window.pf.setDerived(${JSON.stringify(IR)}, { note: '（来自任务组「投资者关系」）' }); true`);
   const askedOut = await until(() => ev(`!!document.querySelector('.path-field')?.dataset.pending`), 8000);   // the field's ask is out — held
   const during = await pfState(), tickDuring = await ev(`!!document.querySelector('.pf-under input[data-act="tick"]')`);
-  ok('⑨b HELD (the stall placed in the listing\'s reply): the line says «正在问这台机器…» — no «不存在», no raw absolute path, no create tick (LAW 1)', !!askedOut && gateOf(/正在问这台机器/.test(during.line)) && !/不存在/.test(during.line) && !during.line.includes(HOME) && !tickDuring, { askedOut, during, tickDuring });
+  ok('⑨b HELD (the stall placed in the listing\'s reply): the line says «正在问这台机器…» — no «不存在», no raw absolute path, no create tick (LAW 1)', !!askedOut && gateOf(zhLike('Asking the machine…').test(during.line)) && !/不存在/.test(during.line) && !during.line.includes(HOME) && !tickDuring, { askedOut, during, tickDuring });
   held.open();
   const landed = await until(async () => (await dirReplies()) > before && !(await ev(`!!document.querySelector('.path-field')?.dataset.pending`)), 30000);
   const u1 = await under();
@@ -646,7 +647,7 @@ console.log('\n── ⑨b setDerived + the live 由名字 chips (lane new-sessi
   await type('试');
   const k2 = await until(async () => { const c = await nameChips(); return c.length === 2 && c[0].path === IR + '/测试' && c.every((x) => x.isNew) ? c : null; }, 4000);
   ok('the next keystroke ⇒ they follow (<IR>/测试) and, once the machine said so, read 新建', !!k2 && verdictOf(/^新建/.test(k2[0].text)), k2 || (await nameChips()));
-  ok('…the field\'s own line never moved while the name was typed (no «asking the machine»)', !(await under()).includes('正在问这台机器'), await under());   // (B-ckpt61: the zh words — «询问» never matched them)
+  ok('…the field\'s own line never moved while the name was typed (no «asking the machine»)', !(await under()).includes(zhSays('Asking the machine…')), await under());   // (B-ckpt61: the zh words — «询问» never matched them)
   await ev(`(() => { const n = document.getElementById('name'); n.value = '草稿'; n.dispatchEvent(new Event('input')); return true; })()`);
   const k3 = await until(async () => { const c = await nameChips(); return c.length === 2 && c[0].path === IR + '/草稿' && c[1].isNew && !c[0].isNew ? c : null; }, 4000);
   ok('a folder that is there (<IR>/草稿) is no 新建; ~/草稿 is', !!k3, k3 || (await nameChips()));
@@ -691,15 +692,15 @@ console.log('\n── ⑨d a PARTIAL reply is asked again, BOUNDED (B-ckpt61, th
   partialFor.path = T; partialFor.left = 1000;
   await ev(`window.pf.set(${JSON.stringify(T)}, { commit: false }); true`);
   const seen = [];
-  const said = await until(async () => { const u = await under(); seen.push(u); return /这台机器没有回答/.test(u) ? u : null; }, 10000);
+  const said = await until(async () => { const u = await under(); seen.push(u); return zhLike('the machine did not answer').test(u) ? u : null; }, 10000);
   await sleep(1500);   // a fourth ask would be out 450 ms after the third reply
   const n1 = await asksFor();
   ok('⑨d every reply partial: the field asks THREE times, then its line says «这台机器没有回答» and asks no fourth time — never «不存在» on the way', !!said && n1 === 3 && !seen.some((l) => /不存在/.test(l)), { n1, said, seen: [...new Set(seen)].slice(0, 4) });
   const c0 = await ev('window.pf.commit().then((i) => (i ? i.path : null))');
-  const ended = await until(async () => { const u = await under(); return /未生效/.test(u) && /这台机器没有回答/.test(u) ? u : null; }, 10000);
+  const ended = await until(async () => { const u = await under(); return /未生效/.test(u) && zhLike('the machine did not answer').test(u) ? u : null; }, 10000);
   await sleep(1500);
   const n2 = await asksFor();
-  ok('⑨d …a commit asks again (a new run of three) and, the replies still partial, ENDS with those words — never «正在问这台机器…» for good', c0 === null && !!ended && n2 === 6 && !/正在问这台机器/.test(ended), { c0, ended, n2 });
+  ok('⑨d …a commit asks again (a new run of three) and, the replies still partial, ENDS with those words — never «正在问这台机器…» for good', c0 === null && !!ended && n2 === 6 && !zhLike('Asking the machine…').test(ended), { c0, ended, n2 });
   await ev('window.__log.length = 0; true');
   partialFor.left = 1;   // one partial reply, then a complete one
   const c1 = await ev('window.pf.commit().then((i) => (i ? i.path : null))');
@@ -713,8 +714,8 @@ console.log('\n── ⑨d a PARTIAL reply is asked again, BOUNDED (B-ckpt61, th
   await ev('window.__log.length = 0; true');
   partialFor.left = 1; partialFor.failLeft = 1;
   const c2 = await ev(`window.pf.set(${JSON.stringify(T)}, { commit: true }).then((i) => (i ? i.path : null))`);
-  const dropped = await until(async () => { const u = await under(); return /未生效/.test(u) && /这台机器没有回答/.test(u) ? u : null; }, 6000);
-  ok('⑨d a partial reply then a plain FAILURE: the owed commit is dropped — «未生效：这台机器没有回答…», never «正在问这台机器…» for good, nothing committed', c2 === null && !!dropped && !/正在问这台机器/.test(dropped) && !(await log()).some((x) => x.ev === 'commit'), { c2, dropped, log: await log() });
+  const dropped = await until(async () => { const u = await under(); return /未生效/.test(u) && zhLike('the machine did not answer').test(u) ? u : null; }, 6000);
+  ok('⑨d a partial reply then a plain FAILURE: the owed commit is dropped — «未生效：这台机器没有回答…», never «正在问这台机器…» for good, nothing committed', c2 === null && !!dropped && !zhLike('Asking the machine…').test(dropped) && !(await log()).some((x) => x.ev === 'commit'), { c2, dropped, log: await log() });
   await ev('window.pf.open(); true');   // a person reopens it: asked again, the complete answer lands
   const later = await until(async () => { const u = await under(); return /= ~\/work\/payments/.test(u) ? u : null; }, 6000);
   await sleep(600);
@@ -737,7 +738,7 @@ console.log('\n── ⑨d a PARTIAL reply is asked again, BOUNDED (B-ckpt61, th
     await ev('window.__log.length = 0; true');
     partialFor.path = T; partialFor.left = 1;   // ONE partial reply (the commit judges pending: owed) …
     await ev(`window.pf.set(${JSON.stringify(T)}, { commit: true }); true`);
-    const owed = await until(async () => { const u = await under(); return /未生效/.test(u) && /正在问这台机器/.test(u) ? u : null; }, 6000);
+    const owed = await until(async () => { const u = await under(); return /未生效/.test(u) && zhLike('Asking the machine…').test(u) ? u : null; }, 6000);
     const held = holdPath('/api/dir-complete');   // … then THIS machine's listing held (a placed stall): its run neither answers nor stops
     await ev(move);
     await sleep(3000);
@@ -749,9 +750,9 @@ console.log('\n── ⑨d a PARTIAL reply is asked again, BOUNDED (B-ckpt61, th
   const REWRITE = `document.getElementById('cwd').value = ${JSON.stringify(HOME + '/work')}; true`;   // the door's own write: no input event
   const MOVE = `(() => { const h = document.getElementById('host'); h.value = 'h-mac'; h.dispatchEvent(new Event('change')); return true; })()`;
   const rw = await owedScene('t.html', REWRITE);
-  ok('⑨d the door rewrote the box mid-run (no input event): the re-ask declines and ENDS what was owed — no «正在问这台机器…» left standing, nothing committed', gateOf(rw.owed) && !/正在问这台机器/.test(rw.line) && rw.commits.length === 0, rw);
+  ok('⑨d the door rewrote the box mid-run (no input event): the re-ask declines and ENDS what was owed — no «正在问这台机器…» left standing, nothing committed', gateOf(rw.owed) && !zhLike('Asking the machine…').test(rw.line) && rw.commits.length === 0, rw);
   const mv = await owedScene('t.html', MOVE);
-  ok('⑨d the machine changed while a commit was owed: the old run ENDS — the commit is never judged on my-mac (nothing committed, no «未生效» there), no «正在问这台机器…» left once my-mac answered', gateOf(mv.owed) && mv.commits.length === 0 && !/未生效/.test(mv.line) && !/正在问这台机器/.test(mv.line), mv);
+  ok('⑨d the machine changed while a commit was owed: the old run ENDS — the commit is never judged on my-mac (nothing committed, no «未生效» there), no «正在问这台机器…» left once my-mac answered', gateOf(mv.owed) && mv.commits.length === 0 && !/未生效/.test(mv.line) && !zhLike('Asking the machine…').test(mv.line), mv);
   partialFor.left = 0; partialFor.failLeft = 0;
   await load();
 }
@@ -773,7 +774,7 @@ console.log('\n── ⑨e A1: a field BUILT over a saved text before it is show
     return { line, status, asked, touched, after: await asksQ() };
   };
   const now = await scene('t.html');
-  ok('⑨e a field built over a saved text before it is shown asks NOTHING, and shown its line is QUIET — no «正在问这台机器…» with nothing asked, no «不存在», no tick; its status still pending (a form refuses)', now.asked === 0 && !/正在问这台机器|不存在/.test(now.line) && now.status === 'pending', now);
+  ok('⑨e a field built over a saved text before it is shown asks NOTHING, and shown its line is QUIET — no «正在问这台机器…» with nothing asked, no «不存在», no tick; its status still pending (a form refuses)', now.asked === 0 && !zhLike('Asking the machine…').test(now.line) && !/不存在/.test(now.line) && now.status === 'pending', now);
   ok('⑨e …a person touches it: it asks, and the line names the folder with its facts', !!now.touched && now.after >= 1, now);
   await load();
 }
@@ -821,7 +822,7 @@ console.log('\n── ⑩ a remote machine (my-mac): the same recommendations, c
   console.log(`  · ⑩ the rows ${homed ? 'once a listing WITH its home had landed' : '— no listing with its home ever landed'}: ${JSON.stringify((await rows()).map((x) => [x.path, x.chips.join(' | '), x.absent]))}`);
   const g1 = (r || []).filter((x) => /任务组 · /.test(x.chips.join(' ')) || x.absent);
   ok('① on my-mac: the IR folder (my-mac 上有), 算力 declared (为 my-mac 声明), compute-deal greyed «在 my-mac 上不存在 · 新建？»', !!r && gateOf(r.find((x) => x.path === '~/work/investor-relations')?.chips.some((c) => c.includes('my-mac 上') || c.includes('在 my-mac'))) && gateOf(r.find((x) => x.path === '~/Documents/算力合同')?.chips.some((c) => c.includes('为 my-mac 声明'))) && verdictOf(r.find((x) => x.path === '~/work/compute-deal')?.chips.some((c) => c.includes('在 my-mac 上不存在 · 新建？'))), r ? g1 : { rows: await rows(), verdict: await ev('window.pf.verdict()') });   // (when it never came: what the list showed, and the field's own verdict)
-  ok('③ that machine\'s recents with counts (3 个会话)', verdictOf((r || []).some((x) => x.path === '~/Projects/website' && x.chips.some((c) => /^3 个会话/.test(c)))), r || { rows: await rows(), verdict: await ev('window.pf.verdict()') });
+  ok('③ that machine\'s recents with counts (3 个会话)', verdictOf((r || []).some((x) => x.path === '~/Projects/website' && x.chips.some((c) => new RegExp(String.raw`^${zhLike('{n} sessions', { as: { n: '3' } }).source}`).test(c)))), r || { rows: await rows(), verdict: await ev('window.pf.verdict()') });
   // (B-d833, r169: the PLACE of the rows' state — a SECOND open of the same list, printed: if that open's reply settles the rows, the first
   // reply was received but never merged into the world the rows read; if not, the rows stay so after any reply)
   await key('Escape'); await ev(`window.pf.refresh(); true`); await ev(`document.getElementById('cwd').focus(); true`); await key('ArrowDown');

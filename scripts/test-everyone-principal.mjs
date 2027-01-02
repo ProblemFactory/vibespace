@@ -30,6 +30,7 @@ import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { gitEnvFrom } from './git-env.mjs';
 import { engineSource } from './channels-engine-src.mjs';   // lane dc-channels-seams: the engine + its three family files as one text
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const t0 = Date.now();
@@ -728,7 +729,7 @@ console.log('⑥ i18n: the new words in both dictionaries');
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
   const miss = KEYS.filter((k) => !zh.includes(JSON.stringify(k) + ':') || !ja.includes(JSON.stringify(k) + ':'));
   ok(!miss.length, `${KEYS.length} new keys in zh AND ja`, miss);
-  ok(gateOf(zh.includes('"All agents": "所有 agent"')) && verdictOf(ja.includes('"All agents": "すべてのエージェント"')), 'the owner\'s words: All agents / 所有 agent / すべてのエージェント');
+  ok(gateOf(zh.includes(`"All agents": "${zhSays('All agents')}"`)) && verdictOf(ja.includes('"All agents": "すべてのエージェント"')), 'the owner\'s words: All agents / 所有 agent / すべてのエージェント');
 }
 
 for (const x of copiesCensus(M.files, M.dir, REPO, { minCopies: 4 })) ok(verdictOf(x.pass), 'tree: ' + x.name, x.detail);

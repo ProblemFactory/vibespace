@@ -55,6 +55,7 @@ import { createHeld, holdBrowserRecords, holdSessionMetas, holdVncRecord, holdDe
 import { launchChrome as doorLaunchChrome, waitPortFile } from './cdp-page-target.mjs'; import { DRIVER } from './scratch.mjs';   // the ONE sentence a driver-less skip begins with (主开发 r2095)
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-env.mjs';   // 主开发 r13186: the stand-in's environment, written whole and taken by its conversation's own names
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 (主开发 r9624): a temp folder of the run's OWN for every start through the one scrub — under the start's own root,
 // private, removed with the suite (never the machine's shared temp folder)
 const ownTmp = (r) => { const d = path.join(String(r), 'run-tmp'); fs.mkdirSync(d, { recursive: true, mode: 0o700 }); return d; };
@@ -674,7 +675,7 @@ for (const lang of ['en', 'zh', 'ja']) {
   ok(m.addrW >= 120, `${lang}: the address field keeps room to type (${Math.round(m.addrW)} px)`);
   ok(m.kbd === true, `${lang}: the Keyboard button is shown while he drives on a touch device`);
   const sl = await P.h('const n = L.el().querySelector(".browser-live-share-line"); if (!n) return null; const r = n.getBoundingClientRect(); return { text: L.state().shareLine, shown: getComputedStyle(n).display !== "none", sw: n.scrollWidth, cw: n.clientWidth, h: r.height };');
-  const wantShare = { en: SHARE_EN, zh: '这个配置的 agent 也能看到并操作这个标签页', ja: 'このプロファイルのエージェントもこのタブを見て操作できます' }[lang];
+  const wantShare = { en: SHARE_EN, zh: zhSays('Agents on this profile can also see and drive this tab'), ja: 'このプロファイルのエージェントもこのタブを見て操作できます' }[lang];
   ok(gateOf(sl) && gateOf(sl.shown) && sl.text === wantShare && sl.sw <= sl.cw + 1, `${lang}: option A's line in ${lang}, inside the 360 px window ("${sl && sl.text}")`, JSON.stringify(sl));
   if (lang === 'ja') ok(!/[“”]/.test(m.words + m.end), 'ja: no “ ” in the bar or the end line', m.words + ' || ' + m.end);
   if (lang !== 'en') ok(!/Close|Quit the whole browser|You are browsing/.test(m.words), `${lang}: the bar speaks ${lang} (no English left)`, m.words);

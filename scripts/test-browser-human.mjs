@@ -43,6 +43,7 @@ import { heldEnds, loggedBirths } from './lib/held-ends.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const DEAD_CDP = await deadPort(); // the fake's cdp-url: a port the kernel just released, never a fixed one (§81)
 const require = createRequire(import.meta.url);
 const REPO = new URL('..', import.meta.url).pathname;
@@ -316,8 +317,8 @@ function pureLegs(H, tag = '') {
     H.humanShareLine({ id: P1, host: 'dev-1' }), // a paired machine's (not browsable in v1) ⇒ none
   ];
   ok(J(rows(HM)) === J([EN, EN, null, null, null, null]), 'verify r2 (option A): the shared-tabs line — shown on a profile whose tabs its agents share, never on "separate tabs", never before the digest, never on a temporary or remote record', rows(HM));
-  const zhT = (s) => ({ [EN]: '这个配置的 agent 也能看到并操作这个标签页' })[s] || s;
-  ok(HM.humanShareLine({ id: P1, mediated: false }, zhT) === '这个配置的 agent 也能看到并操作这个标签页', 'the line goes through the device\'s t() (the owner\'s zh words)');
+  const zhT = (s) => ({ [EN]: zhSays('Agents on this profile can also see and drive this tab') })[s] || s;
+  ok(HM.humanShareLine({ id: P1, mediated: false }, zhT) === zhSays('Agents on this profile can also see and drive this tab'), 'the line goes through the device\'s t() (the owner\'s zh words)');
   const ssrc = fs.readFileSync(path.join(REPO, 'src/browser-human.js'), 'utf8');
   const sneedle = "  if (profile.mediated === true || profile.ephemeral === true || profile.host) return null;\n";
   const Hs = M.load('src/browser-human.js', editAnchor(ssrc, sneedle, "  if (profile.ephemeral === true || profile.host) return null;\n", "src/browser-human.js"), 'share-line-ignores-mediated');

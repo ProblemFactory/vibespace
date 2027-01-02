@@ -85,6 +85,7 @@ import { freePorts, scratch, scratchDir, scratchHome, ONBOARDED_SOURCE, vncEnv, 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { endId, PI as PROC_ID } from './lib/ends-by-identity.mjs';   // ⑪: a wrapper killed outright, by its own birth record (the kill law in a suite)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
+import { zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const WebSocket = require('ws');
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -476,7 +477,7 @@ await load('zh');
 ok(verdictOf((await open()).ok), 'the window reopened in zh');
 await until(async () => S(labels(await order())) === live1, 8000);
 const zhRow = (await order()).find((r) => r.chip === 'kept') || {};
-ok(zhRow.chipText === '停止时未读 · 随你的下一条消息送达' && verdictOf(/^停止先于 agent 读到它。/.test(zhRow.chipTitle || '')), '④ zh: «停止时未读 · 随你的下一条消息送达», the title says when it arrives', zhRow);
+ok(zhRow.chipText === '停止时未读 · 随你的下一条消息送达' && verdictOf((zhRow.chipTitle || '').startsWith(zhClause('Stop came before the agent read it. It stays in the conversation, and the next request the agent sends carries it — so there is no need to send it again'))), '④ zh: «停止时未读 · 随你的下一条消息送达», the title says when it arrives', zhRow);
 await shot('after-zh-kept');
 await load('en');
 ok(verdictOf((await open()).ok), 'back in en');

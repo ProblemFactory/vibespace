@@ -24,6 +24,7 @@ import { startChrome } from './cdp-page-target.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';
 import { checker } from './lib/check.mjs';
 import { lines, talk } from './lib/followed-world.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const TMP = scratchDir('stmp-terminal-cards-chrome'); fs.chmodSync(TMP, 0o700);   // the browser's own temp folder (B-1279)
 const require = createRequire(import.meta.url), J = (x) => JSON.stringify(x), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -193,7 +194,7 @@ try {
   await shot('cards-390-zh');
 
   console.log('⑦ the program ends');
-  tell('end'); const over = await waitFor(`${C}.words.textContent === '这个会话已经结束。卡片显示到这个对话的末尾。'`, 30000), last = await seen();
+  tell('end'); const over = await waitFor(`${C}.words.textContent === ${JSON.stringify(zhSays('This session has ended. The cards show this conversation to its end.'))}`, 30000), last = await seen();
   ok(over && /The lighthouse has its own file/.test(last.text), 'the cards stay, and the window says that they are all', { line: last.line, cards: last.cards });
   await shot('ended-390-zh');
   if (SHOTS) ok(shots.length === 8 && shots.every((f) => fs.statSync(f).size > 1000), `the pictures are written: ${SHOTS}`, shots);

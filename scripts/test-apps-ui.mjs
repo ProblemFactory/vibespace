@@ -34,6 +34,7 @@ import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { hubEnds } from './lib/hub-ends.mjs';   // B-a2fc (主开发 r16016): no end by a folder's name — a stopped hub's agent held before the stop, what still runs READ at the end
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-apps-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -259,7 +260,7 @@ try {
   check('a third proposal is its own card', !!item3 && !!item3.card, pr3);
   await evalJs(`document.getElementById('taskbar-user-todos')?.click(); true`);
   const row3 = `#user-todos-popup .ut-item[data-id=${JSON.stringify(item3 && item3.id)}]`;
-  check('the For-you sheet shows the card in Chinese: 安装 …？ / 「Image work」想装它：… / 来自这台机器的软件源 / [安装] [暂不]', verdictOf(await waitFor(`(() => { const r = document.querySelector(${JSON.stringify(row3)}); if (!r) return false; const btns = [...r.querySelectorAll('.ut-app-answer button')].map((b) => b.textContent); return /^安装 .+？$/.test(r.querySelector('.ut-text').textContent) && /「Image work」想装它：你让我装/.test(r.textContent) && /来自这台机器的软件源/.test(r.textContent) && btns.join('|') === '安装|暂不' && !!r.querySelector('.ut-more') && !r.querySelector('.ut-done') && !r.querySelector('.ut-dismiss'); })()`, 10000)), await evalJs(`document.querySelector(${JSON.stringify(row3)})?.textContent?.slice(0, 300) || null`));
+  check('the For-you sheet shows the card in Chinese: 安装 …？ / 「Image work」想装它：… / 来自这台机器的软件源 / [安装] [暂不]', verdictOf(await waitFor(`(() => { const r = document.querySelector(${JSON.stringify(row3)}); if (!r) return false; const btns = [...r.querySelectorAll('.ut-app-answer button')].map((b) => b.textContent); return /^安装 .+？$/.test(r.querySelector('.ut-text').textContent) && /「Image work」想装它：你让我装/.test(r.textContent) && ${zhLike('From this machine’s package sources')}.test(r.textContent) && btns.join('|') === '安装|暂不' && !!r.querySelector('.ut-more') && !r.querySelector('.ut-done') && !r.querySelector('.ut-dismiss'); })()`, 10000)), await evalJs(`document.querySelector(${JSON.stringify(row3)})?.textContent?.slice(0, 300) || null`));
   const fit3 = await evalJs(`(() => { const r = document.querySelector(${JSON.stringify(row3)}); const W = document.documentElement.clientWidth; const b = [...r.querySelectorAll('.ut-app-answer button')].map((x) => x.getBoundingClientRect()); return { wide: [...r.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > W + 1).length, minH: Math.min(...b.map((q) => q.height)) }; })()`);
   check('the card fits the 390 px sheet and its two buttons are phone-sized (≥ 36 px)', gateOf(fit3) && fit3.wide === 0 && fit3.minH >= 36, fit3);
   await shot('apps-zh-390-card');

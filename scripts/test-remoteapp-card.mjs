@@ -118,6 +118,7 @@ ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s thr
 const mutCard = OVER.reduce((src, [from, to]) => src.replace(from, () => to), cardSrc).replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
 const entry = `import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openRemoteappSettings } from ${JSON.stringify(path.join(REPO, 'src/lib/remoteapp-card.js'))};
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const wm = { windows: new Map(), revealWindow() {}, createWindow() { const el = document.createElement('div'); return { id: 'w', element: el, content: el }; }, setTitle() {}, closeWindow() {} };
 const app = { wm, openDesktopApp() {} };
 window.__openDialog = (m) => { document.getElementById('machine-desktop-dialog')?.remove(); showMachineDesktopDialog(app, m, { recheck: async () => m }); };
@@ -177,7 +178,7 @@ const ROW = { hostId: HOST, name: 'Lab PC', label: 'Lab PC', code: 'desktop_read
 const CARD = "document.querySelector('#remoteapp-settings')";
 const toastHas = (re) => `[...document.querySelectorAll('.toast, [class*="toast"]')].some((t) => ${re}.test(t.textContent))`;
 const z = (k, v = {}) => String(ZH[k]).replace(/\{(\w+)\}/g, (m, n) => (n in v ? v[n] : m));
-const SENTENCE_TAKEOVER = 'RDP 登录后那台机器的屏幕会显示锁屏；正在它面前用的人会被挤出。适合无人值守的机器';
+const SENTENCE_TAKEOVER = zhSays('After the Remote Desktop sign-in, that machine’s own screen shows its lock screen; anyone using it in person is pushed out. Best for a machine nobody sits at.');
 const takeoverCensus = `(() => { const c = ${CARD}; return !!c && c.textContent.includes(${JSON.stringify(SENTENCE_TAKEOVER)}); })()`;
 
 console.log('§1 the door — a Windows machine\'s dialog opens the card');
@@ -196,7 +197,7 @@ console.log('§2 the facts table — sentences, doors, the takeover line, one fo
 {
   const rows = await p.ev(`[...document.querySelectorAll('#remoteapp-settings .ra-fact')].map((r) => ({ key: r.dataset.fact, met: r.dataset.met, state: r.querySelector('.ra-fact-state').textContent, copy: !!r.querySelector('.ra-copy') }))`);
   ok(JSON.stringify(rows.map((r) => [r.key, r.met])) === '[["edition","0"],["rdp","0"],["allowlist","0"],["gpu","0"]]', 'a Home machine with Remote Desktop off: edition / Remote Desktop / allow list / GPU — each unmet', rows);
-  ok(rows[0].state === '这台是 Windows Home，没有远程桌面服务；RemoteApp 做不了，「作为独立窗口运行…」（裁剪画面）可用', 'the Home sentence (the design\'s words, the cropped mode named by its button)', rows[0].state);
+  ok(rows[0].state === zhSays('This machine runs Windows Home, which has no Remote Desktop service; RemoteApp cannot work here, “Run as its own window…” (a cropped picture) can'), 'the Home sentence (the design\'s words, the cropped mode named by its button)', rows[0].state);
   ok(rows[1].state === '打开 设置 → 系统 → 远程桌面；无需开放防火墙到局域网', 'Remote Desktop off: the design\'s sentence verbatim', rows[1].state);
   ok(rows[2].state === z('Windows opens only listed programs as RemoteApps; copy the admin command and run it once in an administrator PowerShell on {machine}', { machine: 'Lab PC' }) && gateOf(rows[2].copy) && gateOf(rows[3].copy) && !rows[0].copy && !rows[1].copy, 'the allow list and the GPU policy: a sentence + «复制管理员命令» (their door); the edition and Remote Desktop rows: a sentence only', rows.map((r) => r.copy));
   ok(rows[3].state === 'Blender 这类走软件渲染；要 GPU 请用管理员命令开这条策略', 'the GPU policy\'s sentence (the design\'s words + the admin command)', rows[3].state);

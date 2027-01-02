@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SPECS = path.join(ROOT, 'scripts/api-specs');
@@ -63,16 +64,16 @@ export const RESOURCES = {
   conversation: ['频道', 'チャンネル'], 'slack:chat': ['消息', 'メッセージ'], 'scheduled message': ['定时消息', '予約メッセージ'], 'file remote': ['远程文件', 'リモートファイル'],
   pin: ['置顶', 'ピン留め'], reaction: ['表情回应', 'リアクション'], reminder: ['提醒', 'リマインダー'], star: ['收藏', 'スター'], team: ['工作区', 'ワークスペース'],
   profile: ['资料', 'プロフィール'], usergroup: ['用户组', 'ユーザーグループ'], view: ['视图', 'ビュー'], dialog: ['对话框', 'ダイアログ'], dnd: ['勿扰', 'おやすみモード'],
-  emoji: ['表情', '絵文字'], bot: ['机器人', 'ボット'], call: ['通话', '通話'], participant: ['参与人', '参加者'], auth: ['授权', '認証'], app: ['应用', 'アプリ'],
+  emoji: ['表情', '絵文字'], bot: [zhSays('the bot'), 'ボット'], call: ['通话', '通話'], participant: ['参与人', '参加者'], auth: ['授权', '認証'], app: ['应用', 'アプリ'],
   workflow: ['工作流', 'ワークフロー'], topic: ['话题', 'トピック'], purpose: ['用途', '目的'], permalink: ['永久链接', 'パーマリンク'], presence: ['在线状态', '在席状況'],
   photo: ['头像', '写真'], history: ['历史', '履歴'], info: ['信息', '情報'], member: ['成员', 'メンバー'], reply: ['回复', '返信'], comment: ['评论', 'コメント'],
   admin: ['管理', '管理'], channel: ['频道', 'チャンネル'], name: ['名称', '名前'], owner: ['所有者', 'オーナー'], icon: ['图标', 'アイコン'],
   description: ['描述', '説明'], token: ['令牌', 'トークン'], migration: ['迁移', '移行'], snooze: ['暂停通知', '通知の一時停止'], expiration: ['有效期', '有効期限'],
   pref: ['偏好', '設定'], request: ['申请', 'リクエスト'], approved: ['已批准', '承認済み'], denied: ['已拒绝', '拒否済み'], restricted: ['受限', '制限済み'],
-  session: ['会话', 'セッション'], invite: ['邀请', '招待'], log: ['日志', 'ログ'], access: ['访问', 'アクセス'], default: ['默认', 'デフォルト'], scope: ['权限范围', 'スコープ'],
+  session: [zhSays('Sessions'), 'セッション'], invite: ['邀请', '招待'], log: ['日志', 'ログ'], access: ['访问', 'アクセス'], default: ['默认', 'デフォルト'], scope: ['权限范围', 'スコープ'],
   permission: ['权限', '権限'], resource: ['资源', 'リソース'], ephemeral: ['临时消息', '一時メッセージ'], 'rtm': ['实时连接', 'リアルタイム接続'], search: ['搜索', '検索'], 'scheduled message list': ['定时消息', '予約メッセージ'],
   // Gmail (discovery resources)
-  'gmail:message': ['邮件', 'メール'], 'gmail:user': ['邮箱', 'メールボックス'], label: ['标签', 'ラベル'], draft: ['草稿', '下書き'], thread: ['邮件会话', 'スレッド'],
+  'gmail:message': ['邮件', 'メール'], 'gmail:user': ['邮箱', 'メールボックス'], label: ['标签', 'ラベル'], draft: ['草稿', '下書き'], thread: [zhSays('mail thread'), 'スレッド'],
   attachment: ['附件', '添付ファイル'], filter: ['过滤器', 'フィルタ'], 'forwarding address': ['转发地址', '転送先アドレス'], identity: ['身份', 'ID'],
   delegate: ['委托人', '委任先'], 'send as': ['发件人别名', '送信元アドレス'], 'smime info': ['S/MIME 信息', 'S/MIME 情報'], keypair: ['密钥对', '鍵ペア'],
   vacation: ['自动回复', '不在通知'], imap: ['IMAP 设置', 'IMAP 設定'], pop: ['POP 设置', 'POP 設定'], language: ['语言', '言語'], 'auto forwarding': ['自动转发', '自動転送'],

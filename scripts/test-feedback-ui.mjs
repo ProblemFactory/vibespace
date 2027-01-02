@@ -33,6 +33,7 @@ import { envWriteLine, ownEnvLook, lookWords, OWN_NAMES } from './lib/stand-in-e
 import { driverEnv, SOCKET_BASE_ENV } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts, and the name of the run's own socket folder
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the starts' own temp folder
 import { scratchDir } from './scratch.mjs';   // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): the hub's own home — scripts/hub-home-census.mjs reads a scratch source by scratchDir's own name
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice C (主开发 r11409 / r11426, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-feedback-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -245,11 +246,11 @@ try {
   const Z = await page('Z', { lang: 'zh' });
   ok(verdictOf(await openSystem(Z)), '(setup) ⚙ → 系统 ▸');
   const zsys = await Z.js(SYS_ROWS);
-  ok(verdictOf(zsys.some((t) => /^Agent 反馈…2$/.test(t))), `系统 holds 「Agent 反馈…」 with its count (${zsys.join(' / ')})`);
+  ok(verdictOf(zsys.some((t) => t === `${zhSays('Agent feedback…')}2`)), `系统 holds 「Agent 反馈…」 with its count (${zsys.join(' / ')})`);
   await Z.shot('zh-gear-system-agent-feedback.png');
   await Z.click(`${POP} [data-id="agent-feedback"]`);
   await until(() => Z.js(`document.querySelectorAll('#feedback-sheet .fb-row').length === 2`), 5000);
-  ok(verdictOf(await Z.js(`document.querySelector('#feedback-sheet .dialog-header h3').textContent === 'Agent 反馈' && /未处理（2）/.test(document.querySelector('#feedback-sheet .fb-tab').textContent) && document.querySelector('#feedback-sheet .fb-act').textContent === '已处理'`)), 'the sheet in zh: 「Agent 反馈」, 未处理（2）, 已处理');
+  ok(verdictOf(await Z.js(`document.querySelector('#feedback-sheet .dialog-header h3').textContent === ${JSON.stringify(zhSays('Agent feedback'))} && /未处理（2）/.test(document.querySelector('#feedback-sheet .fb-tab').textContent) && document.querySelector('#feedback-sheet .fb-act').textContent === '已处理'`)), 'the sheet in zh: 「Agent 反馈」, 未处理（2）, 已处理');
   await Z.shot('zh-sheet.png');
   await Z.click('#feedback-sheet .fb-tab[data-filter="handled"]');
   const zMeta = await until(() => Z.js(`document.querySelector('#feedback-sheet .fb-row[data-id="fb-0000000002"] .fb-meta')?.textContent || null`), 3000);

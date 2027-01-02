@@ -38,6 +38,7 @@ import { loadPage } from './cdp-page-load.mjs';
 import { checker } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice (主开发 r10965 / r10986, lane bl-jobs): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every start of this suite is handed this folder of its own (0700, removed at its exit)
 const SCRUB_TMP = scrubTmpOf('stmp-mount-park-chrome'); fs.chmodSync(SCRUB_TMP, 0o700); process.on('exit', () => { try { fs.rmSync(SCRUB_TMP, { recursive: true, force: true }); } catch { } });
@@ -262,7 +263,7 @@ try {
   console.log('⑥c r9711: a hung root check\'s rows — unanswered, its next-check form, the teardown\'s words — with the controls they name');
   const label = (f, k) => { const mm = new RegExp(`^\\s*"${k}":\\s*"([^"]*)"`, 'm').exec(fs.readFileSync(path.join(repo, f), 'utf8')); return mm ? mm[1] : null; };
   const CTL = { en: ['Disconnect', 'Connect'], zh: [label('src/lib/i18n-zh.js', 'Disconnect'), label('src/lib/i18n-zh.js', 'Connect')], ja: [label('src/lib/i18n-ja.js', 'Disconnect'), label('src/lib/i18n-ja.js', 'Connect')] };
-  const CAUTION = { en: 'stays on this machine', zh: '留在本机', ja: 'このマシンに残り' };
+  const CAUTION = { en: 'stays on this machine', zh: zhSays('A reconnect usually hangs it again, so VibeSpace does not reconnect it by itself. Anything written into its folder meanwhile stays on this machine and is moved aside at the next connect. Press Reconnect when it should be tried again.').match(/留在[^，]+/)[0], ja: 'このマシンに残り' };
   for (const lang of ['en', 'zh', 'ja']) {
     for (const [form, size] of [['desktop', desk], ['phone', phone]]) {
       await size();

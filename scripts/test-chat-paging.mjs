@@ -24,6 +24,7 @@ import { heldWalk } from './lib/held-walk.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p) — §4i's waits
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-chat-paging'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1279,15 +1280,15 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
     fs.copyFileSync(FA, FB);
     console.log(`  §4i transcript: ${n} records, ${(fs.statSync(FA).size / 1048576).toFixed(1)} MB (two copies)`);
   }
-  const SLAB = { en: "Couldn't load earlier messages: this conversation's saved history could not be read", zh: '无法加载更早的消息：这个会话保存的历史无法读取' };
+  const SLAB = { en: "Couldn't load earlier messages: this conversation's saved history could not be read", zh: zhSays('Couldn\'t load earlier messages: this conversation\'s saved history could not be read') };
   // …and where the window was drawn again first (its list cannot be found again in a file nobody can read), the ask for the new list's start is the one that fails
-  const PROBE = { en: 'Could not check for earlier messages: this conversation\'s saved history could not be read', zh: '无法检查是否有更早的消息：这个会话保存的历史无法读取' };
+  const PROBE = { en: 'Could not check for earlier messages: this conversation\'s saved history could not be read', zh: zhSays('Could not check for earlier messages: this conversation\'s saved history could not be read') };
   const NONE = ['No earlier messages', '没有更早的消息'], RETRY = { en: 'Retry', zh: '重试' };
   // r7885: the window's own load of the unreadable copy says «not loaded» with its cause (src/lib/reader-words.js), never the empty sentence
-  const NOTLOADED = { en: "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at ", zh: '这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 ' };
-  const EMPTY = ["No messages in this session's transcript yet.", '此会话的记录中还没有消息。'];
+  const NOTLOADED = { en: "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at ", zh: zhSays("This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.").split('{time}')[0] };
+  const EMPTY = ["No messages in this session's transcript yet.", zhSays('No messages in this session\'s transcript yet.')];
   // r7942: a conversation whose machine did not answer — the line and the probe's row in that cause's words
-  const UNREACH = { en: 'The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at ', zh: '运行这个会话的机器没有响应，所以它保存的历史尚未加载。将于 ' };
+  const UNREACH = { en: 'The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at ', zh: zhSays('The machine this conversation runs on did not answer, so its saved history is not loaded. Trying again at {time}.').split('{time}')[0] };
   // the view's state, read off the page: its cards, its window, the probe's latch, the status row (its words, its Retry and where it is)
   const STATE = (sid) => `(() => {
     const hit = [...window.app.sessions.entries()].find(([, cv]) => cv && cv.sessionId === 'view-' + ${JSON.stringify(sid)});
@@ -1526,7 +1527,7 @@ console.log('§4i E1: a cause at the top, never a false end — a failed older p
       const by = at.indexOf(e) < ${pages} && n[e] <= ${times}, k = j.messages.findIndex((m) => m && m.role === 'assistant' && !m.taskInfo);
       return new Response(JSON.stringify({ ...j, cards: by ? ${JSON.stringify(word)} : 'range', messages: by ? j.messages.map((m, i) => (i === k ? { ...m, taskInfo: { taskId: 'planted', type: 'agent', status: 'running' } } : m)) : j.messages }), { status: r.status, headers: { 'Content-Type': 'application/json' } }); }; return 1; })()`;
     const UNPLANT = `(() => { if (window.__vsFetch0) { window.fetch = window.__vsFetch0; window.__vsFetch0 = null; } return 1; })()`;
-    const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: /这个会话太大/ }, late: { en: /still being read/, zh: /仍在读取/ } };
+    const NOTE = { 'over-budget': { en: /too large to draw its older messages as a whole/, zh: zhLike('This conversation is too large to draw its older messages as a whole, so they are drawn page by page: a subagent or workflow whose end is on a later page may show as still running.') }, late: { en: /still being read/, zh: /仍在读取/ } };
     for (const [word, pages, times, nos] of [['over-budget', 1e9, 1e9, { en: '17', zh: '18' }], ['late', 2, 2, { en: '19', zh: '20' }]]) {
       for (const lang of ['en', 'zh']) {
         if (!(await stage(lang, 1280, 800, false))) continue;

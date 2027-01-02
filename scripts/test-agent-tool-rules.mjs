@@ -66,6 +66,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const R = require(path.join(REPO, 'src/agent-tool-rules.js'));
@@ -313,7 +314,7 @@ console.log('⑨ the permission-mode words');
   ok(Object.keys(TABLE).length === 4 && alike(TABLE).length === 0 && alike(OLD).includes('claude en «Never ask»'), 'no two modes of one program begin alike, in three languages (RED, the release\'s two words: both «Never ask …»)', { now: alike(TABLE), old: alike(OLD) });
   const shown = Object.keys(TABLE).flatMap((id) => { const row = HSW.withWords(HST[id]).rows.find((r) => r.apply.via === 'permissionMode'); return row.options.filter((o) => o.label !== L.permissionModeWords(id, o.value, tt)).map((o) => `${id} «${o.value}»`); });
   ok(shown.length === 0 && Object.keys(TABLE).every((id) => eq(AM[id].permissionModeFaces, HSW.modeFacesOf(id))), 'the settings, the form and the menu say one and the same sentence of a mode, and the badge\'s short word stands beside it in the same table', shown);
-  const STATE = { en: 'all allowed', zh: '已全部放行', ja: 'すべて許可' };   // the one badge that says it as a state: «Allow all» on the bar was read as a press
+  const STATE = { en: 'all allowed', zh: zhSays('perm::All allowed'), ja: 'すべて許可' };   // the one badge that says it as a state: «Allow all» on the bar was read as a press
   const inIt = { en: (w) => w.toLowerCase(), zh: (w, short) => zhD[short ? `perm::${w}` : w] || zhD[w] || '-', ja: (w, short) => jaD[short ? `perm::${w}` : w] || jaD[w] || '-' }, apart = (T) => Object.entries(T).flatMap(([id, rows]) => Object.entries(inIt).flatMap(([lang, of]) => Object.entries(rows).filter(([, [words, short]]) => words && short && !of(words).includes(of(short, true)) && !of(short, true).startsWith(short === 'All allowed' ? STATE[lang] : '-')).map(([mode]) => `${id} «${mode}» ${lang}`)));
   ok(apart(TABLE).length === 0 && eq(apart({ claude: { auto: ['Auto — a safety check decides', 'Stop what is risky'] } }), ['claude «auto» en', 'claude «auto» zh', 'claude «auto» ja']), 'a mode has one name: the badge says a piece of the very sentence, in three languages (RED, a badge that calls it something else)', apart(TABLE));
   ok(!L.permissionModeLabel('claude', '', tt).includes('·'), 'the empty value (no flag) has no raw spelling to show');

@@ -55,6 +55,7 @@ import { loadPage } from './cdp-page-load.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 S1 (主开发 r9296 / r9519, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 S1 follow (主开发 r9608): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 S1 follow (主开发 r9608, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private
 // /tmp/vt-XXXXXX lies under no root a start names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-outbox-window'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -420,14 +421,14 @@ const menuOf = async (sid) => {
   return { b, items: await p3.evaljs(`[...document.querySelectorAll('.context-menu .context-menu-item')].map((e) => e.textContent)`) };
 };
 const mA = await menuOf(SID_A);
-const doorA = mA.items && mA.items.includes('这个会话的发件箱');
-if (doorA) await p3.evaljs(`([...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent === '这个会话的发件箱')).click(); true`);
+const doorA = mA.items && mA.items.includes(zhSays('Outbox of this conversation'));
+if (doorA) await p3.evaljs(`([...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent === ${JSON.stringify(zhSays('Outbox of this conversation'))})).click(); true`);
 await until(() => p3.evaljs(`(() => { const w = ${OBWIN}; return !!w && !!w.element.querySelector('.chan-orow[data-orow]'); })()`), 10000);
 await sleep(300);
 const f9 = await p3.evaljs(FILTERED);
 const mC = await menuOf(SID_C);
-const doorC = mC.items && mC.items.includes('这个会话的发件箱');
-if (doorC) await p3.evaljs(`([...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent === '这个会话的发件箱')).click(); true`);
+const doorC = mC.items && mC.items.includes(zhSays('Outbox of this conversation'));
+if (doorC) await p3.evaljs(`([...document.querySelectorAll('.context-menu .context-menu-item')].find((e) => e.textContent === ${JSON.stringify(zhSays('Outbox of this conversation'))})).click(); true`);
 await sleep(500);
 const f9c = await p3.evaljs(FILTERED);
 const mB = await menuOf(SID_B);
@@ -436,7 +437,7 @@ ok(gateOf(cardSeen) && gateOf(doorA) && gateOf(f9) && gateOf(/^由 .+ 起草$/.t
   '⑨ the sidebar session\'s right-click menu offers «这个会话的发件箱» on the chat that drafted — it opens the SAME filter (what waits first; the head its 5)', { cardSeen, items: mA.items, f9, side: cardSeen ? null : await sideDiag() });
 ok(gateOf(doorC) && gateOf(f9c) && gateOf(/^由 .+ 起草$/.test(f9c.filter || '')) && f9c.rows.length === 0 && J(f9c.api) === J(['api-ow42']) && f9c.summary === '1 条等你审批 · 共 1 条提案',
   '⑨ N1 …and on the chat whose ONLY Outbox row is a waiting API call: «这个会话的发件箱» opens its filter — its one call, the head «1 条等你审批 · 共 1 条提案»', { items: mC.items, f9c });
-ok(gateOf(cardSeen) && gateOf(mB.items) && mB.items.length > 0 && !mB.items.includes('这个会话的发件箱'), '⑨ …and not on the chat that drafted nothing', mB.items);
+ok(gateOf(cardSeen) && gateOf(mB.items) && mB.items.length > 0 && !mB.items.includes(zhSays('Outbox of this conversation')), '⑨ …and not on the chat that drafted nothing', mB.items);
 // back to the first chat's filter for ⑩ (the door names it)
 await p3.evaljs(`(() => { const b = ${CHATV(SID_A)}._statusBar._element.querySelector('.chat-status-outbox'); if (b) b.click(); return 1; })()`);
 await sleep(400);

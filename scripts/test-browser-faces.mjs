@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
 const ok = (c, n, extra) => { if (typeof c !== 'boolean') throw new TypeError(`ok: its condition is a ${typeof c}, not a boolean — the arguments are swapped, or a value stands where a comparison belongs`); if (c) { pass++; console.log('  ✓ ' + n); } else { fail++; console.error('  ✗ ' + n + (extra ? '\n    ' + extra : '')); } return !!c; };
@@ -95,9 +96,9 @@ const ja = (await import('../src/lib/i18n-ja.js')).default;
 {
   const WANT = {
     'Web view': ['网页视图', 'ウェブビュー'],
-    'Agent browser': ['Agent 浏览器', 'エージェントブラウザ'],
-    'Agent browser…': ['Agent 浏览器…', 'エージェントブラウザ…'],
-    'Agent browser (live)': ['Agent 浏览器(实时)', 'エージェントブラウザ(ライブ)'],
+    'Agent browser': [zhSays('Agent browser'), 'エージェントブラウザ'],
+    'Agent browser…': [zhSays('Agent browser…'), 'エージェントブラウザ…'],
+    'Agent browser (live)': [zhSays('Agent browser (live)'), 'エージェントブラウザ(ライブ)'],
     'Browser app': ['浏览器应用', 'ブラウザアプリ'],
     'Apps…': ['应用…', 'アプリ…'],
     'Show Web view button': ['显示网页视图按钮', 'ウェブビューボタンを表示'],

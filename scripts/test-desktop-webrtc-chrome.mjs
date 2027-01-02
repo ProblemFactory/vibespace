@@ -261,6 +261,7 @@ R.setup({ ...BASE });
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openMachineDesktop } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openWindowStream, openWindowPicker } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-app.js'))};
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {
@@ -507,13 +508,13 @@ console.log('① – ⑥ desk 1280 px');
   await p.shot('uipi.png', WIN);
   const sid = (await sessions())[0]?.sid;
   const raw = await dm._request({ op: 'stream-stop', sid, timeoutMs: 5000 }); // the MACHINE ends it (past the client's own stop, so its `ended` push is heard)
-  const said = await p.until(`/串流中断：机器那边结束了它（stopped）——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 10000);
+  const said = await p.until(`/串流中断：${zhSays('the machine ended it ({code})', { code: 'stopped' })}——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 10000);
   const back = (await p.until(`(() => { const v = document.querySelector('${WIN} .stream-video'); return !!v && v.currentTime > 0.2; })()`, 15000)) && (await sessions()).some((x) => !x.ended && x.sid !== sid);
   const quiet0 = !(await p.ev(`!!document.querySelector('#machine-desktop-signin')`)) && vnc.seen.authed === 0;
   ok(gateOf(raw) && gateOf(raw.stopped) && gateOf(said) && gateOf(back) && verdictOf(quiet0), '⑥ NEVER SILENT (lane stream-fallback-never-silent): the machine ends the PLAYING stream ⇒ the strip says 串流中断：机器那边结束了它（stopped）——正在重新连接…, the same stream again 1 s on — it plays; no VNC picture, no sign-in', { raw, said, back, quiet0, vnc: vnc.seen });
   const sid2 = (await sessions()).find((x) => !x.ended && x.sid !== sid)?.sid;
   await dm._request({ op: 'stream-stop', sid: sid2, timeoutMs: 5000 }); // … and again within the minute
-  const ask = await p.until(`(() => { const s = document.querySelector('${WIN} .desktop-display-say'); return !!s && /串流中断：机器那边结束了它（stopped）/.test(s.textContent) && s.querySelectorAll('button').length === 2; })()`, 10000);
+  const ask = await p.until(`(() => { const s = document.querySelector('${WIN} .desktop-display-say'); return !!s && /串流中断：${zhSays('the machine ended it ({code})', { code: 'stopped' })}/.test(s.textContent) && s.querySelectorAll('button').length === 2; })()`, 10000);
   await sleep(1500);
   const quiet1 = !(await p.ev(`!!document.querySelector('#machine-desktop-signin')`)) && vnc.seen.authed === 0 && !(await p.ev(`!!document.querySelector('${WIN} .stream-video')`));
   await p.ev(`document.querySelectorAll('${WIN} .desktop-display-say button')[1].click()`); // 「显示 VNC 画面」
@@ -521,7 +522,7 @@ console.log('① – ⑥ desk 1280 px');
   if (asked) await p.ev(`(() => { const f = document.querySelector('#machine-desktop-signin form'); f.querySelector('input[type=password]').value = 'pw'; f.requestSubmit(); })()`);
   const drawn = await p.until(`(() => { const cv = document.querySelector('${WIN} canvas'); if (!cv || cv.width !== 1280) return false; const d = cv.getContext('2d').getImageData(640, 360, 1, 1).data; return Math.abs(d[0] - 40) < 8 && Math.abs(d[1] - 150) < 8 && Math.abs(d[2] - 70) < 8; })()`, 15000);
   const s3 = await stripText(p);
-  ok(gateOf(ask) && gateOf(quiet1) && gateOf(asked) && gateOf(drawn) && vnc.seen.authed === 1 && verdictOf(/没有串流：机器那边结束了它（stopped）/.test(s3.title || '')), '⑥ ended again within the minute ⇒ 「串流中断：机器那边结束了它（stopped）」 with 「重试」 「显示 VNC 画面」 — nothing by itself; the press ⇒ the VNC picture signs in and draws (the chip says why: 没有串流：…)', { ask, quiet1, asked, drawn, s3, vnc: vnc.seen });
+  ok(gateOf(ask) && gateOf(quiet1) && gateOf(asked) && gateOf(drawn) && vnc.seen.authed === 1 && verdictOf(new RegExp(String.raw`没有串流：${zhLike('the machine ended it ({code})', { as: { code: 'stopped' } }).source}`).test(s3.title || '')), '⑥ ended again within the minute ⇒ 「串流中断：机器那边结束了它（stopped）」 with 「重试」 「显示 VNC 画面」 — nothing by itself; the press ⇒ the VNC picture signs in and draws (the chip says why: 没有串流：…)', { ask, quiet1, asked, drawn, s3, vnc: vnc.seen });
   const vc = await p.ev(`(() => { const cv = document.querySelector('${WIN} canvas'), b = cv.getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { computed: getComputedStyle(cv).cursor, inline: cv.style.cursor, top: top === cv ? 'canvas' : top ? top.tagName.toLowerCase() : null }; })()`);
   const s6 = await stripText(p);
   ok(vc.computed === 'default' && vc.top === 'canvas' && verdictOf(/指针是你的/.test(s6.title || '')), `⑥ ⓟ the VNC picture with no pointer from the machine: the canvas shows YOUR arrow (${vc.computed}, inline ${vc.inline || '—'}), never noVNC's none; the chip's title says 指针是你的`, { vc, title: s6.title });
@@ -552,14 +553,14 @@ console.log('⑦ relay-only ⑧ no source');
   const p = await page(1280, 800, DESK);
   await p.ev(`window.__open(${JSON.stringify(M)})`);
   const up = await playing(p);
-  const via = await p.until(`/经 hub 中转 · UDP$/.test(${NUM})`, 10000);
+  const via = await p.until(`/${zhSays('via the hub')} · UDP$/.test(${NUM})`, 10000);
   // lane race-sweep (B-6b74, 1/4 at box load ~38): the numbers the VIEWER shows and the hub record's `path` are two effects — the
   // path lands when the viewer reports it (notePath) — so the record is read once IT says so, never right after the numbers
   const recordPath = async (hub) => { for (const t0 = Date.now(); Date.now() - t0 < 10000; await sleep(100)) { const r = hub.facts('win-a')[0]; if (r && r.path) return r; } return hub.facts('win-a')[0] || {}; };
   const f = await recordPath(relayOnly);
   ok(gateOf(up) && gateOf(via) && f.path === 'relay' && gateOf(f.relay) && f.relay.via === 'udp' && f.relay.leg.down > 0, '⑦ relay-only: the daemon\'s own UDP leg carries it — the numbers say 经 hub 中转 · UDP, the record says path relay, via udp', { up, via, path: f.path, relay: f.relay });
   const fw = await fwCopyAt(p);
-  ok(gateOf(fw.up) && gateOf(/^机器防火墙挡住直连，经 hub 中转/.test(fw.sf.fw || '')) && fw.sf.fwCopy === '复制管理员命令' && fw.sf.fwTitle === FW_RULE && fw.reach.ahead === 0 && gateOf(fw.reach.inView) && gateOf(fw.reach.hit) && fw.copied === FW_RULE && verdictOf(/已复制，请粘贴到 WIN-DESK1 上以管理员身份打开的 PowerShell/.test(fw.toast)), '⑦ the machine\'s firewall blocks the direct path: the strip says 机器防火墙挡住直连，经 hub 中转 (nothing long ahead of it — the numbers left the strip), its 复制管理员命令 in view (no sideways scroll), and it copies the netsh rule for its node.exe (the toast says where to paste it — VibeSpace never runs it)', fw);
+  ok(gateOf(fw.up) && gateOf(zhLike('The machine’s firewall blocks the direct path; going through the hub').test(fw.sf.fw || '')) && fw.sf.fwCopy === '复制管理员命令' && fw.sf.fwTitle === FW_RULE && fw.reach.ahead === 0 && gateOf(fw.reach.inView) && gateOf(fw.reach.hit) && fw.copied === FW_RULE && verdictOf(/已复制，请粘贴到 WIN-DESK1 上以管理员身份打开的 PowerShell/.test(fw.toast)), '⑦ the machine\'s firewall blocks the direct path: the strip says 机器防火墙挡住直连，经 hub 中转 (nothing long ahead of it — the numbers left the strip), its 复制管理员命令 in view (no sideways scroll), and it copies the netsh rule for its node.exe (the toast says where to paste it — VibeSpace never runs it)', fw);
   await p.shot('relay.png', WIN);
   // lane ci-339-reds: the RED control's narrow window is MEASURED — THE strip's own content (max-content) + 24 px — so the
   // shipped order fits by construction and a sentence of the numbers' length ahead of the notice cannot (a fixed 900 px held
@@ -811,11 +812,11 @@ console.log('⑫ a Mac\'s strip (lane stream-mac-stall): the stream\'s display s
     if (mode === 'regrant-ok') {
       ok(gateOf(door) && !/关掉再打开/.test(words) && /再把它加回去/.test(words) && label === '打开设置和访达' && gateOf(same(r.asked[1], { host: 'win-a', pane: 'screen', reveal: 'helper' })) && /选中了 vibespace-screen 的访达窗口/.test(r.toast), 'B-cef0 U1: helper_changed_regrant — the strip says the recipe that works (remove vibespace-screen, add it again — never «off and on»), its ONE press «打开设置和访达» posts reveal: helper and the toast names both halves', { words, label, r });
       if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-door.png', WIN); await wordShots(p, 'mac-regrant-door');
-    } else { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-old-agent.png'); await wordShots(p, 'mac-regrant-old-agent'); ok(gateOf(door) && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && /更新它的 agent/.test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
+    } else { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-old-agent.png'); await wordShots(p, 'mac-regrant-old-agent'); ok(gateOf(door) && !!r.asked[1] && r.asked[1].reveal === 'helper' && /~\/\.vibespace\/helpers\/vibespace-screen/.test(r.toast) && /⌘⇧G/.test(r.toast) && /复制路径/.test(r.toast) && zhLike('Update its agent…').test(r.toast), 'B-cef0 U1: an agent older than settings-reveal — the pane alone was opened and the toast gives the helper\'s path in words, ⌘⇧G, «复制路径» and the old agent\'s door', r); }
     const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden && getComputedStyle(e).display !== 'none'; })()`;
     const giveUp = await p.until(vis(`${WIN} .desktop-strip-handover-give`), 5000);
     if (giveUp) await p.ev(`document.querySelector('${WIN} .desktop-strip-handover-give').click()`);
-    const said = (await p.until(`/交给 agent 依靠串流/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
+    const said = (await p.until(`/${zhSays('A hand-over rides the stream, and the stream is not playing: {why}').split('，')[0]}/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 3000)) ? await p.ev(`document.querySelector('${WIN} .desktop-strip-note').textContent`) : null;
     const dlg = await p.ev(`!!document.querySelector('.machine-desktop-handover')`);
     ok(gateOf(giveUp) && !!said && /「打开设置和访达」/.test(said) && !dlg, 'B-cef0 U1 L3: the picture without the stream still draws 「交给 agent」; its press says why in the strip\'s note (the stream is not playing: the strip\'s own reason) and names the strip\'s own door «打开设置和访达» — no dialog', { giveUp, said, dlg });
     if (mode === 'regrant-ok') { if (SHOTS) await dismissSignin(p, 0); await p.shot('mac-regrant-give.png', WIN); await wordShots(p, 'mac-regrant-give', { notice: false, toast: false, note: true }); }
@@ -906,15 +907,15 @@ console.log('⑩ the machine\'s own screen: the HDR road, NVENC on the strip —
   await p.ev(`window.__open(${JSON.stringify(M)})`);
   const up = await playing(p);
   const nv = await p.until(`/ · NVENC · 编码 \\d+ ms$/.test(${NUM})`, 10000);
-  const rated = await p.until(`/机器以 \\d+ kbps 编码——这个大小的屏幕不会低于 \\d+ kbps/.test((document.querySelector('${WIN} .desktop-strip-status') || {}).title || '')`, 8000);
+  const rated = await p.until(`${zhLike('The machine encodes it at {kbps} kbps — never under {floor} kbps for a screen this size', { as: { kbps: '\\d+', floor: '\\d+' } })}.test((document.querySelector('${WIN} .desktop-strip-status') || {}).title || '')`, 8000);
   const s = await stripText(p);
   const f = screenHub.facts('win-a')[0] || {};
-  const sc = (f.stats && f.stats.screen) || {}, said = /机器以 (\d+) kbps 编码——这个大小的屏幕不会低于 (\d+) kbps/.exec(s.title || '') || [];
+  const sc = (f.stats && f.stats.screen) || {}, said = zhLike('The machine encodes it at {kbps} kbps — never under {floor} kbps for a screen this size', { as: { kbps: '(\\d+)', floor: '(\\d+)' } }).exec(s.title || '') || [];
   ok(gateOf(rated) && Number(said[1]) === sc.kbps && Number(said[2]) === sc.floor && sc.floor === 2500 && sc.kbps >= sc.floor, `⑩ the chip's title says what the machine decided: ${said[0]} — the agent's own kbps ${sc.kbps} and floor ${sc.floor} (1280×720 @ 30 ⇒ 2500: THE RATE)`, { said: said[0], sc: { kbps: sc.kbps, floor: sc.floor, rate: sc.rate } });
-  ok(gateOf(up) && gateOf(nv) && gateOf(/HDR 已在机器上映射（SDR 白点 200 nits）/.test(s.title)) && gateOf(f.source) && f.source.kind === 'screen' && f.source.encoder === 'NVENC' && f.source.mode === 'mapped', '⑩ the machine\'s own screen (no fake source on the hub): the HDR road plays, the numbers read … · NVENC · 编码 N ms, the chip\'s title says HDR 已在机器上映射（SDR 白点 200 nits）', { s, src: f.source });
+  ok(gateOf(up) && gateOf(nv) && gateOf(zhLike('HDR mapped on the machine (SDR white {nits} nits)', { as: { nits: '200' } }).test(s.title)) && gateOf(f.source) && f.source.kind === 'screen' && f.source.encoder === 'NVENC' && f.source.mode === 'mapped', '⑩ the machine\'s own screen (no fake source on the hub): the HDR road plays, the numbers read … · NVENC · 编码 N ms, the chip\'s title says HDR 已在机器上映射（SDR 白点 200 nits）', { s, src: f.source });
   await p.shot('screen.png', WIN);
   fs.writeFileSync(DIE, '1');
-  const saidI = await p.until(`/串流中断：机器的屏幕采集一再中断——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 15000);
+  const saidI = await p.until(`/串流中断：${zhSays('the machine’s screen capture kept being interrupted')}——正在重新连接/.test((document.querySelector('${WIN} .desktop-strip-note') || {}).textContent || '')`, 15000);
   const ask = await p.until(`(() => { const s = document.querySelector('${WIN} .desktop-display-say'); return !!s && /串流中断/.test(s.textContent) && s.querySelectorAll('button').length === 2; })()`, 25000);
   const noSign = !(await p.ev(`!!document.querySelector('#machine-desktop-signin')`));
   fs.rmSync(DIE);
@@ -1190,7 +1191,7 @@ console.log('⑭ THE HAND-OVER (lane desktop-handover): the strip gives the stre
   await p.ev(`window.__open(${JSON.stringify(M)})`);
   const up = await playing(p);
   const give = up && await p.until(shown(`${WIN} .desktop-strip-handover-give`), 8000);
-  ok(gateOf(up) && gateOf(give) && (await textOf(`${WIN} .desktop-strip-handover-give`)) === '交给 agent' && !(await p.ev(shown(HO))), '⑭ while the stream plays the strip offers 「交给 agent」 (no lease yet)');
+  ok(gateOf(up) && gateOf(give) && (await textOf(`${WIN} .desktop-strip-handover-give`)) === zhSays('Hand to an agent') && !(await p.ev(shown(HO))), '⑭ while the stream plays the strip offers 「交给 agent」 (no lease yet)');
   await press(`${WIN} .desktop-strip-handover-give`);
   const dlg = await p.until(`!!document.querySelector('#machine-desktop-handover .pp-row[data-key="agent:cid-hand"]')`, 5000);
   await press('#machine-desktop-handover .pp-row[data-key="agent:cid-hand"]');
@@ -1542,7 +1543,7 @@ mic: {
   const started = await nodeUntil(() => MIC.renders().length === n0 + 1, 10000);
   const r1 = MIC.renders()[n0] || {};
   ok(gateOf(started) && r1.device === 'cab-in' && r1.speakers === false, '⑰ the machine started ONE render into «CABLE Input» (its id on the helper\'s env)', r1);
-  const said = await p.until(`((document.querySelector('${ROAD}') || {}).textContent || '').includes('你的声音 → 本机应用的麦克风『CABLE Output (VB-Audio Virtual Cable)』')`, 8000);
+  const said = await p.until(`((document.querySelector('${ROAD}') || {}).textContent || '').includes(${JSON.stringify(zhSays('Your voice → the microphone of its apps: «{name}»', { name: 'CABLE Output (VB-Audio Virtual Cable)' }))})`, 8000);
   ok(gateOf(said) && !(await micState(p)).door, '⑰ the strip says where the voice goes: 「你的声音 → 本机应用的麦克风『CABLE Output (VB-Audio Virtual Cable)』」 (no install door)', (await micState(p)).words);
   await p.shot('mic-live.png', `${WIN} .desktop-strip`);
   await sleep(2500);
@@ -1585,7 +1586,7 @@ mic: {
   MIC.setFacts(winFacts({ cable: false })); await micForce();
   await grant(p);
   await press(p);
-  const spk = await p.until(`((document.querySelector('${ROAD}') || {}).textContent || '').includes('对方电脑会从扬声器播放你的声音')`, 10000);
+  const spk = await p.until(`((document.querySelector('${ROAD}') || {}).textContent || '').includes(${JSON.stringify(zhSays('The other computer plays your voice on its speakers'))})`, 10000);
   const s6 = await micState(p);
   const r6 = MIC.renders()[MIC.renders().length - 1] || {};
   ok(gateOf(spk) && gateOf(s6.door) && r6.speakers === true && r6.device === null, '⑰ no virtual microphone ⇒ the strip says 「对方电脑会从扬声器播放你的声音」 with 「安装虚拟麦克风…」 beside it; the machine plays it on its speakers', { s6, r6 });

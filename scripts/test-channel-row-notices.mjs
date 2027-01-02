@@ -24,6 +24,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from 
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 4 (主开发 r11298, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 4 (主开发 r11298, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-row-notices'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -138,7 +139,7 @@ const SECS = `(() => {
 })()`;
 const LINE = '实时推送未开启 — 消息靠轮询（30 秒–15 分钟）';
 const PAGED_OLD = '继续授权以获取应用下一组权限，总计剩余 248 个权限（具体是哪些，授权时才知道）；现在的收发消息不受影响';
-const PAGED_KEPT = '继续授权以获取应用下一组权限（115 个），总计剩余 248 个权限 — 授权后 agent 可通过 API 使用云文档、日历、通讯录、审批…；现在的收发消息不受影响';
+const PAGED_KEPT = zhSays('{head} — with it an agent can use {what} through the API', { head: '继续授权以获取应用下一组权限（115 个），总计剩余 248 个权限', what: '云文档、日历、通讯录、审批…；现在的收发消息不受影响' });
 const COMMAND = /npm|@larksuiteoapi|im:message\.group_msg|`/;
 const BARE = /^(需要重新授权|needs re-authorization)\s*(\(|（|$)/;
 const pushOf = (S, id) => S.secs[id].lines.find((l) => l.push === id) || null;

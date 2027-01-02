@@ -33,6 +33,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 slice 3 (主开发 r11149, lane bl-ci): the start's own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 slice 3 (主开发 r11149, lane bl-ci): THE START's OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the browser start is
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-artifacts-intent-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -215,7 +216,7 @@ const HEADM = (w) => `(() => { const p = ${PANEL}; if (!p) return null; const r0
   return { width: Math.round(pr.width), room: Math.floor(lr.width), need, count: c.textContent, countLines: lines(c), countCut: c.scrollWidth > c.clientWidth + 1, countOut: cr.right > lr.right + 0.5 || cr.right > pr.right + 0.5, ownLine: cr.top >= Math.max(...picks.map((x) => x.bottom)) - 0.5, picks: picks.map(({ w, bottom, ...x }) => x) }; })()`; // r4: its own line = its box starts under every picker's (never «top + 4 px»: DejaVu's 10-px count sits 5.5 px low on ONE line)
 const headWhole = (m) => !!m && !m.countCut && !m.countOut && m.countLines === 1 && m.picks.length === 2 && m.picks.every((x) => x.lines === 1 && !x.cut && !x.out);
 const byMeasure = (m) => !!m && m.ownLine === m.need > m.room; // ONE line exactly when the row's words fit
-const COUNT_WORDS = { en: '43 artifacts · 174 code files', zh: '43 项产出 · 174 个代码文件', ja: '成果物 43 件 · コードファイル 174 件' };
+const COUNT_WORDS = { en: '43 artifacts · 174 code files', zh: zhSays('{items} artifacts · {code} code files', { items: 43, code: 174 }), ja: '成果物 43 件 · コードファイル 174 件' };
 const headLeg = async (lang) => {
   await openPanel(OWNER_BIG); await sleep(250);
   const drawn = await evalJs(HEADM(0));

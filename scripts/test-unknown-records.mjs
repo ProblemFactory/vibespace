@@ -17,6 +17,7 @@ import { createRequire } from 'node:module';
 import { mutantCopies } from './mutant-copy.mjs';
 import { anchored } from './scratch.mjs'; // B-9ff2 step 3: the §1b control's edit fails by name when its line moves
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -445,7 +446,7 @@ console.log('§10 lane classifier-stop-card: system/informational is HANDLED on 
   const escapes = (src, kind = 'harness-informational') => /escHtml\(b\.text \|\| ''\)/.test(br(kind, src));
   ok('CONTROL: a banner that draws the CLI text as it comes is not passed, nor is the notification before it, whose neighbour has the same escape (each is read in its own branch), and a banner whose branch grew by thousands of characters is read to its end', !escapes(RAW) && !escapes(NEAR, 'harness-notification') && escapes(cr, 'harness-notification') && escapes(NEAR) && escapes(GROWN) && br('harness-informational', GROWN).length > br('harness-informational').length + 4000, { raw: escapes(RAW), near: escapes(NEAR, 'harness-notification'), grown: escapes(GROWN) });
   const zh = read('src/lib/i18n-zh.js'), ja = read('src/lib/i18n-ja.js');
-  ok('zh / ja carry both new keys (the zh head is the owner\'s wording)', gateOf(zh.includes('"A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it": "安全检查拦下了上面这条回复——其余内容已被扣下，agent 已被告知不要重复"')) && gateOf(/"Harness message · \{level\}": "/.test(zh)) && gateOf(/"A safety check stopped the reply above[^"]*": "安全チェック/.test(ja)) && verdictOf(/"Harness message · \{level\}": "/.test(ja)));
+  ok('zh / ja carry both new keys (the zh head is the owner\'s wording)', gateOf(zh.includes(`"A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it": "${zhSays('A safety check stopped the reply above — the rest was withheld and the agent was told not to repeat it')}"`)) && gateOf(/"Harness message · \{level\}": "/.test(zh)) && gateOf(/"A safety check stopped the reply above[^"]*": "安全チェック/.test(ja)) && verdictOf(/"Harness message · \{level\}": "/.test(ja)));
 
   // PATCHED-COPY CONTROLS: each rule removed reproduces what the owner saw
   const M = mutantCopies('stop-card', REPO);

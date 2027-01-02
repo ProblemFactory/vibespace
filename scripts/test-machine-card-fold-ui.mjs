@@ -17,6 +17,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 second slice (主开发 r10926, lane lg-vault-file): the starts' own temp folder
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 second slice (主开发 r10926, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-machine-card-fold-ui'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -313,7 +314,7 @@ try {
   await shot('history-1280-zh');
   await clickHead();
   xc = await evalJs(XCENSUS);
-  check('⑤ 1280 px open: five one-line rows (command · outcome); list is a row too, in the UI language (int209); failures red', gateOf(xc.calls.every((x) => x.shown && x.compact && x.lineShown && x.oneLine && x.h <= 60)) && xc.calls[0].what === '列出了此会话可用的机器' && xc.calls[1].what === 'hostname' && gateOf(xc.calls[3].what.startsWith('pulled /home/me/render/frame-12.png')) && xc.calls.filter((x) => x.alert).length === 2, xc.calls);
+  check('⑤ 1280 px open: five one-line rows (command · outcome); list is a row too, in the UI language (int209); failures red', gateOf(xc.calls.every((x) => x.shown && x.compact && x.lineShown && x.oneLine && x.h <= 60)) && xc.calls[0].what === zhSays('listed the machines open to this conversation') && xc.calls[1].what === 'hostname' && gateOf(xc.calls[3].what.startsWith('pulled /home/me/render/frame-12.png')) && xc.calls.filter((x) => x.alert).length === 2, xc.calls);
   await shot('history-1280-zh-open');
   await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
   await sleep(600);

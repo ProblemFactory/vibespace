@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { judgeInChild, LINEAR_BOUND } from './work-meter.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const M = await import(pathToFileURL(path.join(REPO, 'src/lib/artifacts-list-model.js')).href);
 let pass = 0, fail = 0;
@@ -91,7 +92,7 @@ ok(verdictOf(M.recentOf(code.concat(items.map((r) => ({ ...r, lastAt: 1 })))).ev
 ok(gateOf(M.recentShown({ total: 217 })) && !M.recentShown({ total: 217, filtering: true }) && !M.recentShown({ total: 7 }) && verdictOf(M.recentShown({ total: 8 })), 'the band: shown at ≥ 8 rows, hidden while filtering or < 8');
 
 console.log('④ rowWords per kind · countLine (zh / ja / en through t)');
-const zh = { 'Changed {n} times': '已改 {n} 次', Running: '运行中', Stopped: '已停止', '{items} artifacts · {code} code files': '{items} 项产出 · {code} 个代码文件', '{n} matches · {m} code': '匹配 {n} 项 · 其中代码 {m}', '{n} matches': '匹配 {n} 项', '{n} artifacts': '{n} 项产出' };
+const zh = { 'Changed {n} times': '已改 {n} 次', Running: '运行中', Stopped: '已停止', '{items} artifacts · {code} code files': zhSays('{items} artifacts · {code} code files'), '{n} matches · {m} code': '匹配 {n} 项 · 其中代码 {m}', '{n} matches': '匹配 {n} 项', '{n} artifacts': zhSays('{n} artifacts') };
 const ja = { 'Changed {n} times': '{n} 回変更', '{items} artifacts · {code} code files': '成果物 {items} 件 · コードファイル {code} 件', '{n} matches · {m} code': '一致 {n} 件 · うちコード {m}' };
 const tOf = (d) => (s, v) => String(d[s] || s).replace(/\{(\w+)\}/g, (_, k) => (v && v[k] != null ? v[k] : ''));
 const kw = (k) => ({ doc: '文档', code: '代码', service: '服务' }[k] || k);
@@ -102,7 +103,7 @@ const svc = ROWS.find((r) => r.kind === 'service');
 ok(M.rowWords(svc, { t: tOf(zh), kindWord: kw }).edits === '运行中' && M.rowWords({ ...svc, state: 'stopped' }, { t: tOf(zh), kindWord: kw }).edits === '已停止', 'a service says its state (运行中 / 已停止) in the edits slot');
 ok(M.rowWords({ key: 'x', kind: 'doc', writes: 1, edits: 0, lastAt: T0 }, { t: tOf(zh), kindWord: kw }).edits === '', 'a doc written once and never changed says no count (the default is unsaid)');
 ok(M.rowWords({ key: 'h', kind: 'doc', via: { kind: 'handover', from: { cid: 'c1', name: 'helper-A' } } }).helper === 'helper-A', 'a hand-over names the helper conversation');
-ok(M.countLine({ items: 43, code: 174 }, tOf(zh)) === '43 项产出 · 174 个代码文件' && M.countLine({ items: 43, code: 174 }, tOf(ja)) === '成果物 43 件 · コードファイル 174 件' && M.countLine({ items: 43, code: 174 }) === '43 artifacts · 174 code files', 'countLine zh / ja / en');
+ok(M.countLine({ items: 43, code: 174 }, tOf(zh)) === zhSays('{items} artifacts · {code} code files', { items: 43, code: 174 }) && M.countLine({ items: 43, code: 174 }, tOf(ja)) === '成果物 43 件 · コードファイル 174 件' && M.countLine({ items: 43, code: 174 }) === '43 artifacts · 174 code files', 'countLine zh / ja / en');
 ok(M.countLine({ items: 43, code: 174, filtered: M.filterRows(ROWS, 'sec10') }, tOf(zh)) === '匹配 1 项' && M.countLine({ filtered: M.filterRows(ROWS, 'pkg3/') }, tOf(zh)) === `匹配 ${f2.rows.length} 项 · 其中代码 ${f2.matchedCode}`, 'countLine while filtering: "匹配 N 项 · 其中代码 M"');
 
 console.log('⑤ the window (B): sortRows · railOf · railRows — the same comparators');

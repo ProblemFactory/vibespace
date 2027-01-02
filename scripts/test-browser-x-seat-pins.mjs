@@ -11,6 +11,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { scratch } from './scratch.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let pass = 0, fail = 0;
@@ -72,7 +73,7 @@ console.log("§5 the window's doors (source pins) and their words");
   ok(keys.length >= 12 && keys.every((k) => has(zh, k) && has(ja, k)), `every word of the doors is a literal t() with zh + ja (${keys.length})`, keys.filter((k) => !has(zh, k) || !has(ja, k)));
   const PICw = W0.PIC.DESK_DOOR_WORDS || {};
   ok(D.live.includes('t("' + PICw.line + '")') && D.live.includes("t('" + PICw.button + "')") && has(zh, PICw.line) && has(ja, PICw.line) && has(zh, PICw.button) && has(ja, PICw.button), "the live view says the door's words (literal t() of DESK_DOOR_WORDS, zh + ja)");
-  ok(zh.includes('只能看——这个浏览器由「{name}」的 agent 在操作；自己浏览后可在这里操作你自己的窗口'), "zh says the owner's sentence, its way true to its act: 只能看——这个浏览器由 <X> 在操作；自己浏览后可在这里操作你自己的窗口");
+  ok(zh.includes(zhSays('View only — this browser is used by the agent of «{name}»; browse it yourself to act in your own window here')), "zh says the owner's sentence, its way true to its act: 只能看——这个浏览器由 <X> 在操作；自己浏览后可在这里操作你自己的窗口");
 }
 
 console.log('§6 the door mutants — each rule undone in a copy of src: its leg goes red');

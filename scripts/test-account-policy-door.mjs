@@ -18,6 +18,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { scratch } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -62,7 +63,7 @@ ok(convInh.value === null && gateOf(/^Inherits the account: direct — pick one 
 const convOwn = m('conversation', { mode: 'review', source: 'conversation', declared: 'review', modes: LARK, inherits: { mode: 'direct', source: 'account' } });
 ok(convOwn.value === 'review' && gateOf(/without it, it would read direct/.test(convOwn.sourceText)) && convOwn.choices[2].label === "Use the account's (direct)", 'a conversation holding review: its own value, what removing it reads (the account\'s direct)', JSON.stringify(convOwn));
 const zhInh = m('conversation', { mode: 'direct', source: 'account', declared: 'direct', modes: LARK }, { t: tOf(ZH), modeText: (x) => (x === 'direct' ? '直接发送' : '审核') });
-ok(gateOf(/^沿用账户：直接发送/.test(zhInh.sourceText)) && zhInh.choices[2].label === '沿用账户的设置（直接发送）', 'zh: "沿用账户：直接发送" + "沿用账户的设置（直接发送）"', zhInh.sourceText);
+ok(gateOf(zhInh.sourceText.startsWith(zhSays('Inherits the account: {mode} — pick one above to change it for this conversation only', { mode: '直接发送' }).split(' ——')[0])) && zhInh.choices[2].label === zhSays("Use the account's ({mode})", { mode: '直接发送' }), 'zh: "沿用账户：直接发送" + "沿用账户的设置（直接发送）"', zhInh.sourceText);
 const g0 = m('account', null, { guards: { linksReview: true, attachmentsReview: true, offHoursTz: ' Asia/Tokyo ' } });
 const g1 = m('account', null, { guards: { linksReview: false, attachmentsReview: false, offHoursTz: '' } });
 ok(gateOf(/a link · an attachment · off-hours \(Asia\/Tokyo\) always needs your approval/.test(g0.guardsText)) && verdictOf(/^No guard is on/.test(g1.guardsText)), 'the guards line names exactly the guards that are on (read from the settings handed in)', `${g0.guardsText} || ${g1.guardsText}`);

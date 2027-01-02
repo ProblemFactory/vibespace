@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { bootWorld, CHROME, REPO, sleep, rectCensusJs } from './pairing-ui-harness.mjs';
 import { checker } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 if (!CHROME) { console.log('SKIP: no chrome/chromium'); process.exit(0); }
 const { ok, report } = checker();
 const TMP = scratchDir('ssh-hub-acts-ui'), BIN = path.join(TMP, 'bin'), LOG = path.join(TMP, 'log'), J = JSON.stringify;
@@ -35,7 +36,7 @@ const W = await bootWorld('sshhubacts', { env: { PATH: `${BIN}:${process.env.PAT
 const WORDS = {
   en: { held: 'VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.', notice: 'The device agent on gbox waits to be installed, started or updated — its Hub automation asks first',
     still: 'This machine is reached by SSH: the shared folders of your Task Groups are still kept in step with it, and conversations there are still read.' },
-  zh: { held: 'VibeSpace 的代理没有在那里工作：这台机器的「Hub 自动化」没有放行安装和启动。你在那里开始一个对话时会一并做好。', notice: 'gbox 上的设备代理在等待安装、启动或更新——它的 Hub 自动化要求先询问', still: '仍在同步' },
+  zh: { held: zhSays('VibeSpace’s agent is not at work there: this machine’s Hub automation holds back installing and starting it. A chat you start there does it.'), notice: zhSays('The device agent on {machine} waits to be installed, started or updated — its Hub automation asks first', { machine: 'gbox' }), still: '仍在同步' },
 };
 const settled = (P) => P.waitFor(`document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming?.().iterations === Infinity)`, 3000);
 const shot = async (P, name) => { await settled(P); const r = await P.cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(SHOTS, name + '.png'), Buffer.from(r.data, 'base64')); console.log(`    (picture ${name}.png)`); };
@@ -117,7 +118,7 @@ try {
   }
 
   console.log('— ④ an older agent, and the press beside it —');
-  for (const [lang, size, T] of [['en', { width: 1280, height: 860 }, { old: 'VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.', no: 'In use — try again once the machine is free', yes: 'Its update is on the way.' }], ['zh', { width: 390, height: 844, mobile: true }, { old: '那里的 VibeSpace 代理停在旧版本：这台机器的「Hub 自动化」没有放行更新。', no: null, yes: '正在更新。' }]]) {
+  for (const [lang, size, T] of [['en', { width: 1280, height: 860 }, { old: 'VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.', no: 'In use — try again once the machine is free', yes: 'Its update is on the way.' }], ['zh', { width: 390, height: 844, mobile: true }, { old: zhSays('VibeSpace’s agent there stays at an older version: this machine’s Hub automation holds its update back.'), no: null, yes: '正在更新。' }]]) {
     const P = await W.openPage({ lang, ...size }), at = size.mobile ? 'phone' : 'desk', now = `(${rowOf(id)}?.querySelector('.agent-update-now') || null)`, press = `(${now}?.querySelector('button') || null)`, said = () => P.evalJs(`${now}?.querySelector('[role="status"]')?.textContent ?? null`);
     await P.evalJs(`(() => { const f = window.fetch.bind(window); window.__presses = []; const J = (j, status) => new Response(JSON.stringify(j), { status, headers: { 'Content-Type': 'application/json' } });
       window.fetch = async (u, o) => { const s = String((u && u.url) || u); if (s.endsWith('/agent-update')) { window.__presses.push([s, (o && o.method) || '']); return window.__presses.length === 1 ? J({ ok: false, code: 'in-use' }, 409) : J({ ok: true, code: 'started' }, 202); }
@@ -140,7 +141,7 @@ try {
     ok(typeof said === 'string' && was.split(HEAD).length === 2, 'the line a way in says where no agent runs, and the stand-in\'s place for it');
     fs.writeFileSync(stub, was.replace(HEAD, `if (process.cwd().endsWith('-far')) { const say = () => out(${J({ type: '_remote_state', state: 'reconnecting', attempts: 3, lastError: '[agentd-attach] ' + String(said).replace(/\\'/g, "'") })}); setTimeout(say, 300); }\n${HEAD}`));
     const cwd = path.join(W.home, 'talk-far'), s = await W.createStubSession(cwd, { name: 'Far talk' }); ok(typeof s.sid === 'string', 'a conversation', s.sid);
-    const SAYS = { en: { chip: 'not reached · Hub automation', whole: 'A message you send in this conversation starts it.' }, zh: { chip: '未连接 · Hub 自动化未放行', whole: '在这个对话里发一条消息' } };
+    const SAYS = { en: { chip: 'not reached · Hub automation', whole: 'A message you send in this conversation starts it.' }, zh: { chip: zhSays('not reached · Hub automation'), whole: '在这个对话里发一条消息' } };
     for (const [lang, at, size] of [['en', 'desk', { width: 1280, height: 860 }], ['zh', 'phone', { width: 390, height: 844, mobile: true }]]) {
       const T = SAYS[lang], P = await W.openPage({ lang, ...size }), VIEW = `([...app.sessions.values()].find((v) => v && v._messageList && v.sessionId === ${J(s.sid)}) || null)`, CARD = `([...document.querySelectorAll('.session-item-card')].find((c) => c._webuiId === ${J(s.sid)} && c.offsetParent) || null)`, CHIP = `(${VIEW}?._container.closest('.window, .chat-window, body').querySelector('.chat-status-agent-held') || null)`;
       if (at === 'desk') {

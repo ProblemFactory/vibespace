@@ -34,6 +34,7 @@ import { scratchHome, fixtureSid } from './scratch.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { markTimedOut } from './lib/timed-out.mjs';   // a wait that runs out says so: THE ONE MARK (test-ci-gate §2p)
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 let pass = 0, fail = 0;
@@ -263,7 +264,7 @@ console.log('§4 the words — stallWords, the ONE spelling for the window and t
   const en = stallWords(view, { t: tStub, now: NOW });
   ok('en: "Stalled" + "Last activity 2 d ago; 1 unfinished agent(s)"', en.label === 'Stalled' && en.detail === 'Last activity 2 d ago; 1 unfinished agent(s)', en);
   const z = stallWords(view, { t: tOf(zh), now: NOW });
-  ok('zh: 已中断 + "最后活动 2 天前；1 个 agent 未完成" (the owner\'s language)', z.label === '已中断' && z.detail === '最后活动 2 天前；1 个 agent 未完成', z);
+  ok('zh: 已中断 + "最后活动 2 天前；1 个 agent 未完成" (the owner\'s language)', z.label === '已中断' && z.detail === zhSays('Last activity {ago}; {n} unfinished agent(s)', { ago: '2 天前', n: 1 }), z);
   const j = stallWords(view, { t: tOf(ja), now: NOW });
   ok('ja: every word translated (no English left in the chip or the sentence)', j.label === '中断' && !/[A-Za-z]{3,}/.test(j.detail.replace(/agent/g, '')), j);
   ok('no unfinished agent ⇒ only "Last activity …"', stallWords({ status: 'stalled', stall: { lastActivityAt: NOW - 11 * MIN, unfinished: [] } }, { t: tStub, now: NOW }).detail === 'Last activity 11 min ago');

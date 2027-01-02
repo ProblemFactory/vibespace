@@ -20,6 +20,7 @@ import { mintRoot, startHub, strippedEnv } from './hub-boot.mjs';   // THE ONE H
 import { launchChrome, waitBrowserTarget } from './cdp-page-target.mjs';   // the browser door (test-architecture §47h)
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // THE ONE SCRUB of this suite's browser start
 import { scratchDir as scrubTmpOf } from './scratch.mjs';
+import { zhSays, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // the scrub drops the run's TMPDIR, so the browser is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-first-message-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
 const require = createRequire(import.meta.url);
@@ -105,7 +106,7 @@ try {
   const text = (chars, mark) => { const end = ` and the last word ${mark}`; let s = `the first words ${mark}`; for (let i = 0; s.length < chars; i++) s += ` w${i}`; return s.slice(0, chars - end.length) + end; };
   const heard = (cwd) => { try { return fs.readFileSync(SAID, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((r) => r.cwd === cwd).map((r) => r.text); } catch { return []; } };
   const start = async (pg, name, words, hold) => { const cwd = path.join(WORK, name); fs.mkdirSync(cwd, { recursive: true }); fs.writeFileSync(HOLD, hold ? String(hold) : ''); await pg.ev(`(() => { app.createSession({ cwd: ${J(cwd)}, backend: 'claude', mode: 'chat', initialMessage: ${J(words)} }); return 1; })()`); return cwd; };
-  const WAITS = { zh: '等待 agent 启动', ja: 'エージェントの起動待ち', en: 'Waiting for the agent to start' }, GREY = ['agent 还在启动', 'まだ起動中です', 'is still starting'];
+  const WAITS = { zh: zhSays('Waiting for the agent to start'), ja: 'エージェントの起動待ち', en: 'Waiting for the agent to start' }, GREY = [zhClause('The agent is still starting. What was sent waits here and goes to it as soon as it is ready.'), 'まだ起動中です', 'is still starting'];
 
   console.log('① an ordinary start');
   { const pg = await newPage('en'), t = text(20000, 'A'), cwd = await start(pg, 'a', t, 0); await until(() => heard(cwd).length > 0, 40000); await sleep(1500); const s = await pg.ev(SEEN('A'));
@@ -127,7 +128,7 @@ try {
 
   console.log('④ a wrapper that reads after its bound');
   { const pg = await newPage('zh'), t = text(6000, 'D'), cwd = await start(pg, 'd', t, 24000);
-    const u = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.lines.some((l) => l.includes('agent 还没有报告自己已就绪')) ? x : null; }, 40000), s = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.box.includes(t) && x.chip ? x : null; }, 30000); await sleep(500); await pg.shot('torn.png');
+    const u = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.lines.some((l) => l.includes(zhClause('The agent has not said that it is ready yet. What was sent has been passed on to it now. If no answer comes, send it again.'))) ? x : null; }, 40000), s = await until(async () => { const x = await pg.ev(SEEN('D')); return x && x.box.includes(t) && x.chip ? x : null; }, 30000); await sleep(500); await pg.shot('torn.png');
     check('at the bound the chat says that the message was passed on without its word', !!u, u && u.lines);
     check('it arrived torn: nobody heard it, its one bubble says «not delivered», the words are back in the box, and the wrapper\'s own line in English is not there as well', heard(cwd).length === 0 && !!s && s.bubbles === 1 && s.chip === '未送达' && s.struck === false && !s.lines.some((l) => l.includes('did not reach Claude')), { heard: heard(cwd).map((x) => x.length), ...(s ? { ...s, box: s.box.length } : await pg.ev(SEEN('D'))) }); await pg.close(); }
 

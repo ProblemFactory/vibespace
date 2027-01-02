@@ -1902,7 +1902,7 @@ const LEGS = {
     const tooLow = /r\.code === 'too-low' \? 'that limit reads under 5 % used/.test(ur);
     // B-9a24 U1: the claim's continue is the press's ONE test — its journal line says it is CHECKED, THEN TRIED (never «continued» before a delivery; r5474: the gate runs first)
     const honest = !/the spend authorizer judged it/.test(eng) && /the longest waiting of its pool, continues on it now as the mark's one try — one turn tells/.test(eng);   // 主开发 r8808: the press's own journal line
-    return { ok: r6.ok && o6 === 'confirmed' && o2.state === 'confirmed' && o2.claimedAt > 0 && /^按你对账号 acct-a 的重置标记（未确认），这个会话作为测试继续；它的回复会确认或更正这个标记。$/.test(card) && !/已切换|已自动继续/.test(card) && tooLow && honest,
+    return { ok: r6.ok && o6 === 'confirmed' && o2.state === 'confirmed' && o2.claimedAt > 0 && /^按你对账号 acct-a 的重置标记（未确认），.+作为测试继续；它的回复会确认或更正这个标记。$/.test(card) && !/已切换|已自动继续/.test(card) && tooLow && honest,
       detail: `a claim at 6 % read again at 2 % ⇒ ${o6}; a confirmed claim whose write also shows the reset ⇒ ${o2.state} (claimedAt ${o2.claimedAt ? 'kept' : 'lost'}); the continue card «${card}»; «too low» worded ${tooLow}; the journal says the authorizer decides ${honest}` };
   },
   // MUST — EVERY writeCacheObject call by what its value can be: a refusal's goes through the refusal door (`refused`)

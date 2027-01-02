@@ -11,6 +11,7 @@ import os from 'node:os';
 import { createRequire } from 'node:module';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const DW = require('../src/server/device-upgrade-watch.js');
@@ -708,7 +709,7 @@ console.log('— device-update unit 3: the owner\'s form A — the machine\'s ON
   const press = census([...UPDATE_PRESS_REFUSALS, ...doorCodes], FA.AGENT_UPDATE_PRESS_WORDS, DICTS);
   ok(gateOf(route.length > 200) && gateOf(['human_only', 'cross_site', 'hosts-unread', 'host_not_found', 'failed'].every((c) => doorCodes.includes(c))) && verdictOf(press.ok),
     `CENSUS (r14914 (4)): every closed refusal of «Try once more» — the manager's ${UPDATE_PRESS_REFUSALS.length} and the door's ${doorCodes.length} (${doorCodes.join(', ')}) — has its sentence, in zh and ja, no code word shown; «in use» says the card's words`, press);
-  ok(ZH[FA.AGENT_UPDATE_PRESS_WORDS['in-use']] === '正在使用中，等空了再试' && ZH["{machine}'s agent could not update to {to} yet"] === '{machine} 的代理暂时没能更新到 {to}' && ZH["Stopped updating {machine}'s agent"] === '已停止更新 {machine} 的代理' && ZH['Try once more'] === '再试一次',
+  ok(ZH[FA.AGENT_UPDATE_PRESS_WORDS['in-use']] === '正在使用中，等空了再试' && ZH["{machine}'s agent could not update to {to} yet"] === zhSays('{machine}\'s agent could not update to {to} yet') && ZH["Stopped updating {machine}'s agent"] === zhSays('Stopped updating {machine}\'s agent') && ZH['Try once more'] === '再试一次',
     'the card\'s own words, in zh: the title, the stopped title, the button, «in use»');
   const pressRed = census([...UPDATE_PRESS_REFUSALS, ...doorCodes, 'a-new-refusal'], FA.AGENT_UPDATE_PRESS_WORDS, DICTS);
   ok(pressRed.missing.join() === 'a-new-refusal', 'RED: a refusal with no sentence is named', pressRed.missing);

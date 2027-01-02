@@ -118,6 +118,7 @@ const endsOf = (roots) => roots.filter(Boolean).flatMap((r) => { try { return en
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE ONE SCRUB of this suite's hub and browser starts
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 hub slice A1 (主开发 r11409, lane bl-ci): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR, so the hub and the browser are
 // handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-channel-window-render'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -1314,7 +1315,7 @@ console.log('⑪ the look: an avatar per run, the hover time in the gutter, the 
   ok(gateOf(K.k3) && K.k3.text === 'B' && K.k3.hue !== null && !K.k3.self, 'another author opens a new run with its own circle ("Brook" → B)', J(K.k3));
   ok(gateOf(K.k4.sys) && !K.k4.av && !K.k4.head && verdictOf(/Ada Example added Brook to the group/.test(K.k4.text)), 'a SYSTEM line is centred with no avatar and no author head (nobody said it)', J(K.k4));
   // lane lark-system-records (owner's DM 2026-10-08): the owner's empty notice is ONE dim centred line in the kind's own words
-  ok(gateOf(K.ks1) && gateOf(K.ks1.sys) && !K.ks1.av && !K.ks1.head && !K.ks1.who && gateOf(/会话通知/.test(K.ks1.text)) && !/未知/.test(K.ks1.text) && K.ks1.center === 'center' && K.ks1.small === '11px', "a vendor NOTICE with no words (the owner's record): one dim centred line in the kind's words (zh), no avatar, no author, never 未知", J(K.ks1));
+  ok(gateOf(K.ks1) && gateOf(K.ks1.sys) && !K.ks1.av && !K.ks1.head && !K.ks1.who && gateOf(zhLike('A notice from the chat').test(K.ks1.text)) && !/未知/.test(K.ks1.text) && K.ks1.center === 'center' && K.ks1.small === '11px', "a vendor NOTICE with no words (the owner's record): one dim centred line in the kind's words (zh), no avatar, no author, never 未知", J(K.ks1));
   ok(K.ks2 === '（无发送者）', 'a MESSAGE that names no author (a vendor bug, not a notice) is "（无发送者）" — never "未知"', J(K.ks2));
   ok(gateOf(K.k5) && K.k5.text === 'AE' && K.k5.hue === K.k1.hue && !K.k5cont, 'the system line BREAKS the run: Ada\'s next message has its own avatar again — the same initials, the same hue', J([K.k5, K.k5cont]));
   ok(gateOf(K.k6) && gateOf(K.k6.self) && K.k6.hue === null && K.k6.text === 'MA', 'the self author ("Member A") wears the ACCENT circle (no hue)', J(K.k6));
@@ -1379,7 +1380,7 @@ console.log('⑫ the principal picker: 40 sessions, 3 Task Groups — type, Ente
     return { focused: document.activeElement === box, rows: d.querySelectorAll('.pp-row:not(.pp-row-everyone)').length, allFirst: !!d.querySelector('.pp-list > .pp-row.pp-row-everyone:first-child'), secs: [...d.querySelectorAll('.pp-sec')].map((x) => x.textContent), selects: d.querySelectorAll('select').length };
   })()`);
   ok(!P0.fail && verdictOf(P0.focused), 'Grant access… opens with the picker\'s search box FOCUSED', J(P0));
-  ok(P0.rows === 43 && gateOf(P0.allFirst) && P0.secs[0] === '任务组' && gateOf(P0.secs.includes('会话')) && gateOf(P0.secs.includes('Billing')) && gateOf(P0.secs.includes('Frontend')) && gateOf(P0.secs.includes('Ops triage')) && verdictOf(P0.secs.includes('其他')), 'the list: ALL AGENTS first (lane everyone-principal), then 3 Task Groups + 40 sessions, sessions under their Task Group (then 其他) — no dropdown of 43 names', J(P0));
+  ok(P0.rows === 43 && gateOf(P0.allFirst) && P0.secs[0] === '任务组' && gateOf(P0.secs.includes(zhSays('Sessions'))) && gateOf(P0.secs.includes('Billing')) && gateOf(P0.secs.includes('Frontend')) && gateOf(P0.secs.includes('Ops triage')) && verdictOf(P0.secs.includes('其他')), 'the list: ALL AGENTS first (lane everyone-principal), then 3 Task Groups + 40 sessions, sessions under their Task Group (then 其他) — no dropdown of 43 names', J(P0));
   if (P0.fail) console.log('  · ⑫ NOT RUN past its first open — the dialog did not open (said above, by name)');
   else {
   await p1.cdp('Input.insertText', { text: 'inv' });
