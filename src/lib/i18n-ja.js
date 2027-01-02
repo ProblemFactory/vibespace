@@ -4177,6 +4177,7 @@ export default {
   "This conversation's saved history could not be read — try again in a moment.": "この会話の保存された履歴を読み取れませんでした。少し後でもう一度お試しください。",
   "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.": "この会話の保存された履歴を読み取れないため、読み込まれていません（または一部のみ）。{time} に再試行します。",
   "The machine this conversation runs on did not answer — try again in a moment.": "この会話を実行しているマシンが応答しませんでした。少し後でもう一度お試しください。",
+  "Copy from {time}. Checking {machine} for newer messages…": "{time} 時点のコピーです。{machine} の新しいメッセージを確認しています…",
   "Copy from {time}. {machine} did not respond.": "{time} 時点のコピーです。{machine} が応答しませんでした。",
   "Copy from {time}. The newest part has not been fetched yet.": "{time} 時点のコピーです。最新の部分はまだ取得していません。",
   "Copy from {time}. It could not be updated.": "{time} 時点のコピーです。更新できませんでした。",

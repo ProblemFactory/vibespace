@@ -5364,10 +5364,12 @@ class ChatView {
    *  history itself) — it asks quietly, at the back-off, whether that is still so; nothing is said of when */
   _noteCopyStands(msg) {
     this._copyStands = !!(msg && msg.copyStands === true); this._ofCopyAlone = true;
-    this._oldCopyIs(msg && msg.oldCopy); if (this._copyStands || this._oldCopy) this._copyAskLater();
+    this._oldCopyIs(msg && msg.oldCopy); if (this._copyStands || this._oldCopy) this._copyAskLater(); if (this._looksNow()) this._askHistory();
   }
   /** row B-333c: …from a copy that its look did not bring up to date (`oldCopy`: { at, of, why }): said under the window for as long as it is so, and asked about by the same quiet ask. null: it is the machine's file again */
   _oldCopyIs(old) { this._oldCopy = old && Number.isFinite(old.at) ? old : null; this._refreshResumeNote(); }
+  /** …whose look is out still (the window did not wait for it): how it ends is asked at once, and that ask waits for it */
+  _looksNow() { return this._oldCopy?.why === 'looking'; }
   _oldCopyLine() { const o = this._oldCopy; return o ? oldCopyWords(o.why, when(o.at), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
   /** …a window made with its conversation draws its history from the page's own answer, and no «attached» ever tells it the word: it is noted here,
    *  and said to the hub — whose list of what its windows have drawn knows nothing of it — or, its session ended by now, what that end says.
@@ -5408,7 +5410,9 @@ class ChatView {
   }
   /** the server says the history is readable (`history-ready`: the push, or the cheap ask's reply) */
   _onHistoryReady() {
-    if (this._reask && this._reask.code === COPY_STANDS && this._readOnly) { this._reopenForce = true; this._copyMoved = true; this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', about: 'redrawn', autoHideMs: 6000 }); }
+    const copy = this._reask && this._reask.code === COPY_STANDS && this._readOnly;
+    if (copy && this._oldCopy && this._copyStands === false) { this._copyMoved = true; this._looked = true; }   // row B-333c: the conversation of an old copy went on: what was said since is drawn, and nobody is told that a history was read again
+    else if (copy) { this._reopenForce = true; this._copyMoved = true; this._showHistoryStatus(t('This history was read again while this window was open, so the window is drawn again from it.'), { kind: 'info', about: 'redrawn', autoHideMs: 6000 }); }
     this._reaskEvent({ type: 'ready' });
   }
   /** C3 OF STAGE C (主开发 r8894): THE HUB LET GO OF THIS WINDOW's HISTORY (on no page of any client for the whole floor; its act drew
@@ -5472,7 +5476,7 @@ class ChatView {
       if (this._disposed) return true;
       if (msg.type === 'history-not-loaded') {
         if (spec && this._copyStands === null && readerKindOf(msg.historyNotLoadedInfo) === 'not-looked') { this._onHistoryReady(); return true; }   // its copy moved, and this is the ask it owed from then (hidden, it asks at its show): nobody looked at that machine now, but the new copy is here to be drawn, and its answer says the rest
-        if (spec && msg.oldCopy !== undefined) { this._oldCopyIs(msg.oldCopy); if (!this._oldCopy && !this._copyStands) { this._reaskEvent({ type: 'loaded' }); return true; } }   // row B-333c: what is drawn is the machine's file again: its line goes, and nothing is asked any more
+        if (spec && msg.oldCopy !== undefined) { this._oldCopyIs(msg.oldCopy); if (this._looksNow()) { queueMicrotask(() => this._askHistory()); return true; } if (!this._oldCopy && !this._copyStands && msg.historyNotLoaded === COPY_STANDS) { this._reaskEvent({ type: 'loaded' }); return true; } }   // row B-333c: what is drawn is the machine's file again: its line goes, and nothing is asked any more
         this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null }); return true;
       }
       if (msg.type === 'history-ready') { if (spec && !this._historyReadyOff) this._onHistoryReady(); return true; }   // taken ONCE: a live window's by its attach handler, a view's by its own listener
@@ -5487,10 +5491,10 @@ class ChatView {
     if (this._cards) { this._cards.again(); return; }
     const spec = this._viewSpecNow();
     if (!spec || !this.ws?.request) return;
-    const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
+    const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), looked = this._looked === true && !press ? { looked: true } : {}; this._looked = false; const later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
     try { this._historyReloadCancel?.(); } catch { }
     this._reloadWord?.(); const word = this._reloadWord = this._reopenForce ? this._beginHistoryLoad(t('Loading messages…')) : null;   // its pages are refused till the answer: a wheel that brings nothing has its word (主开发 r16897 (2a))
-    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, looked, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
       if (msg.askId != null && msg.askId !== askId) return;   // …and of THIS ask: an earlier one's answer, read before what this one asks about, or another window's of the same id (B-1309 step A)
       if (msg.type === 'error' || msg.type === 'attached' || this._disposed) word?.();

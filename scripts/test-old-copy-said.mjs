@@ -40,7 +40,7 @@ for (const [backend, K] of Object.entries(KINDS)) {
   ok(mute.away === `${run(1, 2)} fresh`, `RED (the silence not said): ${mute.away}`, mute);
   const byBytes = await scene(hub.WSH, copyOf(HOSTS, "    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));\n", '', 'as of its bytes').HostManager);
   ok(!byBytes.at && byBytes.of, 'RED (as of when its bytes came): an hour older than it is', byBytes);
-  const blind = await scene(copyOf(SOCKET, "if (!old && !look.held) same = (await hosts?.copyAsOf?.(data.host, data.backend || 'claude', bsid).catch(() => null))?.of === data.oldCopy;", '', 'what came not compared'));
+  const blind = await scene(copyOf(SOCKET, ' same = (await copyHere(data))?.of === data.oldCopy;', '', 'what came not compared'));
   ok(blind.grown === 'copy-stands, no more', `RED (what came not compared): a window whose conversation went on is left as it was: ${blind.grown}`, blind);
 }
 
@@ -64,7 +64,37 @@ for (const backend of ['codex', 'claude']) {
   ok(!a.historyNotLoaded && a.historyNotFound === true, 'a machine that answered, and has no such conversation: «not found», as ever', { nl: a.historyNotLoaded, nf: a.historyNotFound });
 }
 
-console.log('— ③ the window: the line under it, for as long as it is so');
+console.log('— ③ a machine that is slow to answer: the copy is drawn first, and the look goes on behind it');
+for (const backend of ['claude', 'codex']) {
+  const scene = async (WSH = hub.WSH, only = null) => {
+    const c = newId(), m = machine(hub), srv = server({ ...hub, WSH }, m), p = srv.page(), at = { backend }; KINDS[backend].write(c, 1, 2); await p.open('s', c, at);
+    const gate = () => { let go; m.gate = new Promise((r) => { go = r; }); return () => { m.gate = null; go(); }; }, late = (x, ms) => Promise.race([x, new Promise((r) => setTimeout(r, ms, null))]);
+    const ask = async (of) => { const n = p.frames.length; await p.say({ type: 'history-ask', sessionId: 's', viewOnly: true, backend, backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id, copyStands: false, oldCopy: of }); for (let k = 0; k < 4000; k++) { const f = p.frames.slice(n).find((x) => ['history-ready', 'history-not-loaded'].includes(x.type)); if (f) return f.type === 'history-ready' ? 'ready' : `${f.historyNotLoaded}, ${old(f)}`; await new Promise((r) => setTimeout(r, 2)); } return 'no answer'; };
+    const turn = async (grow, after = false) => { if (grow) KINDS[backend].write(c, 1, grow); const go = gate(), looks = m.looks, opening = p.open('s', c, at), a = await late(opening, 900); if (!a) { go(); await opening; return 'not drawn before its machine answered'; } if (after) { go(); await new Promise((r) => setTimeout(r, 150)); } const asks = ask(a.oldCopy && a.oldCopy.of), waits = !after && (await late(asks, 100)) === null; go(); const ends = await asks; return `${drawn(a.messages)} ${old(a)}, ${waits ? 'its ask waits' : 'its ask does not wait'}: ${ends}, ${m.looks - looks} look(s)`; };
+    if (only) return only(turn); const same = await turn(0), ended = await turn(0, true), more = await turn(3), before = m.looks, again = await p.open('s', c, { ...at }); const plain = m.looks - before; return { same, ended, more, again: `${drawn(again.messages)} ${old(again)}`, plain };
+  };
+  const g = await scene();
+  ok(g.same === `${run(1, 2)} looking, its ask waits: copy-stands, no more, 1 look(s)`, `${backend}: nothing newer there: ${g.same}`, g);
+  ok(g.ended === `${run(1, 2)} looking, its ask does not wait: copy-stands, no more, 1 look(s)`, `${backend}: asked when that look is over (a window that was not on screen): ${g.ended}`, g);
+  ok(g.more === `${run(1, 2)} looking, its ask waits: ready, 1 look(s)` && g.again === `${run(1, 3)} fresh`, `${backend}: something newer: ${g.more}; drawn again: ${g.again}`, g);
+  if (backend !== 'claude') continue;   // (the two controls are of the hub's road, which is one for every program)
+  const whole = await scene(copyOf(SOCKET, 'const first = await soon(p, FIRST_LOOK_MS); if (first) return first;', 'return p;', 'waited for'), (turn) => turn(0));
+  ok(whole === 'not drawn before its machine answered', `RED (waited for): ${whole}`, whole);
+  const second = await scene(copyOf(SOCKET, 'Number.isFinite(data.oldCopy) ? openLooks.get(ws)?.get(lookKey(data)) : null;', 'null;', 'its look forgotten'), (turn) => turn(0, true));
+  ok(/2 look\(s\)$/.test(second), `RED (its look forgotten): ${second}`, second);
+}
+{
+  // the page comes back from «something newer»: that machine is not asked once more for it
+  const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(); claude(c, turns(c, 1, 2)); await p.open('r', c); const before = m.looks;
+  await p.say({ type: 'attach', sessionId: 'r', viewOnly: true, backend: 'claude', backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id, looked: true }); for (let k = 0; k < 2000 && p.frames.filter((f) => f.type === 'attached').length < 2; k++) await new Promise((r) => setTimeout(r, 2));
+  const back1 = m.looks - before; await p.open('r', c); ok(back1 === 0 && m.looks - before === 1, 'a window that comes back from its ask is drawn with no second look at the machine; one that is opened looks', { back1, all: m.looks - before });
+  // that machine's list lets the hub not look by itself: nobody looked, and the window says that word and not «checking» for ever
+  let go; m.gate = new Promise((r) => { go = r; }); m.holds = true; const a = await p.open('r', c), n = p.frames.length, asks = p.say({ type: 'history-ask', sessionId: 'r', viewOnly: true, backend: 'claude', backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id, copyStands: false, oldCopy: a.oldCopy && a.oldCopy.of }); go(); await asks;
+  let f = null; for (let k = 0; k < 2000 && !f; k++) { f = p.frames.slice(n).find((x) => x.type.startsWith('history-')); if (!f) await new Promise((r) => setTimeout(r, 2)); }
+  ok(old(a) === 'looking' && f && f.oldCopy === null && (f.historyNotLoadedInfo || {}).readerCause === 'not-looked', 'a look that is held back behind the answer: «nobody looked», in the words that are there for it', { a: old(a), f });
+}
+
+console.log('— ④ the window: the line under it, for as long as it is so');
 {
   globalThis.requestAnimationFrame ||= (fn) => setTimeout(fn, 0);
   const VIEW = 'src/lib/chat-view.js', { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW)).href), red = path.join(REPO, 'src/lib/chat-view-old-red.js');
@@ -82,6 +112,19 @@ console.log('— ③ the window: the line under it, for as long as it is so');
     v._noteCopyStands(a); const line = note.textContent, first = await asks(), kept = note.textContent === line; back(m); const second = await asks(), gone = note.textContent, third = await asks(); clearTimeout(v._historyReaskTimer);
     return { line, asks: `${first} ${second} ${third}`, kept, gone, did: did.join() };
   };
+  // …and one whose look is out still: asked at once, and told at the end of it
+  const slow = async () => {
+    const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(), note = el(), did = []; note.dataset.sig = ''; claude(c, turns(c, 1, 2)); await p.open('w', c); claude(c, turns(c, 1, 3)); let go; m.gate = new Promise((r) => { go = r; });
+    const a = await p.open('w', c), spec = { type: 'attach', sessionId: 'w', viewOnly: true, backend: 'claude', backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id }, sent = [];
+    const v = Object.assign(Object.create(ChatView.prototype), { sessionId: 'w', _readOnly: true, _viewAttachSpec: spec, winInfo: { _openSpec: {} }, app: { sidebar: { _allSessions: [] } }, _resumeBar: { querySelector: () => note }, _renderers: { _machineName: () => 'the far one' }, _showHistoryStatus(w) { did.push(w); }, _messages: [], _total: 0, _elements: new Map(), _renderedMsgIds: new Set(), _messageList: { querySelectorAll: () => [] }, _resetGapAfterJump() { }, loadHistory(ms) { did.push(drawn(ms)); } });
+    const hears = new Set(); p.sock.send = ((send) => (t) => { send(t); for (const h of [...hears]) h(JSON.parse(t)); })(p.sock.send);
+    v.ws = { onGlobal: (h) => { hears.add(h); return () => hears.delete(h); }, request: (ask, hear) => { const h = (f) => { if (f.sessionId === ask.sessionId && hear(f)) hears.delete(h); }; hears.add(h); sent.push(`${ask.type}${ask.looked ? ' looked' : ''}`); p.say(ask); return () => hears.delete(h); } };
+    v._noteCopyStands(a); const line = note.textContent, at = sent.join(); m.gate = null; go(); for (let k = 0; k < 4000 && v._oldCopy; k++) await new Promise((r) => setTimeout(r, 2)); clearTimeout(v._historyReaskTimer);
+    return { line, at, sent: sent.join(), did: did.join(), gone: note.textContent };
+  };
+  const s = await slow();
+  ok(/Checking the far one for newer messages…$/.test(s.line) && s.at === 'history-ask', `a look that is out still: «${s.line.split(' | ').pop()}», and its end is asked at once`, s);
+  ok(s.sent === 'history-ask,attach looked' && s.did === run(1, 3) && !/Copy from/.test(s.gone), 'something newer: the window is drawn again with it, the line goes, and nobody is told that a history was read again', s);
   const g = await scene(), never = await scene(Never);
   ok(/Copy from .*\d:\d\d.*\. the far one did not respond\.$/.test(g.line), `the line: «${g.line.split(' | ').pop()}»`, g);
   ok(g.asks === 'true true false' && g.kept && !/Copy from/.test(g.gone) && g.did === 'copy-stands', `asked while it is so, and the line stays; the machine back and nothing newer: the line goes and nothing is asked any more (${g.asks})`, g);

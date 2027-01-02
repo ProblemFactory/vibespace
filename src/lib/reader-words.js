@@ -53,6 +53,7 @@ export function readerAskWords(info, when = null) {
 
 /** row B-333c: what is shown is a paired machine's conversation from the copy kept here, and this look did not bring it up to date (src/ws-handler.js oldCopyOf). `at`: the copy's time, on the page's clock */
 export function oldCopyWords(why, at, machine) {
+  if (why === 'looking') return t('Copy from {time}. Checking {machine} for newer messages…', { time: at, machine });
   if (why === 'silent') return t('Copy from {time}. {machine} did not respond.', { time: at, machine });
   return why === 'later' ? t('Copy from {time}. The newest part has not been fetched yet.', { time: at }) : t('Copy from {time}. It could not be updated.', { time: at });
 }

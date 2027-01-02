@@ -4177,6 +4177,7 @@ export default {
   "This conversation's saved history could not be read — try again in a moment.": "这个会话保存的历史无法读取——请稍后再试。",
   "This conversation's saved history could not be read, so it is not loaded (or not all of it). Trying again at {time}.": "这个会话保存的历史无法读取，所以尚未加载（或未全部加载）。将于 {time} 再试。",
   "The machine this conversation runs on did not answer — try again in a moment.": "运行这个会话的机器没有响应——请稍后再试。",
+  "Copy from {time}. Checking {machine} for newer messages…": "副本，更新于 {time}；正在检查 {machine} 上的新消息…",
   "Copy from {time}. {machine} did not respond.": "副本，更新于 {time}；{machine} 没有应答。",
   "Copy from {time}. The newest part has not been fetched yet.": "副本，更新于 {time}；最新部分尚未获取。",
   "Copy from {time}. It could not be updated.": "副本，更新于 {time}；更新失败。",

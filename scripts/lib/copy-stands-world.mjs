@@ -55,11 +55,11 @@ export const turns = (id, a, b, pad = '') => Array.from({ length: b - a + 1 }, (
 export const claude = (id, text) => put(farClaude, id + '.jsonl', text);
 export const refused = () => Object.assign(new Error('ssh: connect to host stand-in port 22: Connection refused'), { code: 255 });
 /** a hub's way to it: its agent answers the looks (`looks`: the searches for a file) and, where it is asked, the questions about a
- *  transcript (`ops`); `cap`: the fetch's bound; `cut`: a whole read is lost on the way; `away`: it does not answer; `gone`: no file of that
+ *  transcript (`ops`); `cap`: the fetch's bound; `cut`: a whole read is lost on the way; `away`: it does not answer; `gate`: its answers wait for that; `gone`: no file of that
  *  name is there; `also`: another machine beside it, which holds none; `bare`: it names its files by no number and no birth; `says`: …by these; `deaf`: its
  *  agent fails at every question about a transcript (or at the one named); `old`: …is one that tells no lines by their place ('parts': …that tells them by the rule before this one's; 'places': …that tells them by this one's, and counts a record its file holds twice at both places; 'none': …that reads no transcript at all); `node`: the Node it runs on; `ssh`: …and ssh reaches it, its agent there or not; `tells`: what it answers to a question, in place of the answers below; `lost`: its link counts as up still, and nothing asked over it comes back; `stuck`: a stat asked of it is answered by nothing (`stats`: those asked); `holds`: its Hub automation list holds back each look nobody pressed */
 export function machine(hub, HM = hub.HostManager, id = `tb${process.pid}n${++hosts}`) {
-  const hm = new HM({ dataDir: path.join(HOME, 'hub', id + '-' + (++hosts)) }), m = { id, hm, cap: null, cut: false, away: false, gone: false, bare: false, says: null, also: null, deaf: false, old: false, node: null, ssh: false, tells: null, lost: false, stuck: false, holds: false, looks: 0, stats: 0, ops: [] };
+  const hm = new HM({ dataDir: path.join(HOME, 'hub', id + '-' + (++hosts)) }), m = { id, hm, cap: null, cut: false, away: false, gone: false, gate: null, bare: false, says: null, also: null, deaf: false, old: false, node: null, ssh: false, tells: null, lost: false, stuck: false, holds: false, looks: 0, stats: 0, ops: [] };
   hm.dataDir = path.join(REPO, 'data');
   hm._state.hosts.push({ id, name: 'P', transport: 'dial' });
   hm._ssh = async (h, cmd) => { if (!m.ssh) throw refused(); return execFileSync('sh', ['-c', cmd], { env: { PATH: process.env.PATH, HOME: FAR }, cwd: FAR, stdio: ['ignore', 'pipe', 'ignore'] }); };
@@ -73,6 +73,7 @@ export function machine(hub, HM = hub.HostManager, id = `tb${process.pid}n${++ho
       connect: async () => ({ info: { capabilities: [...(m.old === 'none' ? [] : ['transcript-op']), ...(m.old === true ? [] : ['gap-snap']), ...(m.old && m.old !== 'places' ? [] : ['gap-parts']), ...(m.old ? [] : ['read-once'])], nodeVersion: m.node } }),
       transcriptOp: async (op) => { m.ops.push(op); if (m.deaf === true || m.deaf === op) throw new Error('that agent failed'); const told = m.tells ? m.tells(op) : null; return told || (op === 'gapInfo' ? { hasFile: true, gap: { tailStartLine: 1, totalLines: 2 } } : { messages: [{ role: 'user', content: [{ type: 'text', text: 'VS-U999 the agent\'s' }] }], total: 1, turns: [{}], matches: [{}, {}] }); },
     };
+    if (m.gate) for (const k of ['runCmd', 'fsStat', 'fsReadRange']) { const f = dm[k]; dm[k] = async (...a) => { await m.gate; return f(...a); }; }
     if (m.lost) for (const k of ['runCmd', 'fsStat', 'fsReadRange', 'transcriptOp']) dm[k] = async () => { throw new Error('that link gave no answer'); };
     return dm;
   };
