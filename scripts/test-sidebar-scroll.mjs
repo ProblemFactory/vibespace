@@ -300,7 +300,8 @@ const WORDS = `(async () => {
   out.ready = await until(() => sb._statusMark && sb._statusMark.loaded && sb._tasksLoaded);   // the page's own first questions are answered: no late answer lands on the scene
   let list = rows; sb._merge = () => { sb._allSessions = list; }; sb._pushUserState = () => {}; sb.app.syncSessionIdentity = () => {};
   sb._tasks = [{ id: 'T-words', title: 'Words', createdAt: 1, sessions: rows.map((r, i) => key(i)), folders: [] }]; sb._fetchTasks = () => {}; sb._fetchStatuses = () => {};
-  let draws = 0; const draw = sb._render; sb._render = function (...a) { draws++; return draw.apply(this, a); };
+  let draws = 0, own = 0; const seen = [], draw = sb._render; sb._render = function (...a) { draws++; seen.push({ at: performance.now(), own: own > 0, by: own ? '' : (new Error().stack || '').split(String.fromCharCode(10)).slice(2, 6).map((l) => l.trim().split(' (')[0]).join(' < ') }); return draw.apply(this, a); };
+  for (const k of ['_drawRun', '_afterTasksChange']) { const f = sb[k]; sb[k] = function (...a) { own++; try { return f.apply(this, a); } finally { own--; } }; }   // (what the groups' changes draw, and what anybody else does)
   let past = [{ at: now, state: 'working', reason: 'the first word', setBy: 'agent' }], asked = 0; const f0 = window.fetch; window.fetch = (u, ...a) => (String(u).startsWith('/api/session-status/history') ? (asked++, Promise.resolve(new Response(JSON.stringify({ history: past }), { headers: { 'Content-Type': 'application/json' } }))) : f0(u, ...a));
   // a frame of the hub: the records that moved, in no order of its own (a whole map, as a page takes it that has none)
   const say = (o, cleared) => { Object.assign(all, o); for (const k of Object.keys(all)) if (!all[k]) delete all[k]; sb._onStatusDelta({ type: 'session-status-updated', statuses: { ...all }, ...(cleared ? { cleared } : {}) }); };
@@ -336,10 +337,16 @@ const WORDS = `(async () => {
   out.along = [await along('folders', null, 60, 1000), await along('tasks', 'groups', N, 2000)]; list = rows; for (const x of Object.keys(all)) delete all[x];
   // the board of the groups: the count at the group's head, and the card's place among the 190
   sb._sessionStatuses = {}; await go('tasks', 'groups'); await until(() => order().length >= N); { const head = () => sb.listEl.querySelector('.task-board-item .task-attn-badge')?.textContent || '', was = card(9), at = order(), h0 = head(), r = await watch(() => say({ [key(9)]: rec('blocked', 'the key is missing') }), () => ({ ...of(9), same: card(9) === was, head: [h0, head()] })); await watch(() => say({ [key(12)]: rec('blocked', 'this too') })); const is = order(); out.board = { ...r, two: head(), first: is.slice(0, 2), rest: is.slice(2).join() === at.filter((x) => x !== 'w-9' && x !== 'w-12').join(), n: is.length }; }
-  // a run of changes in the groups (task 29): ten in a second, as the hub's own frames in its order, and two more while a row is pressed
-  { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), turn = (title) => { const m = sb._tasksMark; sb._onTasksDelta({ type: 'tasks-updated', epoch: m.epoch, base: m.seq, seq: m.seq + 1, changed: [{ id: 'T-words', updatedAt: Date.now(), contentUpdatedAt: 0, counts: {}, patch: { title } }] }); }, says = (w) => sb.listEl.querySelector('.task-board-item')?.textContent.includes(w), d = draws;
-    await wait(1100); turn('Named 0'); const once = draws - d === 1 && says('Named 0'); for (let i = 1; i < 10; i++) { await wait(100); turn('Named ' + i); } const last = await until(() => says('Named 9')), n = draws - d; await wait(1100); const rests = draws - d === n;
-    const c = card(9), e = draws; c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); turn('Held 1'); turn('Held 2'); await wait(1300); const kept = card(9) === c && draws === e; c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); const then = await until(() => says('Held 2')); out.run = { once, last, n, rests, kept, then, more: draws - e }; }
+  // a run of changes in the groups (task 29): ten in a second, as the hub's own frames in its order, and two more while a row is pressed. COUNTED IS WHAT THESE CHANGES DRAW: the page is a whole one, its hub tells it other things too, and one of those draws the list as well (the public run of
+  // 2027-01-02, red at the first try: one draw more in the second of rest). So whoever else drew is named, a play in which somebody did is played again, and the first play has such a word said on purpose
+  { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), turn = (title) => { const m = sb._tasksMark; sb._onTasksDelta({ type: 'tasks-updated', epoch: m.epoch, base: m.seq, seq: m.seq + 1, changed: [{ id: 'T-words', updatedAt: Date.now(), contentUpdatedAt: 0, counts: {}, patch: { title } }] }); }, says = (w) => sb.listEl.querySelector('.task-board-item')?.textContent.includes(w);
+    const play = async (word) => {
+      const from = seen.length, mine = () => seen.slice(from).filter((x) => x.own); await wait(1100); const t0 = performance.now(); turn('Named 0'); const once = mine().length === 1 && says('Named 0'); for (let i = 1; i < 10; i++) { await wait(100); turn('Named ' + i); }
+      const span = performance.now() - t0, last = await until(() => says('Named 9')), n = mine().length; word?.(); await wait(1100); const rests = mine().length === n, ats = mine().map((x) => x.at), apart = ats.every((t, i) => !i || t - ats[i - 1] > 950);
+      const c = card(9), e = mine().length; c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); turn('Held 1'); turn('Held 2'); await wait(1300); const kept = card(9) === c && mine().length === e; c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); const then = await until(() => says('Held 2'));
+      return { once, last, n, most: 2 + Math.floor(span / 1000), apart, rests, kept, then, more: mine().length - e, others: seen.slice(from).filter((x) => !x.own).map((x) => x.by) };
+    };
+    out.beside = await play(() => { for (const h of [...sb.app.ws.globalHandlers]) h({ type: 'harness-caps-updated', backend: 'claude', caps: {} }); }); const plays = []; do plays.push(await play()); while (plays.at(-1).others.length && plays.length < 5); out.run = { ...plays.at(-1), plays: plays.length, before: plays.slice(0, -1).flatMap((x) => x.others) }; }
   // the flat list under a filter: one that comes in draws it, a word that leaves everybody where they are does not
   for (const k of Object.keys(all)) delete all[k]; sb._sessionStatuses = {}; await go('tasks', 'tasks');
   // …chosen in the menu itself: a box for each state that there is, by the word of the cards (src/lib/state-filter.js), and it is kept
@@ -361,7 +368,8 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   clear: W.open.gone && W.open.drew >= 1 && /what is left/.test(W.open.left) && !/first word|second word/.test(W.open.left),
   along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
   board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '1 stuck']) && W.board.two === '2 stuck' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
-  run: W.run.once && W.run.last && W.run.n >= 2 && W.run.n <= 3 && W.run.rests && W.run.kept && W.run.then && W.run.more === 1,
+  run: W.run.once && W.run.last && W.run.n >= 2 && W.run.n <= W.run.most && W.run.apart && W.run.rests && W.run.kept && W.run.then && W.run.more === 1 && W.run.others.length === 0,
+  beside: W.beside.others.length >= 1 && W.beside.rests && W.beside.last && W.beside.more === 1,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
   boxes: J(W.boxes.all) === J(['busy:Working', 'you:Waits for you', 'rests:At rest', 'stopped:Stopped', 'said:stuck:It says it is stuck']) && W.boxes.fits && W.boxes.kept === '["said:stuck"]',
   blinks: quiet(W.blinks) && W.blinks.same && W.blinks.does === W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
@@ -378,6 +386,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   check(`r19525: the steps, the account and the time of a record that came since are on the cards behind the next word of anybody, and the list is what a whole draw makes of it, ${W.along.map((a) => a.made).join(' and ')} elements new`, L.along, J(W.along));
   check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
   check(`task 29: ten changes of a group in a second are ${W.run.n} draws of the list, the first at once and the last one surely; a row that is pressed stays where it is until it is let go`, L.run, J(W.run));
+  check('task 29: a word of the hub\'s own that draws the list in the second of rest is named, and is no draw of the run', L.beside, J(W.beside));
   check('B-5418: the filter of the flat list names the states that there are, by the cards\' words, whole on the screen; the choice is kept', L.boxes, J(W.boxes));
   check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
   check('r19458: a window that blinks draws no list, and its chat\'s card goes on saying what the chat does (who waits for the person is read from the conversation)', L.blinks, J(W.blinks));
