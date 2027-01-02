@@ -125,7 +125,7 @@ ok(gateOf(bh) && bh.persisted === null && bh.owner === 'stdout' && gateOf(writes
   // …and the STORE keeps every declared key (the real setSessionConfig, DOM-free: its imports stubbed)
   globalThis.vsSavedMode = require(path.join(REPO, 'src/saved-mode.js'));
   const domFree = (s) => s
-    .replace("import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = () => ({});')
+    .replace("import { getSessionKey, nameKeyOf } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, nameKeyOf = getSessionKey;')
     .replace("import { showToast, showInputDialog } from './utils.js';", 'const showToast = () => {}, showInputDialog = async () => null;')
     .replace("import { t as tr } from './i18n.js';", 'const tr = (s) => s;')
     .replace(/^import \{ reportOwnerPage \} from '\.\/owner-facts\.js';.*$/m, 'const reportOwnerPage = () => null;')   // lane agent-context-owner-facts: the page's report (never used by the store)

@@ -316,6 +316,7 @@ const PURE = new Set(['src/trail-grants.js' /* the book of decisions: what it sa
   // the instance default is a NEW-session default" — ONE decision for the spawn
   // (ws-create) and for what the client is allowed to send (session-lifecycle).
   'src/resume-continuity.js',
+  'src/session-name.js', // what a conversation is called, by a row of the list and by a record of the hub's (row B-333c): imports nothing
   // THE STATED PICKS (主开发 r15027 / r15029): what a create stated, what lands with the conversation, what a later hand change replaces — one rule
   // for the create, the session list's notify, the store's writer and the page's words
   'src/stated-picks.js',

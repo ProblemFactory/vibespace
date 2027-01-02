@@ -316,7 +316,7 @@ console.log('§r1 the pin\'s resume carrier (the real setSessionConfig)');
   const MC = mutantCopies('poolpin-cfg', REPO);
   globalThis.vsSavedMode = require('../src/saved-mode.js');
   const domFree = (s) => s
-    .replace("import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = () => ({});')
+    .replace("import { getSessionKey, nameKeyOf } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, nameKeyOf = getSessionKey;')
     .replace("import { showToast, showInputDialog } from './utils.js';", 'const showToast = () => {}, showInputDialog = async () => null;')
     .replace("import { t as tr } from './i18n.js';", 'const tr = (s) => s;')
     .replace(/^import \{ reportOwnerPage \} from '\.\/owner-facts\.js';.*$/m, 'const reportOwnerPage = () => null;')   // lane agent-context-owner-facts: the page's report (never used by the store)

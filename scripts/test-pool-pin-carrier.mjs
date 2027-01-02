@@ -122,7 +122,7 @@ console.log('⑤ THE LATEST CHOICE IS THE ONE A RESUME CARRIES (r5500) — the r
   const STATE = fs.readFileSync(path.join(ROOT, 'src/lib/sidebar-state.js'), 'utf8');
   // the store DOM-free (as test-session-schema's scratch copy): every import stubbed but the rule, which is the real one or a RED copy
   const pageSrc = (rulePath, text = STATE) => [
-    ["import { getSessionKey, backendFeatureCaps } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, backendFeatureCaps = () => ({});'],
+    ["import { getSessionKey, nameKeyOf } from './agent-meta.js';", 'const getSessionKey = (s) => (s && s.sessionKey) || null, nameKeyOf = getSessionKey;'],
     ["import { showToast, showInputDialog } from './utils.js';", 'const showToast = () => {}, showInputDialog = async () => null;'],
     ["import { t as tr } from './i18n.js';", 'const tr = (x) => x;'],
     [/^import \{ reportOwnerPage \} from '\.\/owner-facts\.js';.*$/m, 'const reportOwnerPage = () => null;'],
