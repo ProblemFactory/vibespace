@@ -394,7 +394,8 @@ try {
   await shot('frontends-request-zh.png');
   await visit(`${HUB}/card.html#frontend/${dz && dz.id}`);
   const cz = await until(() => evq(CARD), 15000);   // r9505: across visit()'s navigation
-  check(`⑨ zh: the card page «${cz && cz.h1}», its key words = the stand-in's own`, !!cz && !!s3 && cz.h1 === '“Desk app” 请求配对' && cz.kw === s3.keyWords && cz.buttons.includes('固定这个密钥') && cz.buttons.includes('拒绝'), cz);
+  const asksZh = (name) => /f_asks: \{.*?zh: '([^']+)'/.exec(fs.readFileSync(path.join(repo, 'public', 'card.html'), 'utf8'))[1].replace('{name}', name);   // the page's own table of words, which the one-word run writes too
+  check(`⑨ zh: the card page «${cz && cz.h1}», its key words = the stand-in's own`, !!cz && !!s3 && cz.h1 === asksZh('Desk app') && cz.kw === s3.keyWords && cz.buttons.includes('固定这个密钥') && cz.buttons.includes('拒绝'), cz);
   await shot('frontends-card-zh.png');
   await sleep(800);
   await ev("[...document.querySelectorAll('button')].find((b) => b.textContent === '拒绝').click(), true");

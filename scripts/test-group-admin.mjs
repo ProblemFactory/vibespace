@@ -147,6 +147,6 @@ userState = {};
 r = await callRoute('GET /api/agent/prompt-context', {});
 check('non-manager gets no manager teaching', !/vibespace-group-manager|Group MANAGER/.test(r.out.context || ''), (r.out.context || '').slice(0, 200));
 
-fs.rmSync(tmp, { recursive: true, force: true });
+fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });   // a store writes beside the thread: what it still puts down while the folder goes is waited for (ENOTEMPTY once, run 53287705627)
 console.log(failed ? `\n${failed} FAILED` : '\nall green');
 process.exit(failed ? 1 : 0);
