@@ -7,7 +7,7 @@
 // Rows by the PURE src/desktop-screens.js pickerRows. A machine's window stays NOT persisted (design 014 D1: the sign-in is
 // asked each time); only the choice is remembered, in this browser.
 import { t } from './i18n.js';
-import { fetchJson, onOutsidePress } from './utils.js';
+import { fetchJson, hubSays, onOutsidePress } from './utils.js';
 import { pickerRows, recentChoice } from '../desktop-screens.js';
 import { openMachineDesktop, showMachineDesktopDialog } from './machine-desktop.js';
 import { runningWhereText } from './desktop-app-words.js'; // lane app-launch-singleton: where it runs / who started it (a leaf)
@@ -117,7 +117,7 @@ export function openDesktopPicker(app, { anchor = null, focusHost = null } = {})
     const kids = [];
     let group = null;
     for (const r of rows) {
-      if (r.group !== group) { group = r.group; const g = node('g|' + group, () => el('div', 'desktop-picker-group')); g.textContent = group === 'recent' ? t('Recent') : group === 'local' ? t('Local') : t('Remote'); kids.push(g); }
+      if (r.group !== group) { group = r.group; const g = node('g|' + group, () => el('div', 'desktop-picker-group')); g.textContent = group === 'recent' ? t('Recent') : group === 'local' ? `${t('Local')} · ${hubSays()}` : t('Remote'); kids.push(g); }
       const b = node(`r|${r.group}|${r.hostId}`, () => { const x = el('button', 'desktop-picker-row'); x.type = 'button'; x.setAttribute('role', 'menuitem'); return x; });
       b.dataset.group = r.group; b.dataset.host = r.hostId; b.dataset.state = r.state;
       const name = r.kind === 'local' ? t('VibeSpace virtual desktop') : nameOf(r.machine);

@@ -302,7 +302,7 @@ console.log('① – ⑨ desk 1280 px');
   await p.ev('window.__picker()');
   await p.until(`!!document.querySelector('.desktop-picker-row[data-group="remote"]')`, 15000);
   const rows = await p.ev(`[...document.querySelectorAll('.desktop-picker > *')].map((e) => e.classList.contains('desktop-picker-group') ? '#' + e.textContent : e.classList.contains('desktop-picker-row') ? e.dataset.group + ':' + e.querySelector('.desktop-picker-name').textContent + '=' + e.querySelector('.desktop-picker-state').textContent : '~' + e.textContent)`);
-  ok(JSON.stringify(rows) === JSON.stringify([`#${zhSays('This machine')}`, 'local:VibeSpace 虚拟桌面=就绪', '#远程', 'remote:WIN-DESK1=就绪']), '① the picker: 本机 (VibeSpace 虚拟桌面) + 远程 (WIN-DESK1 就绪), no recent row yet', rows);
+  ok(JSON.stringify(rows) === JSON.stringify([`#${zhSays('This machine')} · ${zhSays('The device VibeSpace runs on')}`, 'local:VibeSpace 虚拟桌面=就绪', '#远程', 'remote:WIN-DESK1=就绪']), '① the picker: 本机 (VibeSpace 虚拟桌面) + 远程 (WIN-DESK1 就绪), no recent row yet', rows);
   await p.shot('picker.png', '.desktop-picker');
   await p.ev(`document.querySelector('.desktop-picker-row[data-group="remote"]').click()`);
   const asked = await signIn(p);

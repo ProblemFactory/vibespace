@@ -38,8 +38,8 @@ async function openTerminalFrom(app, anchor) {
   const at = shownEl(anchor) ? anchor : document.getElementById('toolbar-more');
   const r = shownEl(at) ? at.getBoundingClientRect() : { left: 8, bottom: 40 };
   showContextMenu(r.left, r.bottom + 4, [
-    { label: t('Local'), action: () => app.openShellTerminal() }, { caption: hubSays() },
-    ...hostsList.map((h) => ({ label: h.name, action: () => app.openShellTerminal(undefined, { hostId: h.id }) })),
+    { caption: hubSays() }, { label: t('Local'), action: () => app.openShellTerminal() },   // (each group's words over it, as a select has them: under its name they read as the head of the other devices)
+    ...(hostsList.length ? [{ caption: t('Other devices') }] : []), ...hostsList.map((h) => ({ label: h.name, action: () => app.openShellTerminal(undefined, { hostId: h.id }) })),
     ...(held ? [{ caption: t('Your paired machines cannot be read right now — nothing is lost; they come back here when they read.') }] : []),   // a fact: a caption row
   ]);
 }
