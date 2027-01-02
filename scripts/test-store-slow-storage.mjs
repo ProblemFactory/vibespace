@@ -694,7 +694,7 @@ if (!OTHER && leg('i')) {
       id = h.seed.ids[31 + 2 * tries]; const first = h.seed.ids[32 + 2 * tries]; at = Date.now() + 9; tries++;
       req('POST', '/api/session-status', { sessionKey: 'crash-probe', state: 'working', reason: `the crash path ${tries}` });   // its durable write: owed or in flight
       if (!(await jFact(() => ((slowOf(h) || {}).writer || []).some((x) => /session-status\.json$/.test(x.file) && (x.inflight || x.dirty))))) return notFormed('the status write was never read');
-      fs.writeFileSync(CF, JSON.stringify({ file: 'data/channels/index-acts.ndjson', owed: prime }));   // it crashes where the journal's append is in flight and (primed) the probed line is owed behind it, or (the control) nothing is
+      fs.writeFileSync(CF, JSON.stringify({ file: 'data/channels/index-acts.ndjson', owed: prime, ...(prime ? {} : { rests: 'data/channels/index.json' }) }));   // it crashes where the journal's append is in flight and (primed) the probed line is owed behind it, or (the control) nothing is, and the index rests too: where its own write began with the act, that pair is passed over, and another one follows
       for (const t0 = Date.now(); !fs.existsSync(CF + '.armed') && Date.now() - t0 < 10000;) await sleep(10);
       if (!fs.existsSync(CF + '.armed')) return notFormed('the hub was never told at which word of the writer to crash');
       let code = null;
