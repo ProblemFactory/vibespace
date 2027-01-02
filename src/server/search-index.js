@@ -767,6 +767,16 @@ function mount(app, ix) {
 
 // ── server.js's ONE line: the conversations to walk = the sessions sweep (every
 // registered harness's store.discover) + the remote copies the hub holds ──
+const store = (b) => { try { return require('../harnesses').get(b).store || {}; } catch { return {}; } };
+/** THE CONVERSATIONS OF PAIRED MACHINES OF WHICH A COPY IS HERE: each lies where its program says (Codex's in a folder of their own: row B-333c, they were looked for among Claude's and never found) */
+function copiesHere(dataDir) {
+  const out = [], at = (host, b, sid) => { const find = store(b).remoteFind; return path.join(dataDir, 'remote-jsonl', host, typeof find === 'function' ? find(sid).cacheRel : `${sid}.jsonl`); };
+  try {
+    const ci = JSON.parse(fs.readFileSync(path.join(dataDir, 'conversation-index.json'), 'utf-8'));
+    for (const [sid, c] of Object.entries((ci && ci.conv) || {})) for (const [host, h] of Object.entries(c.hosts || {})) if (h && h.backend && fs.existsSync(at(host, h.backend, sid))) out.push({ sid, backend: h.backend, cwd: h.cwd || '', host, name: null });
+  } catch { }
+  return out;
+}
 let wired = null;
 /** `rowsOf(fields)`: the conversations as the sessions list has them, cut to `fields` (src/routes/sessions.js sessionRows, handed in by server.js) · `idOf(session)`: the id that a live session may be addressed by (src/claude-lock-capture.js addressableId, handed in likewise) */
 function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, idOf, harnessSetting = () => undefined, log = console }) {
@@ -782,15 +792,10 @@ function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, idOf, harnessS
       const rows = await rowsOf(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'cliTitle', 'title', 'summary', 'startedAt', 'status', 'ownLines']);
       for (const e of rows) add({ sid: e.backendSessionId || e.sessionId, backend: e.backend, cwd: e.cwd || e.projectPath || '', host: e.host || '', name: e.cliTitle || e.name || e.title || e.summary || null, at: e.startedAt || 0, runs: !!e.status && e.status !== 'stopped', ours: e.ownLines === true });
     } catch { }
-    try {
-      const ci = JSON.parse(fs.readFileSync(path.join(dataDir, 'conversation-index.json'), 'utf-8'));
-      for (const [sid, c] of Object.entries((ci && ci.conv) || {})) for (const [host, h] of Object.entries(c.hosts || {})) {
-        if (h && h.backend && fs.existsSync(path.join(dataDir, 'remote-jsonl', host, sid + '.jsonl'))) add({ sid, backend: h.backend, cwd: h.cwd || '', host, name: null });
-      }
-    } catch { }
+    for (const c of copiesHere(dataDir)) add(c);
     return out;
   };
-  const REC = require('./conversation-record.js'), store = (b) => { try { return require('../harnesses').get(b).store || {}; } catch { return {}; } };
+  const REC = require('./conversation-record.js');
   const copies = require('./idle-copies.js').create({
     records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && idOf(s) === c.sid),
     clearsAfter: (b) => { const f = store(b).clearsAfter; return typeof f === 'function' ? f((key) => harnessSetting(b, key)) : null; }, over: () => !wired || wired.stats().state === 'closed',
@@ -814,4 +819,4 @@ let clearedSource = null, clearedSourceAll = null;
 const setClearedSource = (fn, all = null) => { clearedSource = typeof fn === 'function' ? fn : null; clearedSourceAll = typeof all === 'function' ? all : null; };
 const noteCleared = (gid) => { if (wired && typeof wired.noteCleared === 'function') wired.noteCleared(gid); };
 
-module.exports = { create, mount, wire, get, use, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };
+module.exports = { create, mount, wire, copiesHere, get, use, noteLive, sentTo, askAbove, keepAbove, noteRekeys, noteArtifact, noteCleared, setClearedSource, indexDirFor, localDiskVerdict, REASON, PORTION };
