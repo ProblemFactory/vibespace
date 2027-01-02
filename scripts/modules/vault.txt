@@ -95,8 +95,6 @@ src/server/why.js > src/team-record.js
 src/server/why.js > src/team-rights.js
 src/server/why.js > src/team-tree.js
 src/server/why.js > src/team-values.js
-src/signin-witness-worker.js > src/local-index.js
-src/signin-witness.js > src/local-index.js
 src/trail-answers.js > src/agent-tool-rules.js
 src/trail-groups.js > src/team-record.js
 src/trail-team.js > src/team-labels.js
