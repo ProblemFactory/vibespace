@@ -15,6 +15,8 @@
  *     on the device that its folder was on, as that is numbered now: a drive that is away, a bare place that holds nothing, and a folder that somebody made on it, whatever was begun or gone on with there since, say nothing (`isGone`).
  *   · WHERE ITS FILE HAS NOT ALL THAT WAS READ OF IT (another one under that name, an older state laid back, an emptied one), the record of the one before is LOST to it (`lost`): it lies beside, under a name of its own, until our own lines have it. So does one that is replaced by the record of our own lines before they have it (`copied`).
  *   · THE CEILING is a fixed figure. Past `most` those used longest ago go until `down` stands: between the two nothing is removed, so what was made today is not taken tomorrow. Where those that never go take most of it, the others go once for every fifth of it that is made, and not at each making. A record can be made again; nothing else is lost with it.
+ *   · WHAT NOBODY ASKED FOR (`idle`: src/server/idle-copies.js, and the full search over the conversations that no program gives a file of) takes its part of the room and no more: none is made once SHARE of the ceiling is taken or less than IDLE_FREE of the disk is free, nothing goes to make room for it, and it is the first to go for what somebody opens.
+ *     `once`: one past that is made, to be read and let go again (`letGo`). The first that opens it, or a turn of it, makes it one like any other.
  * The database is handed to it (`open`): it runs in the maker's thread alone (src/record-worker.js).
  */
 const fs = require('fs');
@@ -26,12 +28,15 @@ const COPY = require('./record-copy.js');
 const FILE = require('./record-file.js');
 
 const MOST = 1024 * 1024 * 1024, FLOOR = 2 * 1024 * 1024 * 1024, SIDE = ['', '-wal', '-shm', '-journal'];
+const SHARE = 0.6, IDLE_FREE = 4 * 1024 * 1024 * 1024;
 const HELD = new Set([5, 6]), BROKEN = new Set([1, 11, 26]), TORN = new Set([11, 26]);   // SQLITE_BUSY, SQLITE_LOCKED · SQLITE_ERROR (an index of another form), SQLITE_CORRUPT, SQLITE_NOTADB
 const gone = (f) => { for (const x of SIDE) fs.rmSync(f + x, { force: true }); };
 const sizeOf = (f) => SIDE.reduce((n, x) => { try { return n + fs.statSync(f + x).size; } catch (e) { if (e && e.code === 'ENOENT') return n; throw e; } }, 0);
 
 /** how many bytes of this disk lack until there is room for what is not ours (negative: there is) */
-function lacksOf(dir) { try { const s = fs.statfsSync(dir); return Math.min(FLOOR, s.blocks * s.bsize / 10) - s.bavail * s.bsize; } catch { return -Infinity; } }
+const lacksOf = (dir) => { const d = diskOf(dir); return Math.min(FLOOR, d.size / 10) - d.free; };
+/** how large it is, and how much of it is free; nobody can say: enough */
+function diskOf(dir) { try { const s = fs.statfsSync(dir); return { size: s.blocks * s.bsize, free: s.bavail * s.bsize }; } catch { return { size: 0, free: Infinity }; } }
 /** → what stands there · null: nothing · undefined: no answer */
 const there = (f) => { try { return fs.statSync(f); } catch (e) { return e && (e.code === 'ENOENT' || e.code === 'ENOTDIR') ? null : undefined; } };
 /** the folder of all folders of such files; does it hold anything; the device that a file's folder is on (a file's own number is another one on a layered file system) */
@@ -51,14 +56,14 @@ const fromOf = (r) => JSON.parse(r.whose).from || [];
 /** does this one's file have less now than was read of it */
 const isLess = (r) => { const s = r.src && !r.lost ? there(r.src) : null; return !!s && s.size < Number(r.size); };
 /** the index, a column each: one that an older index lacks is added to it */
-const COLUMNS = { stem: 'TEXT PRIMARY KEY', program: 'TEXT NOT NULL', made: 'INTEGER NOT NULL', bytes: 'INTEGER NOT NULL', used: 'INTEGER NOT NULL', raw: 'INTEGER NOT NULL DEFAULT 0', who: "TEXT NOT NULL DEFAULT ''", src: "TEXT NOT NULL DEFAULT ''", dev: 'INTEGER NOT NULL DEFAULT 0', size: 'INTEGER NOT NULL DEFAULT 0', cards: 'INTEGER NOT NULL DEFAULT 0', lost: 'INTEGER NOT NULL DEFAULT 0', whose: "TEXT NOT NULL DEFAULT '{}'" };
+const COLUMNS = { stem: 'TEXT PRIMARY KEY', program: 'TEXT NOT NULL', made: 'INTEGER NOT NULL', bytes: 'INTEGER NOT NULL', used: 'INTEGER NOT NULL', raw: 'INTEGER NOT NULL DEFAULT 0', who: "TEXT NOT NULL DEFAULT ''", src: "TEXT NOT NULL DEFAULT ''", dev: 'INTEGER NOT NULL DEFAULT 0', size: 'INTEGER NOT NULL DEFAULT 0', cards: 'INTEGER NOT NULL DEFAULT 0', lost: 'INTEGER NOT NULL DEFAULT 0', whose: "TEXT NOT NULL DEFAULT '{}'", idle: 'INTEGER NOT NULL DEFAULT 0' };
 /** → the folder's store, or { no: 'held' }: another hub has it. Where it cannot be opened the index is let go: nobody would hold it but this one, that knows nothing of it */
 function create(o) { const its = { db: null }; try { return folder(o, its); } catch (e) { try { if (its.db) its.db.close(); } catch { /* it never opened */ } throw e; } }
-function folder({ open, dir, most = MOST, down = Math.floor(most * 0.8), lacks = () => lacksOf(dir) }, held) {
+function folder({ open, dir, most = MOST, down = Math.floor(most * 0.8), lacks = () => lacksOf(dir), free = () => diskOf(dir).free }, held) {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const file = path.join(dir, 'index.db'); let db = null, anew = true; try { fs.closeSync(fs.openSync(file, 'wx', 0o600)); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; anew = false; }
   const begin = () => { db = held.db = open(file, { held: true }); db.exec(`BEGIN EXCLUSIVE; CREATE TABLE IF NOT EXISTS rec (${Object.entries(COLUMNS).map(([k, t]) => `${k} ${t}`).join(', ')}) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS above (n INTEGER NOT NULL); COMMIT`); const has = new Set(db.prepare('PRAGMA table_info(rec)').all().map((r) => r.name)); for (const [k, t] of Object.entries(COLUMNS)) if (!has.has(k)) db.exec(`ALTER TABLE rec ADD COLUMN ${k} ${t}`); if (!db.prepare('SELECT n FROM above').get()) db.exec('INSERT INTO above (n) VALUES (0)'); db.prepare('SELECT * FROM rec').all(); };   // (each row read once: a page that is broken is met here, and nowhere later)
   try { begin(); } catch (e) { try { if (db) db.close(); } catch { /* it never opened */ } const c = e && Number.isInteger(e.errcode) ? e.errcode & 0xff : -1; if (HELD.has(c)) return { no: 'held' }; if (!BROKEN.has(c)) throw e; gone(file); fs.closeSync(fs.openSync(file, 'wx', 0o600)); anew = true; begin(); }   // (no database any more: an empty one)
-  const get = db.prepare('SELECT * FROM rec WHERE stem = ?'), putAs = db.prepare('INSERT INTO rec (stem, program, made, bytes, raw, who, src, dev, size, cards, lost, whose, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(used), 0) + 1 FROM rec)) ON CONFLICT (stem) DO UPDATE SET made = excluded.made, bytes = excluded.bytes, raw = excluded.raw, src = excluded.src, dev = excluded.dev, size = excluded.size, cards = excluded.cards, lost = excluded.lost, whose = excluded.whose, used = excluded.used'), put = (r) => putAs.run(r.stem, r.program, r.made, r.bytes, r.raw, r.who, r.src, r.dev, r.size || 0, r.cards || 0, r.lost || 0, r.whose), above = () => Number(db.prepare('SELECT n FROM above').get().n), away = db.prepare('DELETE FROM rec WHERE stem = ?');
+  const get = db.prepare('SELECT * FROM rec WHERE stem = ?'), putAs = db.prepare('INSERT INTO rec (stem, program, made, bytes, raw, who, src, dev, size, cards, lost, whose, idle, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(used), 0) + 1 FROM rec)) ON CONFLICT (stem) DO UPDATE SET made = excluded.made, bytes = excluded.bytes, raw = excluded.raw, src = excluded.src, dev = excluded.dev, size = excluded.size, cards = excluded.cards, lost = excluded.lost, whose = excluded.whose, idle = excluded.idle, used = excluded.used'), put = (r) => putAs.run(r.stem, r.program, r.made, r.bytes, r.raw, r.who, r.src, r.dev, r.size || 0, r.cards || 0, r.lost || 0, r.whose, r.idle || 0), above = () => Number(db.prepare('SELECT n FROM above').get().n), away = db.prepare('DELETE FROM rec WHERE stem = ?');
   /** those used longest ago, but this one, go until `enough()` → which. Never one that is lost to its file, nor, unless nothing can be read of it any more, one whose program's own file is not seen to stand in this very look with all that was read of it (`hung`: that drive gives no answer, and is not asked) */
   const clear = (stem, enough, hung) => { const went = []; for (const x of db.prepare('SELECT stem, made, src, lost, dev, whose FROM rec WHERE stem <> ? ORDER BY used').all(stem)) { if (enough()) break; if (x.src ? x.lost || hung || !['yes', 'broken'].includes(stillHas(x, x.src)) : x.dev && (hung || !listHas(x))) continue; goes(x.stem); went.push({ stem: x.stem, made: x.made }); } return went; };
   /** a conversation's row goes, and its files; the index's log too, for the row stood in it with the conversation's name: a deletion leaves no word of it behind → was there one */
@@ -93,9 +98,10 @@ function folder({ open, dir, most = MOST, down = Math.floor(most * 0.8), lacks =
   return {
     /** one making, of the lines VibeSpace has or, `where.files`, of the program's own file, and where that is gone of what our own lines have of it (`where.copies`), with what records of it are not among those (`where.recs`) and the copies that are parts (`where.parts`; `where.copied`: the records that our own lines have all of) → as record-maker.js says it, `made` in force by then; one that would take more than a quarter of the ceiling is none (`too-large`).
      *  `only`: where there is a record already; `easy`: one of another version is not made anew for that alone. With `its`: what stands of this conversation's own file by then (as `ofFile` says it) */
-    async make({ program, host = '', conv, folder = '', who = '', whose = null, where, newReader, mark, all = false, artifactsOf = null, only = false, easy = false, hung = false, moves }) {
+    async make({ program, host = '', conv, folder = '', who = '', whose = null, where, newReader, mark, all = false, artifactsOf = null, only = false, easy = false, hung = false, idle = '', moves }) {
       const stem = FORM.stemOf({ program, host, conv, folder }), was = get.get(stem), its = { open, dir, stem, made: was ? was.made : 0, above: above(), mark }; if (only && !was) return { no: 'none', made: 0 };
-      let went = lacks() > 0 ? clear(stem, () => lacks() <= 0, hung) : []; if (!where.copies && lacks() > 0) return { no: 'no-room', made: was ? was.made : 0, ...(went.length ? { went } : {}) };
+      const quiet = !!idle && !was; if (quiet && idle !== 'once' && (total() > most * SHARE || free() < IDLE_FREE)) return { no: 'full', made: 0 };
+      let went = !quiet && lacks() > 0 ? clear(stem, () => lacks() <= 0, hung) : []; if (!where.copies && lacks() > 0) return { no: 'no-room', made: was ? was.made : 0, ...(went.length ? { went } : {}) };
       const list = where.by === 'rollout'; let r = where.files ? await (list ? require('./codex-record.js') : require('./record-pass.js')).make({ ...its, ...where, ...(list ? { makes: artifactsOf && { artifactsOf, cwd: (whose && whose.cwd) || '' } } : {}), easy, moves }) : null; if (r && r.no === 'no-file' && where.copies && where.copies.length + (where.recs || []).length + (where.parts || []).length) r = COPY.make({ ...its, files: where.copies, recs: where.recs || [], parts: where.parts || [] });
       if (!where.files) r = await MAKER.make({ open, dir, stem, made: was ? was.made : 0, above: above(), where, newReader, mark, all, artifactsOf });
       // A LIST OF FILES (Codex's) is no file that could be held against its record by its length, its place or its first bytes: packed it is shorter, filed away it stands elsewhere, and what was read is the sum of them. So the index names none (`src`), and only where the last one stood, for `missing`
@@ -105,14 +111,15 @@ function folder({ open, dir, most = MOST, down = Math.floor(most * 0.8), lacks =
       if (r.made > above()) db.prepare('UPDATE above SET n = ?').run(r.made);
       if (was && was.src && was.made !== r.made && (r.other || (!r.file && !(where.copied || []).includes(stem)))) lose(was);
       if (stoodWas && was.made !== r.made && r.other) lose({ ...was, src: stoodWas });   // (a list with fewer files than were read)
-      const bytes = sizeOf(at(stem, r.made)); if (bytes > most / 4) { goes(stem); return { no: 'too-large', made: 0 }; }
+      const bytes = sizeOf(at(stem, r.made)); if (bytes > most / 4) { goes(stem); return { no: 'too-large', made: 0 }; } if (quiet && idle !== 'once' && total() + bytes > most * SHARE) { others(stem); return { no: 'full', large: true, made: 0 }; }   // (this one is too large for what is left; a smaller one may not be)
       if (r.file && r.how !== 'none') note(stem, r.made, { program: String(program), who: String(who), src: r.file, whose: JSON.stringify(whose || {}) }); if (stoodAt && r.how !== 'none') note(stem, r.made, { program: String(program), who: String(who), src: stoodAt, list: true, whose: JSON.stringify({ ...(whose || {}), at: stoodAt }) }); const dev = r.file || stoodAt ? devOf(r.file || stoodAt) || r.dev : 0; if (r.file && was && was.src === r.file && r.goesOn) renumber(was, dev);
-      put({ stem, program: String(program), made: r.made, bytes, raw: r.raw ? 1 : 0, who: String(who), src: r.file || '', dev, size: r.size || 0, cards: r.cards || 0, whose: JSON.stringify({ ...(whose || {}), ...(stoodAt ? { at: stoodAt } : {}) }) }); if (!was || was.made !== r.made) others(stem, r.made);   // (the index first: broken off here, the one before is nobody's, and goes at the next opening)
+      put({ stem, program: String(program), made: r.made, bytes, raw: r.raw ? 1 : 0, who: String(who), src: r.file || '', dev, size: r.size || 0, cards: r.cards || 0, whose: JSON.stringify({ ...(whose || {}), ...(stoodAt ? { at: stoodAt } : {}) }), idle: !idle ? 0 : was ? was.idle : idle === 'once' ? 2 : 1 }); if (idle) db.prepare('UPDATE rec SET used = ? WHERE stem = ?').run(was ? was.used : Number(db.prepare('SELECT MIN(used) AS n FROM rec').get().n) - 1, stem); if (!was || was.made !== r.made) others(stem, r.made);   // (the index first: broken off here, the one before is nobody's, and goes at the next opening)
+      if (quiet) return { ...r, stem, bytes, ...(where.files ? { its: [...ofFile(who, true), ...ofList(who)] } : {}), ...(idle === 'once' ? { once: true } : {}) };
       least = Math.min(least, total() + most - down); if (total() > Math.max(most, least)) { went = [...went, ...clear(stem, () => total() <= down, hung)]; least = total() > down ? total() + most - down : 0; }
       return { ...r, stem, bytes, ...(where.files ? { its: [...ofFile(who, true), ...ofList(who)] } : {}), ...(went.length ? { went } : {}) };
     },
     /** where the record in force stands, for who reads it → { file, made } | null; used now */
-    find({ program, host = '', conv, folder = '' }) { const stem = FORM.stemOf({ program, host, conv, folder }), r = get.get(stem); if (!r) return null; put(r); return { file: at(stem, r.made), made: r.made }; },
+    find({ program, host = '', conv, folder = '' }) { const stem = FORM.stemOf({ program, host, conv, folder }), r = get.get(stem); if (!r) return null; put({ ...r, idle: 0 }); return { file: at(stem, r.made), made: r.made }; },
     /** all of these conversations' records, gone, whatever their number → how many had one */
     drop(whose) { let n = 0; for (const w of whose) { const stem = FORM.stemOf(w); if (goes(stem)) n++; } return n; },
     /** whose records lie here, by their digests; and those of these digests, gone (they were deleted while this folder was not open) */
@@ -130,9 +137,13 @@ function folder({ open, dir, most = MOST, down = Math.floor(most * 0.8), lacks =
       const has = stillHas(r, src); if (has !== 'no') { const dev = devOf(src) || Number(s.dev); if (has === 'yes' && rootOf(src) === rootOf(r.src)) renumber(r, dev); put({ ...r, src, dev }); return {}; }
       lose(r); goes(stem); return { went: [{ stem, made: r.made }] };
     },
+    /** one that was made to be read once, unless somebody asked for it meanwhile */
+    letGo({ stem, made }) { const r = get.get(stem); if (!r || r.idle !== 2 || r.made !== made) return []; goes(stem); return [{ stem, made }]; },
+    /** what an idle making starts from: whose have one, and is there room for more */
+    room: () => ({ full: total() > most * SHARE || free() < IDLE_FREE, stems: db.prepare('SELECT stem FROM rec').all().map((r) => r.stem) }),
     dropStem(stem) { const r = get.get(stem); if (!r) return []; goes(stem); return [{ stem, made: r.made }]; },
     sizes: () => ({ n: db.prepare('SELECT COUNT(*) AS n FROM rec').get().n, bytes: total() }),
     close() { db.close(); },
   };
 }
-module.exports = { MOST, FLOOR, lacksOf, isGone, create };
+module.exports = { MOST, FLOOR, SHARE, IDLE_FREE, lacksOf, isGone, create };

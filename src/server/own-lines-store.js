@@ -203,6 +203,8 @@ function keepCopy(dataDir, { program, conv, cwd = '', name = '', run, part = fal
   going.set(final, { p, id: run, dir, of: { backend: program, backendSessionId: conv, name } });
   return p;
 }
+/** how our own lines of a conversation stand, without reading one: when a run was laid there last · '': there are none */
+const standsAs = (dataDir, program, conv) => fs.promises.stat(dirOf(dataDir, program, conv)).then((s) => `${s.ino} ${s.mtimeMs}`, () => '');
 /** …and where those lie, the older one in front → [{ file, run, part }]; [] = there is none. And their names on the disk, for whoever takes away what they were made of */
 const copiesOf = async (dataDir, program, conv) => (await runsOf(dirOf(dataDir, program, conv))).filter((r) => OWN.isCopy(r.foot.run)).map((r) => ({ file: r.file, run: r.foot.run, part: r.foot.part === true })), syncCopies = (dataDir, program, conv) => folderSynced(dirOf(dataDir, program, conv), WARN);
 
@@ -325,4 +327,4 @@ function sumOf(dataDir, { ms = SUM_MS } = {}) {
 /** a keep, for who has others to ask behind it (src/server/wrapper-files.js, the sweep): as late as the line lets one be it is «not yet» → as keepWindow */
 const soon = (p) => { let t = null; return Promise.race([p, new Promise((y) => { t = setTimeout(y, lateMs, { failed: 'late' }); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 
-module.exports = { _lateAfterForTest: (ms) => { lateMs = ms; }, soon, listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, keepCopy, copiesOf, syncCopies, READ_MAX };
+module.exports = { _lateAfterForTest: (ms) => { lateMs = ms; }, soon, listen: (fn) => { onKept = fn; }, settled: owed, keepWindow, readRuns, runsOf, pagesOf, readTable, rowsBeside, dropConversation, sumOf, dirOf, standsAs, keepCopy, copiesOf, syncCopies, READ_MAX };

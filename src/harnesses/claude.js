@@ -391,6 +391,7 @@ module.exports = {
     placeOf: (id, cwd) => store.knownPathOf(id, cwd),   // r9990 (a), r10056 (ii): the place with no find and no read (the E4 attach's) — a find's path, else the folder's own path, computed
     placesOf: (id, cwd) => store.placesOf(id, cwd),   // r15241: the places a find would take, from memory — an older page's reader asks each in the transcript worker, never on the hub's loop
     notePlace: (id, fp) => store.notePlace(id, fp),   // …and where the worker's search found it, remembered as a find's answer
+    clearsAfter: (setting) => { const n = Number(setting('transcriptRetentionDays')); return n > 0 ? n : 30; },   // row B-333c: after how many days of rest it takes a conversation away: as it is set here, else its own default (a longer one in its own file costs nothing: a copy is made sooner)
     recordFrom: 'file',   // row B-333c: a conversation's record is made of the program's own transcript (src/record-pass.js); made and checked, and shown to nobody yet
     locateIsProof: true, // a null from locate PROVES no transcript is here (a conversation IS its .jsonl) — the transcript worker's `locate` op
     // lane chat-attachments-persist (the cut): WHERE A PICTURE SITS IN THIS HARNESS'S RECORD — src/transcript-picture.js reads

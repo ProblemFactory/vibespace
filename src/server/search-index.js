@@ -63,7 +63,7 @@ function localDiskVerdict(dir, dataReal, { statfs = fs.statfsSync } = {}) {
 }
 
 function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirname, '..', 'search-index-worker.js'), buffersDir = null,
-  listConversations = async () => [], keptOf = (c, why) => require('./search-kept.js').keptOf(c, why), activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
+  listConversations = async () => [], keptOf = (c, why) => require('./search-kept.js').keptOf(c, why), copies = null, activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
   bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, livePortion = PORTION, turnClock = () => performance.now(), closeBoundMs = 2000, searchWaitMs = 15000, exitHook = true, statfs, now = () => Date.now(),
   clearedCopies = (gid, o) => (clearedSource ? clearedSource(gid, o) : {}), clearedCopiesAll = () => (clearedSourceAll ? clearedSourceAll() : null),
   retryTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } } = {}) {
@@ -581,7 +581,11 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
    *  list goes to the index, and what was laid meanwhile stands → { read: all of it is in the index } | { no: why not now } | null: nobody has anything of it */
   const KEPT_FOR = new Set(['no-reader', 'no-transcript', 'serve-backed', 'failed-before', 'cannot-unpack']);
   async function walkKept(c, why, over) {
-    const k = await keptOf(c, why); if (!k || k.no) return k; const of = { sid: c.sid, host: '', backend: c.backend }, was = await call('keptState', of);
+    const k = await keptOf(c, why); if (!k || k.no) return k; if (k.same) return { read: true }; let read = false;
+    try { const r = await readKept(k, { sid: c.sid, host: '', backend: c.backend }, over); read = !!r.read; return r; } finally { await k.done?.(read); }
+  }
+  async function readKept(k, of, over) {
+    const was = await call('keptState', of);
     let p = await k.page(was.done ? 0 : was.from); if (!p) return { no: 'moved' }; if (p.mark === was.mark && was.done) return { read: true }; if (p.mark !== was.mark && was.from && !was.done) p = await k.page(0);
     for (const { mark } = p || {}; p; ) {
       if (over()) return { no: 'over' }; if (p.mark !== mark) return { no: 'moved' };   // (it went on, or was made anew, while it was read: the next walk reads what it is then)
@@ -612,6 +616,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       // B-8ab4 F2's one line (主开发 r12547): the live conversations are read AT EACH conversation, never once at the walk's start — a
       // conversation resumed during a long walk is live when its step comes (its typed rows kept, its cursor not walked as a stopped one's)
       const liveNow = (key) => { try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid && (s.host || '') + '|' + sid === key) return s; } } catch { } return null; };
+      if (copies) await copies.soon(list);   // (row B-333c: those that their program clears away soon, before anything else is read: src/server/idle-copies.js)
       progress.total = list.length; const not = new Map(); if (!unread) left = list.length;
       for (const c of list) {
         if (st === 'closed' || st === 'disabled' || gen !== buildGen) break;   // cure 3: a walk a Rebuild overtook stops (the fresh walk reads everything again)
@@ -660,6 +665,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
       if (gen === buildGen && st !== 'closed' && st !== 'disabled') { // cure 2: a walk a Rebuild overtook, or one broken off, built nothing
         try { await call('noteBuild', { at: now() }); } catch { }
         unread = not; left = null;
+        if (copies) copies.recent(list).catch(() => { });   // (…and all others behind the walk: nobody waits for it)
         lastBuildAt = now(); // a walk that ended says so even when a closing call failed — an open window stops asking
       }
       Object.assign(progress, { running: false, finishedAt: now(), ms: now() - t0 });
@@ -763,7 +769,7 @@ function mount(app, ix) {
 // registered harness's store.discover) + the remote copies the hub holds ──
 let wired = null;
 /** `rowsOf(fields)`: the conversations as the sessions list has them, cut to `fields` (src/routes/sessions.js sessionRows, handed in by server.js) */
-function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, log = console }) {
+function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, harnessSetting = () => undefined, log = console }) {
   if (typeof rowsOf !== 'function') throw new Error('[search] wire: nobody handed in the list of conversations (rowsOf)');
   const dataDir = path.join(rootDir, 'data');
   const listConversations = async () => {
@@ -772,8 +778,8 @@ function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, log = console 
     const add = (c) => { const k = (c.host || '') + '|' + c.sid; if (c.sid && c.backend && !seen.has(k) && !DELETED.isGone(c.sid, c.backend)) { seen.add(k); out.push(c); } };
     try {
       // B-891e: the sweep's rows live in its worker — asked for, cut to the fields read here (never parsed on the loop)
-      const rows = await rowsOf(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'cliTitle', 'title', 'summary']);
-      for (const e of rows) add({ sid: e.backendSessionId || e.sessionId, backend: e.backend, cwd: e.cwd || e.projectPath || '', host: e.host || '', name: e.cliTitle || e.name || e.title || e.summary || null });
+      const rows = await rowsOf(['backendSessionId', 'sessionId', 'backend', 'cwd', 'projectPath', 'host', 'name', 'cliTitle', 'title', 'summary', 'startedAt', 'status', 'ownLines']);
+      for (const e of rows) add({ sid: e.backendSessionId || e.sessionId, backend: e.backend, cwd: e.cwd || e.projectPath || '', host: e.host || '', name: e.cliTitle || e.name || e.title || e.summary || null, at: e.startedAt || 0, runs: !!e.status && e.status !== 'stopped', ours: e.ownLines === true });
     } catch { }
     try {
       const ci = JSON.parse(fs.readFileSync(path.join(dataDir, 'conversation-index.json'), 'utf-8'));
@@ -783,7 +789,12 @@ function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, log = console 
     } catch { }
     return out;
   };
-  wired = create({ dataDir, buffersDir, activeSessions: () => activeSessions, listConversations, log });
+  const REC = require('./conversation-record.js'), store = (b) => { try { return require('../harnesses').get(b).store || {}; } catch { return {}; } };
+  const copies = require('./idle-copies.js').create({
+    records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && (s.backendSessionId || s.claudeSessionId) === c.sid),
+    clearsAfter: (b) => { const f = store(b).clearsAfter; return typeof f === 'function' ? f((key) => harnessSetting(b, key)) : null; }, over: () => !wired || wired.stats().state === 'closed',
+  });
+  wired = create({ dataDir, buffersDir, copies, activeSessions: () => activeSessions, listConversations, log });
   mount(app, wired);
   wired.schedule();
   return wired;

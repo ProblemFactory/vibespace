@@ -220,6 +220,7 @@ const OWNERS = Object.freeze([
       name('conversation-record'),   // row B-333c: a conversation's record: its one owner in the hub (which have one, when it goes on, where they lie, what a window asks of them)
       name('record-view'),   // …a window opened on the history of a conversation that has ended, answered from it
       name('search-kept'),   // …what the full search reads of it where no program gives a file (src/server/search-index.js walkKept)
+      name('idle-copies'),   // …which conversations have one made while nothing else is asked, behind the search's walk
       name('record-check'),   // …the newest turn of the list that is shown, laid beside the record
       name('record-worker'),   // …its two threads: the maker and the one that answers (the next nine run there alone)
       name('record-store'),   // …the folder they lie in
