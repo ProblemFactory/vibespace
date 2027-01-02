@@ -981,6 +981,14 @@ const envReads = (seen) => [...new Set(seen.filter((f) => /\/(\d+)\/environ$/.te
   const SC_NOBOOT = await scCopy('birth-no-boot', SCSRC.replace(SC_BOOT, '      if (Number(b && b.pid) > 1 && st > 0) {').replace(SC_SAME, '        if (cur && Number(cur.starttime) === st && !(b.boot && cur.bootId && String(b.boot) !== String(cur.bootId))) out.add(`${Number(b.pid)}:${st}`);'));
   const scB = SC_NOBOOT.rootedIdsOf(RB, { procRoot: FB, since: SINCE }).map((x) => x.pid);
   ok(scB.includes(B(8)), 'RED CONTROL (r8265 (2), the record\'s boot not required — 7b37c8674\'s form): the record without its boot PLACES its process', scB);
+  // A DAEMON THAT HAS ENDED AND IS NOT COLLECTED YET (a zombie: its start and its name still read, its folder gone) is nobody's: endDaemonsAndWait counts it gone, and the next root's pass then said of this run's own
+  // daemon that it was a stranger's (test-restore-liveness r10939 (a), red on a busy machine, where its collector comes late). A real one: a child of that name whose parent never asks for it
+  const self = fs.readFileSync('/proc/self/stat', 'latin1'), SINCE_ME = Number(self.slice(self.lastIndexOf(')') + 2).split(' ')[19]) - 2, holder = spawn('sh', ['-c', '(printf vibespace-devic > /proc/self/comm; read x) <&3 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore', 'pipe'] });
+  const zpid = Number(await new Promise((r) => holder.stdout.once('data', (d) => r(String(d).trim())))), stateOf = () => { try { const t = fs.readFileSync(`/proc/${zpid}/stat`, 'latin1'); return t.slice(t.lastIndexOf(')') + 2)[0]; } catch { return 'gone'; } }, comesTo = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 15)); return f(); };
+  const strangers = (mod) => { const left = []; mod.daemonIdsOf(RB, { since: SINCE_ME, self: 1, left }); return left.some((x) => x.pid === zpid); };   // (self 1: of no lineage of ours, as one that was started detached)
+  const SC_ZOMBIE = await scCopy('zombie-a-daemon', SCSRC.replace("    if (state === 'Z') continue;", "    if (state === '-') continue;"));
+  await comesTo(() => fs.readFileSync(`/proc/${zpid}/comm`, 'utf8').startsWith('vibespace-devic')); const lives = [stateOf() !== 'Z', strangers({ daemonIdsOf })]; holder.stdio[3].end('\n'); await comesTo(() => stateOf() === 'Z'); const ended = [stateOf(), strangers({ daemonIdsOf }), strangers(SC_ZOMBIE)]; holder.kill('SIGKILL');
+  ok(SCSRC.includes("    if (state === 'Z') continue;") && lives.join() === 'true,true' && ended.join() === 'Z,false,true', 'a daemon that lives and is nobody\'s here is handed back to be said; one that has ended and is not collected yet is not. RED: without that line it is said to be a stranger\'s', { lives, ended });
 }
 
 // ── ⑫d r7726 (THE HUB's KIN): the hub's end orphans its detached children — their parent is gone before the listing, so lineage finds

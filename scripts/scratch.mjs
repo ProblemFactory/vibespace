@@ -1981,7 +1981,8 @@ export function daemonIdsOf(root, { procRoot = '/proc', since = 0, self = proces
   for (const pid of pids) {
     const id = J.identityOf(pid, { procRoot }); if (!id) continue; // its start time, read BEFORE the judgment
     if (!(Number(id.starttime) >= Number(since))) continue;   // r7706 (1): born before the root — nothing more of it is read
-    let ppid = 0; try { const st = String(fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1')); ppid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]) || 0; } catch { }
+    let ppid = 0, state = ''; try { const st = String(fs.readFileSync(`${procRoot}/${pid}/stat`, 'latin1')), f = st.slice(st.lastIndexOf(')') + 2).split(' '); state = f[0]; ppid = Number(f[1]) || 0; } catch { }
+    if (state === 'Z') continue;   // it has ended, and only its parent has not collected it yet: no daemon any more, as endDaemonsAndWait (below) counts it. Its folder is gone with it, so the next root's pass took one of this run's own for a stranger's (test-restore-liveness r10939 (a), on a busy machine)
     born.set(pid, { id, ppid });
   }
   const leads = (q0) => { for (let q = q0, n = 0; q > 1 && n < 64; n++) { if (q === self) return true; const b = born.get(q); if (!b) return false; q = b.ppid; } return false; };
