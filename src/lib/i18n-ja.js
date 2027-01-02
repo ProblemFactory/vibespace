@@ -21349,7 +21349,7 @@ export default {
   "does::At rest": "休止中",
   "does::Stopped": "停止中",
   "does::Open in a terminal": "ターミナルで開いています",
-  "does::Not reached": "接続できません",
+  "does::Not connected": "未接続",
   "does::{word}: 1 window": "1 ウィンドウが{word}",
   "does::{word}: {n} windows": "{n} ウィンドウが{word}",
   "does::goes on at {time}": "{time} に再開",
