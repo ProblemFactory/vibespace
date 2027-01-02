@@ -60,5 +60,28 @@ export function codexRecords({ REPO, HOME, require, MC, open }) {
     return w;
   }
   const parted = (rows, want) => { const a = rows.map(face), b = want.map(face), i = b.findIndex((f, k) => f !== a[k] || rows[k].ord !== k + 1); return i < 0 && a.length === b.length ? null : { at: i < 0 ? b.length : i, of: [a.length, b.length], got: a[i < 0 ? b.length : i], want: b[i], body: rows[i] && rows[i].body.slice(0, 300), should: want[i] && want[i].body.slice(0, 300) }; };
-  return { over, whole, face, record, parted };
+  const R = require(at('src/record-reader.js')), FILE = require(at('src/record-file.js')), shown = (c) => JSON.stringify([c.role, c.toolName || null, c.content, c.permission || null, c.toolStatus || null, c.status || null]);
+  /** the cards of a record, `n` at a time as a page has them, those that were cut read again of its files (`CW`: src/card-whole.js, or a copy of it), against `list`, those of today's reading → { cut: how many, off: those that came otherwise, read: the most bytes that one page took } */
+  async function readAgain(w, { files, conv, list, n = 50, CW = require(at('src/card-whole.js')) }) {
+    const by = new Map(list.map((c) => [c.id.slice(c.id.indexOf(':') + 1), c])), off = [], all = w.rows().length; let read = 0, cut = 0; const was = FILE.at;
+    for (let o = 0; o < all; o += n) {
+      const a = w.ask((db) => R.page(db, { sessionId: 'v', offset: o, limit: n, whole: true })), q = a.whole; if (!q) { if (a.messages.some((m) => m.cut)) off.push([o, 'not asked']); continue; }
+      let took = 0; FILE.at = (fd, x, len) => { took += len; return was(fd, x, len); }; let r; try { r = await CW.wholeOf({ by: 'rollout', files, conv, ...q }); } finally { FILE.at = was; } read = Math.max(read, took); cut += q.at.length;
+      q.at.forEach((i, k) => { const c = r.cards && r.cards[k], m = a.messages[i], want = by.get(m.id.slice(2)), got = c && { ...m, ...FORM.partsOf(c) }; if (!c || !want || shown(got) !== shown(want)) off.push([m.id, r.no || (c ? 'another one' : 'none')]); });
+    }
+    return { cut, off, read };
+  }
+  return { over, whole, face, record, parted, readAgain };
+}
+/** WORDS OF ANY LENGTH: what a tool is handed and what it gives back, each long or short by itself. `by(r, side)`: how many characters more (side: 'in', 'out') */
+export function stretched(recs, by) {
+  const more = (n, side) => (n > 0 ? ` # ${`${side} and more, `.repeat(Math.ceil(n / 12))}` : '');
+  return recs.map((r) => {
+    const p = r.payload || {}, to = (x) => ({ ...r, payload: { ...p, ...x } });
+    if (p.type === 'function_call' && typeof p.arguments === 'string') { const n = by(r, 'in'); if (!n) return r; const a = JSON.parse(p.arguments); return typeof a.cmd === 'string' ? to({ arguments: JSON.stringify({ ...a, cmd: a.cmd + more(n, 'in') }) }) : r; }
+    if (p.type === 'function_call_output' && typeof p.output === 'string') return to({ output: p.output + more(by(r, 'out'), 'out') });
+    if (p.type === 'custom_tool_call_output' && Array.isArray(p.output)) return to({ output: p.output.map((x, i) => (i && i === p.output.length - 1 && typeof x.text === 'string' ? { ...x, text: x.text + more(by(r, 'out'), 'out') } : x)) });
+    if (p.type === 'item_completed' && p.item && typeof p.item.aggregated_output === 'string') return to({ item: { ...p.item, aggregated_output: p.item.aggregated_output + more(by(r, 'out'), 'out') } });
+    return r;
+  });
 }

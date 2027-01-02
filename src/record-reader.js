@@ -53,8 +53,8 @@ function search(db, { sessionId, q, laid = [] }) {
 }
 /** WHAT IT TAKES TO READ THE CARDS OF AN ANSWER AGAIN WHOLE (src/card-whole.js): where in it those stand that were cut, by what each is known, and the places around them all → { at, wants, place, tills } | null: none was */
 function wantsOf(db, messages, sessionId) {
-  const at = [], wants = []; let low = Infinity, high = 0; const row = db.prepare('SELECT ord, native, role, ts, rest FROM card WHERE name = ?');
-  messages.forEach((m, i) => { const r = m.cut > 0 ? row.get(FORM.nameOf(m.id, sessionId)) : null; if (!r) return; at.push(i); wants.push({ native: r.native, role: r.role, ts: Number(r.ts), rest: r.rest }); low = Math.min(low, Number(r.ord)); high = Math.max(high, Number(r.ord)); });
+  const at = [], wants = []; let low = Infinity, high = 0; const row = db.prepare('SELECT ord, native, role, ts, rest, body FROM card WHERE name = ?');
+  messages.forEach((m, i) => { const r = m.cut > 0 ? row.get(FORM.nameOf(m.id, sessionId)) : null; if (!r) return; at.push(i); wants.push({ native: r.native, role: r.role, ts: Number(r.ts), rest: r.rest, kept: FORM.sideOf(JSON.parse(r.body)) }); low = Math.min(low, Number(r.ord)); high = Math.max(high, Number(r.ord)); });
   if (!at.length) return null; const of = (x) => JSON.parse(x.places), front = db.prepare('SELECT places FROM part WHERE ord < ? ORDER BY ord DESC LIMIT 1').get(low);
   return { at, wants, place: front ? of(front) : null, tills: db.prepare('SELECT places FROM part WHERE ord >= ? ORDER BY ord LIMIT 3').all(high).map(of).map(({ name, start }) => ({ name, start })) };
 }

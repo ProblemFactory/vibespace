@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const REC = require('./conversation-record.js');
 const FORM = require('../record-form.js');
+const { sliceTextWindow } = require('../text-window.js');
 const { alone } = require('../record-copy.js');
 
 const WAIT_MS = 400, VIEW_MS = 1500, GONE_MS = 5000, VIEWS_MOST = 400, MARK = 'record:';
@@ -67,19 +68,25 @@ async function shown({ w, sid, opts, ok, waitMs, make = (R) => R.make({ ...w, wi
   try {
     const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false; const own = ok.gone === true || ok.unsure === true || m.gone === true, drawn = own ? (c) => alone(c, ok.unsure === true) : null;
     const laid = await laidOf(R, w, m.made, sid, ok); if (!laid) return false;
-    let a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid, ...(own ? {} : WHOLE(w)) }); if (!a || !a.total) return false; if (!own) a = await wholly(w, a, OPEN_MS);
+    let a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid, ...(own ? {} : WHOLE(w)) }); if (!a || !a.total) return false; if (!own && a.whole) { a = await opened(w, `${m.made} ${a.total}`, a, opts); if (!a) return false; }
     const mark = `${MARK}${crypto.randomBytes(9).toString('base64url')}`; views.set(mark, { w, made: m.made, laid, sid, drawn }); if (views.size > VIEWS_MOST) views.delete(views.keys().next().value);
     return { mark, messages: drawn ? a.messages.map(drawn) : a.messages, total: a.total, ...(own ? { ownCopy: ok.unsure ? 'unsure' : laid.part ? 'part' : true } : {}), chatStatus: own ? null : ok.file ? a.facts.chat || null : require('../acp-message-manager.js').statusOver(a.facts.status || {}, null) };
   } catch (e) { console.warn(`[record] a history could not be shown from its record (${(e && e.code) || 'an error'}); it is read as before`); return false; }
 }
 /** a later ask of that window → the answer, or null: that list is not to be had any more */
-async function ask(mark, conv, what, q = {}) { const v = views.get(mark), R = REC.installed(); if (!v || !R || v.w.conv !== conv) return null; views.delete(mark); views.set(mark, v); const a = await R.tell(v.w, v.made, what, { ...q, sessionId: v.sid, laid: v.laid, ...(v.drawn ? {} : WHOLE(v.w)) }); return !a || !Array.isArray(a.messages) ? a : v.drawn ? { ...a, messages: a.messages.map(v.drawn) } : wholly(v.w, a, PAGE_MS); }
+async function ask(mark, conv, what, q = {}) { const v = views.get(mark), R = REC.installed(); if (!v || !R || v.w.conv !== conv) return null; views.delete(mark); views.set(mark, v); const a = await R.tell(v.w, v.made, what, { ...q, sessionId: v.sid, laid: v.laid, ...(v.drawn ? {} : WHOLE(v.w)) }); return !a || !Array.isArray(a.messages) ? a : v.drawn ? { ...a, messages: a.messages.map(v.drawn) } : wholly(v.w, a, PAGE_MS).then(({ none, ...x }) => x); }
 /** THE CARDS OF AN ANSWER, WHOLE, of a program whose own file has what the record kept in part (src/card-whole.js, in the thread that reads transcripts; `whole`: what it takes, of src/record-reader.js). One that cannot be had, or not in `ms`, says how much of it cannot be read just now (`cutLate`), as in a copy */
 const OPEN_MS = 1000, PAGE_MS = 8000, WHOLE = (w) => (w.files && w.by ? { whole: true } : {});
+/** …of the newest screen: cut once more by the rule of every opening, for a whole card is larger than its row, and a phone is sent no more than it ever was · null: not one of them came (pictures make the stretch longer than is read at once, or a drive is slow): the window is drawn of the program's file, as before, and for NOT_MS as long as the conversation stands so nobody waits for it again */
+const late = new Map(), NOT_MS = 600000;
+async function opened(w, as, given, opts) {
+  const k = `${w.program}\0${w.conv}`, was = late.get(k); if (was && was.as === as && Date.now() - was.t < NOT_MS) return null; late.delete(k);
+  const { none, ...a } = await wholly(w, given, OPEN_MS); if (!none) return { ...a, messages: sliceTextWindow(a.messages, opts) }; late.set(k, { as, t: Date.now() }); if (late.size > 200) late.delete(late.keys().next().value); return null;
+}
 async function wholly(w, { whole, ...a }, ms) {
   if (!whole) return a; const t0 = Date.now(), f = await within(w.files(), ms), pool = require('../adapters/codex.js').transcriptPool(), left = ms - (Date.now() - t0); let cards = null;
   if (f && !f.no && pool && left > 0) { const { wants, place, tills } = whole; cards = ((await pool.call('cardWhole', { by: w.by, files: f.files, conv: w.conv, wants, place, tills }, { timeoutMs: left, waitMs: left }).catch((e) => { console.warn(`[record] the cards of a history could not be read whole (${(e && e.code) || 'an error'})`); return null; })) || {}).cards || null; }
-  const at = new Map(whole.at.map((i, k) => [i, cards && cards[k]])); return { ...a, messages: a.messages.map((m, i) => { if (!at.has(i)) return m; const c = at.get(i); if (!c) return { ...m, cutLate: true }; const { cut, ...own } = m; return { ...own, ...FORM.keptOf(c, { all: true }).body }; }) };   // (its name, its turn and its marks are the record's)
+  const at = new Map(whole.at.map((i, k) => [i, cards && cards[k]])); return { ...a, none: !cards, messages: a.messages.map((m, i) => { if (!at.has(i)) return m; const c = at.get(i); if (!c) return { ...m, cutLate: true }; const { cut, ...own } = m; return { ...own, ...FORM.partsOf(c) }; }) };   // (all but the two parts that were cut is the record's own)
 }
 
 module.exports = { isMark, may, view, viewGone, ask };

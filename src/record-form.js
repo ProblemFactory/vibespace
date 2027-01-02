@@ -72,6 +72,9 @@ const plain = (v) => {
   return JSON.stringify(v === undefined ? null : v);
 };
 const digest = (text, n = 12) => crypto.createHash('sha1').update(text).digest('base64url').slice(0, n);
+/** the two parts of a card that a row may have cut · …and what the row kept of them, as a digest (src/card-whole.js) */
+const partsOf = (card) => ({ ...(card.content != null ? { content: card.content } : {}), ...(card.permission != null ? { permission: card.permission } : {}) });
+const sideOf = (body) => digest(plain([body.content, body.permission]));
 /** …of what is kept: ONE function for a row and for a live card (`revOf`) */
 const revOfKept = ({ body, rest }) => digest(`${rest} ${plain(body)}`);
 const revOf = (card, o) => revOfKept(keptOf(card, o));
@@ -134,4 +137,4 @@ const stemOf = ({ program, host = '', conv, helper = '', folder = '' }) => crypt
 const fileOf = (stem, made) => `${stem.slice(0, 2)}/${stem}.${Number(made)}.db`;
 const fileIn = (name) => { const m = /^([0-9a-f]{32})\.(\d{1,9})\.db$/.exec(String(name)); return m ? { stem: m[1], made: Number(m[2]) } : null; };
 
-module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, packed, unpacked, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, revOf, rowOf, marked, cutAs, cardOf, marksOf, stemOf, fileOf, fileIn };
+module.exports = { FORM, KEEP, MARKS, SCHEMA, CARD_COLUMNS, packed, unpacked, nameOf, withoutBytes, cutTexts, keptOf, plain, digest, partsOf, sideOf, revOf, rowOf, marked, cutAs, cardOf, marksOf, stemOf, fileOf, fileIn };

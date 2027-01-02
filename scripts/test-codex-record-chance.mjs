@@ -4,9 +4,10 @@
 //   ① one record goes on as its file grows, cut at any byte; another is made at once, a third a turn at a time: the same rows, and today's
 //   ② the file that a branch goes on from is cut, or goes: that record again
 //   ③ a branch's record says which of its cards are its own: none that its parent's files make, and every word that was said in the branch
+//   ④ what a tool was handed and what it gave back, each long or short by chance: the cards that the record has a part of, read again of the files, are today's, one at a time and a page at a time
 //   RED: each rule of the source that these conversations were the first to need, taken out, is met by a seed
 // `node scripts/test-codex-record-chance.mjs 1-400`: other seeds than its own, and each that is wrong in a line of its own.
-import { scratchDir } from './scratch.mjs';
+import { scratchDir, anchored } from './scratch.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,11 +15,11 @@ import { fileURLToPath } from 'node:url';
 import { checker } from './lib/check.mjs';
 import { mutantCopies } from './mutant-copy.mjs';
 import { talk, textOf, nameOf, idOf } from './lib/codex-talk.mjs';
-import { codexWorlds, codexRecords } from './lib/codex-worlds.mjs';
+import { codexWorlds, codexRecords, stretched } from './lib/codex-worlds.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), require = createRequire(import.meta.url), { ok, report } = checker(), J = JSON.stringify, HOME = scratchDir('codex-record-chance');
 process.env.HOME = HOME; delete process.env.CODEX_HOME;   // BEFORE the product loads: its sessions are this scratch HOME's
-const { S, store, today } = codexWorlds({ REPO, HOME, require }), { DatabaseSync } = require('node:sqlite'), MC = mutantCopies('codex-record-chance', REPO), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF'); return db; }, { over, whole, record, parted } = codexRecords({ REPO, HOME, require, MC, open }), COPY = require(path.join(REPO, 'src/record-copy.js'));
+const { S, store, today } = codexWorlds({ REPO, HOME, require }), { DatabaseSync } = require('node:sqlite'), MC = mutantCopies('codex-record-chance', REPO), open = (f) => { const db = new DatabaseSync(f); db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = OFF'); return db; }, { over, whole, record, parted, readAgain } = codexRecords({ REPO, HOME, require, MC, open }), COPY = require(path.join(REPO, 'src/record-copy.js')), N = require(path.join(REPO, 'src/normalizers.js'));
 const dice = (seed) => { let x = seed >>> 0; return (n) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return Math.floor((x / 4294967296) * n); }; };
 const later = (r, ms) => ({ ...r, timestamp: new Date(Date.parse(r.timestamp) + ms).toISOString() });
 
@@ -38,9 +39,9 @@ function bent(recs, d, alone = true) {
   return out;
 }
 /** a conversation and the files it is made of: { who, more, mine: the name of the one that is written now, files: name → text, above: the names of the others that it reads, the newest last } */
-function chance(seed) {
+function chance(seed, long = null) {
   const d = dice(seed), P = idOf(200 + 2 * seed), Q = idOf(201 + 2 * seed), ids = d(4) > 0, tasks = ids || !d(2), branches = d(3), forks = d(3) > 0, alone = !branches && !forks, all = []; let next = 1, hour = 10;
-  const numbered = (recs, from) => recs.map((r, i) => ({ ...r, ordinal: from + i })), turns = (id, n, o = {}) => { const r = talk({ id, from: next, turns: n, calls: d(5), ids, tasks, orphans: !d(4), scripts: !d(3), searches: d(3) > 0, ...o }); next += n; return r; };
+  const numbered = (recs, from) => recs.map((r, i) => ({ ...r, ordinal: from + i })), turns = (id, n, o = {}) => { const r = talk({ id, from: next, turns: n, calls: d(5), ids, tasks, orphans: !d(4), scripts: !d(3), searches: d(3) > 0, ...o }); next += n; return long ? stretched(r, long) : r; };
   /** one more file: `of`: the one that it goes on from, or none */
   const begins = (conv, of = null, recs = null) => {
     const i = of ? 1 + d(of.recs.length - 1) : 0, base = of ? { file: of.id, ordinal: of.recs[i].ordinal, byte: Buffer.byteLength(textOf(of.recs.slice(0, i))) } : null, own = all.some((f) => f.conv === conv) ? idOf(200 + 2 * seed, 0x900 + all.length) : '';
@@ -87,6 +88,20 @@ const [from, to] = (process.argv[2] || '1-40').split('-').map(Number), n = { mak
 for (let seed = from; seed <= to && bad.length < 20; seed++) { let x; try { x = await runs(seed, null, n); } catch (e) { x = { seed, threw: String((e && e.stack) || e).split('\n').slice(0, 3).join(' | ') }; } if (x) bad.push(x); }
 if (process.argv[2]) for (const x of bad) console.log(`  · ${J(x)}`);
 ok(!bad.length && n.on > (to - from) && n.cut > (to - from) / 5, `seeds ${from} to ${to}: ${n.makings} makings of files that grow, ${n.on} of them gone on with, and ${n.cut} whose file in front was cut or went, ${n.cards} cards: today's, each of them`, { bad, n });
+/** …with a place behind nearly each turn, and not one in 256 KB, for these are short · a seed → the cards that were read again and came otherwise, or null */
+const NEAR = over('src/record-maker.js', 'const APART = 256 * 1024;', 'const APART = 1024;', 'places near each other');
+async function again(seed, CW, n) {
+  const e = dice(seed * 31 + 7), X = chance(seed, () => [0, 0, 400, 1500, 3000, 12000][e(6)]); await store(X.files); const r = await S.codexRecordFiles(X.who, X.more.forkedFrom || []); if (r.no) return null;
+  const list = N.createMessageManager('codex', 'v', { threadId: X.who }); list.convertHistory(today(X.who, X.more)); const off = [];
+  for (const how of [{}, { most: 1 }]) { const w = record(X.who, how); await w.make(r.files, { gap: r.gap || null, C: NEAR }); if (w.last.no) continue; for (const size of how.most ? [1, 7] : [50]) { const x = await readAgain(w, { files: r.files, conv: X.who, list: list.messages, n: size, ...(CW ? { CW } : {}) }); n.cut += x.cut; off.push(...x.off.slice(0, 3)); } }
+  return off.length ? { seed, off: off.slice(0, 3) } : null;
+}
+{
+  const m = { cut: 0 }, wrong = [], last = process.argv[2] ? to : 12; for (let seed = from; seed <= last && wrong.length < 20; seed++) { let x; try { x = await again(seed, null, m); } catch (e) { x = { seed, threw: String((e && e.stack) || e).split('\n').slice(0, 3).join(' | ') }; } if (x) wrong.push(x); }
+  if (process.argv[2]) for (const x of wrong) console.log(`  · ${J(x)}`);
+  ok(!wrong.length && m.cut > 10 * (last - from), `…and what was handed and given back in seeds ${from} to ${last} is long or short by chance: ${m.cut} cards read again, each of them today's`, wrong.slice(0, 4));
+  if (!process.argv[2]) { const OLD = MC.load('src/card-whole.js', anchored(fs.readFileSync(path.join(REPO, 'src/card-whole.js'), 'utf8'), ' && FORM.sideOf(k.body) === want.kept', '', 'by what it was cut of alone'), 'by what it was cut of alone'); const met = await again(35, OLD, { cut: 0 }), its = await again(35, null, { cut: 0 }); ok(!!met && met.off.every(([, why]) => why === 'another one') && !its, 'RED (known by what it was cut of alone): seed 35 meets it, a card that still runs', { met, its }); }
+}
 // each of these rules, taken out: the seed that meets it
 const SRC = 'src/codex-record-source.js';
 if (!process.argv[2]) for (const [tag, seed, rel, a, b] of [
