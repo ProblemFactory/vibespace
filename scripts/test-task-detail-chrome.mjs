@@ -32,7 +32,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, realClicker } from './scratch.mjs';
+import { freePorts, scratch, scratchHome, ONBOARDED_SOURCE, vncEnv, endRootedProcesses, relayBroadcastJs, CHROME_QUIET, realClicker, removeOwnTree } from './scratch.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { mutantCopies, copiesCensus } from './mutant-copy.mjs'; // r10600's RED: today's road planted on a copy outside the checkout
 import { buildPatchedBundle } from './pairing-ui-harness.mjs'; // …built into a client bundle its own page is served
@@ -88,7 +88,8 @@ const srvEnv = { ...driverEnv({ ...baseEnv, ...VNC_ENV, PORT: String(PORT), HOME
 const srvLog = [];
 const bootServer = () => { const p = spawn(process.execPath, ['server.js'], { cwd: wt, env: srvEnv, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); p.held = holdGroup(p); p.stdout.on('data', (d) => srvLog.push(String(d))); p.stderr.on('data', (d) => srvLog.push(String(d))); return p; };
 let srv = bootServer();   // `let`: the held scene restarts it (cleanup ends the one running)
-const client = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic', '--window-size=1100,900', `--user-data-dir=${scratch('tgc-client')}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(baseEnv, { runnerNames: false, tmp: SCRUB_TMP }) });
+const CLIENT_DIR = scratch('tgc-client');
+const client = spawn(CHROME, [...CHROME_QUIET, '--headless=new', `--remote-debugging-port=${CDP_PORT}`, '--no-first-run', '--disable-gpu', '--password-store=basic', '--window-size=1100,900', `--user-data-dir=${CLIENT_DIR}`, 'about:blank'], { stdio: 'ignore', detached: true, env: driverEnv(baseEnv, { runnerNames: false, tmp: SCRUB_TMP }) });
 const clientHeld = holdGroup(client);
 // the end's answer is READ: an end not sent is a red by name (B-a2fc slice C)
 const endHeld = (rec, what) => { const r = endGroup(rec); if (!r.ok) check(`END NOT SENT: SIGKILL to the group of ${what} — ${r.why}`, false, r); return r; };
@@ -99,7 +100,7 @@ const cleanup = () => {
   endHeld(srv.held, 'the hub');
   for (const root of [wt, fakeHome]) { try { endRootedProcesses(root); } catch { } }
   try { execSync(`git worktree remove --force ${wt}`, { cwd: repo, stdio: 'ignore' }); } catch { }
-  try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { }
+  for (const d of [fakeHome, CLIENT_DIR, SCRUB_TMP]) for (let i = 0; i < 20 && removeOwnTree(d) !== true; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);   // (r20232: the browser's own folder and the starts' stayed in /tmp, which is memory; what was ended a moment ago may still write, so it is asked again)
 };
 process.on('exit', cleanup);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { cleanup(); process.exit(1); });

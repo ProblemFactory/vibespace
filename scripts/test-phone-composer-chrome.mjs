@@ -34,7 +34,7 @@ import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET } from './scratch.mjs';
+import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, removeOwnTree } from './scratch.mjs';
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-windows's slice (主开发 r11578 / r11612): THE ONE SCRUB of this suite's browser start
@@ -54,6 +54,7 @@ const ok = (name, cond, detail) => { if (typeof cond !== 'boolean') throw new Ty
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const root = scratch('phonecomp');
+process.on('exit', () => { for (const d of [root, SCRUB_TMP]) for (let i = 0; i < 20 && removeOwnTree(d) !== true; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50); });   // what this run wrote goes with it (r20232: /tmp is memory, and it had no name left for a file); its browser was ended a moment ago and may still write, so it is asked again
 const SHOTS = process.env.PHONE_COMPOSER_PNG_DIR || process.env.VS_UI_SHOTS_DIR || root;   // the kit's --shots folder (r7403's pictures)
 const TAG = process.env.PHONE_COMPOSER_TAG || 'after';
 let chrome = null, srv = null, vendor = null;
