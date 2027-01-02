@@ -120,6 +120,7 @@ import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279, lane bl-v
 import { holdGroup, endGroup, endChild } from './lib/ends-by-identity.mjs';   // B-a2fc slice A3 (主开发 r15040): the page's Chrome ended as the group this run holds, never by a number
 import { startChrome } from './cdp-page-target.mjs';   // 主开发 r12031: the sound ground's red — a second, short Chrome through the door's launcher
 import { scratchDir as scrubTmpOf } from './scratch.mjs';   // B-1279, lane bl-vault's slice (主开发 r11295): the starts' own temp folder
+import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279, lane bl-vault's slice (主开发 r11295): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scrubTmpOf('stmp-desktop-webrtc-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -261,7 +262,6 @@ R.setup({ ...BASE });
 const esbuild = require(path.join(REPO, 'node_modules/esbuild'));
 const entry = `import { openMachineDesktop } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openWindowStream, openWindowPicker } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-app.js'))};
-import { zhSays, zhLike } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 let n = 0;
 const wm = { windows: new Map(), revealWindow() {},
   createWindow({ title, type }) {

@@ -5,10 +5,11 @@
 //  ③ what is written: until the one run that gives the names, the product holds thousands of the older ones and this leg only says so; from that run on not one may come back
 //  ④ the exceptions are alive: each names a sentence the product has, and words that stand in it
 //  ⑤ the red copies: without the rule by the English, without the exceptions, and with one older name written back
+import './scratch.mjs';   // FIRST of the lib imports (B-ba47); nothing is started here
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { zhName, olderIn, places, renamed, rehashed, sentences, RULES } from './zh-names.mjs';
-import { SAY, KEEP } from './zh-names-exceptions.mjs';
+import { SAY, KEEP, READ } from './zh-names-exceptions.mjs';
 
 const { ok, report } = checker({ whole: true }), { STORED_WORDS_LEGACY } = createRequire(import.meta.url)('../src/foryou-actions.js');
 
@@ -20,6 +21,9 @@ const SCENES = [
   ['Agents use agent-browser here; {agent} waits', 'agent 在这里用 agent-browser；{agent} 在等', '智能体在这里用 agent-browser；{agent} 在等', 'a command and a parameter are no word of the sentence'],
   ['{machine}’s VibeSpace agent is too old', '{machine} 上的 VibeSpace 代理太旧', '{machine} 上的 VibeSpace 设备服务太旧', 'the program VibeSpace runs on a machine'],
   ['Update its agent: the agent there is older than its device key', '请更新它的代理', '请更新它的设备服务', 'the same program, told by what the English says of it'],
+  ['That machine was lost, or its agent was restarted or updated', '那台机器的代理重启或更新了', '那台设备的设备服务重启或更新了', 'the same program again (审查): it is no agent of a conversation that restarts'],
+  ['Used as this address (reverse mounts, agent installs)', '（反向挂载、远程 agent 安装）', '（反向挂载、远程设备服务安装）', 'and what is installed on a machine'],
+  ['No chat session is open', '没有打开的聊天会话', '没有打开的对话', 'a chat session is a conversation, said once'],
   ['The agent goes through a proxy', 'agent 经由代理上网', '智能体经由代理上网', 'a proxy stays 代理'],
   ['Asking the machine…', '正在问这台机器…', '正在问这台设备…', 'machine'],
   ['Shortcuts stay with this computer', '快捷键留在这台电脑上', '快捷键留在这台设备上', 'computer'],
@@ -52,6 +56,14 @@ ok(lost.length === 0, 'every line stays one line: only what stands between the q
 const MIXED = /^(?:feishu = 飞书|Used by the Lark \/ 飞书|Create a custom app in the Lark)/, mixed = [...new Set(rows.filter((r) => r.file === 'src/lib/i18n-zh.js' && /[\u4e00-\u9fff]/.test(r.en) && !MIXED.test(r.en)).map((r) => r.en))], BEFORE = new Set(Object.values(STORED_WORDS_LEGACY).map((x) => x.key));
 ok(mixed.every((k) => BEFORE.has(k)), 'no English sentence names a button in Chinese (r20189): what is left are the vendor\'s own name 飞书 and the sentences of before, kept for the cards an older hub filed', mixed.filter((k) => !BEFORE.has(k)));
 
+// (审查's finds of 01-02: seventeen sentences took a name that is no older one, so nothing above saw them)
+const NO_AGENT = /agent[- ](?:browsers?|CLIs?|tools?|sessions?|conversations?|windows?)|\{agents?\}|sub-?agents?|(?:manage|coding) agents?|agents’ windows/gi;
+const NEAR_AGENT = /\bagents?\b[^.;—]{0,60}?\b(?:upgrad\w+|updat\w+|install\w*|too old|older|newer|restart\w*|launch\w*|device key|ssh)\b|\b(?:upgrad\w+|updat\w+|install\w*|restart\w*|newer|older|old key|launch item)\b[^.;—]{0,45}?\bagents?\b|\b(?:that|the|its) machine\b[^.;—]{0,60}?\bagents?\b|\bagents?\b[^.;—]{0,40}?\b(?:that|the|its) machine\b/i;
+const NEAR_SESSION = /\b(?:remote|sign-in|login|desktop|browser|browsing|keeper|pipe|Windows|display|terminal|shell|RemoteApp|Wayland|app[’']s|web) sessions?\b|\bcreates no session\b|\bsession (?:token|file|cookie|bus|policy|key)s?\b|\bwithout its session\b|\bits own session\b/i;
+const unread = (list) => list.filter((r) => { const now = zhName(r.en, r.zh); return (/(?<!子)智能体/.test(now) && NEAR_AGENT.test(r.en.replace(NO_AGENT, '·')) && !READ.agent.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))) || (/对话/.test(now) && !/会话/.test(now) && NEAR_SESSION.test(r.en) && !READ.session.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))); });
+const un = unread(rows); ok(un.length === 0, 'a sentence whose English says «agent» or «session» near a machine, an update, an install or a key, and that reads 智能体 or 对话, was read by a person (READ) — the program on a device is 设备服务, a sign-in\'s session stays 会话', un.map((r) => `${r.en.slice(0, 120)} → ${zhName(r.en, r.zh).slice(0, 90)}`));
+const idleRead = [...READ.agent, ...READ.session].filter((h) => !rows.some((r) => r.en.replace(/\n/g, ' ').startsWith(h))); ok(idleRead.length === 0, 'and each line of READ still begins a sentence of the product', idleRead);
+
 console.log('③ what is written in this tree');
 const left = (list) => list.filter((r) => olderIn(r.en, r.zh).length), still = left(rows), WRITTEN = still.length < 500;
 ok(!WRITTEN || still.length === 0, WRITTEN ? 'the names are given: not one sentence holds an older name (a new one is written with today\'s name, or `node scripts/zh-names.mjs --write` gives it)' : `the one run has not been made yet: ${still.length} sentences wait for it, and nothing is asked of them`, still.slice(0, 12).map((r) => [r.file, r.en.slice(0, 90), r.zh.slice(0, 90)]));
@@ -69,6 +81,7 @@ const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);
 ok(byWords('经由代理上网') !== '经由代理上网' && byWords('这台机器没有桌面会话') === '这台设备没有桌面会话', 'RED: the rules without the English give a proxy the agent\'s name', byWords('经由代理上网'));
 const K0 = Object.keys(KEEP)[0], z0 = by.get(K0)[0];
 ok(olderIn('', z0).length > 0 || olderIn(K0.replace(/\w/g, 'x'), z0).length > 0, 'RED: a kept word without its exception is counted', [K0, z0]);
+ok(unread([{ en: 'Its agent there is older than this', zh: '那里的 agent 较旧' }, { en: 'creates no session', zh: '不创建会话' }]).length === 2 && unread([{ en: 'Update the device agent there', zh: '更新那里的 agent' }]).length === 0, 'RED: a new sentence about a program to update that reads 智能体, or a session that reads 对话, asks for a person');
 const back = renamed('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', sentences('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', 'dictionary'));
 ok(left([{ en: 'Session ended', zh: '会话已结束' }]).length === 1 && back.n === 1 && back.out === 'export default {\n  "Session ended": "对话已结束",   // a note\n};\n', 'RED: one older name written back is found; the run gives it today\'s name and keeps the line\'s note', back);
 

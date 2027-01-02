@@ -19,11 +19,14 @@ const HAN = '\\u3400-\\u9fff';
 /** What is no word of a sentence: a parameter, a command, a path, a product's own name. It is set aside while the rules read the sentence. */
 const ASIDE = /\{\w+\}|`[^`]*`|<[^>]*>|https?:\/\/[^\s，。）]+|[\w./~@-]*(?:agent|hub|session)[-_./\w]*[-_./]\w+|[\w./~@-]+[-_./@](?:agents?|hub)\b[\w./-]*|--[\w-]+|Claude Agent|Agent SDK|AgentCore|Agents API/gi;
 
+/** The Latin word in a Chinese sentence: never a part of a name or a path; a «/» beside a Chinese word is no path. */
+const AGENT = '(?<![\\w.-]|[\\w.~]/)[Aa]gents?(?![\\w-]|/\\w)';
 /** Which thing the English sentence names. */
 const PROXY = /\bprox(?:y|ies|ied|ying)\b/i;
 const DEVICE_AGENT = new RegExp([
   /\bdevice(?:[’']s)? agents?\b/, /\bVibeSpace(?:[’']s)? (?:own )?agents?\b(?! tools| integration)/, /\b(?:machine|computer|host|box)(?:[’']s)? (?:own )?(?:VibeSpace |device )?agents?\b/, /\{(?:machine|host|name)\}[’']s (?:own )?(?:VibeSpace |device )?agent\b/,
-  /\bagent (?:\{(?:from|v|version)\}|updates?\b|build\b|code\b|setting\b)/, /\bagents? (?:dialing|holding (?:it|its|this|that|the same command))\b/, /\bagent (?:on|at) (?:it\b|that (?:machine|computer)|the machine|this machine|\{(?:machine|host)\})/, /\blaunchd agent\b/,
+  /\bagent (?:\{(?:from|v|version)\}|updates?\b|build\b|code\b|setting\b)/, /\bagents? (?:dialing|holding (?:it|its|this|that|the same command))\b/, /\bagent (?:on|at) (?:it\b|that (?:machine|computer)|the machine|this machine|\{(?:machine|host)\})/, /\blaunchd agent\b/, /\bagent installs?\b/, /\bneeds the agent upgraded\b/, /\bagent[’']s service setting\b/, /\blaunch item and the agent\b/, /\bfirst agent that answered\b/, /\bruns a newer agent\b/,
+  /\bthat machine was lost, or its agent\b/, /\bthis agent cannot run them on Windows\b/, /\bagent is too old to show the helper\b/, /\bagent runs (?:this machine[’']s own|a|the) Node\b/,
   /\b(?:its|the|first|next|older|extra|new) agent\b.*\b(?:device key|dial(?:s|-out|ing)?|pairing|install command|installer|launch item)\b/, /\b(?:device key|dial(?:s|-out)?|pairing|install command|installer)\b.*\b(?:its|the|first|next|older|an?) agent\b/,
   /\b(?:restart|stop|update|reinstalled|upgrade)s? (?:its|the|that) agent\b/, /\bprove (?:a|the|its) (?:device )?key\b/, /\bits agent (?:may still run there|proved|did not prove|showed|is older and cannot say|could not update)\b/,
 ].map((r) => r.source).join('|'), 'i');
@@ -37,14 +40,14 @@ export const RULES = [
   { name: 'the window Manage agents', from: /Manage [Aa]gents/g, to: '管理智能体' },
   { name: 'subagent', from: /子 ?[Aa]gents?(?![\w-])|(?<![\w-])[Ss]ub-?agents?(?![\w-])|子代理/g, to: '子智能体' },
   { name: 'device agent', from: /设备代理(?:程序)?|VibeSpace 的?代理(?:程序)?/g, to: (m) => (m.startsWith('VibeSpace') ? 'VibeSpace 设备服务' : '设备服务'), when: (en) => !PROXY.test(en) },
-  { name: 'device agent, by its English', from: /代理程序|代理|(?<![\w./-])[Aa]gents?(?![\w/-])/g, to: '设备服务', when: (en) => DEVICE_AGENT.test(en) && !PROXY.test(en) },
-  { name: 'agent', from: /(?<![\w./-])[Aa]gents?(?![\w/-])/g, to: '智能体' },
+  { name: 'device agent, by its English', from: new RegExp(`代理程序|代理|${AGENT}`, 'g'), to: '设备服务', when: (en) => DEVICE_AGENT.test(en) && !PROXY.test(en) },
+  { name: 'agent', from: new RegExp(AGENT, 'g'), to: '智能体' },
   { name: 'agent, called 代理', from: /(?<!浏览器|上游|反向|网络|内置|放行)代理(?!服务器|地址|链|端口)/g, to: '智能体', when: (en) => /\b(?:sub-?)?agents?\b|\bparent\b/i.test(en) && !PROXY.test(en) },
   { name: 'this machine', from: /(?:此|本)(?:机器(?!人|翻译|学习)|电脑)/g, to: '这台设备' },
   { name: 'machine', from: /机器(?!人|翻译|学习)|电脑/g, to: '设备' },
   { name: 'its device agent, once', from: /(?<![台此该本])设备的?设备服务/g, to: '设备服务' },
   { name: 'conversation', from: new RegExp(`(?<!(?:${OTHER_SESSION}) ?)会话`, 'g'), to: '对话', when: (en) => !/\bthreads?\b/i.test(en) || /\b(?:session|conversation|chat)s?\b/i.test(en) },
-  { name: 'chat session', from: /对话对话/g, to: '对话' },
+  { name: 'chat session', from: /对话对话|聊天对话/g, to: '对话' },
   { name: 'artifact', from: /产出/g, to: '产物', when: (en) => /\bartifacts?\b/i.test(en) },
   { name: 'artifact, counted', from: /项产物/g, to: '个产物' },
   { name: 'hub', from: new RegExp(`(?<=[${HAN}])中枢(?=[${HAN}])`, 'g'), to: ' Hub ' },
@@ -55,7 +58,7 @@ export const RULES = [
   { name: 'allow', from: /放行/g, to: '允许' },
 ];
 /** What an older name looks like, for the check: every one of them, whatever it means. */
-export const OLDER = /子?代理|(?<![\w./-])[Aa]gents?(?![\w/-])|机器(?!人|翻译|学习)|电脑|会话|产出|中枢|(?<![\w./@-])hub(?![\w./@-])|[账帐]户|帐号|放行/g;
+export const OLDER = new RegExp(`子?代理|${AGENT}|机器(?!人|翻译|学习)|电脑|会话|产出|中枢|(?<![\\w./@-])hub(?![\\w./@-])|[账帐]户|帐号|放行`, 'g');
 
 /** A file is read only when it holds an older name beside Chinese at all: most hold none, and a parse of every file would cost seconds. */
 const IN_CHINESE = new RegExp(`${OLDER.source.split('|').filter((x) => /[\u4e00-\u9fff]/.test(x)).join('|')}|[${HAN}] ?(?:[Aa]gents?|hub)(?![\\w/-])|(?<![\\w./-])(?:[Aa]gents?|hub) ?[${HAN}]`);
@@ -64,7 +67,7 @@ const aside = (s, keep = null) => { const kept = [], own = keep ? new RegExp(`${
 export function zhName(en, zh) { let s = zh; for (let i = 0; i < 5; i++) { const n = once(en, s); if (n === s) return s; s = n; } throw new Error(`zh-names: «${en}» never comes to rest`); }
 function once(en, zh) {
   let s = zh;
-  for (const [from, to] of SAY[en] || []) if (!s.includes(to)) s = s.replace(from, to);
+  for (const [from, to] of SAY[en] || []) s = s.replace(from, to);
   const [body, back] = aside(s, KEEP[en]); s = body;
   for (const r of RULES) if (!r.when || r.when(en)) s = s.replace(r.from, r.to);
   for (const r of TIGHT) s = s.replace(r, '');
@@ -134,5 +137,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (write) { const { out, n } = renamed(p.src, p.rows); if (n) fs.writeFileSync(path.join(REPO, p.file), p.file === 'public/card.html' ? rehashed(out) : out); console.log(`${p.file}: ${n} of ${p.rows.length} sentences given today's names`); continue; }
     for (const r of p.rows) { const w = olderIn(r.en, r.zh); if (!w.length) continue; left++; if (left <= 200) console.log(`${p.file} «${w.join(' ')}» ${r.en.slice(0, 120)} → ${r.zh.slice(0, 160)}`); }
   }
+  if (write) console.log('then: node scripts/test-ui-language.mjs --lower (a row that was still English and holds a Chinese name now leaves that list), and node scripts/zh-names.mjs, which finds nothing');
   if (!write) { console.log(left ? `${left} sentences hold an older name` : 'no older name is left'); process.exit(left ? 1 : 0); }
 }

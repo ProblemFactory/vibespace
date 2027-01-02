@@ -26,6 +26,7 @@ import { freePort, scratch, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, withou
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 (主开发 r9490): THE ONE SCRUB of every hub and Chrome this suite starts
 import { holdGroup, endGroup, endId } from './lib/ends-by-identity.mjs';   // B-a2fc slice C (主开发 r15370): a GROUP is ended by the record taken at its spawn, never by a number
 import { verdictOf, gateOf } from './lib/check.mjs';
+import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const require = createRequire(import.meta.url);
 const REPO = path.resolve(new URL('..', import.meta.url).pathname);
 const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
@@ -118,7 +119,6 @@ ok(OVER.every(([from]) => cardSrc.split(from).length === 2), 'the control\'s thr
 const mutCard = OVER.reduce((src, [from, to]) => src.replace(from, () => to), cardSrc).replace(anchor, "  const takeover = el('p', 'ra-takeover-gone', '');").replace('export function openRemoteappSettings(', 'export function openRemoteappSettingsMut(');
 const entry = `import { showMachineDesktopDialog } from ${JSON.stringify(path.join(REPO, 'src/lib/machine-desktop.js'))};
 import { openRemoteappSettings } from ${JSON.stringify(path.join(REPO, 'src/lib/remoteapp-card.js'))};
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 const wm = { windows: new Map(), revealWindow() {}, createWindow() { const el = document.createElement('div'); return { id: 'w', element: el, content: el }; }, setTitle() {}, closeWindow() {} };
 const app = { wm, openDesktopApp() {} };
 window.__openDialog = (m) => { document.getElementById('machine-desktop-dialog')?.remove(); showMachineDesktopDialog(app, m, { recheck: async () => m }); };
