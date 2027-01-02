@@ -169,8 +169,8 @@ function open() {
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
     strike: db.prepare('UPDATE msg SET struck = ? WHERE sid = ? AND host = ? AND mid = ? AND struck IS NOT ?'),   // row B-333c: rewound, or no more
     rename: db.prepare('UPDATE msg SET mid = ?, ts = ? WHERE id = ?'),   // row B-333c: the same message under its other name
-    byHash: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= 'h:' AND mid < 'h;'"),
-    byNumber: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid GLOB '????????.[0-9]*'"),
+    byHash: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid >= 'h:' AND mid < 'h;' AND ts >= ? AND ts <= ?"),
+    byNumber: db.prepare("SELECT id, mid, role, ts, who, body, alone FROM msg WHERE sid = ? AND host = ? AND mid GLOB '????????.[0-9]*' AND ts >= ? AND ts <= ?"),
     countNamed: db.prepare('SELECT COUNT(*) AS n FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ?'),   // row B-a417: the table's own key alone answers it
     namedBetween: db.prepare('SELECT id, mid FROM msg WHERE sid = ? AND host = ? AND mid >= ? AND mid < ? AND ts >= ? AND ts <= ?'),   // …no words read
     delMsg: db.prepare('DELETE FROM msg WHERE id = ?'),
@@ -338,10 +338,11 @@ function nameBare(book, mid, ts, sum) {
  *  out of a line as its run was kept: the row that still has it is that line's too, and goes for the one without it. The caller holds the transaction */
 const NUMBERED = /^[0-9a-z]{8}\.\d+(?:\.\d+)?$/, SAME_MS = 60000, TAKEN_OUT = /\[vault:[^\]]*\]|«redacted»/;
 const keyOf = (role, who, body) => sumOf(`${role}\n${who || ''}\n${body}`);
-/** the rows of this conversation that stand under the other kind of name, as the first card that looks for one meets them; a list's card looks only where a record was ever read */
-function otherNames(sid, host, backend, numbered) {
+/** the rows of this conversation that stand under the other kind of name, as the first of these cards that looks for one meets them, no farther off than one of them may be; a list's card looks only where a record was ever read */
+function otherNames(sid, host, backend, numbered, msgs) {
   const by = new Map(), all = []; if (!numbered && !S.cursor.get(keptAs(backend, sid))) return { by, all };
-  for (const r of (numbered ? S.byHash : S.byNumber).iterate(sid, host)) { if (r.alone || (!numbered && !NUMBERED.test(r.mid))) continue; const k = keyOf(r.role, r.who, r.body), x = { id: r.id, ts: r.ts, role: r.role, who: r.who || null, taken: false }, l = by.get(k); all.push(x); if (l) l.push(x); else by.set(k, [x]); }
+  let from = Infinity, to = -Infinity; for (const m of msgs) { const t = Number(m.ts) || 0; if (t < from) from = t; if (t > to) to = t; }
+  for (const r of (numbered ? S.byHash : S.byNumber).iterate(sid, host, from - SAME_MS, to + SAME_MS)) { if (r.alone || (!numbered && !NUMBERED.test(r.mid))) continue; const k = keyOf(r.role, r.who, r.body), x = { id: r.id, ts: r.ts, role: r.role, who: r.who || null, taken: false }, l = by.get(k); all.push(x); if (l) l.push(x); else by.set(k, [x]); }
   return { by, all };
 }
 /** is `body` what `was` says, a secret taken out of it: every word around it, in the same order, from the first to the last. Where nearly nothing stands around it nobody can say so, and both rows stay */
@@ -369,7 +370,7 @@ function insertMessages(sid, host, backend, msgs, named = null) {
     const bare = M.bareMid(mid), ts = Number(m.ts) || 0, sum = bare ? sumOf(body) : '';
     if (bare) nameBare(book || (book = bareBook(sid, host || '')), mid, ts, sum);
     const numbered = NUMBERED.test(mid), struck = m.rewound || m.struck ? 1 : null;
-    if ((numbered || mid.startsWith('h:')) && !S.hasMsg.get(sid, host || '', mid) && takesName(other[numbered] || (other[numbered] = otherNames(sid, host || '', backend, numbered)), mid, ts, m.role, whoOf(m), body)) { listed = listed || !numbered; S.strike.run(struck, sid, host || '', mid, struck); continue; }
+    if ((numbered || mid.startsWith('h:')) && !S.hasMsg.get(sid, host || '', mid) && takesName(other[numbered] || (other[numbered] = otherNames(sid, host || '', backend, numbered, msgs)), mid, ts, m.role, whoOf(m), body)) { listed = listed || !numbered; S.strike.run(struck, sid, host || '', mid, struck); continue; }
     const r = S.insMsg.run(sid, host || '', backend || null, mid, Number(m.ts) || 0, m.role, body, grp, whoOf(m));
     if (struck || !r.changes) S.strike.run(struck, sid, host || '', mid, struck);
     if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, sum }); }

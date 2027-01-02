@@ -95,6 +95,12 @@ console.log('⑤ NOT THIS ONE, OR NOT NOW');
   const stands = REC.standsSomewhere, was = HS.get('claude').store.standsAt; HS.get('claude').store.standsAt = async () => undefined; await LINES.keepCopy; const k = await K.keptOf(row('claude', C2), 'no-transcript'); ok(!!k && (k.made > 0 || k.no === 'storage'), 'its drive is away: what stands of it is read, and nothing is made anew', k && { made: k.made, no: k.no }); HS.get('claude').store.standsAt = was; void stands; await x.end();
 }
 
+{
+  const DL = require(at('src/server/deleted-list.js')), was = DL.isGone, gone = new Set(); DL.isGone = (id, p) => gone.has(id) || was(id, p); const play = async (mod) => { const x = index([row('opencode', 'long')], { mod, ask: async (c, why) => { const k = await K.keptOf(c, why); return { ...k, page: async (from) => { const p = await k.page(from); if (from > 0 && !gone.size) { gone.add('long'); await x.ix.forgetConversations(['long']); } return p; } }; } }); await x.walk(); const n = (await x.rows('long')).length; await x.end(); gone.clear(); return n; };
+  const now = await play(SI), red = await play(MC.load('src/server/search-index.js', anchored(fs.readFileSync(at('src/server/search-index.js'), 'utf8'), ' || require(\'./deleted-list.js\').isGone(c.sid, c.backend)); if (k && k.read)', '); if (k && k.read)', 'not asked behind a portion'), 'not asked behind a portion')); DL.isGone = was;
+  ok(now === 0 && red > 0, 'deleted while a portion of it was fetched: not one word of it is in the index behind that. RED (not asked once more): what was fetched is written back', { now, red });
+}
+
 console.log('⑥ ONE MESSAGE, TWO NAMES');
 {
   const until = async (fn) => { for (let i = 0; i < 400; i++) { const x = await fn(); if (x) return x; await new Promise((r) => setTimeout(r, 10)); } return null; }, walked = async (s, x) => { await until(() => s._searchIx && s._searchIx.heal === false); await x.ix.call('status', {}); }, NUM = /^[0-9a-z]{8}\.\d+/, kinds = (rows) => [rows.filter((r) => NUM.test(r.mid)).length, rows.filter((r) => r.mid.startsWith('h:')).length, rows.length];

@@ -634,7 +634,9 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
             else if (!ls && !lsNow) owedBackfill.delete(key);
           }
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
-          else if (r && KEPT_FOR.has(r.skipped) && !ls) { k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key)); if (k && k.read) owedBackfill.delete(key); }
+          else if (r && KEPT_FOR.has(r.skipped) && !ls) {   // (`isGone`: deleted while a portion was fetched, not one word of it is written behind that)
+            k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key) || require('./deleted-list.js').isGone(c.sid, c.backend)); if (k && k.read) owedBackfill.delete(key);
+          }
         } catch (e) { counts.failed++; r = { skipped: 'failed-before' }; k = null; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         { const w = liveNow(key) ? null : whyNot(c, r, k); if (w) not.set(key, { sid: c.sid, host: c.host || '', backend: c.backend, name: c.name || null, cwd: c.cwd || '', why: w, ...(w === 'program' ? { program: require('../harnesses').get(c.backend).label || c.backend } : {}) }); }
         progress.done++; if (left !== null) left = list.length - progress.done;
