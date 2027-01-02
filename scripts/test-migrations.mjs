@@ -135,13 +135,38 @@ try {
     const led0 = JSON.parse(fs.readFileSync(sl, 'utf-8'));
     ok(st.s1 === 'started' && st.s2 === 'started' && st.s3 === 'started' && st.s4 === 'ran' && !led0.applied.s1 && verdictOf(led0.applied.s4), 'a stepped migration: the boot goes on at once (started), nothing recorded yet — a sync one beside it is recorded as always', st);
     resolveS({ shards: 2, deduped: 1 }); rejectS(new Error('ENOSPC'));
-    await new Promise((r) => setImmediate(r));
+    for (let i = 0; i < 400 && !(late.length === 2); i++) await new Promise((r) => setTimeout(r, 5));   // (r20215: its line is written beside the loop, and its end is said behind it)
     const led1 = JSON.parse(fs.readFileSync(sl, 'utf-8'));
     ok(gateOf(led1.applied.s1) && led1.reports.s1.deduped === 1 && gateOf(led1.applied.s4) && !led1.applied.s2 && !led1.applied.s3, 'it is recorded when it ENDS (its report beside it; the ledger re-read, the sync one kept); the hung and the failed are not', led1);
     ok(gateOf(late.some((x) => x.id === 's1' && x.status === 'ran')) && gateOf(late.some((x) => x.id === 's3' && x.status === 'failed' && /ENOSPC/.test(x.error))) && verdictOf(warned.some((m) => /s3 FAILED \(will retry next boot\): ENOSPC/.test(m))), 'onLate hears the end (ran / failed); a failure is said VERBATIM like a sync one\'s', { late, warned });
     const r2 = runMigrations({ ledgerPath: sl, migrations: steppedMig, log: () => { }, warn: () => { } });
     const st2 = Object.fromEntries(r2.map((x) => [x.id, x.status]));
     ok(st2.s1 === 'already' && st2.s2 === 'started' && st2.s3 === 'started' && hung === 2, 'the next boot: the ended one is skipped; the one a restart cut short and the failed one run again', st2);
+  }
+
+  // ── 主开发 r20215: WHAT IS RECORDED BEHIND THE OPEN DOOR HOLDS NOBODY — a disk that takes its time for each rename and each sync, the loop's own calls of it counted ──
+  {
+    const RUN = 'src/migration-runner.js', SLOW = 60, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), ids = (f) => Object.keys(JSON.parse(fs.readFileSync(f, 'utf8')).applied).sort().join();
+    /** the runner over a disk whose renames and syncs take SLOW ms; `held`: how many of them the loop did itself */
+    const over = async (R, play) => { const was = { renameSync: fs.renameSync, fsyncSync: fs.fsyncSync, rename: fs.promises.rename }, s = { held: 0, out: 0, most: 0, landed: 0 }, spin = () => { const t = Date.now(); while (Date.now() - t < SLOW); };
+      for (const k of ['renameSync', 'fsyncSync']) fs[k] = (...a) => { s.held++; spin(); return was[k].apply(fs, a); };
+      fs.promises.rename = async (...a) => { s.most = Math.max(s.most, ++s.out); await sleep(SLOW); const r = await was.rename.apply(fs.promises, a); s.out--; s.landed++; return r; };
+      try { return await play(R.runMigrations, s); } finally { Object.assign(fs, { renameSync: was.renameSync, fsyncSync: was.fsyncSync }); fs.promises.rename = was.rename; } };
+    const quiet = { log: () => { }, warn: () => { } }, stepped = (id, ends) => ({ id, run: () => new Promise((r) => ends.push(r)) }), all = async (late, n) => { for (let i = 0; i < 800 && late.length < n; i++) await sleep(5); };
+    const play = (name) => async (run, s) => { const f = path.join(tmp, name), ends = [], late = []; fs.writeFileSync(f, JSON.stringify({ applied: { old: 1 } })); const onLate = (x) => late.push(x.id);
+      run({ ledgerPath: f, migrations: ['a', 'b', 'c'].map((id) => stepped(id, ends)), onLate, ...quiet }); const atPass = [s.held, ids(f)];
+      for (const e of ends) e({ n: 1 }); await sleep(15); const seen = run({ ledgerPath: f, migrations: [{ id: 'a', run: () => { throw new Error('run a second time'); } }, { id: 'pass', run: () => ({ n: 2 }) }], beside: true, ...quiet }).map((x) => x.status);
+      await all(late, 3); for (let i = 0; i < 400 && !/pass/.test(ids(f)); i++) await sleep(5); const L = JSON.parse(fs.readFileSync(f, 'utf8')); return { atPass, held: s.held, seen, ids: ids(f), late: late.join(), reports: Object.keys(L.reports).sort().join(), most: s.most, temps: fs.readdirSync(tmp).filter((x) => x.startsWith(name + '.')).length }; };
+    const now = { runMigrations }, g = await over(now, play('ledger-beside.json')), WANT = { atPass: [0, 'old'], held: 0, seen: ['already', 'ran'], ids: 'a,b,c,old,pass', late: 'a,b,c', reports: 'a,b,c,pass', most: 1, temps: 0 };
+    ok(JSON.stringify(g) === JSON.stringify(WANT), 'three that end at once, and a pass behind the open door while they are written down: the loop does not one sync or rename itself; each is in the ledger with its report, one write at a time; the pass sees what is on its way, and runs none a second time', g);
+    const MC = mutantCopies("migrations-beside", REPO_ROOT), SRC = fs.readFileSync(path.join(REPO_ROOT, RUN), 'utf8'), HELD = require(MC.write(RUN, anchored(SRC, 'await DFILE.writeDurableBeside({', 'DFILE.writeDurable({', 'on the loop'), 'on-the-loop')), r = await over(HELD, play('ledger-held.json')); ok(r.held >= 4, 'RED CONTROL (the ledger written on the loop, as it was): the hub is held for each of them', r);
+    const BLIND = require(MC.write(RUN, anchored(SRC, 'if (q && !ledger.unread) for (const o of q.owed) o.change(ledger);', '', 'what is on its way is not seen'), 'blind')), b = await over(BLIND, play('ledger-blind.json')).catch((e) => ({ seen: [String(e.message)] })); ok(b.seen[0] !== 'already', 'RED CONTROL (a pass that reads the file alone): one that has ended runs again', b.seen);
+    // a hub that dies before the line is there: nothing is torn, the next start runs it again and records it
+    const dies = await over(now, async (run) => { const f = path.join(tmp, 'ledger-dies.json'), ends = []; fs.writeFileSync(f, JSON.stringify({ applied: { old: 1 } })); run({ ledgerPath: f, migrations: [stepped('a', ends)], ...quiet }); ends[0](); await sleep(15); const copy = f + '.as-it-died'; fs.copyFileSync(f, copy); const ends2 = [], late = [], st = run({ ledgerPath: copy, migrations: [stepped('a', ends2)], onLate: (x) => late.push(x.id), ...quiet })[0].status; ends2[0](); await all(late, 1); return [ids(f).length > 0, st, ids(copy)]; });
+    ok(JSON.stringify(dies) === JSON.stringify([true, 'started', 'a,old']), 'a hub that dies before its line is there: the ledger is whole, and the next start runs it again and records it', dies);
+    // a ledger that cannot be read as the step ends is not written over
+    { const said = [], ends = [], late = []; runMigrations({ ledgerPath: path.join(tmp, 'ledger-torn.json'), migrations: [stepped('a', ends)], onLate: (x) => late.push([x.status, x.code]), log: () => { }, warn: (l) => said.push(l) }); fs.writeFileSync(path.join(tmp, 'ledger-torn.json'), '{"applied": {'); ends[0](); await all(late, 1);
+      ok(JSON.stringify(late) === JSON.stringify([['failed', 'ledger-unread']]) && fs.readFileSync(path.join(tmp, 'ledger-torn.json'), 'utf8') === '{"applied": {' && said.some((l) => /is not recorded/.test(l)), 'a ledger that does not read as the step ends: said, not written over, and run again at the next start', { late, said }); }
   }
 
   // ── the dormant-plan archive migration ──
@@ -653,7 +678,7 @@ try {
     await drain();
     // B-a09e: a STEPPED migration — «started» at the boot, recorded in the ledger once its write LANDED (the drain lands after it)
     const led9 = () => { try { return JSON.parse(fs.readFileSync(path.join(d9, 'migrations.json'), 'utf-8')).applied || {}; } catch { return {}; } };
-    await new Promise((r) => setImmediate(r));
+    for (let i = 0; i < 400 && !led9()['2026-09-channel-credential-key']; i++) await new Promise((r) => setTimeout(r, 5));   // (r20215: beside the loop)
     ok(res9?.status === 'started' && !!led9()['2026-09-channel-credential-key'], 'B-a09e: the stamp is a STEPPED migration — «started» at the boot, recorded once adapters.json holds the stamp', JSON.stringify({ res9, applied: !!led9()['2026-09-channel-credential-key'] }));
     ok(disk().find((r) => r.id === 'gmail').credentialKey === 'cluster:org1', 'a legacy gmail record is stamped with the integration\'s CURRENT key (cluster:org1) through the engine\'s door', JSON.stringify({ res9, disk: disk().map((r) => [r.id, r.credentialKey]) }));
     ok(!('credentialKey' in disk().find((r) => r.id === 'fake-poll')), 'a record with no integration row is left alone');
@@ -2993,7 +3018,7 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     ok(r5?.status === 'started' && said().length === 1 && said()[0]?.itemKey === '2099-01-runner-stepped', 'a STEPPED migration that rejects ⇒ the same ONE item', { n: said().length });
     let late = null;
     runMigrations({ ledgerPath, migrations: [{ id: '2099-01-runner-stepped', run: () => Promise.resolve({}) }], todos: td, onLate: (x) => { late = x; }, ...quiet });
-    await new Promise((res) => setImmediate(res));
+    for (let i = 0; i < 400 && !late; i++) await new Promise((res) => setTimeout(res, 5));   // (r20215: said behind its line, which is written beside the loop)
     ok(late?.status === 'ran' && said().length === 0, '…and the run of it that ends resolves it', { late: late?.status, n: said().length });
     td.stop();
     const r6 = runMigrations({ ledgerPath: path.join(dir2, 'migrations.json'), migrations: [{ id: '2099-01-runner-device', run() { throw new Error('no'); } }], ...quiet })[0];
@@ -3308,9 +3333,10 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     /** round 3: a boot whose row may run STEPPED (its proof streams the download's hash): waits for the gate the keeper's boot waits
      *  for, then answers what the ledger recorded (`stepped: true`) — a synchronous row answers as boot() does */
     const bootA = async (w, opts = {}, mod = MIGM) => {
-      const r = mod.create({ rootDir: w.root, homeDir: scratchHomeDir, serverNotice: () => { }, ...opts }).runLocalMigrations({ only: [ID] }).find((x) => x.id === ID);
+      let no = false; const r = mod.create({ rootDir: w.root, homeDir: scratchHomeDir, ...opts, serverNotice: (k, ...a) => { if (k === 'migration-failed:' + ID) no = true; if (opts.serverNotice) opts.serverNotice(k, ...a); } }).runLocalMigrations({ only: [ID] }).find((x) => x.id === ID);
       if (!r || r.status !== 'started') return r;
       await (mod.beforeBrowserBoot ? mod.beforeBrowserBoot() : Promise.resolve());
+      for (let i = 0; i < 600 && !no && !(w.ledger().applied || {})[ID]; i++) await new Promise((x) => setTimeout(x, 5));   // (r20215: its line is written beside the loop)
       const l = w.ledger();
       return { id: ID, status: (l.applied || {})[ID] ? 'ran' : 'failed', report: (l.reports || {})[ID], stepped: true };
     };
@@ -3907,6 +3933,25 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
   const planted = anchored(MIG, RET, "        rep.write.catch(() => { });   // MUTANT: the release's road — recorded before the write lands\n", 'the stamp returns its landing');
   ok(verdictOf(steppedCensus(planted).includes('2026-09-channel-credential-key')), 'B-a09e CONTROL (the stamp\'s write not returned, in a copy of the text): the census names it', steppedCensus(planted));
 }
+// ── 主开发 r20215: A SECOND RUN BEHIND WHAT A PERSON DID IN BETWEEN ─────────────────────────────────────────────────────────────
+// A step that is written down behind the open door (a stepped one, one of the landing of the channels' index, one that waited for the For-you list) has its line a moment after its work, and a hub that dies in that moment runs it
+// again, over whatever was done since. So each of them has a row here: why that run undoes nobody's act. A new one with no row is red, and so is a row whose step is gone.
+{
+  const { anchored } = await import('./scratch.mjs'), MIG = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src/server/migrations.js'), 'utf8');
+  const AGAIN = {
+    '2026-09-channel-credential-key': 'stamps only an account that has no stamp', '2026-09-channel-custom-client-inline': 'moves only an account that still says «own», which the move takes away', '2026-09-channels-aggregated-im': 'its mark (`tracked`) is gone with the first run; an account and a conversation are stamped only where they have no time',
+    '2026-09-channels-access-watchers': 'lifts the old shape, and nothing has it behind the first run', '2026-09-channel-threads-derive': 'stamps only an account with no reaction rule; what it asks to be read anew is no act', '2026-09-spend-notices-expire': 'only the notices of before structured words, and only open ones get an end',
+    '2026-09-backfill-ledger-by-slot': 'goes on from its own archive: a row that was turned is not turned again', '2026-10-grants-unify': 'the old lists STAY: what was carried is written in the store with its rows, and a row that was taken away since is not carried again (test-grants-landing ⑤ b)',
+    '2026-10-closed-access-pointers-hidden': 'only what was closed in the old way: a close of today has another word', '2026-10-usage-ledger-dedup': 'takes doubles out of files that no person writes', '2026-10-job-secrets-retired': 'its notice, once closed, stays closed', CLOAK_MIGRATION_ID: 'its archive says that it is over, in the last write of the run',
+    '2026-11-job-secrets-buttons': 'only an open notice is filed again', '2026-11-kept-browser-notes': 'writes a note only where there is none', '2026-12-folder-set-keys': 'turns only a key that has the old form; a turned one stands', '2026-12-plan-beside-mode': 'only a row with no plan beside its mode, and every press of today makes one beside it',
+    '2026-12-task-group-member-names': 'adds nobody: a name taken out since is not in the list it reads, and a mark keeps it out', '2026-12-kept-seeds-gone': 'takes away a folder that nothing writes any more',
+  };
+  const behind = (src) => src.slice(0, src.indexOf('  /** 2026-12-kept-seeds-gone, its pass')).split(/\n {6}id: /).slice(1).map((part) => { const id = (/^'([^']+)'/.exec(part) || /^(\w+)/.exec(part) || [])[1], body = part.split(/\n {4}\},?\n/)[0], run = body.slice(Math.max(0, body.search(/\brun\(/))); return /after: 'channels-index'/.test(body) || /\.then\(|\basync\b|liveTodos\(|jsTell\(|migrateCloakToPlugin\(|keptSeedsGone\(/.test(run) ? id : null; }).filter(Boolean);
+  const judge = (src) => { const ids = behind(src); return { none: ids.filter((id) => !AGAIN[id]), gone: Object.keys(AGAIN).filter((id) => !ids.includes(id)) }; }, now = judge(MIG);
+  ok(!now.none.length && !now.gone.length && behind(MIG).length === Object.keys(AGAIN).length, 'r20215: each step that is written down behind the open door says why a second run undoes no act of a person', now);
+  const ROW = "    {\n      id: '2026-12-team-record',", planted = judge(anchored(MIG, ROW, "    {\n      id: '2099-01-made-up',\n      run() { return Promise.resolve(lists()).then(() => ({})); },\n    },\n" + ROW, 'a step with no row'));
+  ok(JSON.stringify(planted) === JSON.stringify({ none: ['2099-01-made-up'], gone: [] }), 'RED CONTROL: a new stepped migration with no word on its second run is named', planted);
+}
 // ── r2999 (row B-f276, MG1 first): THE LEDGER's OWN READ — a ledger that is THERE and could not be read is NOT an empty ledger ──
 // NOTHING runs at that start (hub and device alike), the ledger is NOT rewritten, the start goes on and SAYS SO once; only «not
 // there» is a first start. The unreadable file is a PLACED refusal of the read call (fs.readFileSync answers EIO for that one
@@ -3935,13 +3980,12 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
   ok(d.ran.join() === 'b', 'r2999 the NEXT start (the read answers): the ledger it kept is read — only the migration it never recorded runs', { ran: d.ran });
   // RED: today's read (any failure = «nothing was ever applied»)
   const OLD_READ = "function readLedger(ledgerPath) {\n  let ledger = { applied: {} };\n  try { ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf-8')); } catch { }\n  if (!ledger || typeof ledger !== 'object') ledger = { applied: {} };\n  if (!ledger.applied || typeof ledger.applied !== 'object') ledger.applied = {};\n  return ledger;\n}\n";   // stale-pins: kept (today's read, the red control)
-  const NEW_HEAD = runSrc2.slice(runSrc2.indexOf('function readLedger(ledgerPath) {\n'), runSrc2.indexOf('function writeLedger('));
+  const NEW_HEAD = runSrc2.slice(runSrc2.indexOf('function readLedger(ledgerPath) {\n'), runSrc2.indexOf('const ledgerBytes = '));
   const OldRead = mutantCopies('migrations-ledger', REPO_R).load('src/migration-runner.js', anchored(runSrc2, NEW_HEAD, OLD_READ, 'today\'s ledger read'), 'old-ledger-read');
   const fr = world('r2999-red', LEDGER), r = runWith(OldRead, fr, 'EIO');
   ok(r.ran.join() === 'a,b' && r.bytes !== LEDGER, 'r2999 RED today\'s read: an unreadable ledger reads as «nothing applied» — every migration runs AGAIN and the ledger is rewritten', { ran: r.ran });
   // (e) A STEPPED migration that ENDS while the ledger cannot be read: not recorded, the ledger not rewritten, said as failed
-  // (it runs again at the next start) — RED: the late record without its guard (its read answers no `applied`: a throw in the step's
-  // settle, an unhandled rejection, and the migration said by nobody)
+  // (it runs again at the next start) — RED: the late record without its guard: said to have run, and recorded nowhere
   const stepped = (R, f) => new Promise((done) => {
     const warned = [], late = [];
     let release = null; const gate = new Promise((r) => { release = r; });
@@ -3949,18 +3993,19 @@ console.log('RESULT ' + JSON.stringify({ status: me && me.status, report: me && 
     const real = fs.readFileSync, unhandled = [];
     const onUn = (e) => unhandled.push(String((e && e.message) || e));
     process.on('unhandledRejection', onUn);
-    fs.readFileSync = function (p0, ...a) { if (String(p0) === f) throw Object.assign(new Error(`EIO: a placed refusal of the read, '${p0}'`), { code: 'EIO' }); return real.call(this, p0, ...a); };
+    const no = (p0) => Object.assign(new Error(`EIO: a placed refusal of the read, '${p0}'`), { code: 'EIO' }), beside = fs.promises.readFile;   // (r20215: an end reads it beside the loop)
+    fs.readFileSync = function (p0, ...a) { if (String(p0) === f) throw no(p0); return real.call(this, p0, ...a); }; fs.promises.readFile = async (p0, ...a) => { if (String(p0) === f) throw no(p0); return beside.call(fs.promises, p0, ...a); };
     release();
-    const t0 = Date.now(), settle = () => { if (!(late.length || unhandled.length) && Date.now() - t0 < 2000) return setTimeout(settle, 5); setTimeout(() => { fs.readFileSync = real; process.off('unhandledRejection', onUn); done({ res, warned, late, unhandled, bytes: real.call(fs, f, 'utf8') }); }, 5); };   // r3244 / r3288 (4): the late answer awaited on a short timer, bounded — never a fixed sleep nor a spinning immediate
+    const t0 = Date.now(), settle = () => { if (!(late.length || unhandled.length) && Date.now() - t0 < 2000) return setTimeout(settle, 5); setTimeout(() => { fs.readFileSync = real; fs.promises.readFile = beside; process.off('unhandledRejection', onUn); done({ res, warned, late, unhandled, bytes: real.call(fs, f, 'utf8') }); }, 5); };   // r3244 / r3288 (4): the late answer awaited on a short timer, bounded — never a fixed sleep nor a spinning immediate
     setTimeout(settle, 5);
   });
   const fe = world('r2999-step', LEDGER), e = await stepped(require('../src/migration-runner.js'), fe);
   ok(gateOf(e.res[0]) && e.res[0].status === 'started' && e.bytes === LEDGER && e.late.length === 1 && e.late[0].status === 'failed' && e.late[0].code === 'ledger-unread' && e.unhandled.length === 0 && verdictOf(e.warned.some((m) => /r2999-step ended but is not recorded/.test(m))),
     'r2999 a STEPPED migration ending while the ledger cannot be read (EIO): not recorded, the ledger NOT rewritten, said as failed (it runs again next start)', { late: e.late, warned: e.warned, unhandled: e.unhandled });
-  const LATE_GUARD = runSrc2.slice(runSrc2.indexOf('          if (late.unread) {'), runSrc2.indexOf('          late.applied[m.id] = Date.now();'));
+  const LATE_GUARD = runSrc2.slice(runSrc2.indexOf('          if (late) {'), runSrc2.indexOf('          log(`[migrate] ${m.id} ✓ (stepped)`);'));
   const NoGuard = mutantCopies('migrations-ledger-late', REPO_R).load('src/migration-runner.js', anchored(runSrc2, LATE_GUARD, '', 'the late record without its guard'), 'late-no-guard');
   const fe2 = world('r2999-step-red', LEDGER), e2 = await stepped(NoGuard, fe2);
-  ok(e2.late.length === 0 && e2.unhandled.length === 1, 'r2999 RED the late record without its guard: the step\'s settle throws (an unhandled rejection) and nobody says the migration', { late: e2.late, unhandled: e2.unhandled });
+  ok(e2.late.length === 1 && e2.late[0].status === 'ran' && e2.bytes === LEDGER, 'r2999 RED the late record without its guard: it is said to have run, and no ledger holds it', { late: e2.late, unhandled: e2.unhandled });
   // THE SHAPES THAT HOLD NO LEDGER (r3244): an object with no `applied` map (none, a string, a list) is TORN — never «nothing applied»
   for (const [tag, text] of [['no-applied', JSON.stringify({ reports: {} })], ['applied-string', JSON.stringify({ applied: 'x' })], ['applied-list', JSON.stringify({ applied: ['r2999-a'] })]]) {
     const fs1 = world('r2999-shape-' + tag, text), s1 = runWith(require('../src/migration-runner.js'), fs1, null);

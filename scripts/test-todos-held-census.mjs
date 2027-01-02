@@ -574,6 +574,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
   ok(!notices.some(([k]) => k === `migration-failed:${ID}`), 'no «failed — will retry on next restart» toast for it: it waits for the read');
   fs.rmdirSync(f); fs.writeFileSync(f, JSON.stringify({ items: [{ ...ITEM('v1', 'Two files…'), sessionKey: 'vault', itemKey: MIG.JOB_SECRETS_ITEM }] }));
   await quiet(() => m.readAgain());
+  for (let i = 0; i < 400 && !(ledger().applied || {})[ID]; i++) await new Promise((x) => setTimeout(x, 5));   // (r20215: its line is written beside the loop)
   const it = m.get('v1');
   ok(!!(ledger().applied || {})[ID] && it && it.status === 'done', 'at the READ the waiting row runs: recorded applied, and the item it settles is the FILE\'s (closed)', { applied: (ledger().applied || {})[ID], it: it && it.status });
   m.stop();
@@ -609,7 +610,7 @@ console.log('③ the scenes — a migration waits for the read, a clear is refus
     ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { const owes = (jm.wakeOwed(cid) || []).some((n) => n && n.held && (unsaved ? jm.diskRefuses(cid) : n.held.kind !== 'rate-floor')); if (owes && noticeWakeWaiting({ cid, since, unsaved })) jm.noteWakeSaid(cid); }, 'the «notices wait» item'); return null; }"],
     ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!(jm.wakeOwed(cid) || []).length) resolveWakeWaiting(cid, closed); }, 'the «notices wait» item\\'s close'); return 0; }"],
     ['src/server/jobs-wiring.js', "      if (userTodos.isHeldUnread?.()) { userTodos.whenRead(() => { if (!jm.diskRefuses(cid)) resolveWakeUnsaved(cid); }, 'the «could not save» item\\'s close'); return 0; }"],   // B-574d (r17856)
-    ['src/server/migrations.js', "      try { ut?.whenRead?.(() => { runLocalMigrations({ only: waiting }); }, 'the data migrations that waited for For you'); } catch { }"],
+    ['src/server/migrations.js', "      try { ut?.whenRead?.(() => { runLocalMigrations({ only: waiting, beside: true }); }, 'the data migrations that waited for For you'); } catch { }"],
     ['src/server/migrations.js', "catch (e) { if (e && e.code === 'todos-unread') throw e; console.warn("],
     ['src/server/connection-engine.js', "  if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(notSeen, \"the last run's sign-in cards\"); else notSeen();"],
     ['src/server/channels-auth.js', "  if (userTodos && typeof userTodos.whenRead === 'function') userTodos.whenRead(endLastRun, \"the last run's «finish connecting» items\"); else endLastRun();"],

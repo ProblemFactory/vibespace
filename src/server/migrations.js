@@ -1934,7 +1934,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
       try { const st = grantsStoreOf(); if (st && typeof st.onDisk === 'function' && !st.onDisk() && typeof st.owe === 'function') { st.owe('the list of who may use what is not ready yet at this start: VibeSpace sets it up once it has read its list of conversations (a step of every start)'); /* r12348 M2: true words for the life (a read that never lands keeps it owed) */ grantsBootOwed = true; } } catch { }
     }
   }
-  function runLocalMigrations({ only = null, phase = null } = {}) {   // `only` = ids (a suite's one boot of one migration); `phase` (r12339): 'channels-index' = the landing's pass
+  function runLocalMigrations({ only = null, phase = null, beside = phase === AFTER_INDEX /* 主开发 r20215: behind the open door, what it records holds nobody */ } = {}) {   // `only` = ids (a suite's one boot of one migration); `phase` (r12339): 'channels-index' = the landing's pass
     const { landing, reading } = phaseStart(phase);   // r12339: the channels index read in steps (phaseStart, above)
     // lane hub-loop-stalls commit 2: the live ledger's cursors are written by the store writer — an owed write is settled
     // before any migration reads or rewrites _cursors.json (never an older state landing after a migration's own)
@@ -1954,7 +1954,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     };
     // `todos` (r3, review F2b): a failed row is ONE For-you item keyed by its id, resolved by the run that succeeds (the runner's)
     const phased = landing || reading ? MIGRATIONS.filter((m) => phaseOk(m, landing, reading)) : null;
-    const results = runMigrations({ ledgerPath: path.join(dataDir, 'migrations.json'), migrations: (Array.isArray(only) ? MIGRATIONS.filter((m) => only.includes(m.id) && phaseOk(m, landing, reading)) : phased || MIGRATIONS).map(strictRun), todos: userTodos, landStores, onLate: (r) => {
+    const results = runMigrations({ ledgerPath: path.join(dataDir, 'migrations.json'), migrations: (Array.isArray(only) ? MIGRATIONS.filter((m) => only.includes(m.id) && phaseOk(m, landing, reading)) : phased || MIGRATIONS).map(strictRun), todos: userTodos, landStores, beside, onLate: (r) => {
       // a stepped migration that ended after the boot's pass (lane ledger-dedup-law): its failure is said like a sync one's —
       // through the SAME door (B-44f3, the first read's should: a For-you refusal there waits for the read too, never «next restart»).
       // A toast reaches every client's screen: its error is the runner's failedLine — belted whole, then cut (r4, review N3)
@@ -1977,7 +1977,7 @@ function create({ rootDir, serverNotice, homeDir = os.homedir(), userState = nul
     const waiting = canWait ? results.filter((r) => r.status === 'failed' && r.code === 'todos-unread').map((r) => r.id) : [];
     if (waiting.length) {
       console.warn(`[migrate] ${waiting.join(', ')}: For you cannot read its saved list — ${waiting.length === 1 ? 'it runs' : 'they run'} once it reads`);
-      try { ut?.whenRead?.(() => { runLocalMigrations({ only: waiting }); }, 'the data migrations that waited for For you'); } catch { }
+      try { ut?.whenRead?.(() => { runLocalMigrations({ only: waiting, beside: true }); }, 'the data migrations that waited for For you'); } catch { }
     }
     for (const r of results) {
       if (r.status === 'failed' && !waiting.includes(r.id)) {

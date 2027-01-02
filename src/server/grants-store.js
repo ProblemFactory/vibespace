@@ -1,12 +1,14 @@
 'use strict';
 /**
  * THE GRANTS STORE — ORCH (lane grants-unify, 2026-10-23; the model is PURE src/grant-model.js). ONE file holds every
- * grant the owner gives agents — data/grants.json `{v, rows:[{door, resource, to, except, at, by}], syncVersion, followed}` —
+ * grant the owner gives agents — data/grants.json `{v, rows:[{door, resource, to, except, at, by}], syncVersion, followed, carried}` —
  * and ONE writer changes it (`set` / `remove`). Every door (browser profiles, automation keys, channels, machines'
  * exits, desktop windows, Task Group visibility) READS its rows here (`rowsFor`) and judges them with the model's
  * `admits`; none keeps a who-list of its own any more (their old fields stay on disk for one release, unread — the
  * migration `2026-10-grants-unify` carried them over).
  *
+ *  · CARRIED IN ONCE (主开发 r20215): that step is recorded as done in another file, behind its work, and a hub that dies in between runs it again over the old lists, which stand there still. So what was carried is written
+ *    here too, in the very write that holds the rows (`carried`: true, or the rows' keys while a list of them could not be): a row that a person took away since is not carried again. Gone with this file, as its rows are.
  *  · OFF THE LOOP (B-574d, 主开发 r17398 / r17625): the file is written by the store writer (src/store-writer.js: its thread, a temp and a
  *    rename, mode 0600, every byte or nothing). Memory holds a change AT ONCE, every door judges by it, and `set` answers `ok` for that;
  *    WHETHER IT IS ON THE DISK is asked behind it: `answerAfterLanding` (below) holds the reply of every request that changed a grant
@@ -81,6 +83,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   const waits = new Map();         // row B-0848: conversation → { to, from: [names], by, at }: what `from` is left out of could not be written for it yet (leaveOutAlong), kept over a start of the hub (`outWaits`)
   let waitsDue = false;            // …and one of them changed and is not in the file yet (saveWaits)
   const place = {};                // row B-f2a0: `followed`, the last change of a conversation's id these rows follow (src/id-changes.js), written with them
+  let carriedIn = null;            // r20215: what the lists from before this store gave already: true (all of it) or the keys of those rows, written with them
   let syncVersion = 0, unreadable = null, absent = false;   // `absent`: there was no file at the read of this life, and none of ours has landed since
   const W = () => writer || require('../store-writer.js').storeWriter();
   if (file && W().pending(file)) W().flushSync([file], { waitedBy: 'grants.json, a store made again in this process' });   // (never in a hub: it makes this store once)
@@ -89,6 +92,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.rows)) throw new Error('not a grants document');
     syncVersion = Number(raw.syncVersion) || 0;
     if (raw.followed !== undefined) place.followed = raw.followed;
+    carriedIn = raw.carried === true ? true : Array.isArray(raw.carried) ? new Set(raw.carried.filter((k) => typeof k === 'string')) : null;
     ride.back(raw.trail);   // the lines of the last life that its file does not know to be in the book: asked in `trailBegins`
     for (const r of raw.rows) {
       const n = GM.normRow(r);
@@ -107,7 +111,7 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   for (const [k, r] of rows) sync.data[k] = GM.publicRow(r);
   const listeners = new Set();
 
-  const docOf = (version, lines) => ({ v: 1, rows: [...rows.values(), ...bad], ...(waits.size ? { outWaits: [...waits.values()] } : {}), syncVersion: version, ...place, ...(lines.length ? { trail: lines } : {}) });
+  const docOf = (version, lines) => ({ v: 1, rows: [...rows.values(), ...bad], ...(waits.size ? { outWaits: [...waits.values()] } : {}), syncVersion: version, ...place, ...(carriedIn ? { carried: carriedIn === true || [...carriedIn] } : {}), ...(lines.length ? { trail: lines } : {}) });
   const copy = (r) => JSON.parse(JSON.stringify(r));
   const UNREADABLE_ROW = (door, resource) => ({ door, resource, to: null, unreadable: true });
   // r12339 (主开发 r12339 (2), lane hub-loop-stalls): THE STORE's OWN BOOT STEP OWED — data/grants.json missing while its lists wait to be
@@ -487,17 +491,21 @@ function create({ dataDir, wss = { clients: new Set() }, now = () => Date.now(),
   };
   /** Rows the MIGRATION carries over: only resources that hold no row yet (a row the owner already wrote wins). Row B-f2a0: the lists they come from name a conversation by the id it had
    *  before any change that stands in the list of them, whatever this store has followed by now (that step may have failed at the starts before this one): each row follows all of them here.
-   *  They are ON DISK when this answers (a start's step, stamped as done behind it): where they are not, it throws, the rows stay in memory and owed, and the step runs again at the next start */
-  api.seed = (list, by = 'migration') => {
+   *  They are ON DISK when this answers (a start's step, stamped as done behind it): where they are not, it throws, the rows stay in memory and owed, and the step runs again at the next start.
+   *  `whole`: these are all there are (none was refused): with them stands that nothing is left to carry (r20215) */
+  api.seed = (list, by = 'migration', { whole = false } = {}) => {
     const since = ids ? ids.all() : { changes: [], short: null }, asNow = (r) => since.changes.reduce((row, c) => GM.moveConversationKey(row, c.from, c.to, { forkWaits: c.forkWaits }).row, r);
     const all = (Array.isArray(list) ? list : []).map(asNow);
     const fresh = all.filter((r) => r && !rows.has(keyOf(r.door, String(r.resource))));
     if (fresh.length && since.short) log(`[grants] ${fresh.length} row(s) carried in go by the changes of a conversation's id that are known now, and those are not all there were: a row that names an id of before one of the others stays as it is — ${since.short}`);
+    const had = carriedIn; if (fresh.length) carriedIn = whole || had === true ? true : new Set([...(had || []), ...all.filter(Boolean).map((r) => keyOf(r.door, String(r.resource)))]);
     const w = many(fresh.map((r) => ({ door: r.door, resource: r.resource, to: r.to || [], except: r.except || [] })), by, { carried: true });
-    if (!w.ok) throw new Error(`${w.door || ''} ${String(w.resource || '').slice(0, 80)}: ${w.error}`.trim());
+    if (!w.ok) { carriedIn = had; throw new Error(`${w.door || ''} ${String(w.resource || '').slice(0, 80)}: ${w.error}`.trim()); }
     if (w.changed.length && !api.landNow('grants.json, the lists from before this store')) throw new Error(`the ${w.changed.length} grant row(s) carried over are in memory and not on disk yet`);
     return { added: w.changed.length, kept: all.length - fresh.length };
   };
+  /** r20215: was this row carried in from the lists of before this store? It may be gone since: then a person took it away */
+  api.wasCarried = (door, resource) => carriedIn === true || !!(carriedIn && carriedIn.has(keyOf(door, String(resource))));
   /** Is data/grants.json on disk? (The boot's rollback check — verify F2: a store deleted after the migration ran.) */
   api.onDisk = () => !!file && fs.existsSync(file);
   /** The migration's first run leaves a store on disk even when it carried nothing (a fresh instance), so a LATER boot that

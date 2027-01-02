@@ -9309,7 +9309,7 @@ function create(deps = {}) {
       const drops0 = new Map(accounts.map((id) => [id, oldMailDrops.get(id) || 0]));   // r14105 W3: the count each account stood at when it was read
       let ran = null;   // the runner records a stepped migration when it ENDS and returns at once: the start stays in flight until then
       require('../migration-runner.js').runMigrations({
-        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
+        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l), beside: true,
         migrations: [{ id: OLD_MAIL_START_ID, note: 'the older mails\' run: each account standing at the switch has its state, written once (U3c unit C)',
           run: () => (ran = (async () => {
             let wrote = 0;
@@ -14961,7 +14961,7 @@ function create(deps = {}) {
       // its ledger read OFF the loop first (the fresh read's MUST 3): once the move is recorded, nothing synchronous runs at a start
       const MOVE_ID = '2026-11-b5ab4-old-attachments-kept';
       track(store.oldAttachmentsMoved(MOVE_ID).then((done) => done ? null : require('../migration-runner.js').runMigrations({
-        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l),
+        ledgerPath: store.filesMovedLedger, log: (l) => log.log(l), warn: (l) => log.warn(l), beside: true,
         migrations: [{ id: MOVE_ID, note: 'the old attachment cache moved into the kept files\' layout (B-5ab4 step 3 part B unit 1)',
           run: () => store.moveOldAttachments({ accounts: adapterRecords().adapters.map((r) => ({ id: r.id, kind: r.kind })), convsOf: (id) => store.index.rowsOf(id).filter((en) => en && en.adapterId === id).map((en) => en.id), titleOf: (id, conv) => conversationName(id, conv) })
             .then((r) => { log.log(`[channels] the old attachment cache: ${r.moved} file(s) moved into the kept layout, ${r.stayed} stayed where they were`); }) }],

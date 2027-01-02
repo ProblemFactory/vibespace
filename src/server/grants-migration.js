@@ -19,7 +19,8 @@
  * over the mapped row, through the same reader the door uses). A resource whose verdicts differ is NOT written (no row
  * = nobody — closed) and NAMED; the run then fails by name (the ledger records it; the next boot retries) — every
  * resource that agreed is written (an owner's grants never all go dark for one odd row). A resource the store already
- * holds a row for (a door wrote it since the upgrade) is kept and not judged again. Also: a machine whose `run` list
+ * holds a row for (a door wrote it since the upgrade) is kept and not judged again, and so is one that was carried already
+ * and that a person took away since (r20215: the store's `carried`). Also: a machine whose `run` list
  * asked each time keeps asking (`exit.run.ask` → the record's `exit.ask`). The old fields stay on disk ONE release,
  * unread (docs/changelog-engineering.md names the follow-up that strips them).
  */
@@ -267,9 +268,9 @@ function plan({ dataDir, channelIndex = null, resolveBrowserKey = () => null, li
 function migrate({ dataDir, store = null, hosts = null, channelIndex = null, resolveBrowserKey = () => null, live = [], ensure = true } = {}) {
   const st = store || GS.forDir(dataDir);
   if (!st || (typeof st.health === 'function' && !st.health().readable)) throw new Error('data/grants.json cannot be read — the grants were not carried over; nothing was written (repair or move it aside)');
-  const has = (door, resource) => st.rowsFor(door, resource).length > 0;
+  const has = (door, resource) => st.rowsFor(door, resource).length > 0 || (typeof st.wasCarried === 'function' && st.wasCarried(door, resource));   // r20215: …or held it: a run again (the hub died before this step stood as done) gives back nothing that was taken away since
   const p = plan({ dataDir, channelIndex, resolveBrowserKey, live, has });
-  const seeded = p.rows.length ? st.seed(p.rows, 'migration') : { added: 0, kept: 0 };
+  const seeded = p.rows.length ? st.seed(p.rows, 'migration', { whole: !p.refused.length }) : { added: 0, kept: 0 };
   // a machine whose `run` asked each time keeps asking: the ask is the record's own (`exit.ask`) since this lane
   let asks = 0;
   if (p.asks.length) {

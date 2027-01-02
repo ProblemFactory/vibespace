@@ -30,6 +30,12 @@
 //     again from its start at the next boot; a rejection is a failure like
 //     any other (said, not recorded, retried next boot), never a block. A
 //     synchronous run() is exactly what it always was.
+//   · WHAT IS RECORDED BEHIND THE OPEN DOOR HOLDS NOBODY (主开发 r20215): a stepped migration ends when it ends, and its line in
+//     the ledger (a temp, a sync, a rename) held the hub for a second each on a slow disk: nine in all at the first start
+//     behind an update, with the page open. Such a line is written beside the loop (`recordBeside`: one write of a ledger at
+//     a time, what waits goes into the next one), and so is a pass's whose caller says `beside`, or that meets one under way;
+//     a pass that recorded nothing writes nothing over a ledger that stands. Every read of the ledger here sees what is still on its way. A hub that
+//     dies before the line is there runs that migration again, as one that died a moment sooner always did.
 const fs = require('fs');
 const path = require('path');
 const { redactSecrets } = require('./secret-shapes.js'); // PURE (the device bundle carries it already)
@@ -98,8 +104,15 @@ function sayRan(todos, id) {
  *  `{ unread: why }` and runMigrations runs NOTHING at that start, rewrites no ledger and says so once — the next start reads it
  *  again (before: «nothing was ever applied», every migration ran again and the ledger was rewritten). */
 function readLedger(ledgerPath) {
-  let text;
-  try { text = fs.readFileSync(ledgerPath, 'utf-8'); } catch (e) { if (e && e.code === 'ENOENT') return { applied: {} }; return { unread: (e && e.code) || 'error', torn: false }; }
+  let text = null, failed = null;
+  try { text = fs.readFileSync(ledgerPath, 'utf-8'); } catch (e) { failed = e; }
+  const ledger = ledgerOf(text, failed), q = BESIDE.get(ledgerPath);
+  if (q && !ledger.unread) for (const o of q.owed) o.change(ledger);   // r20215: what is on its way to it
+  return ledger;
+}
+/** its bytes, or the error of their read → the ledger, or `{ unread }` */
+function ledgerOf(text, e) {
+  if (e) return e.code === 'ENOENT' ? { applied: {} } : { unread: e.code || 'error', torn: false };
   let ledger;
   try { ledger = JSON.parse(text); } catch { return { unread: 'its bytes do not parse', torn: true }; }
   if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) return { unread: 'it holds no ledger', torn: true };
@@ -111,11 +124,37 @@ function readLedger(ledgerPath) {
 /** B-574d (lane bl-machines-b, 主开发 r4806): the ledger is a RECORD — after a power cut a torn ledger holds EVERY migration at every
  *  start until a person restores it (readLedger above) — so it takes its name only after ONE sync of its temp, through THE
  *  device's one door (src/agentd/durable-file.js: a refused sync is said once and the ledger still lands). */
+const ledgerBytes = (ledger) => JSON.stringify(ledger, null, 2), WHAT = 'the migrations\' ledger';
 function writeLedger(ledgerPath, ledger, warn) {
   try {
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
-    DFILE.writeDurable({ file: ledgerPath, tmp: ledgerPath + '.tmp', data: JSON.stringify(ledger, null, 2), log: (l) => warn(`[migrate] ${l}`), what: 'the migrations\' ledger' });
+    DFILE.writeDurable({ file: ledgerPath, tmp: ledgerPath + '.tmp', data: ledgerBytes(ledger), log: (l) => warn(`[migrate] ${l}`), what: WHAT });
   } catch (e) { warn(`[migrate] ledger write failed: ${e.message}`); }
+}
+/** r20215: a ledger's path → { owed: what is not in its file yet, in its order, each { change(ledger), done }, turn: the write under way } */
+const BESIDE = new Map();
+/** `change` goes into the ledger beside the loop → null once it was written (a write that failed was said, as above), or the ledger's `{ unread }`: nothing was written */
+function recordBeside(ledgerPath, change, warn) {
+  let q = BESIDE.get(ledgerPath); if (!q) BESIDE.set(ledgerPath, q = { owed: [], turn: null });
+  return new Promise((done) => {
+    q.owed.push({ change, done });
+    if (!q.turn) q.turn = (async () => {
+      while (q.owed.length) {
+        const now = q.owed.slice(); let text = null, failed = null;
+        try { text = await fs.promises.readFile(ledgerPath, 'utf-8'); } catch (e) { failed = e; }
+        const ledger = ledgerOf(text, failed);
+        if (!ledger.unread) {
+          for (const o of now) o.change(ledger);
+          try {
+            await fs.promises.mkdir(path.dirname(ledgerPath), { recursive: true });
+            await DFILE.writeDurableBeside({ file: ledgerPath, tmp: ledgerPath + '.tmp', data: ledgerBytes(ledger), log: (l) => warn(`[migrate] ${l}`), what: WHAT });
+          } catch (e) { warn(`[migrate] ledger write failed: ${e.message}`); }
+        }
+        q.owed.splice(0, now.length); if (!q.owed.length) BESIDE.delete(ledgerPath);
+        for (const o of now) o.done(ledger.unread ? ledger : null);
+      }
+    })();
+  });
 }
 function noteReport(ledger, id, report) {
   if (report && typeof report === 'object' && !Array.isArray(report)) {
@@ -130,7 +169,8 @@ function noteReport(ledger, id, report) {
 // what the migrations that ran handed the store writer BEFORE the ledger is stamped, and answers the writes that did NOT land
 // ([] = all landed); a reshape not on disk is not recorded — it runs again next boot (each migration is idempotent), said in
 // For you. Without it (a script, a suite, the vault's seal — none of them hands bytes to the writer) nothing waits.
-function runMigrations({ ledgerPath, migrations, log = console.log, warn = console.warn, onLate = null, todos = null, landStores = null }) {
+// `beside` (r20215): this pass runs behind the open door — what it records is written beside the loop
+function runMigrations({ ledgerPath, migrations, log = console.log, warn = console.warn, onLate = null, todos = null, landStores = null, beside = false }) {
   const ledger = readLedger(ledgerPath);
   if (ledger.unread) {   // r2999: a ledger there and unread — nothing runs, nothing is rewritten, said ONCE (each migration answers failed by that one cause)
     const why = `${path.basename(ledgerPath)} is there and could not be read (${ledger.unread}) — no migration ran and the ledger was not rewritten; ${ledger.torn ? 'it does not mend by itself: restore it from a copy or move it aside' : 'the next start reads it again'}`;
@@ -158,19 +198,16 @@ function runMigrations({ ledgerPath, migrations, log = console.log, warn = conso
         // a STEPPED migration: recorded when it ENDS (the ledger re-read then — another one may have ended meanwhile)
         results.push({ id: m.id, status: 'started' });
         log(`[migrate] ${m.id} started (stepped — recorded when it ends)${m.note ? ' — ' + m.note : ''}`);
-        report.then((rep) => {
-          const late = readLedger(ledgerPath);
-          if (late.unread) {   // r2999: the ledger there and unread when the step ENDS — not recorded, not rewritten: it runs again next start
+        report.then(async (rep) => {
+          const rec = { id: m.id, status: 'ran' }, at = Date.now();
+          const late = await recordBeside(ledgerPath, (l) => { l.applied[m.id] = at; if (noteReport(l, m.id, rep)) rec.report = rep; }, warn);
+          if (late) {   // r2999: the ledger there and unread when the step ENDS — not recorded, not rewritten: it runs again next start
             const why = `${path.basename(ledgerPath)} is there and could not be read (${late.unread}) — ${m.id} ended but is not recorded and the ledger was not rewritten; it runs again at the next start`;
             warn(`[migrate] ${why}`);
             sayFailed(todos, m.id, Object.assign(new Error(why), { code: 'ledger-unread' }), warn);
             try { onLate?.({ id: m.id, status: 'failed', error: why, code: 'ledger-unread' }); } catch { }
             return;
           }
-          late.applied[m.id] = Date.now();
-          const rec = { id: m.id, status: 'ran' };
-          if (noteReport(late, m.id, rep)) rec.report = rep;
-          writeLedger(ledgerPath, late, warn);
           log(`[migrate] ${m.id} ✓ (stepped)`);
           sayRan(todos, m.id);
           try { onLate?.(rec); } catch { }
@@ -212,7 +249,12 @@ function runMigrations({ ledgerPath, migrations, log = console.log, warn = conso
       }
     }
   }
-  writeLedger(ledgerPath, ledger, warn);
+  const left = ranNow.filter((id) => ledger.applied[id]);
+  if (!beside && !BESIDE.has(ledgerPath)) { if (left.length || !fs.existsSync(ledgerPath)) writeLedger(ledgerPath, ledger, warn); }   // (a pass that recorded nothing writes the first one alone)
+  else if (left.length) {
+    void recordBeside(ledgerPath, (l) => { for (const id of left) { l.applied[id] = ledger.applied[id]; if (ledger.reports && ledger.reports[id]) (l.reports || (l.reports = {}))[id] = ledger.reports[id]; } }, warn)
+      .then((u) => { if (u) warn(`[migrate] ${path.basename(ledgerPath)} could not be read (${u.unread}) — ${left.join(', ')} ended but ${left.length === 1 ? 'is' : 'are'} not recorded; ${left.length === 1 ? 'it runs' : 'they run'} again at the next start`); });
+  }
   return results;
 }
 
