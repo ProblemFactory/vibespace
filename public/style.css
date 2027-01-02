@@ -11017,7 +11017,9 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 .sys-search-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; padding: 8px 0; color: var(--text-secondary); }
 .sys-search-rebuild { font-size: 11px; padding: 2px 8px; }
 .palette-search-all .palette-name { color: var(--accent); }
-@media (max-width: 480px) { .search-hit { flex-direction: column; gap: 2px; } .search-group-name { white-space: normal; overflow-wrap: anywhere; } }
+.search-hit-opens { flex: none; margin-left: auto; align-self: center; color: var(--text-secondary); line-height: 0; }
+.search-hit-opens svg { width: 12px; height: 12px; }
+@media (max-width: 480px) { .search-hit:not(.search-goes) { flex-direction: column; gap: 2px; } .search-group-name { white-space: normal; overflow-wrap: anywhere; } }
 /* lane app-register-ui: an agent's registration card shows every argv verbatim, one line each */
 .ut-app-argv, .app-card-sum-argv { font-family: var(--font-mono, monospace); font-size: 11px; overflow-wrap: anywhere; }
 

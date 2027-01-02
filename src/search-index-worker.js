@@ -164,6 +164,7 @@ function open() {
     msgsOf: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ?'),
     delMsgs: db.prepare('DELETE FROM msg WHERE sid = ? AND host = ?'),
     msgsBetween: db.prepare('SELECT id, mid, ts, body FROM msg WHERE sid = ? AND host = ? AND ts > ? AND ts < ?'),   // B-437e unit 1 B2
+    anyMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? LIMIT 1'),
     hasMsg: db.prepare('SELECT 1 FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // row B-07ae: the table's own key answers it, no words read
     oneMsg: db.prepare('SELECT id, body FROM msg WHERE sid = ? AND host = ? AND mid = ?'),   // E7 step four unit A (S1): a row by its card's record key
     setMid: db.prepare('UPDATE msg SET mid = ? WHERE id = ?'),
@@ -781,7 +782,9 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { keptState, indexKept, appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, forgetConversations, mergeState: () => ({ merging: !!merging, overwrites: !!db && Number(db.prepare('PRAGMA secure_delete').get().secure_delete) === 1 }), indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+/** a conversation's file is read, and where it was not, `had`: does the index have words of it all the same, heard live or read before that */
+const readOrHad = async (q) => { const r = await indexConversation(q); return r && r.skipped && !['same', 'live'].includes(r.skipped) && S.anyMsg.get(String(q.sid), q.host || '') ? { ...r, had: true } : r; };
+const OPS = { keptState, indexKept, appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, forgetConversations, mergeState: () => ({ merging: !!merging, overwrites: !!db && Number(db.prepare('PRAGMA secure_delete').get().secure_delete) === 1 }), indexConversation: readOrHad, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.

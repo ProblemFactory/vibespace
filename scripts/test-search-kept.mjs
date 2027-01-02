@@ -186,6 +186,8 @@ console.log('⑨ WHAT WAS NOT SEARCHED, AND WHY');
   ok(during.left > 0 && during.left <= LIST.length && during.missed === undefined, 'while the first walk is at it, it says how many it has not come to, and of none that it was not searched', during);
   ok(J(told) === J({ [big]: 'too-large', [away]: 'storage', 'never-here': 'program', [ID(35)]: 'device' }) && J(after) === J({ left: undefined, missed: 4 }) && s1.missedList[0].name === 'The big one', 'then which ones were not searched, each with its why: too large, its drive away, its program alone has it, on another device. Nothing of one in which nobody said a word', { told, after });
   await x.walk(); const again = Object.fromEntries(((await x.ix.status()).missedList || []).map((u) => [u.sid, u.why])); fs.writeFileSync(fb, claudeTalk(33, 3, { more: false }).map((r) => J(r) + '\n').join('')); st.standsAt = was; await x.walk(); const later = Object.fromEntries(((await x.ix.status()).missedList || []).map((u) => [u.sid, u.why])); ok(J(again) === J(told) && !later[big] && !later[away] && x.ix.stats().missed === 2, 'the next walk says the same, and one that can be read by then is told of no more', { again, later });
+  // one that was searched before, and grew past the bound: what the index has of it is still found, so it is never told as not searched
+  write(small, claudeTalk(34, 120)); await x.walk(); const grown = ((await x.ix.status()).missedList || []).filter((u) => u.sid === small || u.why === 'device').map((u) => [u.why, u.part === true]); ok(J(grown.sort()) === J([['device', false], ['too-large', true]]), 'one that was searched before and is too large by now is told as searched in part', grown);
   await x.end();
 }
 

@@ -9,6 +9,7 @@
 // — no new scroll path); a file hit opens through app.openFile.
 import { fetchJson, showToast } from './utils.js';
 import { t } from './i18n.js';
+import { UI_ICONS } from './icons.js';
 import { num, stampAt as when } from './page-time.js';
 import { registerWindowType } from './window-types.js';
 import { registerCommand, registerKeybinding, registerMenuItem } from './contributions.js';
@@ -21,15 +22,21 @@ import { nameOfConv } from '../session-name.js';   // what a conversation is cal
 // (src/assistant-note.js personRow, the minimap list's and the chat renderer's ONE answer) as the hit's `other`
 const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other, t) : t('You')) : t('Agent'));
 
-// row B-333c: WHAT WAS NOT SEARCHED, and why (the index's owner says which: src/server/search-index.js whyNot). One line at the window's foot; a press lists them by their why, and a conversation opens from there as from a hit
-const WHY = {
-  'too-large': () => t('Too large to index'), unreadable: () => t('File cannot be read'), storage: () => t('Storage not responding'), device: () => t('On another device, not copied here'), program: (u) => t('Stored only in {program}', { program: u.program || u.backend }),
+// row B-333c: WHAT WAS NOT SEARCHED, or in part alone (`part`: the index has words of it from before; its hits stand in the list, so it is never said not to be searched), and why (the index's owner says which: src/server/search-index.js whyNot). One line at the window's foot; a press lists them by their why, and a conversation opens from there as from a hit
+const PART = {
+  'too-large': () => t('Too large, searched in part'), unreadable: () => t('File cannot be read, searched in part'), storage: () => t('Storage not responding, searched in part'), device: () => t('On another device, searched in part'),
+}, WHY = {
+  'too-large': () => t('Too large to search'), unreadable: () => t('File cannot be read'), storage: () => t('Storage not responding'), device: () => t('On another device, not copied here'), program: (u) => t('Stored only in {program}', { program: u.program || u.backend }),
 };
-/** the foot's words: how many a first walk has left, or how many were not searched; '' = neither */
-export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.missed ? (ix.missed === 1 ? t('1 conversation not searched') : t('{n} conversations not searched', { n: num(ix.missed) })) : '');
+/** …of one of them */
+const whyOf = (u) => ((u.part && PART[u.why]) || WHY[u.why] || WHY.unreadable)(u);
+/** the foot's words: how many a first walk has left, or how many were not searched, or not all of them; '' = neither */
+export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.missed ? (ix.missed === 1 ? t('1 conversation not fully searched') : t('{n} conversations not fully searched', { n: num(ix.missed) })) : '');
 
 const SCOPES = [['all', 'All'], ['chats', 'Conversations'], ['artifacts', 'Files']];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+/** the sign of a row that opens something, where nothing else says it */
+const opens = () => { const e = el('span', 'search-hit-opens'); e.innerHTML = UI_ICONS.chevronRight; return e; };
 const fmtTime = (ts) => (ts ? when(Number(ts)) : '');
 const fmtMb = (b) => `${(Number(b || 0) / 1048576).toFixed(1)} MB`;
 
@@ -133,8 +140,8 @@ export function openSearchWindow(app, opts = {}) {
   async function listUnread() {
     const st = await fetchJson('/api/search/status').catch(() => null), its = (st && st.missedList) || []; if (!root.isConnected) return; if (!its.length) { run(); return; }
     clearTimeout(poll); clearTimeout(rerun); ac?.abort(); listing = true; painted = ''; lost = false; sel = -1; status.textContent = footText(st); const by = new Map();
-    for (const u of its) { const k = u.why === 'program' ? `program ${u.backend}` : u.why; if (!by.has(k)) by.set(k, []); by.get(k).push(u); }
-    list.replaceChildren(...[...by.values()].map((l) => { const g = el('div', 'search-group'), head = el('div', 'search-group-head'); head.append(el('span', 'search-group-name', (WHY[l[0].why] || WHY.unreadable)(l[0]))); g.append(head, ...l.map((u) => { const r = el('div', 'search-hit'); r.setAttribute('role', 'option'); r._hit = { kind: 'message', ...u }; r.append(el('span', 'search-snippet', labelOf(app, sessionFor(app, u.sid, u.host), u))); r.title = u.cwd || ''; r.onclick = () => activate(r._hit, { pressed: true }); return r; })); return g; }));
+    for (const u of its) { const k = u.why === 'program' ? `program ${u.backend}` : `${u.why}${u.part ? ' part' : ''}`; if (!by.has(k)) by.set(k, []); by.get(k).push(u); }
+    list.replaceChildren(...[...by.values()].map((l) => { const g = el('div', 'search-group'), head = el('div', 'search-group-head'); head.append(el('span', 'search-group-name', whyOf(l[0]))); g.append(head, ...l.map((u) => { const r = el('div', 'search-hit search-goes'); r.setAttribute('role', 'option'); r._hit = { kind: 'message', ...u }; r.append(el('span', 'search-snippet', labelOf(app, sessionFor(app, u.sid, u.host), u)), opens()); r.title = u.cwd || ''; r.onclick = () => activate(r._hit, { pressed: true }); return r; })); return g; }));
     if (st.missed > its.length) list.append(el('div', 'search-status', t('+{n} more', { n: num(st.missed - its.length) }))); rows = [...list.querySelectorAll('.search-hit')]; paintFoot(st);
   }
   async function idleState() {

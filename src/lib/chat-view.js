@@ -10486,7 +10486,7 @@ class ChatView {
     bar.className = 'chat-resume-bar';
     const btn = document.createElement('button');
     btn.className = 'chat-resume-btn';
-    btn.innerHTML = `${UI_ICONS.refresh} <span>${t('Resume this session')}</span>`;
+    const there = this._viewSpecNow()?.host; btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;   // (one of another device goes on there, never here from a copy: the press says where)
     btn.title = t('Resume the session and continue chatting');
     btn.onclick = () => this._resumeAndClose();
 

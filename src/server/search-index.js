@@ -643,7 +643,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
             k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key) || require('./deleted-list.js').isGone(c.sid, c.backend)); if (k && k.read) owedBackfill.delete(key);
           }
         } catch (e) { counts.failed++; r = { skipped: 'failed-before' }; k = null; if (e.reason === REASON.EXITED) { await sleep(1000); } }
-        { const w = liveNow(key) ? null : whyNot(c, r, k); if (w) not.set(key, { sid: c.sid, host: c.host || '', backend: c.backend, name: c.name || null, cwd: c.cwd || '', why: w, ...(w === 'program' ? { program: require('../harnesses').get(c.backend).label || c.backend } : {}) }); }
+        { const w = liveNow(key) ? null : whyNot(c, r, k); if (w) not.set(key, { sid: c.sid, host: c.host || '', backend: c.backend, name: c.name || null, cwd: c.cwd || '', why: w, ...(r.had ? { part: true } : {}), ...(w === 'program' ? { program: require('../harnesses').get(c.backend).label || c.backend } : {}) }); }
         progress.done++; if (left !== null) left = list.length - progress.done;
         // idle pacing: yield every conversation, back off while the loop lags
         for (let i = 0; i < 20 && (await lagMs()) > 50; i++) await sleep(250);
