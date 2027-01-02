@@ -7,13 +7,13 @@
  * rides the harness's own requires_action record; hooking a broadcast on each
  * flip would be a twin-drift nursery. The fact is DERIVED instead: `turnOf`
  * reads the two fields, `turnDigest` summarises the whole live map, and ONE
- * unref'd 1 s timer in server.js re-broadcasts the session list only when the
- * digest moved (derived, never written — the view-visibility.js rule).
+ * unref'd look (./list-told.js) tells the session list again only where a page
+ * holds another one (derived, never written — the view-visibility.js rule).
  *
  * The digest names only the NON-idle sessions: idle is the default, and a
  * session appearing or leaving idle-to-idle is already announced by the
  * session list's own broadcasts (create/kill/rename) — counting it here would
- * send a duplicate list one second after each of them.
+ * send a duplicate list right after each of them.
  */
 
 /** NOBODY SAYS WHETHER ITS TURN RUNS (row B-5418). A chat that was brought back with neither a turn's word in its ring nor an answer in its wrapper's file (`_turnUnread`: ../turn-state.js restoredStreaming, and the road back over ssh), until the first word

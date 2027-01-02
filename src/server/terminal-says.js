@@ -4,7 +4,7 @@
  * src/terminal-says.js (PURE: read its head first); whose record it is, src/server/window-standing.js answers. ONE instance a hub (`install`).
  *
  *   saysOf(s)    what the live list carries of a terminal: { is, kind } or null, not known (server.js activeSessionsPayload)
- *   digest()     the same of all of them in one line: the list's one-second digest reads it, so a change is sent once, as a chat's turn is
+ *   digest()     the same of all of them in one line: the list's own look reads it (./list-told.js), so a change is sent once, as a chat's turn is
  *   note()       the live list moved (server.js broadcastActiveSessions): a terminal that is new is looked at once, one that ended takes its item with it
  *   ear(id, s)   …and what a program tells its terminal in the output (src/server/session-stdout.js, at each attach): the function that is given each piece of it, or null
  *   moved(host)  «something changed» on that paired machine (server.js, src/hosts.js onDeviceDirty): its agent is asked about the terminals this hub shows there

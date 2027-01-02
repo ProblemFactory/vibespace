@@ -285,7 +285,6 @@ try {
     { pin: 'setTimeout(() => { portForwards.restore()', what: 'the port forwards\' restore', answer: 'not-the-live-set' },
     { pin: 'const n = exitProxy.reconcileAsks();', what: 'the exit\'s «ask me» items from before the restart', answer: 'its asks are the process\'s own memory — empty after any restart, whatever the live set: nothing of a survivor is in it' },
     { pin: 'markTryRecoverOnRoads({ roadOf, onRoadClosed })', what: 'THE TRY RECOVERY (90 s): a held try judged at its road\'s close, else at its bound (r11153 F5)', answer: 'roads' },
-    { pin: 'const { turnDigest } = require(\'./src/server/turn-facts.js\'); let lastTurns', what: 'the turns\' digest broadcast', answer: 'no-remove' },
     { pin: 'setInterval(() => { require(\'./src/reading-repair.js\').prefetchAnchorRows', what: 'the hourly identity repair (the accounts\' readings)', answer: 'not-the-live-set' },
     { pin: 'setTimeout(() => { try { bridgeWatch.bootSweep(); bridgeWatch.start();', what: 'the dead bridge\'s boot sweep', answer: 'armed after the restore\'s registration: it ends a dead server\'s attach clients found by their parent process, never by the live set, and waits for a live survivor\'s first byte first' },
     { pin: 'setTimeout(() => { const go = () => Promise.resolve().then(() => readoptOrphanKeeperSessions())', what: 'the re-adoption of paired machines\' conversations', answer: 'no-remove' },

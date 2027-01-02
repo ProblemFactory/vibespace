@@ -9,7 +9,7 @@
  * WHAT WAS HANDED IN WAKES NOBODY BY ITSELF. One line waits for whoever judges it, and is that one's at its next turn, whatever began it; a newer one takes its place.
  *   ONE TURN FOR ALL OF IT (the lead's word, r19911): where the line lies unread, whoever judges rests, and NOBODY OF THE TEAM WORKS ANY MORE, VibeSpace begins one turn there, once an hour a team at the most. It passes the one gate as `team-handed` and is counted there: on hold, at a limit, or where the person is asked first,
  *   the gate says no and the line waits. That it was begun, and for which tasks, stands in the book BEFORE it is asked for, and in the team's Activity log.
- *   NOBODY WORKS ANY MORE is the programs' own word (server.js's one look a second at who runs), never the end of a turn: one of them says behind it that it rests, and with helpers at work that is minutes later. It is looked at a moment after that, and once as the hub starts.
+ *   NOBODY WORKS ANY MORE is the programs' own word (the hub's one look at who runs, ./list-told.js), never the end of a turn: one of them says behind it that it rests, and with helpers at work that is minutes later. It is looked at a moment after that, and once as the hub starts.
  *   NOT BEGUN IS NOT TOLD: what the gate refused is written down with the reason (`untold`), what was handed in is news still, and the same gate is asked again an hour later, also behind a start of the hub, or as soon as what refused it is over (`chance`): a hold, a limit, a setting.
  */
 const fs = require('fs');
@@ -159,7 +159,7 @@ function create({ dataDir, tasks, sessions = () => [], keyOf = () => null, turnO
     const b = books.get(T); if (stopped || !b || b.state !== 'data' || !BOOK.open(b.B).some((x) => x.state === 'waits')) return; const team = teamOf(T); if (team && restsNow(T, team) && !rested.has(T)) rested.set(T, steady()); const had = resting.get(T); if (had) { for (const k of over || []) had.over.add(k); return; }
     const one = { over: new Set(over || []), t: null }; one.t = setTimeout(() => { resting.delete(T); look(T, { over: one.over }).catch((e) => log(`${T}: what was handed in could not be looked at (${(e && e.code) || 'an error'})`)); }, ms); one.t.unref?.(); resting.set(T, one);
   }
-  /** SOMEBODY BEGAN OR ENDED TO WORK, by the programs' own word (server.js's one look a second at who runs, src/server/turn-facts.js): not by the end of a turn, for a program says that it rests a while behind that, and only then does nobody work any more */
+  /** SOMEBODY BEGAN OR ENDED TO WORK, by the programs' own word (the hub's one look at who runs, ./list-told.js over ./turn-facts.js): not by the end of a turn, for a program says that it rests a while behind that, and only then does nobody work any more */
   function turnsMoved() { for (const T of books.keys()) soon(T); }
   /** WHAT KEPT A TURN FROM BEING BEGUN IS OVER: the gate says which of its reasons lifted and where (src/server/spend-guard.js onGateFree), for every account and every conversation of this hub. It is a chance for the one that was refused for that very reason, and there */
   function chance({ whys = [], places = null } = {}) {
