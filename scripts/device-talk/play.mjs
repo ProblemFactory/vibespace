@@ -13,8 +13,8 @@ const DATA = 0, CREDIT = 2, PING = 3, PONG = 4, NONE = Buffer.alloc(0);
 
 /** One link: a frame is [u32 length][u8 kind][u32 channel][bytes]; channel 0 carries one JSON a line, every other channel bytes under credit. */
 class Wire {
-  constructor(stream, window) {
-    Object.assign(this, { stream, window, rest: NONE, half: NONE, lines: [], bytes: new Map(), room: new Map(), kept: new Map(), waiting: [], ended: false });
+  constructor(stream, window, patience = Infinity) {
+    Object.assign(this, { stream, window, patience, unheard: 0, rest: NONE, half: NONE, lines: [], bytes: new Map(), room: new Map(), kept: new Map(), waiting: [], ended: false });
     stream.on('data', (d) => this.feed(d));
     for (const e of ['close', 'error']) stream.on(e, () => { this.ended = true; this.wake(); });
   }
@@ -38,6 +38,7 @@ class Wire {
     while (this.rest.length >= 4) {
       const n = this.rest.readUInt32BE(0); if (this.rest.length < 4 + n) break;
       const kind = this.rest[4], chan = this.rest.readUInt32BE(5), body = Buffer.from(this.rest.subarray(9, 4 + n)); this.rest = this.rest.subarray(4 + n);
+      if (kind === DATA) this.unheard = 0;
       if (kind === PING) this.frame(PONG, chan);
       else if (kind === DATA && chan === 0) { this.half = Buffer.concat([this.half, body]); for (let i; (i = this.half.indexOf(10)) >= 0; this.half = this.half.subarray(i + 1)) this.lines.push(JSON.parse(this.half.subarray(0, i).toString())); }
       else if (kind === DATA) { this.bytes.set(chan, Buffer.concat([this.bytes.get(chan) || NONE, body])); if (this.kept.has(chan)) this.kept.set(chan, this.kept.get(chan) + body.length); else this.credit(chan, body.length); }
@@ -45,11 +46,13 @@ class Wire {
     }
     this.wake();
   }
-  /** what `look` answers as soon as it answers something, or undefined at the bound or the link's end */
+  /** what `look` answers as soon as it answers something, or undefined at the bound or the link's end. A link on which two long waits in a row ran
+   *  out and nothing at all came is mute: the lines that are left are waited for a tenth of a second each, so the reading ends and says where it was. */
   async until(look, ms) {
+    const long = ms >= 4000; ms = Math.min(ms, this.unheard >= 2 ? 100 : this.patience);
     for (const end = Date.now() + ms; ;) {
       const r = look(); if (r !== undefined) return r;
-      const left = end - Date.now(); if (left <= 0 || this.ended) return undefined;
+      const left = end - Date.now(); if (left <= 0 && long) this.unheard++; if (left <= 0 || this.ended) return undefined;
       await new Promise((go) => { const t = setTimeout(go, left); this.waiting.push(() => { clearTimeout(t); go(); }); });
     }
   }
@@ -79,9 +82,9 @@ const filled = (v, words) => (typeof v === 'string' ? Object.entries(words).redu
 
 /** Read `lines` over one connection → one record a line: what was said, what was heard. What may differ from one reading to the next is written in
  *  the talk (`vary`: told by its kind alone · `mayBeMissing`: left out) and never judged here. */
-export async function read({ way, stream, dir, home, token, talk, lines = talk.lines, meet = async () => { }, words = {} }) {
+export async function read({ way, stream, dir, home, token, talk, lines = talk.lines, meet = async () => { }, words = {}, patience }) {
   const files = path.join(dir, `files-${way}`); fs.mkdirSync(files, { recursive: true });
-  const w = new Wire(stream, talk.window), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10, saidPid = null, came = 0; const taken = new Set();
+  const w = new Wire(stream, talk.window, patience), heardAll = [], known = { D: files, HOME: home, WAY: way, ...words }; let id = 100, chan = 10, saidPid = null, came = 0; const taken = new Set();
   const back = [[files, '<D>'], [home, '<HOME>'], [`-${way}`, '-<WAY>']];
   const ports = () => Object.entries(known).filter(([k, v]) => typeof v === 'number' && !/16$|^AGENT$|^CLAUDE$|^SAID$/.test(k)).map(([k, v]) => [`:${v}`, `:<${k}>`]);
   const plain = (s) => [...back, ...ports()].reduce((x, [a, b]) => x.split(a).join(b), s);
@@ -96,9 +99,11 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     const more = v.isDir === true ? [...vary, ...talk.varyInAFolder] : vary;
     return Object.fromEntries(Object.keys(v).sort().filter((k) => k !== 'id' && k !== 'chan' && !talk.mayBeMissing.includes(k)).map((k) => [k, told(v[k], more, k)]));
   };
+  const isPort = (n) => Number.isInteger(n) && n > 0 && n < 65536;   // a door that the agent never told of is not knocked at
   for (const t of lines) {
     if (t.meet) await meet();
     if (t.elsewhere) {
+      if (!isPort(known[t.elsewhere])) { heardAll.push({ name: t.name, heard: [{ elsewhere: 'NO DOOR WAS TOLD' }] }); continue; }
       const others = ['127.0.0.2', ...Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => a.address)];
       const open = await Promise.all(others.map((host) => new Promise((r) => { const s = net.connect({ port: Number(known[t.elsewhere]), host }); const end = (x) => { clearTimeout(late); s.destroy(); r(x); }, late = setTimeout(() => end(false), 1500); s.once('connect', () => end(true)); s.once('error', () => end(false)); })));
       if (open.some(Boolean)) await sleep(150);   // what such a knock set off is over before the next line is said
@@ -115,7 +120,7 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     const line = t.say && { ...filled(t.say, known), id: mine }; if (line && t.chan) line.chan = c;
     if (t.settles) for (const end = Date.now() + 3000; Date.now() < end; await sleep(20)) { const n = ++id, from = w.lines.length; w.say({ ...line, id: n }); const a = await w.until(() => w.lines.slice(from).find((x) => x.id === n), 8000); taken.add(a); if (!JSON.stringify(a || '').includes(filled(t.settles, known))) break; }
     if (t.file) fs.writeFileSync(filled(t.file, known), 'made up\n');
-    let door = null, doorSaid = ''; if (t.knock) { door = net.connect(Number(known[t.knock]), '127.0.0.1', () => door.write(t.bytes)); door.on('error', () => { }); door.on('data', (d) => { doorSaid += d; w.wake(); }); }
+    let door = null, doorSaid = ''; if (t.knock && isPort(known[t.knock])) { door = net.connect(Number(known[t.knock]), '127.0.0.1', () => door.write(t.bytes)); door.on('error', () => { }); door.on('data', (d) => { doorSaid += d; w.wake(); }); }
     const asBytes = (x) => (x === undefined ? NONE : /^long:\d+$/.test(x) ? longText(Number(x.slice(5))) : /^hex:/.test(x) ? Buffer.from(filled(x, known).slice(4), 'hex') : Buffer.from(filled(x, known)));
     let went = true; if (t.room) w.hold(c);
     if (t.bytesFirst) went = await w.give(t.onChan || c, asBytes(t.bytesFirst));
@@ -125,7 +130,7 @@ export async function read({ way, stream, dir, home, token, talk, lines = talk.l
     const answers = () => w.lines.slice(at).filter((x) => x.id === mine || (t.chan && line && x.chan === c) || (t.same && x.chan === c) || (t.answer && x.op === t.answer));
     const enough = () => { const a = answers(); const b = had().subarray(before); return a.length >= (t.ends ?? (line || t.answer ? 1 : 0)) && (!t.says || b.includes(asBytes(t.says))) && (!t.want || b.length >= t.want) ? a : undefined; };
     let heard = await w.until(enough, t.silent ? 250 : 8000) || answers(); for (const x of heard) taken.add(x);
-    if (t.knock) { const push = heard[0]; if (push) { const got = await w.until(() => (w.bytes.get(push.chan) || NONE).toString().includes(t.bytes) || undefined, 4000); w.frame(DATA, push.chan, Buffer.from('come in')); const back2 = await w.until(() => doorSaid.includes('come in') || undefined, 4000); heard = [...heard, { came: got === true, went: back2 === true }]; } door.destroy();
+    if (door) { const push = heard[0]; if (push) { const got = await w.until(() => (w.bytes.get(push.chan) || NONE).toString().includes(t.bytes) || undefined, 4000); w.frame(DATA, push.chan, Buffer.from('come in')); const back2 = await w.until(() => doorSaid.includes('come in') || undefined, 4000); heard = [...heard, { came: got === true, went: back2 === true }]; } door.destroy();
       if (push) { const gone = await w.until(() => w.lines.slice(at).find((x) => x.op === 'tcp-close' && x.chan === push.chan), 4000); if (gone) { taken.add(gone); heard = [...heard, gone]; } } }
     for (const [k, f] of Object.entries(t.keep || {})) { const v = heard.find((x) => x[f] !== undefined)?.[f]; known[k] = v; if (f === 'port') known[`${k}16`] = Number(v || 0).toString(16).padStart(4, '0'); }
     const vary = [...talk.vary, ...(t.vary || [])], counted = heard.flatMap((x) => talk.counts.map((k) => x[k])).filter((n) => typeof n === 'number');

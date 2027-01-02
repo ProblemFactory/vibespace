@@ -50,14 +50,14 @@ async function machine(name, { policy = null, preload = null, bridgePreload = nu
   fs.writeFileSync(path.join(home, 'own.json'), '{"effortLevel":"high"}\n'); fs.writeFileSync(path.join(projects, 'old.jsonl'), '{"type":"user"}\n'); fs.writeFileSync(path.join(home, 'claude.js'), 'setTimeout(() => {}, 120000);\n');
   const claude = spawn(process.execPath, [path.join(home, 'claude.js')], { stdio: 'ignore' }); kids.push(claude);   // the made-up program that holds a conversation: node over an entry point of that name
   for (const [pid, sessionId] of [[claude.pid, 'it-lives'], [process.pid, 'its-number-is-another-programs'], [noProcessPid(0), 'it-is-gone']]) fs.writeFileSync(path.join(locks, `${pid}.json`), JSON.stringify({ pid, sessionId, cwd: '/work/made-up' }));
-  const env = { HOME: home, PATH: TOOLS, LANG: 'C.UTF-8', TMPDIR: dir, VIBESPACE_DEVICE_ROOT: root, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), VIBESPACE_RUNTIME_SWITCH: '0' };
+  const env = { HOME: home, PATH: TOOLS, LANG: 'C.UTF-8', LC_MESSAGES: 'en_US.UTF-8' /* the language of a machine whose system names none */, TMPDIR: dir, VIBESPACE_DEVICE_ROOT: root, VIBESPACE_NODE_MODULES: path.join(REPO, 'node_modules'), VIBESPACE_RUNTIME_SWITCH: '0' };
   const withOne = (code, file) => { if (!code) return AGENT; const f = path.join(dir, file); fs.writeFileSync(f, code); return [AGENT[0], '--require', f, ...AGENT.slice(1)]; };
   const hub = new WebSocketServer({ host: '127.0.0.1', port: 0 }); await new Promise((r) => hub.on('listening', r)); servers.push(hub); const dialed = new Promise((r) => hub.on('connection', (ws) => r(ofWebSocket(ws))));
   const [bin, ...rest] = withOne(preload, 'red.cjs'), agent = spawn(bin, [...rest, '--dial', `ws://127.0.0.1:${hub.address().port}/api/device-dial`], { env: { ...env, VIBESPACE_DIAL_TOKEN: 'vsdt_made_up' }, stdio: 'ignore' }); kids.push(agent);
   const words = { ...PORTS, AGENT: agent.pid, CLAUDE: claude.pid };
   const first = openSocket(root); first.catch(() => { });
   const ways = { socket: () => openSocket(root), stdio: async () => { (await first).end(); const [b, ...r] = withOne(bridgePreload, 'red-bridge.cjs'), c = spawn(b, [...r, '--stdio'], { env, stdio: ['pipe', 'pipe', 'ignore'] }); kids.push(c); return ofChild(c); }, websocket: () => dialed };
-  const over = async (names, lines) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way, i) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, words: { ...words, VERSION: `9.9.${i + 1}` } })]))); };
+  const over = async (names, lines, patience) => { const meet = meeting(names.length); return Object.fromEntries(await Promise.all(names.map(async (way, i) => [way, await read({ way, stream: await ways[way](), dir, home, token, talk: TALK, lines, meet, patience, words: { ...words, VERSION: `9.9.${i + 1}` } })]))); };
   return { over };
 }
 
@@ -83,13 +83,16 @@ const BROKEN = `const cp=require('child_process'),fs=require('fs'),net=require('
 // An agent that sends where there is no room for it: of this one only the lines about the long file are asked
 const GREEDY = `require(${JSON.stringify(path.join(REPO, 'src/agentd/mux.js'))}).Mux.prototype.data=function(c,b){this._raw(0,c,b);return true;};`;
 const ABOUT_LONG = ['the greeting', 'send a file longer than a window, begin', 'send it, its bytes as there is room, and its end', 'read it whole, with no room given at first'];
+// An agent that says nothing any more after its first answer about a file: the reading has to end, and soon, and to name the line
+const MUTE = "const net=require('net'),o=net.Socket.prototype.write;let mute=false;net.Socket.prototype.write=function(b,...r){if(mute)return true;if(Buffer.from(b).includes('fs-result'))mute=true;return o.call(this,b,...r);};", ABOUT_A_FILE = TALK.lines.findIndex((t) => t.say?.op === 'fs-op'), MUTE_LINES = [TALK.lines[0], ...TALK.lines.slice(ABOUT_A_FILE, ABOUT_A_FILE + 20)], MUTE_WAIT = 1000;
 // …and one that only one connection hears: the bridge that carries the stdio stream changes a number on its way
 const BRIDGE = "const w=process.stdout.write.bind(process.stdout);process.stdout.write=(b,...r)=>{const s=Buffer.from(b),i=s.indexOf('\"code\":3');if(i>=0)s[i+7]=52;return w(s,...r);};";
 const [main, less, ...reds] = await Promise.all([
   machine('whole').then((m) => m.over(['socket', 'stdio', 'websocket'])),
   machine('less', { policy: LESS }).then(async (m) => ({ less: (await m.over(['socket'], TALK.less)).socket, greetings: (await Promise.all(TALK.greetings.map((g) => m.over(['socket'], [g])))).flatMap((x) => x.socket) })),
   ...(OTHER || RECORD ? [] : [machine('broken', { preload: BROKEN }).then(async (m) => (await m.over(['socket'])).socket), machine('bridge', { bridgePreload: BRIDGE }).then(async (m) => (await m.over(['stdio'])).stdio),
-    machine('greedy', { preload: GREEDY }).then(async (m) => (await m.over(['socket'], TALK.lines.filter((t) => ABOUT_LONG.includes(t.name)))).socket)]),
+    machine('greedy', { preload: GREEDY }).then(async (m) => (await m.over(['socket'], TALK.lines.filter((t) => ABOUT_LONG.includes(t.name)))).socket),
+    machine('mute', { preload: MUTE }).then(async (m) => { const from = Date.now(), { socket } = await m.over(['socket'], MUTE_LINES, MUTE_WAIT); return { socket, took: Date.now() - from }; })]),
 ]);
 for (const s of servers) { for (const c of s.clients || []) c.terminate(); s.close(); }
 
@@ -124,5 +127,7 @@ if (!OTHER && !RECORD) {
   for (const [name, [line, , also = []]] of Object.entries(MANY)) { const not = [line, ...also].filter((l) => !seen.has(l)); ok(not.length === 0, `${name}: seen at «${line}»${also.length ? ` and ${also.length} more` : ''}`, `not seen at: ${not.join(' · ')}`); }
   const b = apart(reds[1], WRITTEN.lines); ok(b.length === 1 && b[0].startsWith('«a command that fails»'), 'one connection alone says another number: seen at the one line', b.join('\n      ') || 'nothing differed');
   const of = (x) => ABOUT_LONG.includes(x.name), g = apart(reds[2].filter(of), WRITTEN.lines.filter(of)), whole = reds[2].filter(of).at(-1); ok(g.length === 1 && g[0].startsWith('«read it whole') && whole.room === 'MORE THAN THERE WAS ROOM FOR', 'bytes are sent where there is no room for them: seen at the one line', J(whole).slice(0, 300));
+  const asked = (all) => all.filter((x) => MUTE_LINES.some((t) => t.name === x.name)), at = apart(asked(reds[3].socket), asked(WRITTEN.lines));
+  ok(at[0]?.startsWith(`«${MUTE_LINES[2].name}»`) && at.length > 15 && reds[3].took < MUTE_WAIT * 15, 'an agent that says nothing any more: the reading ends long before every line has waited its time, and the first red line is where it went mute', `${reds[3].took} ms · ${at.length} lines · ${(at[0] || 'nothing differed').slice(0, 200)}`);
 }
 report();
