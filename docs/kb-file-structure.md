@@ -13836,7 +13836,8 @@ GATE: test-usage-days (against the runtime's own calendar, instant by instant an
 ### src/server/list-told.js — THE LIST IS TOLD AGAIN AS SOON AS SOMEBODY HOLDS ANOTHER ONE (主开发 r20265)
 - **What was wrong.** The look compared its digest with the one before it. Any other reason tells the whole list too (a new chat learns its id, a name, a page that comes), and the turn goes with it: told in the middle of a turn that began and ended between two looks, the list said «it runs», both looks saw it at rest, and every page, team and other front end had it at work until something else moved, up to a minute. The first turn of every new chat was of that kind; an open window hears its own `turn-state` and was right.
 - **What holds.** The digest of what was TOLD is kept: `toOne()` where the list is made (server.js activeSessionsPayload, so a page that comes counts), `toAll()` where it went to everybody (broadcastActiveSessions). `look()`, each LOOK_MS (400), tells it where anybody holds another one, so an end is on every page within half a second, and a list that everybody has is not sent again. Whoever follows the turns themselves (`moved`: a team's tasks) hears of each that a look saw, told or not.
-- Gate: test-list-told (every order of six steps, and the clock).
+- **What it costs** (measured over a real hub, 2027-01-02): a look 0.04 / 0.05 / 0.14 ms with 100 / 300 / 1000 conversations; the whole list, made and sent to four pages, 16 / 37 / 152 ms. So where some turn moves with every look, the looks' own tellings rest nine times as long as the last one took (a tenth of the time), 800 ms at most: with very many conversations it is told every third look, no dearer than it was (one a second).
+- Gate: test-list-told (every order of six steps, the clock, and what it takes).
 
 ### task-groups.js
 
