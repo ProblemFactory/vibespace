@@ -62,7 +62,7 @@ export const DIMENSIONS = () => ([
   { key: 'billing', label: t('Billing type') },
   { key: 'project', label: t('Project') },
   { key: 'mode', label: t('Mode') },
-  { key: 'host', label: t('Host') },
+  { key: 'host', label: t('Machine') },
   { key: 'hour', label: t('Hour of day'), seq: true },
   { key: 'weekday', label: t('Weekday'), seq: true },
   { key: 'session', label: t('Session') },
