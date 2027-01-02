@@ -189,5 +189,5 @@ const roadsOver = (deliver) => ({
   wakes: (key, text) => deliver.deliverToConversation(cidIn(key), belted(text), { fromName: 'VibeSpace teams', kind: 'notification', spendReason: 'team-goes-on' }),
 });
 let installed = null;
-const install = (one) => { installed = one || null; return installed; }, current = () => installed;
+const install = (one) => { installed = one || null; require('./spend-guard.js').teamPayKept(installed); return installed; }, current = () => installed;
 module.exports = { create, roadsOver, install, current, SLOT };
