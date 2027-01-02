@@ -115,6 +115,15 @@ export const SAY = {
   "Ask the other VibeSpace to create one under Storage → “Share a local folder”.": [["“分享本机文件夹”", "“分享本地文件夹”"]],
   "a local address — never reached through it": [["本机地址", "本地地址"]],
   "ran without the machine lock": [["未持有本机锁", "未持有设备锁"]],
+  // the browser several agents use together, whose 共享的 a rule would put behind a second 的 (r20288)
+  "the machine’s shared browser": [["本机共享的浏览器", "Hub 上共享的浏览器"]],
+  // what an account may use starts over by a 重置, as everywhere else; 清零 is a counter's (r20288)
+  "usage resets {time}": [["清零", "重置"]],
+  "used · until it starts over": [["清零", "重置"]],
+  "Reset early, {n} left": [["清零", "重置"]],
+  // the heading named twice, once in each language (r20288)
+  "Artifacts it makes": [["产出 Artifacts", "产物"]],
+  "Artifacts · Feedback · Page publishing — always on": [["产出 Artifacts", "产物"]],
   // sentences of the code itself, which have no English beside them: the page a visitor meets before any VibeSpace is open says what «Hub» would be
   "proxy": [["本机自己的地址", "运行 VibeSpace 的设备自己的地址"], ["它自己的名字指向这台机器", "它自己的名字指向那台设备"], ["读不到这台电脑自己的标识", "读不到 Hub 所在设备自己的标识"], ["这台机器运行着自己的 Tailscale", "Hub 所在设备运行着自己的 Tailscale"]],
 };
