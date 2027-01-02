@@ -227,7 +227,7 @@ else await (async () => {
     const shown = await until(async () => { const f = await D.ev(face('harbor')); return f.face === 'terminal' && f.keys ? f : null; }, 5000) || await D.ev(face('harbor'));
     ok(shown.face === 'terminal' && !shown.covers && shown.keys && shown.kept, '…it shows the terminal, not its cards, the terminal has the keys, and the face that was chosen for it is kept', shown);
     ok((await openItems()).length === 1, '…and the item stands: it was opened, not answered');
-    for (const [lang, chip, text] of [['zh', '等你', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', 'あなた待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
+    for (const [lang, chip, text] of [['zh', '待处理', 'Harbor notes 在等你：终端里有一个权限要你决定'], ['ja', '対応待ち', 'Harbor notes があなたを待っています：ターミナルが許可を求めています']]) {
       const M = await newPage({ phone: true, lang }); if (!ok(await M.boot(), `a phone, 390 wide (${lang})`)) continue;
       const home = !!(await until(() => M.ev(`!!document.querySelector(${J(rowSel('#phone-home'))})`), 15000)) || (await M.ev(`(app.phoneHome.show(), !!document.querySelector(${J(rowSel('#phone-home'))}))`));
       const words = home ? await M.ev(`(() => { const e = document.querySelector(${J(rowSel('#phone-home'))}), r = e.getBoundingClientRect(); return { text: e.textContent.trim(), l: r.left, r: r.right }; })()`) : null;
