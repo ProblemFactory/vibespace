@@ -12,6 +12,7 @@
 // iconSrc loading as an image — with RED controls (their section below).
 // + (row B-0add) the list's place is written back late only where nobody moved the list since the render — its section below.
 // + (主开发 r19458) a status word of one of 190 conversations is written on its card: no card is replaced, and its place, its group's count and its open history follow — the section at the end.
+// + (task 29) a run of changes in the groups is drawn together, and not under a hand — in that section.
 // Run: node scripts/test-sidebar-scroll.mjs
 import { execSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -335,6 +336,10 @@ const WORDS = `(async () => {
   out.along = [await along('folders', null, 60, 1000), await along('tasks', 'groups', N, 2000)]; list = rows; for (const x of Object.keys(all)) delete all[x];
   // the board of the groups: the count at the group's head, and the card's place among the 190
   sb._sessionStatuses = {}; await go('tasks', 'groups'); await until(() => order().length >= N); { const head = () => sb.listEl.querySelector('.task-board-item .task-attn-badge')?.textContent || '', was = card(9), at = order(), h0 = head(), r = await watch(() => say({ [key(9)]: rec('blocked', 'the key is missing') }), () => ({ ...of(9), same: card(9) === was, head: [h0, head()] })); await watch(() => say({ [key(12)]: rec('blocked', 'this too') })); const is = order(); out.board = { ...r, two: head(), first: is.slice(0, 2), rest: is.slice(2).join() === at.filter((x) => x !== 'w-9' && x !== 'w-12').join(), n: is.length }; }
+  // a run of changes in the groups (task 29): ten in a second, as the hub's own frames in its order, and two more while a row is pressed
+  { const wait = (ms) => new Promise((r) => setTimeout(r, ms)), turn = (title) => { const m = sb._tasksMark; sb._onTasksDelta({ type: 'tasks-updated', epoch: m.epoch, base: m.seq, seq: m.seq + 1, changed: [{ id: 'T-words', updatedAt: Date.now(), contentUpdatedAt: 0, counts: {}, patch: { title } }] }); }, says = (w) => sb.listEl.querySelector('.task-board-item')?.textContent.includes(w), d = draws;
+    await wait(1100); turn('Named 0'); const once = draws - d === 1 && says('Named 0'); for (let i = 1; i < 10; i++) { await wait(100); turn('Named ' + i); } const last = await until(() => says('Named 9')), n = draws - d; await wait(1100); const rests = draws - d === n;
+    const c = card(9), e = draws; c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); turn('Held 1'); turn('Held 2'); await wait(1300); const kept = card(9) === c && draws === e; c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); const then = await until(() => says('Held 2')); out.run = { once, last, n, rests, kept, then, more: draws - e }; }
   // the flat list under a filter: one that comes in draws it, a word that leaves everybody where they are does not
   for (const k of Object.keys(all)) delete all[k]; sb._sessionStatuses = {}; await go('tasks', 'tasks');
   // …chosen in the menu itself: a box for each state that there is, by the word of the cards (src/lib/state-filter.js), and it is kept
@@ -356,6 +361,7 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   clear: W.open.gone && W.open.drew >= 1 && /what is left/.test(W.open.left) && !/first word|second word/.test(W.open.left),
   along: W.along.every((a) => quiet(a) && a.came === 0 && J(a.pills) === J(['3/5', '4/5']) && a.turned && a.as),
   board: W.board.n === 190 && quiet(W.board) && W.board.same && J(W.board.head) === J(['', '1 stuck']) && W.board.two === '2 stuck' && J([...W.board.first].sort()) === J(['w-12', 'w-9']) && W.board.rest,
+  run: W.run.once && W.run.last && W.run.n >= 2 && W.run.n <= 3 && W.run.rests && W.run.kept && W.run.then && W.run.more === 1,
   filter: W.filter.none && W.filter.came && J(W.filter.n) === J([0, 1, 2]) && W.filter.draws[0] >= 1 && W.filter.draws[1] >= 1 && W.filter.draws[2] === 0 && W.filter.cards === 0 && /and why/.test(W.filter.tip),
   boxes: J(W.boxes.all) === J(['busy:Working', 'you:Waits for you', 'rests:At rest', 'stopped:Stopped', 'said:stuck:It says it is stuck']) && W.boxes.fits && W.boxes.kept === '["said:stuck"]',
   blinks: quiet(W.blinks) && W.blinks.same && W.blinks.does === W.blinks.rested && W.blinks.over === W.blinks.rested && W.blinks.rested !== '',
@@ -371,12 +377,14 @@ const quiet = (r) => r.cards === 0 && r.draws === 0 && r.made < 50, wordLegs = (
   check('r19525: what was cleared from a history is off the page in the same act, and the history is read again', L.clear, J(W.open));
   check(`r19525: the steps, the account and the time of a record that came since are on the cards behind the next word of anybody, and the list is what a whole draw makes of it, ${W.along.map((a) => a.made).join(' and ')} elements new`, L.along, J(W.along));
   check('r19458: in a group the card goes to the place its word gives it, alone, and the count at the group\'s head follows', L.board, J(W.board));
+  check(`task 29: ten changes of a group in a second are ${W.run.n} draws of the list, the first at once and the last one surely; a row that is pressed stays where it is until it is let go`, L.run, J(W.run));
   check('B-5418: the filter of the flat list names the states that there are, by the cards\' words, whole on the screen; the choice is kept', L.boxes, J(W.boxes));
   check('r19458: under a state filter one that comes in draws the list, also the first one of all; any other word does not', L.filter, J(W.filter));
   check('r19458: a window that blinks draws no list, and its chat\'s card goes on saying what the chat does (who waits for the person is read from the conversation)', L.blinks, J(W.blinks));
   const WORD = 'src/lib/sidebar-status.js', LINE = 'if (owed && !this._patchStatuses(owed)) this._render();', src = fs.readFileSync(path.join(wt, WORD), 'utf8'); if (src.split(LINE).length !== 2) check('RED COPY (r19458): its line stands once', false);
-  fs.writeFileSync(path.join(wt, WORD), src.replace(LINE, 'if (owed) this._render();')); buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
+  fs.writeFileSync(path.join(wt, WORD), src.replace(LINE, 'if (owed) this._render();')); const RUN = 'metaChanged(msg)) this._drawRun();'; if (NOW[TASKS].split(RUN).length !== 2) check('RED COPY (task 29): its line stands once', false); fs.writeFileSync(path.join(wt, TASKS), NOW[TASKS].replace(RUN, 'metaChanged(msg)) this._render();')); buildClientBundle({ repo, root: wt, outFile: 'public/bundle.js' });
   const R = await wordsOf(), RL = wordLegs(R); check(`RED COPY (r19458: the whole list for every word, as it was): ${R.folder.cards} cards thrown away for one word`, !RL.folder && !RL.board && !RL.three && R.folder.cards > 60 && R.folder.draws >= 1, J([R.folder, R.board]));
+  check(`RED COPY (task 29: the whole list for every change, as it was): ${R.run.n} draws for ten changes, and the row goes from under the hand`, !RL.run && R.run.n === 10 && !R.run.kept, J(R.run));
 }
 
 ws.close();
