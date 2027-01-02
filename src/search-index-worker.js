@@ -569,8 +569,7 @@ function mergeWords() {
 /** THE BACKFILL STEP: one conversation through its harness's own reader. */
 async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {
   const harnesses = require('./harnesses');
-  const h = harnesses.get(backend);
-  const store = h && h.store;
+  const store = harnesses.has(backend) ? harnesses.get(backend).store : null;   // (one that a plugin brought is not registered in this thread: what VibeSpace keeps of it is handed over by the hub, `indexKept`)
   if (!store || typeof store.locate !== 'function' || typeof store.createReader !== 'function') return { skipped: 'no-reader' };
   let file = null;
   if (present && typeof store.noteFetched === 'function') store.noteFetched(sid, present);   // B-437e unit 1 B2: the hub's list saw a later file of this conversation; this thread walked before and would not look again
@@ -614,6 +613,20 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
   const part = back.missed === 'node' || (reader.refusedParts || []).some((p) => p.readerCause === 'cannot-unpack'), read = whole && back.missed !== 'passes';
   const rows = tx(() => { if (reread && whole) dropRowsOf(sid, host); else if (spans.length) dropTakenBack(sid, host, msgs, keepTyped, spans); const named = read && from !== null && !keepTyped ? new Set() : null, n = insertMessages(sid, host, backend, msgs, named); if (named) gone = dropGone(sid, host, ids.names, msgs, named, { file, from, was: cur, mtime, held: () => keysOf(records), everyLine: () => keysOf(ids.everyLine(file, from)) }); healed = healTyped(sid, host, keepTyped).healed; S.putCursor.run(file, sid, host, read ? st.size : -1, mtime, msgs.length, read ? (part ? 'part' : 'done') : reread ? 'migrated' : 'not-read'); return n; });   // B-8685: the record rows written, the hash rows they double go (at this read)
   return { rows, parsed: true, cards: msgs.length, file, bytes: st.size, ...(read ? (part ? { part } : {}) : { notRead: reader.notLoadedWhy || reader.notLoaded || 'the times of the taken-back turns' }), ...(healed ? { healed } : {}), ...gone };
+}
+
+// ── A CONVERSATION THAT ITS PROGRAM GIVES NO FILE OF (row B-333c): its messages are handed over by the hub, out of the record that VibeSpace keeps (src/server/search-kept.js), a portion at a time and in their order.
+// Its cursor is of that record and not of a file (`kept:…`): `mtime` = how the record stood (its mark, never a number), `lines` = the place behind the last portion, 'reading' till the last one is in. Each portion is one transaction with
+// its place, so a hub that ends in between goes on there, and no message has a second row.
+const keptAs = (backend, sid) => `kept:${backend || ''}:${sid}`;
+/** how far it was read → { mark, from, done } */
+function keptState({ sid, host = '', backend = null } = {}) { const c = S.cursor.get(keptAs(backend, sid)); void host; return c && typeof c.mtime === 'string' ? { mark: c.mtime.slice(1), from: Number(c.lines) || 0, done: c.state === 'done' } : { mark: '', from: 0, done: false }; }
+/** one portion: what a message says now is its row, though another release had it otherwise (a secret taken out of a run that ended). `next`: the place behind it, null: that was the last one */
+function indexKept({ sid, host = '', backend = null, mark = '', next = null, msgs = [] } = {}) {
+  return tx(() => {
+    for (const m of msgs) { const mid = coreMid(m.mid), was = M.bareMid(mid) ? null : S.oneMsg.get(String(sid), host || '', mid); if (was && was.body !== judgeRow(mid, M.textOf(m), groupOfCard(m))) dropRow(was.id); }
+    const rows = insertMessages(String(sid), host, backend, msgs); S.putCursor.run(keptAs(backend, sid), String(sid), host || '', 0, `m${mark}`, Number(next) || 0, next === null ? 'done' : 'reading'); return { rows };
+  });
 }
 
 function removeArtifactRow(host, p) {
@@ -732,7 +745,7 @@ if (!disabled) {
   try { const { rebuilt, migrated } = open(); state('ready', { rebuilt, migrated, ...status() }); } catch (e) { failed(e); }
 }
 
-const OPS = { appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, forgetConversations, mergeState: () => ({ merging: !!merging, overwrites: !!db && Number(db.prepare('PRAGMA secure_delete').get().secure_delete) === 1 }), indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
+const OPS = { keptState, indexKept, appendMessages, missingOf, rekeyMessages, dropMessages, healTypedRows, healTypedAll, clearConversation, forgetConversations, mergeState: () => ({ merging: !!merging, overwrites: !!db && Number(db.prepare('PRAGMA secure_delete').get().secure_delete) === 1 }), indexConversation, indexArtifact, removeArtifact, sweepArtifacts, search, status, drop, setCleared, addCleared,
   noteBuild: ({ at } = {}) => { S.putMeta.run('lastBuild', String(Number(at) || Date.now())); return { ok: true }; } };
 
 // ONE FIFO: an async op (a parse) holds the queue until it is done.

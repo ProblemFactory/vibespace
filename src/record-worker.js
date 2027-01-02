@@ -66,7 +66,7 @@ function reading(file) {
 const letGo = (file) => { const db = OPEN.get(file); if (db) { OPEN.delete(file); db.close(); } return {}; };
 /** one answer is of one moment: the maker may lay the next turn meanwhile. (A reading that met a broken page and says what stands in front of it cannot be ended as others are: that file is let go) */
 const answers = (fn) => ({ file, ...q }) => { const db = reading(file); try { db.exec('BEGIN'); const r = fn(db, q); try { db.exec('COMMIT'); } catch { letGo(file); } return r; } catch (e) { letGo(file); throw e; } };
-const R = require('./record-reader.js'), ANSWERER = { ...Object.fromEntries(['newest', 'page', 'turns', 'search', 'places', 'tail'].map((k) => [k, answers(R[k])])), lines: answers(require('./record-copy.js').linesOf), 'let-go': ({ file }) => letGo(file) };
+const R = require('./record-reader.js'), ANSWERER = { ...Object.fromEntries(['newest', 'page', 'turns', 'search', 'places', 'tail', 'said'].map((k) => [k, answers(R[k])])), lines: answers(require('./record-copy.js').linesOf), 'let-go': ({ file }) => letGo(file) };
 const OPS = workerData && workerData.role === 'answer' ? ANSWERER : MAKER;
 let line = Promise.resolve();
 parentPort.on('message', (msg) => {

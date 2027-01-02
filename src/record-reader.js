@@ -7,6 +7,7 @@
  *     counts them: it is a row's `ord` less one, and as many more as stand above it. Who asks hands the same ones for as long as its window has the list (src/server/record-view.js).
  * It opens nothing: the database is handed to it (src/record-worker.js), and it writes nothing.
  */
+const crypto = require('crypto');
 const FORM = require('./record-form.js');
 const { MessageWindow } = require('./message-window.js');
 const { sliceTextWindow, TEXT_WINDOW } = require('./text-window.js');
@@ -62,4 +63,15 @@ function wantsOf(db, messages, sessionId) {
 const withWants = (db, a, { whole, sessionId }) => (whole ? { ...a, whole: wantsOf(db, a.messages, sessionId) } : a);
 /** the newest rows as the standing check lays them beside the hub's list (src/record-check.js; `cut`: a program with a file of its own, true or how it is told) → { rows: [{ kind, turn, parts }] } */
 function tail(db, { n = 100, cut = false }) { const rows = db.prepare('SELECT turn, body FROM card ORDER BY ord DESC LIMIT ?').all(Math.min(PAGE_MOST, n)).reverse().map((r) => ({ turn: Number(r.turn), body: JSON.parse(r.body) })); return { rows: require('./record-check.js').rowsOf(rows, cut) }; }
-module.exports = { places, newest, page, turns, search, tail };
+/** WHAT WAS SAID, FOR THE FULL SEARCH (src/server/search-kept.js): the person's messages and the agent's, in their order behind the place `from`, each card with its words alone; SAID.rows of them, or SAID.chars characters, whichever comes first
+ *  → { cards, next: the place behind the last one (null: that was all), mark: how this record stands: another one is another record by now, or has more } */
+const SAID = Object.freeze({ rows: 500, chars: 512 * 1024 });
+function said(db, { from = 0, sessionId = 'r' }) {
+  const out = []; let at = Number(from) || 0, chars = 0, more = false;
+  for (const r of db.prepare("SELECT * FROM card WHERE ord > ? AND role IN ('user', 'assistant') ORDER BY ord").iterate(at)) {
+    if (out.length >= SAID.rows || chars >= SAID.chars) { more = true; break; } at = Number(r.ord); const c = FORM.cardOf(r, { sessionId }), words = (Array.isArray(c.content) ? c.content : []).filter((b) => b && b.type === 'text' && b.text);
+    if (words.length) { out.push({ ...c, content: words }); chars += words.reduce((n, b) => n + b.text.length, 0); }
+  }
+  return { cards: out, next: more ? at : null, mark: crypto.createHash('sha256').update(JSON.stringify(db.prepare('SELECT k, v FROM meta ORDER BY k').all())).digest('hex').slice(0, 16) };
+}
+module.exports = { places, newest, page, turns, search, tail, said, SAID };

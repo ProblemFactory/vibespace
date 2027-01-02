@@ -62,7 +62,7 @@ function localDiskVerdict(dir, dataReal, { statfs = fs.statfsSync } = {}) {
 }
 
 function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirname, '..', 'search-index-worker.js'), buffersDir = null,
-  listConversations = async () => [], activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
+  listConversations = async () => [], keptOf = (c, why) => require('./search-kept.js').keptOf(c, why), activeSessions = () => new Map(), log = console, heapMb = 1536, idleExitMs = 10 * 60 * 1000,
   bootDelayMs = 60 * 1000, backfillEveryMs = 30 * 60 * 1000, clearedRetryMs = 60 * 1000, liveDebounceMs = 1500, livePortion = PORTION, turnClock = () => performance.now(), closeBoundMs = 2000, searchWaitMs = 15000, exitHook = true, statfs, now = () => Date.now(),
   clearedCopies = (gid, o) => (clearedSource ? clearedSource(gid, o) : {}), clearedCopiesAll = () => (clearedSourceAll ? clearedSourceAll() : null),
   retryTimer = (fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; } } = {}) {
@@ -576,6 +576,20 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const sleep = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); });
   // r11257 V2: the live conversations as they stand NOW («host|sid»), read by each step of the one-time pass
   const liveKeys = () => { const out = []; try { for (const s of activeSessions().values()) { const sid = sidOf(s); if (sid) out.push((s.host || '') + '|' + sid); } } catch { } return out; };
+  /** ONE WHOSE WORDS ITS PROGRAM GIVES TO NOBODY HERE (`why`: what the worker said of it): read from what VibeSpace keeps of it, from where the last reading of that very record ended; a record that stands as it did costs its making and one look. `over()`: this walk is none any more, or a window runs it: its own
+   *  list goes to the index, and what was laid meanwhile stands → { read: all of it is in the index } | { no: why not now } | null: nobody has anything of it */
+  const KEPT_FOR = new Set(['no-reader', 'no-transcript', 'serve-backed', 'failed-before', 'cannot-unpack']);
+  async function walkKept(c, why, over) {
+    const k = await keptOf(c, why); if (!k || k.no) return k; const of = { sid: c.sid, host: '', backend: c.backend }, was = await call('keptState', of);
+    let p = await k.page(was.done ? 0 : was.from); if (!p) return { no: 'moved' }; if (p.mark === was.mark && was.done) return { read: true }; if (p.mark !== was.mark && was.from && !was.done) p = await k.page(0);
+    for (const { mark } = p || {}; p; ) {
+      if (over()) return { no: 'over' }; if (p.mark !== mark) return { no: 'moved' };   // (it went on, or was made anew, while it was read: the next walk reads what it is then)
+      const msgs = []; for (const m of p.cards) { const body = M.textOf(m); if (body) msgs.push(rowOf(m, body)); }
+      const r = await call('indexKept', { ...of, mark, next: p.next, msgs }); progress.rows += (r && r.rows) || 0; counts.keptRows = (counts.keptRows || 0) + ((r && r.rows) || 0);
+      if (p.next === null) { counts.kept = (counts.kept || 0) + 1; return { read: true }; } await sleep(0); p = await k.page(p.next);
+    }
+    return { no: 'moved' };
+  }
   async function backfill({ reason: why = 'tick' } = {}) {
     if (walking) return walking;
     walking = (async () => {
@@ -607,6 +621,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
             else if (!ls && !lsNow) owedBackfill.delete(key);
           }
           if (r && r.parsed) { counts.walked++; progress.rows += r.rows || 0; progress.bytes += r.bytes || 0; }
+          else if (r && KEPT_FOR.has(r.skipped) && !ls) { const k = await walkKept(c, r.skipped, () => st === 'closed' || st === 'disabled' || gen !== buildGen || !!liveNow(key)); if (k && k.read) owedBackfill.delete(key); }
         } catch (e) { counts.failed++; if (e.reason === REASON.EXITED) { await sleep(1000); } }
         progress.done++;
         // idle pacing: yield every conversation, back off while the loop lags
