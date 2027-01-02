@@ -131,7 +131,7 @@ export function installSidebarTasks(SidebarClass) {
    *  drawn holds the group as it was, the cleared words in it, and since 主开发 r19458 no word of an agent draws it again; the windows reading the mirror heard the frame itself — a FETCHED list is announced to them
    *  as a local `tasks-updated` ({local, refetch}: every window re-reads) */
   proto._afterTasksChange = function(msg) {
-    if (clears(msg) || (this._activeTab === 'tasks' && metaChanged(msg))) this._render();
+    if (clears(msg)) this._render(); else if (this._activeTab === 'tasks' && metaChanged(msg)) this._drawRun();   // (a run of changes is drawn together: sidebar-status.js)
     this._lastAttnSig = null; // declared attention may have changed
     this.refreshTaskAttention();
     this.app.onTasksUpdated?.(this._tasks);
@@ -785,7 +785,7 @@ export function installSidebarTasks(SidebarClass) {
     this._lastAttnSig = sig; this._attnTab?.();
     // …and the board, where it was drawn from something else than this (`_attnDrawn`: what the last whole draw stood on, its states brought along by each word written on a card;
     // words that wait for the next picture of the screen are written there: sidebar-status.js)
-    const was = this._attnDrawn; if (this._activeTab === 'tasks' && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))) this._render();
+    const was = this._attnDrawn; if (this._activeTab === 'tasks' && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))) { if (!this._runTimer) this._render(); }   // (a draw that is owed has it along)
     // …on any other list the card of a window that began or ceased to blink is written in place, as a status word is (it waited for the next whole draw there)
     else if (was && this._activeTab !== 'tasks') { const had = new Set(was.waits), has = new Set(on.waits), moved = [...on.waits.filter((k) => !had.has(k)), ...was.waits.filter((k) => !has.has(k))]; was.waits = on.waits; if (moved.length) this._statusWords(moved); }
   };

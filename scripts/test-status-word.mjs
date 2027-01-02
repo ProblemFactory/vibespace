@@ -10,6 +10,8 @@
 //   ⑦ whoever puts a list in the order that goes by status says so (`_ordered`), or is in the table with its reason
 //   ⑧ each fact of its row that a card reads asks for a draw by itself, is written in place, or has the list drawn whole at the next word
 //   ⑨ what was CLEARED is no word: the list is drawn whole and at once, on whatever tab. RED: as it was at first
+//   ⑩ A RUN OF CHANGES IN THE GROUPS (task 29): ten in ten seconds, the first drawn at once, no two draws within a second, the last one drawn. RED: as it was, ten draws. A whole draw between has what was owed. Not while a row is pressed or held, or a
+//     field is written in (RED: the row goes from under the hand); a hand whose end was lost keeps nothing back for good
 // The page itself, 190 rows: test-sidebar-scroll. Run: node scripts/test-status-word.mjs
 import { anchored } from './scratch.mjs';   // FIRST of the lib imports (B-ba47)
 import { checker } from './lib/check.mjs';
@@ -128,13 +130,15 @@ console.log('⑥ THE ⚠ OF THE GROUPS');
     step(() => { waits = ['claude:a']; });                                                                           // a window waits for the person
     step(() => { s._sessionDigest = 'two'; s._render(); });                                                          // the list was drawn anew a moment ago
     step(() => { waits = ['claude:b']; });                                                                           // another one waits in its place
+    step(() => { s._runTimer = 1; waits = ['claude:c']; });                                                          // …and a draw is owed already (⑩)
     return tab === 'tasks' ? got.join() : said.join();
   };
   const now = on(parts), red = on(anchored(parts, " && !(was && was.rest === on.rest && (was.states === on.states || this._statusOwed))", '', 'always'));
-  ok(now === '0,0,1,1,1,1', 'a word that is written on the board, or waits for the next picture, draws it no second time; one that nobody wrote, a window that waits and a new list do', now);
-  ok(red === '1,1,1,1,2,1', 'RED (as it was): each draws the board, and a new list twice', red);
+  const twice = on(anchored(parts, 'if (!this._runTimer) this._render();', 'this._render();', 'beside-what-is-owed'));
+  ok(now === '0,0,1,1,1,1,0' && twice === '0,0,1,1,1,1,1', 'a word that is written on the board, or waits for the next picture, draws it no second time; one that nobody wrote, a window that waits and a new list do; where a draw is owed it has them along. RED: one more beside it', { now, twice });
+  ok(red === '1,1,1,1,2,1,0', 'RED (as it was): each draws the board, and a new list twice', red);
   const chips = on(parts, 'folders'), none = on(anchored(parts, 'if (moved.length) this._statusWords(moved);', '', 'waits-for-a-draw'), 'folders');
-  ok(chips === 'claude:a,claude:b+claude:a' && none === '', 'on the list of folders the cards of those whose window began or ceased to blink are written in place. RED: nobody writes them until the list is drawn', { chips, none });
+  ok(chips === 'claude:a,claude:b+claude:a,claude:c+claude:b' && none === '', 'on the list of folders the cards of those whose window began or ceased to blink are written in place. RED: nobody writes them until the list is drawn', { chips, none });
 }
 
 console.log('⑦ WHOEVER GOES BY STATUS SAYS SO');
@@ -162,12 +166,38 @@ console.log('⑧ WHAT A CARD READS OF ITS ROW');
 console.log('⑨ WHAT WAS CLEARED');
 {
   const D = createRequire(import.meta.url)(path.join(REPO, 'src/task-delta.js')), T = text(TASKS), cut = (from) => { const i = T.indexOf(from); if (i < 0) throw new Error('no ' + from); return T.slice(i, T.indexOf('\n  };\n', i) + 6); };
-  const on = (code, act) => { const proto = {}, said = []; new Function('proto', 'clears', 'metaChanged', code)(proto, D.clears, D.metaChanged); act(Object.assign(Object.create(proto), { app: {}, _sessionStatuses: { a: { state: 'working' } }, _render() { said.push('drawn'); }, refreshTaskAttention() { said.push('asked'); }, _statusWords(k) { said.push('word ' + k.join('+')); } })); return said.join(); };
+  const on = (code, act) => { const proto = {}, said = []; new Function('proto', 'clears', 'metaChanged', code)(proto, D.clears, D.metaChanged); act(Object.assign(Object.create(proto), { app: {}, _sessionStatuses: { a: { state: 'working' } }, _render() { said.push('drawn'); }, refreshTaskAttention() { said.push('asked'); }, _statusWords(k) { said.push('word ' + k.join('+')); }, _drawRun() { this._render(); } })); return said.join(); };
   const st = (s) => { s._takeStatuses({ a: { state: 'working' } }, { cleared: [{ key: 'a', ats: [1] }] }, { statuses: {} }); s._takeStatuses({ a: { state: 'done' } }, {}, { statuses: { a: { state: 'done' } } }); s._takeStatuses({ a: { state: 'done' } }, {}, { statuses: { a: { state: 'done' } } }); };
   const TAKE = cut('  proto._takeStatuses = function(next, msg, delta) {'), now = on(TAKE, st), red = on(anchored(TAKE, 'if (cleared.length) { this._render(); this.refreshTaskAttention(); }\n    else if', 'if', 'no-word-no-draw'), st);
   ok(now === 'drawn,asked,word a' && red === 'word a', 'an entry of a status\'s history: the list is drawn at once; a word that moved is written, and the same once more is nothing. RED: the words stay on the open card', { now, red });
   const log = (tab) => (s) => { s._activeTab = tab; const go = (patch) => s._afterTasksChange({ changed: [{ id: 'T', patch }] }); go({ progress: [{ id: 'p' }] }); go({ progressSet: [{ id: 'p', clearedAt: 1 }] }); go({ title: 'another' }); };
-  const AFTER = cut('  proto._afterTasksChange = function(msg) {'), folders = on(AFTER, log('folders')), board = on(AFTER, log('tasks')), was = on(anchored(AFTER, 'clears(msg) || ', '', 'the-board-for-what-it-draws'), log('folders'));
+  const AFTER = cut('  proto._afterTasksChange = function(msg) {'), folders = on(AFTER, log('folders')), board = on(AFTER, log('tasks')), was = on(anchored(AFTER, 'if (clears(msg)) this._render(); else if', 'if', 'the-board-for-what-it-draws'), log('folders'));
   ok(folders === 'asked,drawn,asked,asked' && board === 'asked,drawn,asked,drawn,asked' && was === 'asked,asked,asked', 'an Activity line: a new one draws nothing, a cleared one draws the list on every tab. RED: what stands drawn keeps the group with the words in it', { folders, board, was });
+}
+
+console.log('⑩ A RUN OF CHANGES IN THE GROUPS');
+{
+  const AS_IT_WAS = { from: '    if (this._runTimer) return; const at', to: '    this._render(); return; const at', name: 'each-at-once' }, UNDER_THE_HAND = { from: ' && !this._handOn(at)', to: '', name: 'under-the-hand' };
+  const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, performance: Object.getOwnPropertyDescriptor(globalThis, 'performance'), document: globalThis.document };
+  /** the list with a clock of its own: `acts` [[at, what]], what: 'change', 'whole' (a whole draw for another reason), or an event [where, its name] → when it was drawn, and with how many of the changes */
+  const play = (M, acts, until = 30000) => {
+    let T = 0, n = 0, id = 0, due = []; const drawn = [], list = Object.assign(new EventTarget(), { contains: () => true, matches: () => true }), page = Object.assign(new EventTarget(), {});
+    globalThis.setTimeout = (f, ms) => { due.push({ f, at: T + ms, id: ++id }); return id; }; globalThis.clearTimeout = (x) => { due = due.filter((d) => d.id !== x); }; Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => T } }); globalThis.document = page;
+    try {
+      class Side { } M.installSidebarStatus(Side); const s = Object.assign(new Side(), { listEl: list, _render() { this._runDrawn(); drawn.push(`${T}:${n}`); } }); s._handHeard();
+      const all = acts.map(([at, what]) => ({ at, f: () => { if (what === 'change') { n++; s._drawRun(); } else if (what === 'whole') s._render(); else (what[0] === 'list' ? list : page).dispatchEvent(new Event(what[1])); } }));
+      for (;;) { const next = [...all, ...due].filter((d) => d.at <= until).sort((a, b) => a.at - b.at || (a.id || 0) - (b.id || 0))[0]; if (!next) break; T = next.at; const i = all.indexOf(next); if (i >= 0) all.splice(i, 1); else due = due.filter((d) => d !== next); next.f(); }
+    } finally { globalThis.setTimeout = real.setTimeout; globalThis.clearTimeout = real.clearTimeout; Object.defineProperty(globalThis, 'performance', real.performance); globalThis.document = real.document; }
+    return drawn.join(' ');
+  };
+  const bad = async ({ from, to, name }) => without(from, to, name), was = await bad(AS_IT_WAS), hands = await bad(UNDER_THE_HAND);
+  const ten = [0, 200, 400, 600, 1500, 1600, 4000, 4100, 9000, 9050].map((t) => [t, 'change']), now = play(NOW, ten), red = play(was, ten);
+  ok(now === '0:1 1000:4 2000:6 4000:7 5000:8 9000:9 10000:10' && red.split(' ').length === 10, 'ten changes in ten seconds: the first is drawn at once, no two draws within a second, and the last one is drawn. RED (as it was): ten draws', { now, red });
+  const between = play(NOW, [[0, 'change'], [200, 'change'], [500, 'whole'], [700, 'change']]); ok(between === '0:1 500:2 1500:3', 'a whole draw for another reason has along what was owed, and the next one keeps its distance from it', between);
+  const held = (M, from, to) => play(M, [[0, 'change'], [100, from], [200, 'change'], [2600, to]]), kinds = [[['list', 'pointerdown'], ['page', 'pointerup']], [['list', 'dragstart'], ['page', 'dragend']], [['list', 'input'], ['list', 'focusout']]];
+  const kept = kinds.map(([a, b]) => held(NOW, a, b)), gone = kinds.map(([a, b]) => held(hands, a, b));
+  ok(kept.every((x) => x === '0:1 2600:2' || x === '0:1 2700:2') && gone.every((x) => x === '0:1 1000:2'), 'a row that is pressed, one that is dragged, a field that is written in: the list is drawn as that ends. RED: it goes from under the hand', { kept, gone });
+  const lost = play(NOW, [[0, 'change'], [100, ['list', 'dragstart']], [200, 'change']]), over = play(NOW, [[0, 'change'], [100, ['list', 'dragstart']], [200, 'change'], ...Array.from({ length: 30 }, (_, i) => [600 + i * 500, ['page', 'dragover']]), [15600, ['page', 'drop']]]);
+  ok(lost === '0:1 10100:2' && /^0:1 15[67]00:2$/.test(over), 'a hand whose end nobody told keeps nothing back for good, and one that holds something for longer is still a hand', { lost, over });
 }
 report();
