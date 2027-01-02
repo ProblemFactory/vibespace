@@ -21,6 +21,8 @@ const H = 3600e3, D = 24 * H, NOW = Date.now(), OPUS = 'claude-opus-4-8', key = 
 
 let made = 0;
 /** ONE TEAM over a ledger and a log. A turn: [conversation, its id, days ago, who began it, dollars, { of, w, h, task, end, joined, model, acct }] */
+/** the walk is out, however long a busy machine takes to begin it; and then a moment more, in which another one would begin */
+const seen = async (is) => { for (const end = Date.now() + 8000; !is() && Date.now() < end;) await new Promise((r) => setTimeout(r, 2)); await new Promise((r) => setTimeout(r, 20)); };
 async function world({ turns, S = SPENT, slow = null, TGM = TaskGroupManager } = {}) {
   const dir = scratchDir(`tspent-${++made}`), data = path.join(dir, 'data'), rec = { main: { id: 'main', name: 'Main', type: 'subscription' }, other: { id: 'other', name: 'someone@example.org', type: 'subscription' } }; fs.mkdirSync(path.join(data, 'usage-history'), { recursive: true });
   const ledger = new UsageHistory({ dataDir: data, homeDir: process.env.HOME, resolveAccount: (id) => rec[id] || null }), usd = (model) => ledger._cost({ model, o: 1e6, i: 0, cr: 0, cw5: 0, cw1: 0, ts: NOW, acct: null }) || 25, files = new Map(), put = (f, l) => files.set(f, [...(files.get(f) || []), J(l)]), month = (t) => L.monthOf(t); let n = 0;
@@ -143,9 +145,9 @@ say('⑤ what cannot be counted is said');
 
 say('⑥ the question itself');
 {
-  let open; const gate = new Promise((r) => { open = r; }), x = await world({ turns: TURNS, slow: () => gate }), a = x.ask({ since: '3d' }), b = x.ask({ since: '3d' }), c = x.ask({ since: '2d' }); await new Promise((r) => setTimeout(r, 20)); const during = x.walks.n; open(); const [ra, rb, rc] = await Promise.all([a, b, c]);
+  let open; const gate = new Promise((r) => { open = r; }), x = await world({ turns: TURNS, slow: () => gate }), a = x.ask({ since: '3d' }), b = x.ask({ since: '3d' }), c = x.ask({ since: '2d' }); await seen(() => x.walks.n > 0); const during = x.walks.n; open(); const [ra, rb, rc] = await Promise.all([a, b, c]);
   ok(during === 1 && same(ra.total, rb.total) && rc.total.usd < ra.total.usd, 'the same question while it is out is one walk of the ledger; another one waits for it', { during, total: [ra.total.usd, rc.total.usd] });
-  let go; const g2 = new Promise((r) => { go = r; }), y = await world({ turns: TURNS, slow: () => g2 }), q = y.ask(), p = y.ask({}, ONE); await new Promise((r) => setTimeout(r, 20)); y.tg.unbind(y.G, TWO); go(); const [lost, own] = await Promise.all([q, p]); ok(lost.code === 'team_changed' && own.code === 'team_changed', 'one that leaves while it is counted: nothing is told, ask again', [lost.code, own.code]);
+  let go; const g2 = new Promise((r) => { go = r; }), y = await world({ turns: TURNS, slow: () => g2 }), q = y.ask(), p = y.ask({}, ONE); await seen(() => y.walks.n > 0); y.tg.unbind(y.G, TWO); go(); const [lost, own] = await Promise.all([q, p]); ok(lost.code === 'team_changed' && own.code === 'team_changed', 'one that leaves while it is counted: nothing is told, ask again', [lost.code, own.code]);
   const bad = { cut: await w.ask({ by: 'colour' }), limit: await w.ask({ member: 'Prices', turns: true, limit: '0' }), 'a limit alone': await w.ask({ limit: '5' }), since: await w.ask({ since: 'yesterday' }), odd: await w.ask({ colour: 'red' }) }; ok(same(Object.values(bad).map((r) => `${r.http} ${r.code}`), ['400 bad_args', '400 bad_args', '400 bad_args', '400 bad_since', '400 bad_args']) && /task/.test(bad.cut.error), 'each word that it does not know is refused by its name', Object.values(bad).map((r) => r.error));
   const cli = [await w.words(['--by', 'task', '--since', '2d']), await w.words(['--by']), await w.words(['Web page', 'Prices'])]; ok(/^by task:$/m.test(cli[0]) && /rc 2$/.test(cli[1]) && /one word too many/.test(cli[2]) && /spent \[<member>\]/.test(CLI.USAGE), 'the command says what it takes, and sends nothing it cannot read', cli.map((t) => t.slice(0, 120)));
 }
