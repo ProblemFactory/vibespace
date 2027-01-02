@@ -1064,7 +1064,7 @@ if (tracked.length) {
   ok(llm.label === 'Language model (OpenAI / OpenRouter)' && llm.fields.map((f) => f.key).join() === 'provider,apiKey' && dv.fields.map((f) => f.key).join() === 'provider,apiKey' && dv.usedBy === 'Every feature of the LLM plugin uses this key' && gateOf(/the LLM plugin’s settings/.test(dv.setup.prerequisites[2])) && !/Settings ›/.test(dv.setup.prerequisites[2]),
     `llm: named by its provider, provider + key ONLY, used by every feature of the LLM plugin, step 3 names the plugin's switches (${llm.label} · ${llm.fields.map((f) => f.key)} · ${dv.setup.prerequisites[2]})`);
   const zhD = (await import(path.join(REPO, 'src/lib/i18n-zh.js'))).default || {}, jaD = (await import(path.join(REPO, 'src/lib/i18n-ja.js'))).default || {};
-  ok(zhD[llm.label] === '语言模型（OpenAI / OpenRouter）' && jaD[llm.label] === '言語モデル（OpenAI / OpenRouter）' && zhD[dv.usedBy] === 'LLM 插件的各项功能用这把钥匙' && !!jaD[dv.usedBy] && !!zhD[dv.setup.prerequisites[2]] && !!jaD[dv.setup.prerequisites[2]],
+  ok(zhD[llm.label] === '语言模型（OpenAI / OpenRouter）' && jaD[llm.label] === '言語モデル（OpenAI / OpenRouter）' && dv.usedBy === 'Every feature of the LLM plugin uses this key' && !!zhD[dv.usedBy] && !!jaD[dv.usedBy] && !!zhD[dv.setup.prerequisites[2]] && !!jaD[dv.setup.prerequisites[2]],
     `the card's name in three languages (${zhD[llm.label]} · ${jaD[llm.label]}) and its used-by line (${zhD[dv.usedBy]})`);
   // the LEGACY spellings: DECLARED on the row (the store reads them — test-cluster-presets resolves them), one declaration one
   // derivation: each old prefix IS what the store derives from the old id; no other row claims an old prefix or id

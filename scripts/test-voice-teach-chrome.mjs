@@ -46,7 +46,7 @@ import { freePort, scratchDir, ONBOARDED_SOURCE, CHROME_STORE, CHROME_QUIET, chr
 import { armWatchdog } from './suite-watchdog.mjs';
 import { verdictOf, gateOf } from './lib/check.mjs';
 import { driverEnv } from './lib/keeper-record-ends.mjs';   // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE ONE SCRUB of this suite's hub and browser starts
-import { zhSays } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
+import { zhSays, zhClause } from './lib/zh-words.mjs';   // what the page says in Chinese, by its English: a name that changes everywhere at once changes here with it
 // B-1279 fourth slice (主开发 r11076, lane lg-vault-file): THE STARTS' OWN TEMP FOLDER — the scrub drops the run's TMPDIR (the kit's private /tmp folder lies under no root a start
 // names), so every hub and browser start is handed this suite's own folder (0700, removed with it)
 const SCRUB_TMP = scratchDir('stmp-voice-teach-chrome'); fs.chmodSync(SCRUB_TMP, 0o700);
@@ -396,7 +396,7 @@ try {
   ok('the sheet\'s line closes the sheet and opens the Integrations window ON the dropline card (focused)', verdictOf(onCard), await p.ev(`({ sheet: !!document.getElementById('voice-sheet'), cards: [...document.querySelectorAll('.integ-card')].map((c) => c.dataset.integ + (c.classList.contains('integ-focus') ? '*' : '')) })`));
   const card0 = await cardDoor(p);
   const key0 = await p.ev(`(() => { const r = document.querySelector('${CARD} .integ-field[data-field="apiKey"]'); return r ? { missing: !!r.querySelector('.integ-missing'), help: (r.querySelector('.integ-help') || {}).textContent || '' } : null; })()`);
-  ok('the Integrations card signs in too: 用 Fish Audio 连接 ABOVE the key field; the key optional (never marked required), its help says either one', gateOf(isCardDoor(card0)) && !!key0 && !key0.missing && verdictOf(key0.help.startsWith('可以在上面登录，或者粘贴一个 key')), { card0, key0 });
+  ok('the Integrations card signs in too: 用 Fish Audio 连接 ABOVE the key field; the key optional (never marked required), its help says either one', gateOf(isCardDoor(card0)) && !!key0 && !key0.missing && verdictOf(key0.help.startsWith(zhClause('Either sign in above, or paste a key: create one at dropline.fish.audio/app → API keys (it is shown once). It stays on this hub; the browser never sees it.'))), { card0, key0 });
   ok('… https here (hub.test): no refusal sentence under the button', gateOf(card0) && card0.why === '', card0);
   await sleep(900); await p.ev(`(document.querySelector('${CARD}').scrollIntoView({ block: 'start' }), true)`);   // the focus scroll is smooth: settle it
   await p.shot('door-card.png', CARD);
