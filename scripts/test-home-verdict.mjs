@@ -540,6 +540,7 @@ const viaLink = (tree, tag) => { const d = path.join(DIR, `lnk-${tag}`); fs.mkdi
 const SMUT = Object.fromEntries(Object.keys(MUT).filter((k) => !['m10', 'm11', 'm13', 'm14', 'm17', 'm18', 'm19', 'm20', 'm21', 'm22'].includes(k)).map((k) => [k, ({ m3: () => plant(standin(k, { small: true }), 'mode'), m4: () => plant(standin(k, { small: true }), 'link'), m5: () => plant(standin(k, { small: true }), 'stamp'), m12: () => plant(standin(k), 'old'), m16: () => plant(standin(k, { small: true }), 'extra') }[k] || (() => standin(k)))()]));
 const SMUT_ELF = ELF ? Object.fromEntries(['m10', 'm11'].map((k) => [k, standinElf(`${k}e`)])) : {};
 const elfRun = (s, url, file) => runA1(s, url, file, false, { cwd: path.dirname(s.node) });
+const ON_LANE = Object.freeze({ HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` });
 // a made account: its home a folder of this suite's own, its entry answered by a module that node loads before the program
 const ACCOUNT = path.join(BASE, 'account'); fs.mkdirSync(ACCOUNT, { recursive: true }); fs.symlinkSync(ACCOUNT, path.join(DIR, 'lnk-account'));
 const AS_ACCOUNT = `data:text/javascript,${encodeURIComponent(`import os from 'node:os'; os.userInfo = () => ({ username: 'made', homedir: ${JSON.stringify(ACCOUNT)} });`)}`;
@@ -563,10 +564,10 @@ const KIDS = {
   // …and on a home under a temp root, one of the seven names still in the account's own home: a made account (its entry answered by a line before the program)
   back: Object.fromEntries(Object.entries({
     spelled: { CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, 'by a link': { CODEX_HOME: path.join(DIR, 'lnk-account', '.codex') }, 'two of them': { XDG_CONFIG_HOME: `${ACCOUNT}/.config`, XDG_STATE_HOME: ACCOUNT },
-    none: { CLAUDE_CONFIG_DIR: path.join(LANE, '.claude'), CODEX_HOME: path.join(LANE, '.codex'), XDG_CONFIG_HOME: '/srv/shared-config' } }).map(([k, names]) => [k, start(path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, ...names }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`)], clean: true })])),
-  backSuite: start(path.join(DIR, 'test-hv-back.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, 'test-hv-back.mjs')], clean: true }),
-  outLane: start(path.join(DIR, 'hv-helper-lane.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` }, PROBE),
-  outText: start('', { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` }, null, { args: ['--input-type=module', '-e', PROBE] }),
+    none: { CLAUDE_CONFIG_DIR: path.join(LANE, '.claude'), CODEX_HOME: path.join(LANE, '.codex'), XDG_CONFIG_HOME: '/srv/shared-config' } }).map(([k, names]) => [k, start(path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`), { ...ON_LANE, ...names }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, `hv-back-${k.replace(/ /g, '-')}.mjs`)], clean: true })])),
+  backSuite: start(path.join(DIR, 'test-hv-back.mjs'), { ...ON_LANE, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE, { args: ['--import', AS_ACCOUNT, path.join(DIR, 'test-hv-back.mjs')], clean: true }),
+  outLane: start(path.join(DIR, 'hv-helper-lane.mjs'), ON_LANE, PROBE),
+  outText: start('', ON_LANE, null, { args: ['--input-type=module', '-e', PROBE] }),
   outKid: start(path.join(DIR, 'test-hv-has-kid.mjs'), handed, `import { spawnSync } from 'node:child_process'; import fs from 'node:fs';\nconst S = await import(${JSON.stringify(SCRATCH_URL)});\nfs.writeFileSync(${JSON.stringify(path.join(DIR, 'hv-kid.mjs'))}, ${JSON.stringify(PROBE)});\nconst k = spawnSync(process.execPath, [${JSON.stringify(path.join(DIR, 'hv-kid.mjs'))}], { encoding: 'utf8' });\nlet j = null; try { j = JSON.parse(k.stdout.trim().split('\\n').pop()); } catch { }\nconsole.log(JSON.stringify({ home: S.REHOMED && S.REHOMED.home, kid: j && j.home, status: k.status, err: k.stderr }));`),
   outHosted: start(path.join(plainDir, 'ci-step-bound.mjs'), { ...handed, GITHUB_ACTIONS: 'true', CI: 'true' }, plainProbe),
   steer: start(path.join(DIR, 'test-claude-steer-chrome.mjs'), { ...handed, VS_CLAUDE_BIN: `${STANDIN}/bin/claude` }, PROBE),
@@ -595,7 +596,7 @@ const KIDS = {
         : k === 'm17' ? start(path.join(path.dirname(m.probe), 'hv-plain.mjs'), handed, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)))
           : k === 'm18' ? start(viaLink(m, 'm18'), handed, null)
           : k === 'm20' ? start(path.join(DIR, 'hv-helper-m20.mjs'), handed, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)))
-          : k === 'm22' ? start(path.join(DIR, 'hv-back-m22.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)), { args: ['--import', AS_ACCOUNT, path.join(DIR, 'hv-back-m22.mjs')], clean: true })
+          : k === 'm22' ? start(path.join(DIR, 'hv-back-m22.mjs'), { ...ON_LANE, CLAUDE_CONFIG_DIR: `${ACCOUNT}/.claude-second` }, PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)), { args: ['--import', AS_ACCOUNT, path.join(DIR, 'hv-back-m22.mjs')], clean: true })
           : k === 'm21' ? (fs.writeFileSync(path.join(path.dirname(m.probe), 'ci.mjs'), ''), start('', handed, null, { args: ['--input-type=module', '-e', PROBE.replace(JSON.stringify(SCRATCH_URL), JSON.stringify(m.url)), path.join(path.dirname(m.probe), 'ci.mjs')] }))
           : k === 'm19' ? start(path.join(path.dirname(m.probe), 'test-hv-late-m19.mjs'), { ...handed, HV_HANDED_NOROW: 'handed-no-row' }, LATE_PROBE(m.url))
             : ['m10', 'm11'].includes(k) ? (SMUT_ELF[k] ? elfRun(SMUT_ELF[k], m.url, m.probe) : Promise.resolve(null)) : runA1(SMUT[k], m.url, m.probe, ['m1', 'm2', 'm15'].includes(k))])),

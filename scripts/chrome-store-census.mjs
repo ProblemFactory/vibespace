@@ -362,6 +362,8 @@ export const HOME_ROWS = Object.freeze({
     "const handed = { HOME: STANDIN, CLAUDE_CONFIG_DIR: `${STANDIN}/.claude-${SECRETISH}`, PATH: `${STANDIN}/.local/bin:${NODE_BIN}:/usr/bin:/bin`, XDG_DATA_HOME: '/",
     "const env = { PATH: `${home}/.local/bin:${home}/.nvm/bin:/opt/vs-hv-nowhere/bin:/usr/bin:/bin`, HOME: path.join(seam, 'homelink'), LANG: 'C.UTF-8', [SM.NOT_TEMP",
     "lane: start(path.join(DIR, 'test-hv-lane.mjs'), { HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` }, PROBE),",
+    "const ON_LANE = Object.freeze({ HOME: LANE, PATH: `${NODE_BIN}:/usr/bin:/bin` });",
+    "'no home handed at all (the account\\'s own is the real one)': start(path.join(DIR, 'hv-no-home.mjs'), { HOME: '', PATH: '/usr/bin:/bin' }, PROBE, { clean: true ",
     "emptyHome: start(path.join(DIR, 'test-hv-emptyhome.mjs'), { HOME: '', PATH: '/usr/bin:/bin' }, A1_PROBE(SCRATCH_URL), { clean: true }),",
     ": k === 'm14' ? start(m.probe, { HOME: '', PATH: '/usr/bin:/bin' }, A1_PROBE(m.url), { clean: true })",
     "const STARTED = { PATH: '/usr/bin:/bin', HOME: '/home/u', LANG: 'C.UTF-8', CI: 'true' };",
