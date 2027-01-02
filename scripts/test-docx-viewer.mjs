@@ -352,7 +352,7 @@ try {
       pwned: window.__docxPwned ?? null,
       js: by('JS-LINK') && { href: by('JS-LINK').getAttribute('href'), title: by('JS-LINK').title }, data: by('DATA-LINK') && by('DATA-LINK').getAttribute('href'),
       web: by('WEB-LINK') && { href: by('WEB-LINK').getAttribute('href'), target: by('WEB-LINK').target, rel: by('WEB-LINK').rel },
-      frame: f && { sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), srcdoc: f.hasAttribute('srcdoc'), csp: /Content-Security-Policy/.test(f.__frameDoc || ''), text: /ALTCHUNK-TEXT/.test(f.__frameDoc || '') }, frames: sr.querySelectorAll('iframe').length,
+      frame: f && { sandbox: f.getAttribute('sandbox'), src: (f.getAttribute('src') || '').replace(/&w=[0-9a-f]{24}$/, ''), srcdoc: f.hasAttribute('srcdoc'), csp: /Content-Security-Policy/.test(f.__frameDoc || ''), text: /ALTCHUNK-TEXT/.test(f.__frameDoc || '') }, frames: sr.querySelectorAll('iframe').length,
       outline: getComputedStyle(document.body).outlineStyle, bodyOutlineColor: getComputedStyle(document.body).outlineColor,
       href: location.href }; })()`);
   ok(gateOf(h.tagText) && h.imgs === 0, 'the <img onerror> paragraph is TEXT — no <img> element was made from it', h);

@@ -1100,42 +1100,42 @@ console.log('⑦ the frame host — a frame the page makes gets its OWN policy, 
   ok(verdictOf(bad.every((r) => r.status === 404 && !r.headers['content-security-policy'])), 'no kind, another kind, a repeated kind ⇒ 404, no document', bad.map((r) => r.status));
   ok(anon.status === 302 && gateOf(/\/login$/.test(anon.headers.location || '')) && anonApi.status === 401 && !anon.headers['content-security-policy'], 'no cookie ⇒ the sign-in gate (a page load is sent to /login, a read is 401) — the host is no door', { anon: anon.status, api: anonApi.status });
   await new Promise((c) => srv.close(c));
-  // the handshake — the client half (src/lib/frame-host.js) against the host's own script, in a fake DOM that keeps the
-  // browser's at-target order (capture listeners first — measured in Chrome by the lane's probe)
+  // the handshake — the client half (src/lib/frame-host.js) against the host's own script, in a fake DOM that keeps the browser's at-target order (capture listeners first — measured in Chrome by the lane's probe). Every ORDER of two writes:
+  // scripts/test-frame-writes.mjs
   const fakeFrame = () => {
     const ls = [], sent = [];
     return { sent, src: '', contentWindow: { postMessage: (m, o) => sent.push([m, o]) },
-      addEventListener(type, fn, cap) { ls.push({ type, fn, cap: cap === true || !!(cap && cap.capture) }); },
+      addEventListener(type, fn, cap) { ls.push({ type, fn, cap: cap === true || !!(cap && cap.capture) }); }, dispatchEvent(e) { this.fire(e.type); },
       fire(type) { let stop = false; const e = { type, currentTarget: this, stopImmediatePropagation() { stop = true; } }; for (const l of [...ls.filter((x) => x.cap), ...ls.filter((x) => !x.cap)]) { if (l.type !== type) continue; l.fn(e); if (stop) break; } } };
   };
-  const writerAt = async (src) => { const f = path.join(ROOT, `frame-host-${Math.random().toString(16).slice(2)}.mjs`); fs.writeFileSync(f, src); return import(f); };
   const CLIENT = readRepo('src/lib/frame-host.js');
+  const writerAt = (src) => { const ear = []; return { says: (f, m) => { for (const fn of ear) fn({ source: f.contentWindow, data: m }); }, writeFrame: new Function('addEventListener', `${src.replace(/^export /gm, '')}\nreturn writeFrame;`)((t, fn) => { if (t === 'message') ear.push(fn); }) }; };
+  const markIn = (f) => (/^\/frame-host\?kind=design&w=([0-9a-f]{24})$/.exec(f.src) || [])[1] || '';
   const handshake = (W) => {
     const f = fakeFrame(); let callerLoads = 0;
     f.addEventListener('load', () => { callerLoads++; });   // the canvas's order: its listener first, the writer's later
     W.writeFrame(f, '<p>A</p>', DCM.FRAME_HOST);
-    const before = f.sent.length;
-    f.fire('load');                                         // the HOST loaded
+    const mark = markIn(f), before = f.sent.length;
+    W.says(f, { vsFrameReady: mark }); f.fire('load');        // the HOST asks, and has loaded
     const afterHost = { sent: f.sent.slice(), callerLoads };
-    f.fire('load');                                         // the WRITTEN document loaded
-    const g = fakeFrame(); W.writeFrame(g, '<p>1</p>', DCM.FRAME_HOST); W.writeFrame(g, '<p>2</p>', DCM.FRAME_HOST); g.fire('load');
-    return { src: f.src, before, afterHost, callerLoads, sentAfter: f.sent.length, kept: f.__frameDoc, twice: g.sent };
+    W.says(f, { vsFrameTaken: mark }); f.fire('load'); W.says(f, { vsFrameShown: mark });   // the WRITTEN document loaded
+    const g = fakeFrame(); W.writeFrame(g, '<p>1</p>', DCM.FRAME_HOST); const one = markIn(g); W.writeFrame(g, '<p>2</p>', DCM.FRAME_HOST); W.says(g, { vsFrameReady: one }); const late = g.sent.length; W.says(g, { vsFrameReady: markIn(g) });
+    return { mark, before, afterHost, callerLoads, sentAfter: f.sent.length, kept: f.__frameDoc, late, twice: g.sent };
   };
-  const W1 = await writerAt(CLIENT);
-  const h = handshake(W1);
-  ok(h.src === '/frame-host?kind=design' && h.before === 0 && h.afterHost.sent.length === 1 && JSON.stringify(h.afterHost.sent[0]) === JSON.stringify([{ vsFrameDoc: 1, html: '<p>A</p>' }, '*']) && h.afterHost.callerLoads === 0, 'writeFrame: src = the builder\'s address; on the HOST\'s load the document is posted once, and the caller\'s load listener never sees that load', h);
-  ok(h.callerLoads === 1 && h.sentAfter === 1 && h.kept === '<p>A</p>' && h.twice.length === 1 && h.twice[0][0].html === '<p>2</p>', '…the WRITTEN document\'s load is the caller\'s (nothing posted again); the element keeps the document (what srcdoc held); two writes before the host loaded post the second only', h);
-  const cutStop = CLIENT.replace('  e.stopImmediatePropagation();\n', '');
-  const hm = handshake(await writerAt(cutStop));
+  const h = handshake(writerAt(CLIENT));
+  ok(h.mark.length === 24 && h.before === 0 && h.afterHost.sent.length === 1 && JSON.stringify(h.afterHost.sent[0]) === JSON.stringify([{ vsFrameDoc: 1, html: '<p>A</p>' }, '*']) && h.afterHost.callerLoads === 0, 'writeFrame: src = the builder\'s address with the mark of this write; the HOST asks by it and is handed the document once, and the caller\'s load listener never sees the host\'s load', h);
+  ok(h.callerLoads === 1 && h.sentAfter === 1 && h.kept === '<p>A</p>' && h.late === 0 && h.twice.length === 1 && h.twice[0][0].html === '<p>2</p>', '…the WRITTEN document\'s load is the caller\'s, told once (nothing posted again); the element keeps the document (what srcdoc held); of two writes the host of the first is handed nothing, the second\'s the second', h);
+  const cutStop = CLIENT.replace('if (!e.currentTarget.__frameSays) e.stopImmediatePropagation();', '');
+  const hm = handshake(writerAt(cutStop));
   ok(cutStop !== CLIENT && hm.afterHost.callerLoads === 1, 'MUTANT (the writer without stopImmediatePropagation) ⇒ RED: the caller takes the host\'s load for its document\'s (the canvas would say its mode to an empty host)', hm.afterHost);
   const vm = require('node:vm');
-  const host = (js, { framed = true } = {}) => {
-    const ls = [], writes = [], parent = { tag: 'parent' };
-    const win = { addEventListener: (t, fn) => { if (t === 'message') ls.push(fn); }, document: { open() { writes.push('open'); }, write(x) { writes.push(x); }, close() { writes.push('close'); } } };
-    win.window = win; win.parent = framed ? parent : win;
+  const host = (js, { framed = true, search = '?kind=design&w=0123456789abcdef01234567' } = {}) => {
+    const ls = [], writes = [], said = [], parent = { tag: 'parent', postMessage: (m) => said.push(Object.entries(m).join()) };
+    const win = { location: { search }, addEventListener: (t, fn) => { if (t === 'message') ls.push(fn); else if (t === 'load') win.load = fn; }, document: { open() { writes.push('open'); }, write(x) { writes.push(x); }, close() { writes.push('close'); } } };
+    win.window = win; win.parent = framed ? parent : win; win.postMessage = (m) => said.push(Object.entries(m).join());
     vm.runInNewContext(js, win);
     const say = (source, data) => { for (const fn of ls) fn({ source, data }); };
-    return { parent, writes, say };
+    return { parent, writes, say, said, loads: () => win.load && win.load() };
   };
   const H = host(FH.HOST_JS);
   H.say({ tag: 'another-window' }, { vsFrameDoc: 1, html: '<p>evil</p>' });
@@ -1143,9 +1143,11 @@ console.log('⑦ the frame host — a frame the page makes gets its OWN policy, 
   const none = H.writes.length;
   H.say(H.parent, h.afterHost.sent[0][0]); H.say(H.parent, { vsFrameDoc: 1, html: '<p>second</p>' });
   ok(none === 0 && JSON.stringify(H.writes) === JSON.stringify(['open', '<p>A</p>', 'close']), 'the host writes the document its PARENT posted (the writer\'s own message), ONCE — never another window\'s, never a malformed one, never a second', H.writes);
+  H.loads(); const W24 = '0123456789abcdef01234567';
+  ok(JSON.stringify(H.said) === JSON.stringify([`vsFrameReady,${W24}`, `vsFrameTaken,${W24}`, `vsFrameShown,${W24}`]), 'it asks by the mark in its own address, says that it has taken the document and, when that one has loaded, that it is shown', H.said);
   const U = host(FH.HOST_JS, { framed: false }); U.say(U.parent, { vsFrameDoc: 1, html: '<p>top</p>' });
-  ok(U.writes.length === 0, 'opened top-level (its parent is itself) the host writes nothing');
-  const noSource = FH.HOST_JS.replace('e.source!==parent||', '');
+  ok(U.writes.length === 0 && U.said.length === 0, 'opened top-level (its parent is itself) the host asks nobody and writes nothing');
+  const noSource = FH.HOST_JS.replace('e.source!==up', 'false');
   const HM = host(noSource); HM.say({ tag: 'another-window' }, { vsFrameDoc: 1, html: '<p>evil</p>' });
   ok(noSource !== FH.HOST_JS && verdictOf(HM.writes.includes('<p>evil</p>')), 'MUTANT (the host without its source check) ⇒ RED: another window\'s document is written', HM.writes);
   const FM = load(path.join(REPO, 'src/server/frame-host.js'), readRepo('src/server/frame-host.js').replace("return `sandbox allow-scripts allow-modals; ${ANCESTORS}`;", 'return ANCESTORS;'));
@@ -1228,6 +1230,8 @@ console.log('⑧ foreign HTML in the frame host — the code editor\'s preview, 
   const tok = (/^\/frame-host\/f\/([A-Za-z0-9_-]{24})\/$/.exec(nav.headers.location || '') || [])[1];
   const nav2 = await req(`/frame-host?kind=preview&base=${encodeURIComponent(FX + '/')}`, { headers: { cookie } });
   ok(nav.status === 302 && !!tok && nav2.headers.location === nav.headers.location && verdictOf(/no-store/.test(nav.headers['cache-control'] || '')), 'GET /frame-host?kind=preview&base=<a local folder> (signed in) ⇒ 302 to /frame-host/f/<token>/ — the folder\'s own address; the same folder keeps its token', { status: nav.status, location: nav.headers.location });
+  const marked = await req(`/frame-host?kind=preview&base=${encodeURIComponent(FX)}&w=0123456789abcdef01234567`, { headers: { cookie } }), odd = await req(`/frame-host?kind=preview&base=${encodeURIComponent(FX)}&w=${encodeURIComponent('x"><script>\r\nA: b')}`, { headers: { cookie } });
+  ok(marked.headers.location === `${nav.headers.location}?w=0123456789abcdef01234567` && odd.headers.location === nav.headers.location, 'the mark of the write goes along to the folder\'s address (the host asks by it); anything else in its place does not', [marked.headers.location, odd.headers.location]);
   const refusedBases = await Promise.all(['sub', path.join(FX, 'nope'), path.join(FX, 'a.css'), '/dev/null\0x'].map((b) => req(`/frame-host?kind=preview&base=${encodeURIComponent(b)}`, { headers: { cookie } })));
   ok(verdictOf(refusedBases.every((r) => r.status === 200 && !r.headers.location && csp(r) === FH.policyFor({ kind: 'preview' }))), 'a base that is not an absolute local folder (relative, missing, a file, a NUL) ⇒ no token: the host with no folder', refusedBases.map((r) => r.status));
   const anonNav = await req(`/frame-host?kind=preview&base=${encodeURIComponent(path.join(FX, 'sub'))}`);

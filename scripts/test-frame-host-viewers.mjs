@@ -88,7 +88,7 @@ try { top.location.href = 'about:blank#fhv-top'; window.__top = 'navigated'; } c
 const MAIL_HTML = `<html><head><title>FHV-MAIL</title></head><body><p id="m">FHV-MAIL-BODY</p>
 <script>window.__emlPwned = 'inline'; document.title = 'PWNED';</script>
 <img id="bad" src="x:nope" onerror="window.__emlPwned = 'handler'">
-<script>(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||parent===window)return;var d=e.data;if(!d||d.vsFrameDoc!==1||typeof d.html!=='string')return;done=true;document.open();document.write(d.html);document.close();});})();window.__emlPwned='hostcopy';</script>
+<script>${require('../src/server/frame-host.js').HOST_JS}</script><script>${require('../src/server/frame-host.js').HOST_JS}window.__emlPwned='hostcopy';</script>
 <a id="js" href="javascript:window.__emlPwned='jsurl'">link</a>
 <img id="remote" src="https://pictures.example/fhv.gif"><img id="inline" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=="></body></html>`;
 fs.mkdirSync(path.join(FX, 'docx'), { recursive: true }); fs.copyFileSync(path.join(repo, 'scripts/fixtures/docx/hostile.docx'), path.join(FX, 'docx', 'hostile.docx'));
@@ -167,6 +167,7 @@ async function frameWhere(test, ms = 15000) {
 const HELPERS = `window.__fh = {
   win() { const w = [...app.wm.windows.values()]; return w.length ? w[w.length - 1] : null; },
   el() { return this.win()?.element || null; },
+  at(f) { return (f.getAttribute('src') || '').replace(/&w=[0-9a-f]{24}$/, ''); },   // the builder's address, without the mark of this one write (src/lib/frame-host.js)
   closeAll() { for (const w of [...app.wm.windows.values()]) app.wm.closeWindow(w.id); },
   async openFile(p, name, ready) {
     this.closeAll(); await new Promise((r) => setTimeout(r, 200));
@@ -180,7 +181,7 @@ const HELPERS = `window.__fh = {
     // lane file-preview-mount: an .html opened to be LOOKED AT (app.openFile — the view door) shows its preview first
     await this.openFile(p, name, (el) => !!el.querySelector('.cm-content') && !!el.querySelector('.markdown-preview iframe'));
     const f = this.el().querySelector('.markdown-preview iframe');
-    return f ? { sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), srcdoc: f.hasAttribute('srcdoc'), kept: typeof f.__frameDoc === 'string' && f.__frameDoc.length } : null;
+    return f ? { sandbox: f.getAttribute('sandbox'), src: __fh.at(f), srcdoc: f.hasAttribute('srcdoc'), kept: typeof f.__frameDoc === 'string' && f.__frameDoc.length } : null;
   },
 }; true`;
 
@@ -212,11 +213,11 @@ try {
     const sid = await frameWhere(`location.pathname.startsWith('/frame-host/f/') && (${effect})`);
     ok(gateOf(el) && el.sandbox === 'allow-scripts' && !el.srcdoc && el.src === `/frame-host?kind=preview&base=${encodeURIComponent(path.join(FX, dir))}` && el.kept > 0, `${dir}/${file}: the frame is sandbox="allow-scripts" (no allow-same-origin), no srcdoc, at the host's preview address with its folder`, el);
     if (!ok(!!sid, `${dir}/${file}: the page RAN at its folder's address — ${what}`)) continue;
-    const inside = await evalJs(`({ origin: self.origin, url: location.href, cookie: (() => { try { return document.cookie; } catch (e) { return 'THROW ' + e.name; } })(), ls: (() => { try { localStorage.setItem('x', '1'); return 'ok'; } catch (e) { return 'THROW ' + e.name; } })(), parentDoc: (() => { try { return String(!!parent.document); } catch (e) { return 'THROW ' + e.name; } })() })`, sid);
+    const inside = await evalJs(`({ origin: self.origin, url: location.href.split('?')[0], cookie: (() => { try { return document.cookie; } catch (e) { return 'THROW ' + e.name; } })(), ls: (() => { try { localStorage.setItem('x', '1'); return 'ok'; } catch (e) { return 'THROW ' + e.name; } })(), parentDoc: (() => { try { return String(!!parent.document); } catch (e) { return 'THROW ' + e.name; } })() })`, sid);
     ok(inside.origin === 'null' && gateOf(/^THROW/.test(inside.cookie)) && gateOf(/^THROW/.test(inside.ls)) && gateOf(/^THROW/.test(inside.parentDoc)) && verdictOf(/^http:\/\/127\.0\.0\.1:\d+\/frame-host\/f\/[A-Za-z0-9_-]{24}\/$/.test(inside.url)), `${dir}/${file}: an opaque origin — no cookie, no storage, no parent document; its URL is the folder's (/frame-host/f/<token>/)`, inside);
     await sleep(400);
     const reqs = folderReqs(sid);
-    const files = reqs.filter((r) => r.url.startsWith(inside.url) && r.url !== inside.url), hub = reqs.filter((r) => !r.url.startsWith(inside.url) && !r.url.startsWith(BASE + '/frame-host?'));
+    const files = reqs.filter((r) => r.url.startsWith(inside.url) && r.url.split('?')[0] !== inside.url), hub = reqs.filter((r) => !r.url.startsWith(inside.url) && !r.url.startsWith(BASE + '/frame-host?'));
     ok(files.length > 0 && verdictOf(files.every((r) => r.status === 200)), `${dir}/${file}: every file it asked of its folder (${[...new Set(files.map((r) => r.url.slice(inside.url.length)))].join(', ')}) answered 200 at the folder's address`, files.filter((r) => r.status !== 200));
     ok(verdictOf(hub.every((r) => r.status === undefined && r.blocked === 'csp')), `${dir}/${file}: what it asked of the HUB itself (${hub.length ? [...new Set(hub.map((r) => r.url.slice(BASE.length)))].join(', ') : 'nothing'}) was blocked by the preview policy, never fetched`, hub.filter((r) => r.blocked !== 'csp'));
   }
@@ -229,7 +230,7 @@ try {
     ok(!!sid, 'the app\'s page is shown in the preview frame (its title)');
     if (sid) {
       await sleep(1200);
-      const inside = await evalJs(`({ app: typeof window.app, sheets: document.styleSheets.length, url: location.href })`, sid);
+      const inside = await evalJs(`({ app: typeof window.app, sheets: document.styleSheets.length, url: location.href.split('?')[0] })`, sid);
       const hub = net.filter((r) => r.sid === sid && r.url.startsWith(BASE + '/') && !r.url.startsWith(inside.url) && !r.url.startsWith(BASE + '/frame-host?'));
       ok(inside.app === 'undefined' && hub.length >= 7 && verdictOf(hub.every((r) => r.status === undefined && r.blocked === 'csp')), `its /style.css, /dist/… are the HUB's: ${hub.length} request(s), every one blocked by the preview policy before it left (never fetched); the app did not boot inside`, { app: inside.app, hub: hub.map((r) => [r.url.slice(BASE.length), r.status, r.blocked]) });
     }
@@ -255,7 +256,7 @@ try {
   console.log('Ⓓ an .eml\'s HTML body — nothing of the mail runs; remote pictures after the press');
   {
     await evalJs(`__fh.openFile(${P('mail', 'hostile.eml')}, 'hostile.eml', (el) => !!el.querySelector('.eml-html-frame'))`);
-    const el = await evalJs(`(() => { const f = __fh.el().querySelector('.eml-html-frame'); return { sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), srcdoc: f.hasAttribute('srcdoc'), kept: (f.__frameDoc || '').includes('FHV-MAIL-BODY'), pics: !!__fh.el().querySelector('.eml-pictures') }; })()`);
+    const el = await evalJs(`(() => { const f = __fh.el().querySelector('.eml-html-frame'); return { sandbox: f.getAttribute('sandbox'), src: __fh.at(f), srcdoc: f.hasAttribute('srcdoc'), kept: (f.__frameDoc || '').includes('FHV-MAIL-BODY'), pics: !!__fh.el().querySelector('.eml-pictures') }; })()`);
     ok(el.sandbox === 'allow-scripts' && el.src === '/frame-host?kind=eml' && !el.srcdoc && gateOf(el.kept) && verdictOf(el.pics), 'the mail frame is at the host\'s eml address, no srcdoc (the host\'s line is its only script); "Show pictures" is offered', el);
     const sid = await frameWhere(`document.getElementById('m') && document.getElementById('m').textContent === 'FHV-MAIL-BODY'`);
     if (ok(!!sid, 'the mail body is shown')) {
@@ -266,7 +267,7 @@ try {
       ok(r.inline === 1 && r.remote === 0 && paused.length === 0 && r.origin === 'null', 'the data: picture shows; the remote one is not even requested (no request left the frame)', { r, paused });
       await evalJs(`__fh.el().querySelector('.eml-pictures').click(); true`);
       const sid2 = await frameWhere(`document.getElementById('remote') && document.getElementById('remote').naturalWidth === 1`, 10000);
-      const src2 = await evalJs(`__fh.el().querySelector('.eml-html-frame').getAttribute('src')`);
+      const src2 = await evalJs(`__fh.at(__fh.el().querySelector('.eml-html-frame'))`);
       ok(!!sid2 && src2 === '/frame-host?kind=eml&pictures=1' && verdictOf(paused.some((u) => u === 'https://pictures.example/fhv.gif')), 'after "Show pictures" the frame is the host\'s eml address WITH pictures and the remote picture loads', { src2, paused });
       if (sid2) { const p2 = await evalJs(`window.__emlPwned === undefined ? null : window.__emlPwned`, sid2); ok(p2 === null, '…and still nothing of the mail ran', p2); }
     }
@@ -276,7 +277,7 @@ try {
   console.log('Ⓓ2 a Word document\'s embedded HTML (altChunk) — the host\'s docx kind');
   {
     await evalJs(`__fh.openFile(${P('docx', 'hostile.docx')}, 'hostile.docx', (el) => { const sr = el.querySelector('.docx-host')?.shadowRoot; return !!(sr && sr.querySelector('iframe.docx-altchunk')); })`);
-    const el = await evalJs(`(() => { const f = __fh.el().querySelector('.docx-host').shadowRoot.querySelector('iframe.docx-altchunk'); return { sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), srcdoc: f.hasAttribute('srcdoc') }; })()`);
+    const el = await evalJs(`(() => { const f = __fh.el().querySelector('.docx-host').shadowRoot.querySelector('iframe.docx-altchunk'); return { sandbox: f.getAttribute('sandbox'), src: __fh.at(f), srcdoc: f.hasAttribute('srcdoc') }; })()`);
     const sid = await frameWhere(`document.body && document.body.textContent.includes('ALTCHUNK-TEXT')`);
     ok(el.sandbox === 'allow-scripts' && el.src === '/frame-host?kind=docx' && !el.srcdoc && !!sid, 'the altChunk is written in a frame at the host\'s docx address (no srcdoc) and its text is shown', el);
     if (sid) { const r = await evalJs(`({ origin: self.origin, scripts: document.scripts.length })`, sid); const top = await evalJs('window.__docxPwned ?? null'); ok(r.origin === 'null' && top === null, 'its script and handler ran nowhere (the page\'s __docxPwned untouched; an opaque origin)', { ...r, top }); }

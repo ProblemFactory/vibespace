@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2027-01-02) AN HTML PREVIEW CAME UP AND TURNED WHITE: written twice, and the first page's `load` passed for the second host's. 不变量 = an event that two things fire in the same words is not read for which it was; who needs something asks for it by name ⇒ kb-file-structure «Why the host asks»
 - (2027-01-02) A TEAM'S WINDOW BLINKED WHILE IT WAS IN FRONT, and no press ended it (row B-5418): one who sits behind the chat on show had ended a turn. 不变量 = what a person sees as one window is seen as one, whoever in it waits ⇒ kb-file-structure «THE WINDOW OF A TEAM IS SEEN AS ONE»
 - (2027-01-02) A NEW CHAT's FIRST TURN WAS OVER, AND THE LIST HAD IT AT WORK (主开发 r20265): told in its middle for another reason, between two looks. 不变量 = whether to tell others is asked of what they were told, never of what was seen last ⇒ kb-file-structure «list-told.js»
 - (2027-01-01) A TOOL THAT A STOP CUT OFF WENT ON TURNING for good, in every chat over ACP and Antigravity's. 不变量 = whoever ends a turn ends what it had begun; what runs behind a turn that ended by itself is not that ⇒ «A TOOL THAT A STOP CUT OFF»

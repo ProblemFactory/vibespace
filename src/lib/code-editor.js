@@ -570,8 +570,8 @@ class CodeEditor {
     this._btnPreview.classList.toggle('active', this._previewing);
     if (this._previewing) {
       this.editorBody.style.display = 'none';
+      this._previewBody.style.display = 'block';   // (shown first: the page is laid out for the size it has)
       this._renderPreviewNow();
-      this._previewBody.style.display = 'block';
     } else {
       this._previewBody.style.display = 'none';
       this.editorBody.style.display = '';
@@ -584,18 +584,9 @@ class CodeEditor {
     const src = this.editorView?.state.doc.toString() || '';
     if (this._previewType === 'html') {
       this._renderHtmlPreview(src);
-      // Re-render on resize so JS-computed layouts recalculate at new size
-      if (!this._previewRO) {
-        this._previewRO = new ResizeObserver(() => {
-          if (!this._previewing || this._previewType !== 'html') return;
-          if (this._previewResizeTimer) clearTimeout(this._previewResizeTimer);
-          this._previewResizeTimer = setTimeout(() => {
-            const s = this.editorView?.state.doc.toString() || '';
-            this._renderHtmlPreview(s);
-          }, 300);
-        });
-        this._previewRO.observe(this._previewBody);
-      }
+      // A CHANGE OF SIZE IS THE PAGE'S TO HEAR, as in any browser: drawn anew it would lose where one scrolled to and what was typed in it. One thing it cannot hear: a page that came up while its box had no size (its window folded away) laid
+      // itself out for nothing, and is drawn once more when the box gets one
+      if (!this._previewRO) { this._previewRO = new ResizeObserver(() => { if (this._previewing && this._previewType === 'html' && this._previewBlind && this._previewBody.clientWidth) this._renderHtmlPreview(this.editorView?.state.doc.toString() || ''); }); this._previewRO.observe(this._previewBody); }
     } else {
       // previewed files may be untrusted (cloned repos): THE one sanitizer, then (r5721, the owner) its local pictures drawn through
       // the files route that opens them, on the file's own machine — each source set as a property after the sanitizer
@@ -616,8 +607,10 @@ class CodeEditor {
       this._previewIframe = document.createElement('iframe');
       this._previewIframe.setAttribute('sandbox', 'allow-scripts');
       this._previewIframe.style.cssText = 'width:100%;height:100%;border:none';
+      this._previewIframe.addEventListener('load', () => { this._previewBlind = !this._previewIframe.clientWidth; });
       this._previewBody.appendChild(this._previewIframe);
     }
+    this._previewBlind = false;
     const dir = this._host ? '' : (this.filePath.replace(/\/[^/]*$/, '') || '/');
     writeFrame(this._previewIframe, src, hostAddress('preview', { base: dir }));
   }

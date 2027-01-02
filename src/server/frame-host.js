@@ -9,9 +9,14 @@
 // code editor's HTML preview (`preview` — it also had `allow-same-origin`: an agent-written page ran AS THE APP), an
 // .eml's HTML body (`eml`) and a Word document's embedded HTML part (`docx`). Every page-made frame for foreign HTML
 // navigates here; `allow-same-origin` on one is banned (test-csp-report ⑧'s census).
-//   · THE HANDSHAKE (the client half: src/lib/frame-host.js writeFrame): the parent posts `{vsFrameDoc: 1, html}` on the
-//     host's load; the host's ONE inline script takes it from its PARENT only (never when unframed), ONCE, and writes it
-//     with document.open / write / close — the written document keeps the host's policy (and adds its own meta, if any).
+//   · THE HANDSHAKE (the client half: src/lib/frame-host.js writeFrame): the host's ONE inline script ASKS its parent
+//     (`{vsFrameReady: w}`), the parent answers `{vsFrameDoc: 1, html}`; the script takes it from its PARENT only (never
+//     when unframed), ONCE, and writes it with document.open / write / close — the written document keeps the host's
+//     policy (and adds its own meta, if any) — and says `{vsFrameTaken: w}` there, `{vsFrameShown: w}` when it has loaded. The frame's `load` tells
+//     none of this: the host fires one and the written document another, and a second write between the two gave its
+//     document to the page that was about to go (a preview that turned white, 2027-01-02). `w` = the one mark of that
+//     write, random, in the host's own address (`&w=`): only a host has it, so another site's page that a link brought
+//     into the frame asks in vain (every page in there has the same opaque origin).
 //     The writers stay the two builders (design-canvas-model.js frameSrcdoc / printSrcdoc / printAllSrcdoc over the
 //     hub's inlined artboards; mail-frame.js composeSrcdoc); each builder alone knows its kind's address.
 //   · ALWAYS AN OPAQUE ORIGIN: every kind's header starts with `sandbox` (the CSP directive), so even opened top-level or
@@ -62,12 +67,14 @@ const MF = require('../mail-frame.js');
 const DOOR = require('../mount-door'); // B-afc4: the blocked-path door — asked BEFORE a user-path read
 const { ownOriginOf } = require('../write-origin.js');
 
-/** The host's ONE script: the document from its parent, once, written in place. */
-const HOST_JS = "(function(){var done=false;addEventListener('message',function(e){if(done||e.source!==parent||parent===window)return;var d=e.data;if(!d||d.vsFrameDoc!==1||typeof d.html!=='string')return;done=true;document.open();document.write(d.html);document.close();});})();";
+/** The host's ONE script: it asks its parent for the document (`vsFrameReady`), takes it once (`vsFrameTaken`), writes it in place, and says when that one has loaded (`vsFrameShown`); `w` = the mark of this write, from its own address. Unasked
+ *  it takes one as well: a page loaded before this build hands it over at the frame's first load. */
+const HOST_JS = "(function(){var done=false,up=parent,w=(/[?&]w=([0-9a-f]{24})/.exec(location.search)||[])[1]||'';if(up===window)return;function say(k){var m={};m[k]=w;up.postMessage(m,'*');}addEventListener('message',function(e){if(done||e.source!==up)return;var d=e.data;if(!d||d.vsFrameDoc!==1||typeof d.html!=='string')return;done=true;document.open();say('vsFrameTaken');addEventListener('load',function(){say('vsFrameShown');});document.write(d.html);document.close();});say('vsFrameReady');})();";
 const HOST_HASH = `'sha256-${crypto.createHash('sha256').update(HOST_JS).digest('base64')}'`;
 const HOST_DOC = `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><script>${HOST_JS}</script></head><body></body></html>`;
 const ANCESTORS = "frame-ancestors 'self'";
 const NONCE_MAX = 64;
+const WRITE_RE = /^[0-9a-f]{24}$/;   // the mark of one write, as the page makes it
 const KINDS = Object.freeze(['design', 'mail', 'preview', 'eml', 'docx']);
 /** The kinds whose document runs NOTHING — the host's line alone, by this response's nonce. */
 const QUIET = Object.freeze(['eml', 'docx']);
@@ -154,7 +161,7 @@ function register(app) {
   app.get('/frame-host', async (req, res) => {
     if (req.query.kind === 'preview' && req.query.base != null) { // the folder, judged on the SIGNED-IN navigation
       const dir = await judgeBase(req, req.query.base);
-      if (dir) return res.set('Cache-Control', 'no-store').redirect(302, `${FOLDER_PATH}${mintFolder(dir)}/`);
+      if (dir) return res.set('Cache-Control', 'no-store').redirect(302, `${FOLDER_PATH}${mintFolder(dir)}/${WRITE_RE.test(String(req.query.w)) ? `?w=${req.query.w}` : ''}`);   // (the mark of this write goes along: the host asks by it)
     }
     const nonce = QUIET.includes(req.query.kind) ? crypto.randomBytes(18).toString('base64url') : '';
     const policy = policyFor(req.query, { nonce });
