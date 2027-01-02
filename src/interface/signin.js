@@ -236,9 +236,10 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
     const d = T.tokenDigest(token);
     return Object.prototype.hasOwnProperty.call(state.tokens, d) ? { d, rec: state.tokens[d] } : null;
   }
-  /** the name this VibeSpace keeps its logins under in a browser, the logins that a head carries, and the one of them that is alive in THIS table: the plain form's rule (src/auth.js cookieToken, src/signin-table.js cookieNameOf) */
+  /** the name of its own that this VibeSpace may keep a login under in a browser, the logins that a head carries, and the one of them that is alive in THIS table: the plain form's rule (src/auth.js cookieToken, src/signin-table.js cookieNameOf) */
   const cookieName = () => (first && first.first && facts && facts.instance ? T.cookieNameOf(facts.instance.id) : T.TOKEN_COOKIE), loginsIn = (req) => T.cookieLoginsOf(req.headers.cookie, cookieName());
-  const tokenOf = (req) => T.cookieTokenOf(req.headers.cookie, { own: cookieName(), alive: (t) => { const l = loginOf(t); return !!l && T.loginAlive(l.rec, now()); } }), loginLine = (token, req, maxAgeS = IDLE_S) => T.loginCookie(token, maxAgeS, req.headers, cookieName());
+  const alive = (t) => { const l = loginOf(t); return !!l && T.loginAlive(l.rec, now()); }, tokenOf = (req) => T.cookieTokenOf(req.headers.cookie, { own: cookieName(), alive });
+  const nameFor = (req) => T.nameFor(req.headers.cookie, cookieName(), alive), loginLine = (token, req, maxAgeS = IDLE_S, name = nameFor(req)) => T.loginCookie(token, maxAgeS, req.headers, name);   // (`name`: asked before a press ends the login it came with)
   /** a use of the cookie's login → its digest when alive (sliding it when `slide`), else null */
   function use(token, slide) {
     if (shut()) return null;
@@ -446,14 +447,14 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       if (remove) {
         if (!passwordEnabled()) return json(res, 200, { success: true, enabled: enabled() }, cookies);
         const off = declared().turnOff; if (off) return json(res, 409, { error: off.code, why: off.why }, cookies);   // the declaration's cell, as the plain form's route
-        const before = Object.keys((state && state.tokens) || {}), me = loginOf(tokenOf(req)), mine = loginsIn(req).filter((x) => loginOf(x.token));
+        const before = Object.keys((state && state.tokens) || {}), me = loginOf(tokenOf(req)), mine = loginsIn(req).filter((x) => loginOf(x.token)), name = nameFor(req);
         state = { userSet: true, tokens: {} }; slid.clear();
         if (asksCode()) {   // a code is asked from now on: every login ends but that of the one who took the password away, as the plain form's
           const { token, written } = issue(req.headers['user-agent']); changed();
           tellEnded(before.filter((d) => !me || d !== me.d), me ? { from: me.d, to: T.tokenDigest(token) } : null);
           try { await written; } catch (e) { return writeFailed(res, e, cookies); }
           writeWitnesses();
-          return json(res, 200, { success: true, enabled: false, asksCode: true }, [loginLine(token, req)]);
+          return json(res, 200, { success: true, enabled: false, asksCode: true }, [loginLine(token, req, IDLE_S, name)]);
         }
         if (enabled()) tellEnded(before);   // U2: under single sign-on every password login ended; sign-in turned off ends nothing (L4)
         const w = save(); changed();
@@ -464,12 +465,12 @@ function create({ file, clerk = null, clerkAuth = null, log = console, now = () 
       const pw = String(newPassword ?? '');
       if (pw.length < 4) return json(res, 400, { error: 'Password must be at least 4 characters' }, cookies);
       try { await setPassword(pw, { userSet: true }); } catch (e) { if (e && e.code === 'signin-busy') throw e; return writeFailed(res, e, cookies); }   // the hash, then its write landed
-      const was = loginOf(tokenOf(req)), before = Object.keys((state && state.tokens) || {});
+      const was = loginOf(tokenOf(req)), before = Object.keys((state && state.tokens) || {}), name = nameFor(req);
       revokeAll();
       const { token, written } = issue(req.headers['user-agent']);
       tellEnded(before.filter((d) => !was || d !== was.d), was ? { from: was.d, to: T.tokenDigest(token) } : null);   // U2 (L3): the changer moved to its fresh login, every other login ended
       try { await written; } catch (e) { return writeFailed(res, e, cookies); }
-      return json(res, 200, { success: true, enabled: true }, [loginLine(token, req)]);
+      return json(res, 200, { success: true, enabled: true }, [loginLine(token, req, IDLE_S, name)]);
     } catch (e) { if (e && e.code === 'signin-busy') return busy(res, cookies); throw e; }
   }
 

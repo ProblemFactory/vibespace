@@ -54,7 +54,7 @@ const PD = require('./path-dot-segment.js'); // PURE (r1317): a path with a dot 
 const { replaceShredding } = require('./secret-file.js');
 // THE TABLE'S SHARED LAW (src/signin-table.js, the separation's B3b-1): the cookie, the ages, the digest, the held judgement and words
 const { TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, heldWords, heldCause, tokenDigest, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, hashSync, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearLines, cookieNameOf, cookieLoginsOf, rateCheck, rateFail } = require('./signin-table.js');
+  heldJournal, HELD_UPGRADE, hashSync, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearLines, cookieNameOf, nameFor, cookieLoginsOf, rateCheck, rateFail } = require('./signin-table.js');
 const { loginHtml } = require('./login-page.js');   // the sign-in page, one for both holders
 const SW = require('./signin-witness.js');   // B-dc3f (1): the data folder's own id inside it, the witness outside it (the plain form)
 const FO = require('./first-open.js'), { codePageHtml } = require('./first-open-page.js');   // while nobody has a password here: the code a browser is asked for at its first opening, and the page that asks
@@ -804,10 +804,12 @@ class Auth {
   _isLive(token) { return Auth.loginAlive(this._login(token)); }
   /** …as whoever judged this head found it (a route behind the gate has no table at hand). Nobody found one: what stands under the name that every version knows, never another VibeSpace's own */
   static cookieToken(req) { return CHOSEN.get(req) || (cookieLoginsOf(req.headers.cookie).find((x) => x.name === TOKEN_COOKIE) || { token: null }).token; }   // the table's shared reader (src/signin-table.js)
-  /** the name this VibeSpace keeps its logins under in a browser */
+  /** the name of its own that this VibeSpace may keep a login under (`nameFor`: where it does) */
   get cookieName() { const f = this._facts; return this._first && this._first.first && f && f.instance ? cookieNameOf(f.instance.id) : TOKEN_COOKIE; }
   /** a login's cookie line (the slide's 30 days: each use re-sets it) · Secure only behind an https INGRESS (no http door to that host): the hub's own https (src/server/tls.js) shares ONE port and host with http, and a Secure cookie set over it would lock the http origin out */
-  loginLine(token, req, maxAgeS = Math.floor(TOKEN_IDLE_MS / 1000)) { return loginCookie(token, maxAgeS, req.headers, this.cookieName); }
+  loginLine(token, req, maxAgeS = Math.floor(TOKEN_IDLE_MS / 1000), name = this.nameFor(req)) { return loginCookie(token, maxAgeS, req.headers, name); }
+  /** …under which name, in this browser: asked before a press ends the login it came with */
+  nameFor(req) { return nameFor(req.headers.cookie, this.cookieName, (t) => this._isLive(t)); }
 
   /** THE SAME-ORIGIN RULE for this request (src/write-origin.js): a write or a WebSocket handshake that rides the
    *  cookie must come from this instance's own page — its own origin as the reverse proxies forward it */
@@ -908,9 +910,9 @@ class Auth {
   }
 
   /** Issue a login token + set the cookie (shared by password + Clerk login). */
-  _grantSession(req, res) {
+  _grantSession(req, res, name = this.nameFor(req)) {
     const token = this.issueToken(req.headers['user-agent']);
-    res.setHeader('Set-Cookie', this.loginLine(token, req));
+    res.setHeader('Set-Cookie', this.loginLine(token, req, undefined, name));
     return token;
   }
 
@@ -1044,14 +1046,15 @@ class Auth {
       if (remove) {
         if (!this.passwordEnabled) return res.json({ success: true, enabled: this.enabled });
         const off = this._turnOffNo(req); if (off) return res.status(409).json({ error: off.code, why: off.why });   // B-dc3f (1): the declaration's cell; r19339: a public address
-        const was = this.cookieToken(req), mine = this._loginsIn(req).filter((x) => this._login(x.token));
+        const was = this.cookieToken(req), name = this.nameFor(req), mine = this._loginsIn(req).filter((x) => this._login(x.token));
         this.removePassword({ keepSocketsOf: this._first && this._first.asks ? was : null });
-        if (this.asksCode) { const token = this._grantSession(req, res); if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); return res.json({ success: true, enabled: false, asksCode: true }); }   // a code is asked from now on: the one who took the password away stays in
+        if (this.asksCode) { const token = this._grantSession(req, res, name); if (was) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); return res.json({ success: true, enabled: false, asksCode: true }); }   // a code is asked from now on: the one who took the password away stays in
         res.setHeader('Set-Cookie', clearLines(this.cookieName, mine));
         return res.json({ success: true, enabled: this.enabled }); // Clerk may keep auth on
       }
       const pw = String(newPassword ?? '');
       if (pw.length < 4) return res.status(400).json({ error: 'Password must be at least 4 characters' });
+      const name = this.nameFor(req);
       this.setPassword(pw, { userSet: true });
       // B-2c22 U1 (L3): every other login ends with its sockets; THE CHANGER's OWN PAGE STAYS — its sockets (every tab of this browser: one
       // cookie jar) are spared by the revoke and re-keyed to its fresh login in this same turn, so a later sign-out of that login ends them
@@ -1063,7 +1066,7 @@ class Auth {
       } finally {   // 主开发 r10036 (f): the move happens whatever threw — moved to the fresh login, or (none made) ended with the old one
         if (was) { if (token) this.sockets.rebind(tokenDigest(was), tokenDigest(token)); else this.sockets.revokeOne(tokenDigest(was)); }
       }
-      res.setHeader('Set-Cookie', this.loginLine(token, req));
+      res.setHeader('Set-Cookie', this.loginLine(token, req, undefined, name));
       res.json({ success: true, enabled: true });
     });
   }

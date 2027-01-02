@@ -2949,9 +2949,10 @@ function setup({ dataDir, wss, WS_OPEN, getSyncStore, activeSessions, auth, getH
             applied.push('vsPassword: skipped (SSO configured)');
           } else if (includeSensitive.includes('vsPassword') && sens.vsPassword && auth) {
             // enables auth + revokes all tokens; keep THIS caller logged in
+            const name = auth.nameFor(req);
             auth.importPasswordRecord(sens.vsPassword);
             const token = auth.issueToken(req.headers['user-agent']);
-            res.setHeader('Set-Cookie', auth.loginLine(token, req));
+            res.setHeader('Set-Cookie', auth.loginLine(token, req, undefined, name));
             did('vsPassword');
           }
           return theAnswer();

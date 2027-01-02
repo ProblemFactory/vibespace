@@ -14,7 +14,7 @@ A newly installed VibeSpace has no password. **Each browser needs an access code
 - **To sign out every other browser:** ⚙ → System → Other browsers… → **Sign out other browsers**. They then need a new access code.
 - Five wrong codes lock an address for a minute; after fifty from anywhere, a new access code is made.
 - A password or single sign-on replaces the access code. Remove the password again, and a new access code is required; the browser that removed it stays signed in.
-- Several VibeSpaces on one computer, or behind tunnels to `localhost`, keep their own sign-in in one browser.
+- Several VibeSpaces on one computer, or behind tunnels to `localhost`, keep their own sign-in in one browser. Keep them on the same version.
 - Doors with a key of their own need no access code: paired machines, webhooks, WebDAV, shared pages.
 - **A VibeSpace from before access codes** that has no password goes on as it was. It is told so once in For you, where it can set a password or require an access code.
 - **Your own gate in front.** If a sign-in of your own stands in front of VibeSpace and you want none here, start it with `VIBESPACE_SIGNIN=open`. Use it only then: without such a gate, whoever reaches the port can read your conversations and run commands on that computer. The start says so in its log.

@@ -140,7 +140,8 @@ const heldJson = (held, lang, w) => ({ error: 'signin-held', reason: held.kind |
 const loginCookie = (token, maxAgeS, headers = {}, name = TOKEN_COOKIE) => `${name}=${token}; HttpOnly; Path=/; Max-Age=${maxAgeS}; SameSite=Lax;${headers['x-forwarded-proto'] === 'https' ? ' Secure;' : ''}`;
 const clearCookie = (name = TOKEN_COOKIE) => `${name}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
 /** THE NAME A LOGIN IS KEPT UNDER (row B-bc56). A browser keeps cookies by the host name alone, whatever the port: under one name for all, two VibeSpaces on one computer, or behind two tunnels to localhost, would put each other's browser out. So one
- *  that was new with a version that asks for a code has a name of its own, made of its folder's id (never the id itself); one from before, and one whose id cannot be read, keep the name that every version knows. `id`: data/instance.json's → the name */
+ *  that was new with a version that asks for a code has a name of its own besides, made of its folder's id (never the id itself), for a browser where the name that every version knows is taken (nameFor); one from before, and one whose id cannot
+ *  be read, have that one alone. `id`: data/instance.json's → the name */
 const OWN_NAME_RE = new RegExp(`^${TOKEN_COOKIE}_[0-9a-f]{12}$`), LOGINS_READ = 24;
 const cookieNameOf = (id) => (id ? `${TOKEN_COOKIE}_${crypto.createHash('sha256').update(`the sign-in of ${id}`).digest('hex').slice(0, 12)}` : TOKEN_COOKIE);
 /** B-9d93 (主开发 r11743 / r11746): THE SIGN-IN's NAMES — the cookies that ARE this hub's sign-in: its own token always; and, while
@@ -208,6 +209,8 @@ function cookieLoginsOf(cookieHeader, own = TOKEN_COOKIE) {
 }
 /** the login token a Cookie header carries, or null: the first that `alive` finds in the holder's table, else the first */
 function cookieTokenOf(cookieHeader, { own, alive = null } = {}) { const all = cookieLoginsOf(cookieHeader, own), hit = (alive && all.find((x) => alive(x.token))) || all[0]; return hit ? hit.token : null; }
+/** UNDER WHICH NAME A LOGIN IS WRITTEN into the browser that sent this header: the name that its login here has already; else the one that every version knows; and the `own` one where another VibeSpace's login stands under it → the name */
+function nameFor(cookieHeader, own, alive) { if (own === TOKEN_COOKIE) return own; const all = cookieLoginsOf(cookieHeader, own), hit = all.find((x) => alive(x.token)); return hit ? hit.name : all.some((x) => x.name === TOKEN_COOKIE) ? own : TOKEN_COOKIE; }
 /** A SIGN-OUT's lines: this VibeSpace's own name, and any other one that carried a login of its table (`mine`); another VibeSpace's stay → the Set-Cookie lines */
 const clearLines = (own, mine = []) => [...new Set([own, ...mine.map((x) => x.name)])].map(clearCookie);
 /** THE WRONG-PASSWORD COUNTERS (per address, in memory only — a restart resets them): RATE_FAILS fails lock the address for
@@ -224,5 +227,5 @@ function rateFail(map, ip, now) {
 module.exports = {
   heldOf,
   TOKEN_COOKIE, TOKEN_TTL_MS, TOKEN_IDLE_MS, TOKEN_SLIDE_SAVE_MS, MAX_TOKENS, OWN_RULE_UPGRADES, LOCAL_ROAD, routeKey, DECLARE_ENV, heldWords, heldCause, escHtml, tokenDigest, DIGEST_RE, loginAlive, cookieMaxAge, judgeRead,
-  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearCookie, clearLines, cookieNameOf, cookieLoginsOf, cookieTokenOf, withoutSignIn, dropSignIn, isSignInName, useSsoState, setCookiesWithoutSignIn, headCookies, SSO_COOKIE_RE, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
+  heldJournal, HELD_UPGRADE, SCRYPT_KEYLEN, hashSync, hash, hashMatches, migrateTokens, addLogin, heldPage, heldJson, loginCookie, clearCookie, clearLines, cookieNameOf, nameFor, cookieLoginsOf, cookieTokenOf, withoutSignIn, dropSignIn, isSignInName, useSsoState, setCookiesWithoutSignIn, headCookies, SSO_COOKIE_RE, RATE_FAILS, RATE_LOCK_MS, rateCheck, rateFail,
 };
