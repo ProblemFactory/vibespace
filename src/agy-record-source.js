@@ -124,8 +124,10 @@ async function look(where) { const its = await find(where); return its.no ? its 
 /** our first window went on with a conversation that stood already: where nobody has its transcript, what was said before that is in no file. PURE */
 const goneFront = (records) => (records.find((r) => r.kind === 'session') || {}).how === 'load';
 /** our lines with what its transcript alone has. `live`: a window runs it · `was`: the mark of the record that stands → { records, mark, lost: something is gone that nobody has any more } | { no: why there can be no record now } */
+/** a start that an older wrapper told with a line alone, and told twice: once, also where no home has a transcript that would say whose it is */
+const toldOnce = (records) => { const { folded } = records.some(AS.startedNoticeOf) ? AS.noticeSpawnsOf(records, []) : { folded: new Set() }; return folded.size ? records.filter((_, i) => !folded.has(i)) : records; };
 async function fill(records, { conv, homes, live = false, bare, log, was = null }) {
-  const { no, mark, its } = await look({ conv, homes, log }); if (no) return { no }; if (its.none) return { records: live ? records : ended(records), mark, filled: 0, ...(goneFront(records) ? { lost: 1 } : {}) }; const [had] = sizesOf(was) || [0];
+  const { no, mark, its } = await look({ conv, homes, log }); if (no) return { no }; if (its.none) return { records: toldOnce(live ? records : ended(records)), mark, filled: 0, ...(goneFront(records) ? { lost: 1 } : {}) }; const [had] = sizesOf(was) || [0];
   try { const r = await join(records, { conv, over: !live, bare, steps: (give) => stepsOf(its, give) }); return { records: await helpers(r.records, { home: its.home, conv, spawns: r.spawns }), filled: r.filled, mark: live ? (r.waits ? OPEN : KEPT) : mark, ...(had > its.size ? { lost: 1 } : {}) }; } catch (e) { if (e && e.code === 'ESTEPS') return { no: 'storage' }; throw e; }
 }
 /** MAY THE RECORD THAT WAS MADE WITH THIS MARK GO ON AS IT IS, its lines being the same? → true | false · `where` as above. While a window runs the conversation what stood in front of that window does not move; only where it had named no step yet, or there was no transcript, it is looked at once more.
