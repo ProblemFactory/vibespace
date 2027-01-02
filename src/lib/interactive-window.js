@@ -80,7 +80,7 @@ export class InteractiveWindow {
   }
   _told(m) {
     const call = callsPerson(this.facts, m), how = this.app.settings?.get('terminal.waitingBlinkBehavior') ?? 'onlyUnfocused'; this.facts = m;
-    if (call === false) this._setWaiting(false); else if (call && (how === 'always' || (how === 'onlyUnfocused' && !this.winInfo.element.classList.contains('window-active')))) this._setWaiting(true);
+    if (call === false) this._setWaiting(false); else if (call && (how === 'always' || (how === 'onlyUnfocused' && !this.winInfo.element.classList.contains('window-active') && !this.winInfo._inFront?.()))) this._setWaiting(true);
     this._say(); if (this._sent) { const { id } = this._sent; this._sent = null; this.showAsk(id); if (this._came?.over) this._came = null; }   // (its window came with that press and had its keys already)
   }
   /** …on either face: the Cards have the same line in their pane */

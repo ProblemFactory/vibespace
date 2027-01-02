@@ -245,14 +245,14 @@ const tabGroupMethods = {
   frameOf(id) { const w = this.windows.get(id); return this.seated(w) ? w._tabChain.tabs[0] : id; },
   /** does this window sit in such a place */
   seated(win) { return !!(win && win._tabChain && win._tabChain.tabs[0] !== win.id && this._seatOf(win._tabChain)); },
-  /** is the window that a person sees `win` in the one in front: itself, the group it is the tab on show of, or the frame it sits in, whoever is on show there */
-  inFront(win) { const at = this.activeWindowId; return !!win && at != null && (at === win.id || ((win._seat || this.seated(win)) && this.frameOf(at) === this.frameOf(win.id))); },
+  /** is the window that a person sees `win` in the one in front: itself, the group it is the tab on show of, or the frame it sits in, whoever is on show there. ON A PHONE only the one on show is: its list of rooms is out of sight behind that talk, so a mark is all that says who else waits. Whoever makes a window blink asks it (`winInfo._inFront`) */
+  inFront(win) { const at = this.activeWindowId; return !!win && at != null && (at === win.id || (!this._app?.isMobile && !!(win._seat || this.seated(win)) && this.frameOf(at) === this.frameOf(win.id))); },
   /** A FRAME WITH A SEAT IS ONE WINDOW TO A PERSON, AND SEEN AS ONE: a press anywhere in it, and that it comes to the front, ends the blink of whoever sits in it, those behind the one on show as well. Each of them has a sign of its own, the task bar draws the loudest, and nothing a person
-   *  could press reached one behind: the tile of a team's window blinked while that window was in front (the person's picture of 2027-01-02). What waits for an answer stays in For you. `tell`: false where the caller tells of the windows itself */
-  seenWhole(win, { tell = true } = {}) {
-    const c = win && win._tabChain, at = c && this._seatOf(c) ? c.tabs : []; let moved = false;
+   *  could press reached one behind: the tile of a team's window blinked while that window was in front (the person's picture of 2027-01-02). What waits for an answer stays in For you. On a phone only the one on show is seen. `front`: it comes to the front, and whoever brings it there tells of the windows; on a page that nobody looks at, moved there by another page of theirs, it was seen by nobody */
+  seenWhole(win, { front = false } = {}) {
+    const c = win && win._tabChain, at = !c || !this._seatOf(c) ? [] : this._app?.isMobile ? [c.tabs[c.active]] : c.tabs; let moved = false; if (!at.length || (front && (document.hasFocus?.() === false || document.hidden))) return false;
     for (const id of at) { const w = this.windows.get(id); if (!w) continue; w._waitWhy?.clear(); if (windowWaits(w)) { w.element.classList.remove('window-waiting'); moved = true; } }
-    if (moved && tell) this._notify(); return moved;
+    if (moved && !front) this._notify(); return moved;
   },
   /** WHO IN THIS FRAME WAITS, whoever waits for an answer first → [windows]: what its tile says at the pointer, and where a press on the tile leads. [] of any window that is no such frame */
   whoWaits(win) { const c = win && win._seat && win._tabChain, asks = (w) => Number(!!(w._asks || w._waitWhy?.has('ask'))); return c && c.tabs[0] === win.id ? c.tabs.map((id) => this.windows.get(id)).filter((w) => w && windowSign(w) !== 'none').sort((a, b) => asks(b) - asks(a)) : []; },

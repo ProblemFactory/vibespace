@@ -703,8 +703,8 @@ function _buildStackIcon(app, group) {
 export function activateWindow(app, id) {
   const win = app.wm.windows.get(id);
   if (!win) return;
-  const waits = app.wm.whoWaits?.(win)?.[0]; // a team's window that blinks opens at whoever waits in it (row B-5418), a question before a turn that is over
-  app.wm.revealWindow(waits ? waits.id : id); // THE door for a named window (inc-muiq348r-jwb5): its own tab, the group restored, raised
+  id = app.wm.whoWaits?.(win)?.[0]?.id ?? id; // a team's window that blinks opens at whoever waits in it (row B-5418), a question before a turn that is over
+  app.wm.revealWindow(id); // THE door for a named window (inc-muiq348r-jwb5): its own tab, the group restored, raised
   const session = app.sessions.get(app.wm._whoSits?.(id) ?? id); if (session) session.focus();
 }
 

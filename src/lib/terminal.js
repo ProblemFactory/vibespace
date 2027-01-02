@@ -430,7 +430,7 @@ class TerminalSession {
       if (this._claudeIdle && !wasIdle && !this._suppressWaiting) {
         if (blinkBehavior === 'always') {
           this._setWaiting(true);
-        } else if (blinkBehavior === 'onlyUnfocused' && !winInfo.element.classList.contains('window-active')) {
+        } else if (blinkBehavior === 'onlyUnfocused' && !winInfo.element.classList.contains('window-active') && !winInfo._inFront?.()) {   // (one that sits in a team's window is in front with it: row B-5418)
           this._setWaiting(true);
         }
         // 'never' → don't set waiting
@@ -448,7 +448,7 @@ class TerminalSession {
 
     // Bell notification: show 🔔 on title when terminal bells while window is not focused
     this.terminal.onBell(() => {
-      if (winInfo.element.classList.contains('window-active')) return;
+      if (winInfo.element.classList.contains('window-active') || winInfo._inFront?.()) return;
       this._setBell(true);
     });
     // Clear bell + waiting on focus

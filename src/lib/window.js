@@ -176,6 +176,7 @@ class WindowManager {
       else this._showOverlapSwitcher(winInfo, e.clientX, e.clientY);
     });
     if (openSpec) winInfo._openSpec = openSpec;
+    winInfo._inFront = () => this.inFront(winInfo);   // whoever makes it blink asks this, never its own element: one that sits in another's frame, or is a tab on show, has no frame of its own in front (./tab-group.js inFront)
     if (unwanted) { queueMicrotask(() => lm.closeUnwanted(winInfo)); return winInfo; }   // its opener gets a window to work on, nobody sees it, and it goes as that opener's turn ends
     if (place?.frame) { winInfo._frame = { out: null }; winInfo._placeholderOf = place.frame; }   // …its row: what it is saved as until it is filled
     else track('event', 'window-open:' + type);
@@ -1731,7 +1732,7 @@ class WindowManager {
         if (intensity === 'subtle') host.element.classList.add('highlight-subtle');
         else if (intensity === 'strong') host.element.classList.add('highlight-strong');
       }
-      this.seenWhole(win, { tell: false }); this.activeWindowId = id; this.syncHiddenViews(); this._notify();
+      this.seenWhole?.(win, { front: true }); this.activeWindowId = id; this.syncHiddenViews(); this._notify();
       return;
     }
     this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
@@ -1740,7 +1741,7 @@ class WindowManager {
     const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
     if (intensity === 'subtle') win.element.classList.add('highlight-subtle');
     else if (intensity === 'strong') win.element.classList.add('highlight-strong');
-    this.seenWhole?.(win, { tell: false }); this.activeWindowId = id; this.syncHiddenViews(); this._notify();
+    this.seenWhole?.(win, { front: true }); this.activeWindowId = id; this.syncHiddenViews(); this._notify();
   }
   /** TELL EVERY CHAT VIEW WHICH HIDERS HOLD ITS WINDOW OFF-SCREEN (inc-mu6bfv1t-4drq,
    *  owner: "每次手机上切对话都会滚到对话历史里"). The desktop model suspends a hidden
