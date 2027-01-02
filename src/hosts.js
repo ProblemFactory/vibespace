@@ -3824,6 +3824,8 @@ class HostManager {
   }
   /** …and did it give the last look at a conversation no answer, within this minute (`_hostDownUntil`)? Its link may count as up still */
   saidNothing(id) { return (this._hostDownUntil?.get(id) || 0) > Date.now(); }
+  /** …a person wants it asked now all the same (row B-333c) */
+  askAnew(id) { this._hostDownUntil?.delete(id); }
   /** the sweep by age asks (主开发 r16400): a copy that stands still is written no more, and past the bound no fetch brings it back — it is the
    *  last one of those records, so it stays, and its record with it. One that is past the bound itself stays by its size, whatever its record says: its line
    *  is gone once the file's own content is found there again (`sameAnew`), and still no fetch brings it back */

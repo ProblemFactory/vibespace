@@ -35,7 +35,7 @@ const MOVED_PRESS_ROWS = '.chat-channel-touch, .chat-peer-name';
 /** the cure: a row by a KEY that outlives a re-render — a channel row's own key, else its record and its words (a peer's name is
  *  rebuilt by innerHTML when its message re-renders) — so no node is kept and a redrawn row is the same row */
 const pressKeyOf = (row) => (!row ? null : row.dataset?.key ? 'k:' + row.dataset.key : 'm:' + (row.closest?.('[data-msg-id]')?.dataset?.msgId || '') + '|' + (row.textContent || ''));
-import { stampAt as when, num, span, stampSpan, clockOf, dateOf } from './page-time.js';
+import { stampAt as when, num, span, stampSpan, clockOf, dateOf, dayAndTime } from './page-time.js';
 import { reaskNext, retryAtOf, endsNotFound } from './history-reask.js';
 import { readMark, mayBe } from '../to-user.js';
 import { lettersOnto } from '../letters.js';   // PURE (row B-f955): letters more on an open card
@@ -5370,7 +5370,7 @@ class ChatView {
   _oldCopyIs(old) { this._oldCopy = old && Number.isFinite(old.at) ? old : null; this._refreshResumeNote(); }
   /** …whose look is out still (the window did not wait for it): how it ends is asked at once, and that ask waits for it */
   _looksNow() { return this._oldCopy?.why === 'looking' || this._oldCopy?.why === 'there'; }
-  _oldCopyLine() { const o = this._oldCopy; return o && o.why !== 'there' ? oldCopyWords(o.why, when(o.at), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
+  _oldCopyLine() { const o = this._oldCopy; return o && o.why !== 'there' ? oldCopyWords(o.why, dayAndTime(o.at, { today: (c) => t('today {time}', { time: c }) }), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
   /** …a window made with its conversation draws its history from the page's own answer, and no «attached» ever tells it the word: it is noted here,
    *  and said to the hub — whose list of what its windows have drawn knows nothing of it — or, its session ended by now, what that end says.
    *  A FORK draws its parent's history and is another conversation: it notes the word and says nothing while it runs. So does a window the
@@ -5485,7 +5485,7 @@ class ChatView {
   }
   /** THE RELOAD — only when the hub said the history is readable: a live window re-attaches (its rebuild draws it), a view-only window
    *  re-sends its view request and replaces its slab */
-  _reloadHistory({ press = false } = {}) {
+  _reloadHistory({ press = false, again = false } = {}) {   // `again`: that machine gave no answer, and a person wants it asked now
     if (this._disposed) return;
     if (!this._readOnly) { this._reattach(false, { press }); return; }
     if (this._cards) { this._cards.again(); return; }
@@ -5494,7 +5494,7 @@ class ChatView {
     const sid = spec.sessionId, code = () => this._reask?.code, askId = this._nextAskId(), looked = this._looked === true && !press ? { looked: true } : {}; this._looked = false; const later = () => (code() === COPY_STANDS ? { retryIn: COPY_ASK_MS } : null);   // B-1309 step A: a copy that stands still is asked about at its own pace, also where the draw failed
     try { this._historyReloadCancel?.(); } catch { }
     this._reloadWord?.(); const word = this._reloadWord = this._reopenForce ? this._beginHistoryLoad(t('Loading messages…')) : null;   // its pages are refused till the answer: a wheel that brings nothing has its word (主开发 r16897 (2a))
-    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, looked, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
+    this._historyReloadCancel = this.ws.request(Object.assign({}, spec, { askId }, looked, again ? { again: true } : {}, askedAgain(this, press), pageSeen(this._suspended, typeof document !== 'undefined' ? document.visibilityState : null) ? { seen: true } : {}), (msg) => {   // E4 line 6 (r9600, law a): the word at this send
       if (msg.sessionId !== sid) return;   // its OWN answer only (one socket, every window)
       if (msg.askId != null && msg.askId !== askId) return;   // …and of THIS ask: an earlier one's answer, read before what this one asks about, or another window's of the same id (B-1309 step A)
       if (msg.type === 'error' || msg.type === 'attached' || this._disposed) word?.();
@@ -10427,6 +10427,12 @@ class ChatView {
   /** B-882d (主开发 r7701 (3)): THE BAR's SENTENCE FOLLOWS THE LIST — a conversation that stopped while its window was open gets its row
    *  (its kept record lands after the exit) once the bar is drawn; the sidebar's merge asks each ended window again (src/lib/sidebar.js
    *  _mergeAndRender). The same two lines as the bar's own (stoppedWhyFor, endedWaitLine); written only when they changed */
+  /** …and that bar's press: one of another device goes on there, never here from a copy, and the press says where. While that device does not answer (`_oldCopy`) there is nothing to go on with there: it is asked once more */
+  _resumePress(btn) {
+    const there = this._viewSpecNow()?.host, silent = this._oldCopy?.why === 'silent';
+    btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(silent ? t('Try again') : there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;
+    btn.title = silent ? '' : t('Resume the session and continue chatting'); btn.onclick = silent ? () => { this._reopenForce = true; this._reloadHistory({ press: true, again: true }); } : () => this._resumeAndClose();
+  }
   _refreshResumeNote() {
     const note = this._resumeBar && !this._subagentView ? this._resumeBar.querySelector('.chat-resume-note') : null;
     if (!note || note.dataset.sig === undefined) return;   // ONLY the note _showResumeBar drew (the retry, login and account bars keep their own words)
@@ -10438,7 +10444,7 @@ class ChatView {
     note.textContent = readOnlyNote(why);   // 主开发 r9208 (7): no space after «。» (zh / ja); en keeps its space
     if (why) note.dataset.stopWhy = '1'; else delete note.dataset.stopWhy;
     for (const text of [waits, old]) if (text) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = text; note.appendChild(wl); }
-    note.dataset.sig = sig;
+    note.dataset.sig = sig; const btn = this._resumeBar.querySelector('.chat-resume-btn'); if (btn) this._resumePress(btn);
   }
 
   /** row B-333c: WHAT THIS WINDOW SHOWS IS WHAT VIBESPACE KEPT → true: its program does not have it now, and there is nothing to resume · 'part': the same, and more was said than is left · 'unsure': nobody can say just now whether it has · 'cannot': the copy cannot be read just now · 'maybe': nor is it known whether there is one · 'none': neither has it · false: its own history. Of none of them is a model, a mode or an outbox known */
@@ -10486,9 +10492,7 @@ class ChatView {
     bar.className = 'chat-resume-bar';
     const btn = document.createElement('button');
     btn.className = 'chat-resume-btn';
-    const there = this._viewSpecNow()?.host; btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;   // (one of another device goes on there, never here from a copy: the press says where)
-    btn.title = t('Resume the session and continue chatting');
-    btn.onclick = () => this._resumeAndClose();
+    this._resumePress(btn);
 
     const note = document.createElement('div');
     note.className = 'chat-resume-note';

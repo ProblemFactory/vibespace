@@ -51,7 +51,7 @@ export function readerAskWords(info, when = null) {
   return t("This conversation's history could not be read just now — try again in a moment.");
 }
 
-/** row B-333c: what is shown is a paired machine's conversation from the copy kept here, and this look did not bring it up to date (src/ws-handler.js oldCopyOf). `at`: the copy's time, on the page's clock */
+/** row B-333c: what is shown is a paired machine's conversation from the copy kept here, and this look did not bring it up to date (src/ws-handler.js oldCopyOf). `at`: the copy's time, on the page's clock, and its day where it is today's */
 export function oldCopyWords(why, at, machine) {
   if (why === 'looking') return t('Copy from {time}. Checking device {machine} for newer messages…', { time: at, machine });
   if (why === 'silent') return t('Copy from {time}. Device {machine} did not respond.', { time: at, machine });

@@ -22,15 +22,15 @@ import { nameOfConv } from '../session-name.js';   // what a conversation is cal
 // (src/assistant-note.js personRow, the minimap list's and the chat renderer's ONE answer) as the hit's `other`
 const hitWho = (h) => (h.role === 'user' ? (h.other ? otherWord(h.other, t) : t('You')) : t('Agent'));
 
-// row B-333c: WHAT WAS NOT SEARCHED, or in part alone (`part`: the index has words of it from before; its hits stand in the list, so it is never said not to be searched), and why (the index's owner says which: src/server/search-index.js whyNot). One line at the window's foot; a press lists them by their why, and a conversation opens from there as from a hit
+// row B-333c: WHAT WAS NOT SEARCHED, or in part alone (`part`: the index has words of it from before; its hits stand in the list, so it is never said not to be searched), and why (the index's owner says which: src/server/search-index.js whyNot). One line beside the count; a press lists them by their why, and a conversation opens from there as from a hit
 const PART = {
-  'too-large': () => t('Too large, searched in part'), unreadable: () => t('File cannot be read, searched in part'), storage: () => t('Storage not responding, searched in part'), device: () => t('On another device, searched in part'),
+  'too-large': () => t('Partly searched: conversation too long'), unreadable: () => t('Partly searched: cannot be read'), storage: () => t('Partly searched: storage not responding'), device: () => t('Partly searched: on another device'),
 }, WHY = {
-  'too-large': () => t('Too large to search'), unreadable: () => t('File cannot be read'), storage: () => t('Storage not responding'), device: () => t('On another device, not copied here'), program: (u) => t('Stored only in {program}', { program: u.program || u.backend }),
+  'too-large': () => t('Not searched: conversation too long'), unreadable: () => t('Not searched: cannot be read'), storage: () => t('Not searched: storage not responding'), device: () => t('Not searched: on another device, no copy here'), program: (u) => t('Not searched: stored only in {program}', { program: u.program || u.backend }),
 };
 /** …of one of them */
 const whyOf = (u) => ((u.part && PART[u.why]) || WHY[u.why] || WHY.unreadable)(u);
-/** the foot's words: how many a first walk has left, or how many were not searched, or not all of them; '' = neither */
+/** the words beside the count: how many a first walk has left, or how many were not searched, or not all of them; '' = neither */
 export const footText = (ix) => (ix && ix.left ? (ix.left === 1 ? t('Reading conversations, 1 left') : t('Reading conversations, {n} left', { n: num(ix.left) })) : ix && ix.missed ? (ix.missed === 1 ? t('1 conversation not fully searched') : t('{n} conversations not fully searched', { n: num(ix.missed) })) : '');
 
 const SCOPES = [['all', 'All'], ['chats', 'Conversations'], ['artifacts', 'Files']];
@@ -122,8 +122,8 @@ export function openSearchWindow(app, opts = {}) {
   const chips = el('div', 'search-chips');
   const status = el('div', 'search-status');
   const list = el('div', 'search-list'); list.setAttribute('role', 'listbox');
-  const foot = el('div', 'search-foot');
-  root.append(box, chips, status, list, foot);
+  const foot = el('div', 'search-foot'), line = el('div', 'search-line');
+  line.append(status, foot); root.append(box, chips, line, list);
   winInfo.content.appendChild(root);
   let ac = null, timer = null, poll = null, rerun = null, rows = [], sel = -1, painted = '', lost = false, listing = false;
 
@@ -131,7 +131,7 @@ export function openSearchWindow(app, opts = {}) {
   const select = (i) => { sel = Math.max(-1, Math.min(rows.length - 1, i)); rows.forEach((r, j) => r.classList.toggle('active', j === sel)); if (sel >= 0) rows[sel].scrollIntoView({ block: 'nearest' }); };
   const activate = (hit, { pressed = false } = {}) => { if (hit.kind === 'artifact') app.openFile(hit.path, hit.path.split('/').pop(), { host: hit.host || '', attended: pressed }); else openMessageHit(app, hit).catch(() => { }); };   // B-23e5 (a): `pressed` — its row, Enter
 
-  /** the foot, patched in place: words while the index reads, a button once it is known which were not searched */
+  /** what stands beside the count, patched in place: words while the index reads, a button once it is known which were not searched */
   function paintFoot(ix) {
     const said = listing ? t('Back') : footText(ix), press = listing || !!(ix && !ix.left && ix.missed), was = foot.firstChild;
     if (!said) { foot.textContent = ''; return; } if (was && was.textContent === said && (was.tagName === 'BUTTON') === press) return;
@@ -181,7 +181,7 @@ export function openSearchWindow(app, opts = {}) {
         const row = oldRows.get(k) || el('div', 'search-hit'); row._key = k; row.setAttribute('role', 'option'); row.classList.remove('active');
         const meta = el('span', 'search-hit-meta', h.kind === 'artifact' ? h.path.split('/').pop() : `${fmtTime(h.ts)} · ${hitWho(h)}`);
         if (h.kind === 'artifact') meta.title = h.path;
-        row.replaceChildren(meta, ...(h.struck ? [el('span', 'search-hit-struck', t('rewound'))] : []), snippetNode(h.snippet || {}));   // (the word that its card has in the chat)
+        row.replaceChildren(meta, ...(h.struck ? [el('span', 'search-hit-struck', t('No longer part of the conversation'))] : []), snippetNode(h.snippet || {}));   // (the conversation was rewound past it; its card in the chat is struck, and has the word for that)
         row.onclick = () => { lost = false; activate(row._hit, { pressed: true }); };
         row._hit = h;
         return row;

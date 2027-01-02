@@ -8,7 +8,7 @@
 //   ③ that hub is started again under an open window: it keeps its line and is paged up from the same copy; then its socket is lost, the file lands
 //      meanwhile, and the window hears of it on its next socket
 //   ④ on a phone, in Chinese and in English
-//   ⑤ that machine is away (row B-333c): a window is drawn from the copy, and its bar says from when it is, that the machine did not respond, and on which one it is resumed
+//   ⑤ that machine is away (row B-333c): a window is drawn from the copy, and its bar says from when it is, that the machine did not respond, and offers to ask it again
 //   after ①, and on the phone: a small file takes the place of an ordinary window's file, and that window draws itself again from it (step A3)
 //   after ③, and in ④ at each width: an agent too old to give lines (its refusal put in the hub's place: this machine has no agent) is named over
 //   the list and under the search box, whole, each with the way to its update
@@ -195,7 +195,7 @@ try {
   for (const [to, width, mobile] of [['zh', 1280, false], ['en', 1280, false], ['zh', 390, true], ['en', 390, true]]) {
     await page(width, mobile ? 844 : 800, mobile, to); const c = await open(CARTS[0], to === 'zh' ? '购物车' : 'Cart page'), [pre, post] = AWAY(to);
     const bar = await until(() => ev(`(() => { const r = ${VIEW}._container.querySelector('.chat-resume-bar'), x = r && r.textContent.replace(/\\s+/g, ' '); if (!x || !x.includes(${JSON.stringify(post.trim())})) return null; const b = r.getBoundingClientRect(); return { x, whole: b.left >= 0 && b.right <= innerWidth && r.scrollWidth <= r.clientWidth, high: Math.round(b.height) }; })()`), 15000);
-    ok(!!c && at(c, 'Step 6 of the new cart') >= 0 && !!bar && bar.x.includes(pre.trim()) && /\d{1,2}:\d{2}/.test(bar.x) && bar.x.includes(said('Resume on {machine}')) && bar.whole, `the copy is drawn (${to}, ${width}), and its bar says from when it is, that the machine did not respond, and on which one it is resumed`, { bar, tail: (c || []).slice(-1) }); await shot(`old-copy-${to}-${width}.png`);
+    ok(!!c && at(c, 'Step 6 of the new cart') >= 0 && !!bar && bar.x.includes(pre.trim()) && /\d{1,2}:\d{2}/.test(bar.x) && bar.x.includes(said('Try again')) && !bar.x.includes(said('Resume on {machine}')) && bar.whole, `the copy is drawn (${to}, ${width}), and its bar says from when it is and that the machine did not respond, and offers to ask it again, not to go on there`, { bar, tail: (c || []).slice(-1) }); await shot(`old-copy-${to}-${width}.png`);
   }
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
