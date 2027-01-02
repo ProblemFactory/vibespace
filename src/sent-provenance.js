@@ -40,7 +40,7 @@ function rowOf(text, kind, at, { late = false } = {}) {
   return { at: Number(at) || 0, n: f.length, h: digestOf(f), k: kind, ...(late === true ? { late: 1 } : {}) };
 }
 /** THE MATCH: the kind of the newest row equal to `text` whose window holds `at`; null = no match (today's answer). */
-function matchKind(rows, { at, text } = {}) {
+function matchKind(rows, { at, text, within = WINDOW_MS } = {}) {
   if (!Array.isArray(rows) || !rows.length) return null;
   const t = Number(at);
   if (!Number.isFinite(t) || t <= 0) return null;
@@ -49,7 +49,7 @@ function matchKind(rows, { at, text } = {}) {
   let h = null, before = null, after = null;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
-    if (!r || r.n !== f.length || !(t >= r.at - SKEW_MS && t <= r.at + (r.late === 1 ? LATE_MS : WINDOW_MS))) continue;
+    if (!r || r.n !== f.length || !(t >= r.at - SKEW_MS && t <= r.at + (r.late === 1 ? LATE_MS : within))) continue;
     if (h === null) h = digestOf(f);
     if (r.h !== h) continue;
     if (r.at <= t) { if (!before || r.at >= before.at) before = r; }   // the newest send at or before the record (a later row of the same instant wins)
@@ -64,13 +64,19 @@ function matchKind(rows, { at, text } = {}) {
  *    nobody but the person ever had words of theirs sent here (no row of another's), or no row is so old (and the record is not full), or none so late: it is what its program says, {}, for what somebody types in a program's own terminal leaves no row · else others wrote here in those days and this is none of what was sent: NOBODY CAN SAY, and it is not taken for the person's.
  *  → { typed: true } | { peer: { name, kind, body } } | { originKind: 'auto-resume' } | { whose: 'unknown' } | {} */
 const OVER_ANOTHERS = /^Message from ([^\n]{1,300}):\n([\s\S]*\S[\s\S]*)$/;
+/** WHAT A PICTURE THAT WAS SENT ALONG LEFT IN THE WORDS, for the row was noted of the words alone: in front of them the files that Antigravity's wrapper saved (data/bin/agy-wrapper.js savePicture: a name of its own making, in quotes where its folder asks for them), behind them OpenCode's `[file: …]` lines. PURE */
+const SAVED = /^\s*(?:'(?:[^'\n]|'\\'')*\/pasted-[0-9a-f]{16}\.[a-z]{2,5}'|\/(?:[^\s'"$`\\()]*\/)?pasted-[0-9a-f]{16}\.[a-z]{2,5})(?=\s|$)/, FILED = /(?:^|\n)\[file: [^\n]*\]\s*$/;
+function noPictures(text) { let t = String(text); while (SAVED.test(t)) t = t.replace(SAVED, ''); while (FILED.test(t)) t = t.replace(FILED, ''); return t.trim(); }
+const MOMENT_MS = 10 * 1000;   // a program takes what it is not busy for at once
 function saidBy(rows, { at, text } = {}) {
-  const words = String(text == null ? '' : text), t = Number(at), k = matchKind(rows, { at, text: words }), m = OVER_ANOTHERS.exec(words), peer = (kind) => ({ peer: { name: m ? m[1] : null, kind, body: m ? m[2] : null } });
+  const all = String(text == null ? '' : text), bare = noPictures(all), t = Number(at), found = (x) => matchKind(rows, { at, text: x, within: LATE_MS }), k = found(all) || (bare !== all ? found(bare) : null), words = k || !bare ? all : bare, m = OVER_ANOTHERS.exec(words),   // (a day: a message waits for the turn before it, and that may run for hours)
+    peer = (kind) => ({ peer: { name: m ? m[1] : null, kind, body: m ? m[2] : null } });
   if (k === 'typed') return { typed: true }; if (k === 'auto-resume') return { originKind: 'auto-resume' };
-  if (k || m) return peer((k || matchKind(rows, { at, text: m[2] })) === 'notice' ? 'notification' : 'peer');   // (a dispatch too: an agent's words, typed by VibeSpace)
+  if (k || m) return peer((k || found(m[2])) === 'notice' ? 'notification' : 'peer');   // (a dispatch too: an agent's words, typed by VibeSpace)
   const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.late !== 1); if (!(t > 0) || !(rows || []).some((r) => r && r.k !== 'typed' && r.k !== 'auto-resume') || !own.length) return {};
   const first = own.reduce((n, r) => Math.min(n, r.at), Infinity), last = own.reduce((n, r) => Math.max(n, r.at), 0);
-  return (t < first - SKEW_MS && own.length < PER_CONV_MAX) || t > last + SKEW_MS ? {} : { whose: 'unknown' };
+  if ((t < first - SKEW_MS && own.length < PER_CONV_MAX) || t > last + SKEW_MS || !bare) return {};   // (a picture alone: no agent sends one, and it has no words to be noted by)
+  const then = own.filter((r) => t >= r.at - SKEW_MS && t <= r.at + MOMENT_MS); return then.length && then.every((r) => r.k === 'typed') ? {} : { whose: 'unknown' };   // (the person alone sent something at that very moment: a command that its program wrote out)
 }
 
 // THE SOURCE: the hub installs its store's reader (conversation id → rows); a worker scopes the rows it was HANDED for the
