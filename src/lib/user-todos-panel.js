@@ -1713,7 +1713,7 @@ export function installUserTodos(app) {
     for (const w of app.wm?.windows?.values?.() || []) {
       const keys = keysForWin(w.id);
       if (!keys || !(keys.includes(it.sessionKey) || (it.about && keys.includes(it.about)))) continue;
-      if (w.element.classList.contains('window-active') && document.hasFocus() && !document.hidden) continue; // in front of the owner: seen
+      if ((w.element.classList.contains('window-active') || app.wm.inFront?.(w)) && document.hasFocus() && !document.hidden) continue; // in front of the owner: seen (a tab on show, and whoever sits in a team's window: the frame around them is the active element)
       if (!w._annIds) {
         w._annIds = new Set();
         const why = w._waitWhy || (w._waitWhy = new Set()); // THE BLINK'S REASONS (r11; chat-view's turn_complete and terminal.js _setWaiting add 'turn')

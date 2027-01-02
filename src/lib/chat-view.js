@@ -7709,7 +7709,7 @@ class ChatView {
   }
   /** A turn ended in a window that is not the active one: it says so on the taskbar */
   _blinkTurn() {
-    if (this.winInfo.element.classList.contains('window-active') || (this.winInfo.id && this.app?.wm?.activeWindowId === this.winInfo.id)) return;   // row B-5418: one that sits in a team's window is the active one as well
+    if (this.winInfo.element.classList.contains('window-active') || (this.winInfo.id && (this.app?.wm?.activeWindowId === this.winInfo.id || this.app?.wm?.inFront?.(this.winInfo)))) return;   // row B-5418: whoever sits in a team's window is in front with it, also behind the one on show
     this.winInfo.element.classList.add('window-waiting');
     (this.winInfo._waitWhy || (this.winInfo._waitWhy = new Set())).add('turn'); // the blink's REASON (lane needs-card-tail r11): an ask answered elsewhere never ends a turn's «finished»
     if (this.winInfo._notifyChanged) this.winInfo._notifyChanged();

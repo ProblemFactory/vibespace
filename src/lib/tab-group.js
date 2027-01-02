@@ -3,7 +3,7 @@ import { escHtml , uiScale, showToast, showContextMenu, showConfirmDialog } from
 import { t } from './i18n.js';
 import { saysMark } from './terminal-says-view.js'; // row B-1c52: …and its dot on the tab
 import { windowMark, wearSign } from './mute-marks.js'; // 主开发 r19459: a muted conversation's bell on its tab
-import { windowSign } from '../desktop-switch.js';
+import { windowSign, windowWaits } from '../desktop-switch.js';
 import { UI_ICONS } from './icons.js';
 import { inboxCountText } from './title-chips.js'; // lane G: the inbox chip never grows past icon + '99+'
 import { showWindowContextMenu } from './taskbar.js';
@@ -245,6 +245,15 @@ const tabGroupMethods = {
   frameOf(id) { const w = this.windows.get(id); return this.seated(w) ? w._tabChain.tabs[0] : id; },
   /** does this window sit in such a place */
   seated(win) { return !!(win && win._tabChain && win._tabChain.tabs[0] !== win.id && this._seatOf(win._tabChain)); },
+  /** is the window that a person sees `win` in the one in front: itself, the group it is the tab on show of, or the frame it sits in, whoever is on show there */
+  inFront(win) { const at = this.activeWindowId; return !!win && at != null && (at === win.id || ((win._seat || this.seated(win)) && this.frameOf(at) === this.frameOf(win.id))); },
+  /** A FRAME WITH A SEAT IS ONE WINDOW TO A PERSON, AND SEEN AS ONE: a press anywhere in it, and that it comes to the front, ends the blink of whoever sits in it, those behind the one on show as well. Each of them has a sign of its own, the task bar draws the loudest, and nothing a person
+   *  could press reached one behind: the tile of a team's window blinked while that window was in front (the person's picture of 2027-01-02). What waits for an answer stays in For you. */
+  seenWhole(win) {
+    const c = win && win._tabChain, at = c && this._seatOf(c) ? c.tabs : []; let moved = false;
+    for (const id of at) { const w = this.windows.get(id); if (!w) continue; w._waitWhy?.clear(); if (windowWaits(w)) { w.element.classList.remove('window-waiting'); moved = true; } }
+    if (moved) this._notify(); return moved;
+  },
   /** where a guest's content is drawn */
   _holdIn(hostWin, guestWin) { (hostWin._seat ? hostWin._seat.el : hostWin.element).appendChild(guestWin.content); },
   /** …and taken out of */

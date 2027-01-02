@@ -1731,7 +1731,7 @@ class WindowManager {
         if (intensity === 'subtle') host.element.classList.add('highlight-subtle');
         else if (intensity === 'strong') host.element.classList.add('highlight-strong');
       }
-      this.activeWindowId = id; this.syncHiddenViews(); this._notify();
+      this.activeWindowId = id; this.seenWhole(win); this.syncHiddenViews(); this._notify();
       return;
     }
     this.windows.forEach(w => w.element.classList.remove('window-active', 'highlight-subtle', 'highlight-strong'));
@@ -1740,7 +1740,7 @@ class WindowManager {
     const intensity = this._settings?.get('window.activeHighlightIntensity') ?? 'normal';
     if (intensity === 'subtle') win.element.classList.add('highlight-subtle');
     else if (intensity === 'strong') win.element.classList.add('highlight-strong');
-    this.activeWindowId = id; this.syncHiddenViews(); this._notify();
+    this.activeWindowId = id; this.seenWhole?.(win); this.syncHiddenViews(); this._notify();
   }
   /** TELL EVERY CHAT VIEW WHICH HIDERS HOLD ITS WINDOW OFF-SCREEN (inc-mu6bfv1t-4drq,
    *  owner: "每次手机上切对话都会滚到对话历史里"). The desktop model suspends a hidden

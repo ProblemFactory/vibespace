@@ -1,6 +1,7 @@
 # KB: Bug-fix invariants (incident essays)
 
 ## INDEX (one line per incident; essays below)
+- (2027-01-02) A TEAM'S WINDOW BLINKED WHILE IT WAS IN FRONT, and no press ended it (row B-5418): one who sits behind the chat on show had ended a turn. 不变量 = what a person sees as one window is seen as one, whoever in it waits ⇒ kb-file-structure «THE WINDOW OF A TEAM IS SEEN AS ONE»
 - (2027-01-02) A NEW CHAT's FIRST TURN WAS OVER, AND THE LIST HAD IT AT WORK (主开发 r20265): told in its middle for another reason, between two looks. 不变量 = whether to tell others is asked of what they were told, never of what was seen last ⇒ kb-file-structure «list-told.js»
 - (2027-01-01) A TOOL THAT A STOP CUT OFF WENT ON TURNING for good, in every chat over ACP and Antigravity's. 不变量 = whoever ends a turn ends what it had begun; what runs behind a turn that ended by itself is not that ⇒ «A TOOL THAT A STOP CUT OFF»
 - (2027-01-01) UN-MAXIMIZED BEHIND A RELOAD A WINDOW STAYED AS LARGE AS THE WORKSPACE, on a second page too (主开发 r20144): the frame from before was the page's alone. 不变量 = what a person can go back to is saved with what they left it for, in shares of the workspace ⇒ kb-file-structure.md

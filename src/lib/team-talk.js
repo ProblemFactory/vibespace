@@ -56,6 +56,11 @@ export function seatFor(app, { backend = 'claude', backendSessionId } = {}) {
 /** WHERE A CHAT GOES THAT LEAVES ITS SEAT → the place it was taken from | null: beside the team's window. Put out by a press it is wanted in sight, so a place on another desktop is not its place then; a window that closes gives everybody back to where they were */
 export const backTo = (from, { hand, here }) => (from && !(hand && from.desk && here && from.desk !== here) ? from : null);
 /** …asked for by its team and its room */
+/** THE WINDOW OF A TEAM IS SEEN AS ONE (./tab-group.js seenWhole): a press anywhere in it, whatever part of it stands on show and whoever keeps that press for itself; and the person who comes back to the page while it is in front */
+export function seenAsOne(wm, win, signal) {
+  const back = () => { if (document.hasFocus() && !document.hidden && wm.inFront(win)) wm.seenWhole(win); };
+  win.element.addEventListener('pointerdown', () => wm.seenWhole(win), { capture: true, signal }); window.addEventListener('focus', back, { signal }); document.addEventListener('visibilitychange', back, { signal });
+}
 export const openTeamTalk = (app, id, { syncId, room = null, laid = false } = {}) => openTeam(app, id, { syncId, tab: 'talk', room, laid });
 
 /**
@@ -236,6 +241,7 @@ export function talkOf(app, win, id, { room = null, laid = false, comes = false,
   const heard = (msg) => { if (msg.type === 'tasks-updated' ? touches(msg, id) || metaChanged(msg) : ['active-sessions', 'user-todos-updated', 'session-status-updated', 'user-state-updated'].includes(msg.type)) look(); };
   const unhear = sidebar.hearList(look);   // (whoever stopped is on the list as that with a later poll, and no message says so)
   const narrow = () => { if (!root.clientWidth) return; const was = root.classList.contains('narrow'), is = root.clientWidth <= NARROW; root.classList.toggle('narrow', is); if (was && !is && on) seatAgain(); }, ro = typeof ResizeObserver === 'function' ? new ResizeObserver(narrow) : null; ro?.observe(root);   // (no container of the stylesheet's: what stands fixed in a chat would be held to it)
+  seenAsOne(wm, win, signal);
   own.element.addEventListener('pointerdown', () => { const r = at && roomNow(at); if (r && (r.news || r.has)) readIt(r); }, { signal, capture: true });
   app.ws.onGlobal(heard); feed.on(draw, signal); store.on(() => look(), signal, win); convNow(app).on(() => { if (begun && !signal.aborted) drawRooms(); }, signal);
   signal.addEventListener('abort', () => { clearTimeout(timer); ro?.disconnect(); app.ws.offGlobal(heard); unhear(); for (const p of panes.values()) p._listenerCtl.abort(); });

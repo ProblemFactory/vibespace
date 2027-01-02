@@ -140,7 +140,7 @@ console.log('④ kept where the thing is kept');
 console.log('⑤ nobody draws a wait by the class');
 {
   // the class is the fact that something waits. Who may name it in src/lib, and how often: the writers, and what reads it for the fact's own sake
-  const MAY = { 'chat-view.js': 6, 'terminal.js': 2, 'user-todos-panel.js': 5, 'tab-group.js': 1, 'app.js': 1 };
+  const MAY = { 'chat-view.js': 6, 'terminal.js': 2, 'user-todos-panel.js': 5, 'tab-group.js': 2, 'app.js': 1 };   // (tab-group.js: a tab that is gone to, and a team's window seen as one: seenWhole)
   const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
   const named = (over = {}) => Object.fromEntries(fs.readdirSync(path.join(repo, 'src/lib')).filter((f) => f.endsWith('.js') && !f.startsWith('i18n-')).map((f) => [f, (code(over[f] || read('src/lib/' + f)).match(/window-waiting/g) || []).length]).filter(([, n]) => n));
   ok(J(named()) === J(Object.fromEntries(Object.entries(named()).map(([f]) => [f, MAY[f]]))) && Object.keys(MAY).every((f) => named()[f] === MAY[f]), '⑤ only the writers name the class, and the count of waiting conversations, which asks the decision next', named());
