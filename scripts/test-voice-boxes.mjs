@@ -72,7 +72,7 @@ const ROWS = [
   ['task-log.js', 'const addDetail', 'a new backlog item\'s detail (a record field)', 1],
   ['task-detail.js', 'task-detail-objective', 'a task\'s stored objective (a record field)', 1],
   ['team-label-boxes.js', "'tl-namebox'", 'what a label is for (a record field of a line or two); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
-  ['team-newcomer.js', "t('What it is to do')", 'what a new member is to do (a record field); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
+  ['team-newcomer.js', "t('Task description')", 'what a new member is to do (a record field); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
   ['team-intro.js', 'class="ti-own"', 'the person\'s own words for the leads of a team (a record field of a line or two); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
   ['team-tasks.js', "made.className = 'tk-new'", 'a new task (a record field); the follower\'s microphone stands beside it on focus (row B-5418)', 1],
   ['team-window.js', 'data-f="about"', 'what a team does, as stored with it (a record field, row B-5418)', 1],

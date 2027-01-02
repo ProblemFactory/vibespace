@@ -4,11 +4,11 @@
 // WHAT CREATE DOES. A lead that runs: the team is made with it, in one step of the hub. A new one: the team is made first and waits for its lead (GET lists do not draw it), the start goes the way of every start with
 // `leads`, and the moment its window stands it leads. A start that is refused takes the team away again (src/server/team-press.js),
 // and what was entered stands in the form for the next press.
-// A NEW LEAD FOR A TEAM THAT IS MADE (its page's «Change the lead…», ./team-window.js) is one conversation: the form's other side, with the team ticked, and a line that says what it will be. It leads from the moment its
+// A NEW LEAD FOR A TEAM THAT IS MADE (its page's «Change lead…», ./team-window.js) is one conversation: the form's other side, with the team ticked, and a line that says what it will be. It leads from the moment its
 // window stands, in the place of the one the page showed.
 // THE RIGHT COLUMN IS NOT DRAWN: what a team may use it has from the group it stands in; what more the lead shall have is given to it like to any conversation. So a tick made before the switch is not sent.
 import { escHtml, fetchJson, showToast } from './utils.js';
-import { t } from './i18n.js';
+import { t, tc } from './i18n.js';
 import { terminalOnly } from './agent-meta.js';
 import { formOf, groupsBack, isTeam, limitsFrom, missing, mostFrom, oneTeam } from './team-model.js';
 import { folderFollows } from './new-session-model.js';
@@ -97,7 +97,7 @@ export function installNewSessionTeam(App) {
   App.prototype._nsTeamSetup = function () {
     const what = $('ns-what'), row = $('row-team'), lim = $('ns-team-limits'); if (!what || !row || !lim || row.firstChild) return;
     what.addEventListener('click', (e) => { const b = e.target.closest('button[data-what]'); if (b) this._nsWhat(b.dataset.what); });
-    row.innerHTML = `<label class="ns-row"><span class="ns-lab"><span>${escHtml(t('Roughly what it does'))}</span><span class="ns-lab-hint">${escHtml(t('optional, you can change it any time'))}</span></span><input type="text" id="ns-team-about" autocomplete="off"></label>
+    row.innerHTML = `<label class="ns-row"><span class="ns-lab"><span>${escHtml(tc('team', 'Description'))}</span><span class="ns-lab-hint">${escHtml(t('optional, you can change it any time'))}</span></span><input type="text" id="ns-team-about" autocomplete="off"></label>
       <div class="ns-row"><span class="ns-lab"><span>${escHtml(t('Lead'))}</span><span class="ns-lab-hint" id="ns-team-how"></span></span><div class="ns-team-led" id="ns-team-led"><b></b><button type="button" class="agent-btn" data-team-new>${escHtml(t('Start a new one instead'))}</button></div>
         <select id="ns-team-pick" aria-label="${escHtml(t('Use a conversation that runs as the lead'))}"></select><span class="ns-lab-hint">${escHtml(t('The lead opens the members and splits the work among them. You can change the lead any time.'))}</span></div>`;
     row.addEventListener('input', (e) => { if (e.target.id === 'ns-team-about' && this._nsTeam()) this._nsTeam().about = e.target.value; });
@@ -139,7 +139,7 @@ export function installNewSessionTeam(App) {
     if (!team || terminalOnly(agent)) return undefined; if (this._nsGroups().length > PARENTS_MOST) return { row: 'groups', key: null, text: t('A team belongs to at most {n} Task Groups: take some away.', { n: PARENTS_MOST }) };
     const no = missing({ title: $('input-session-name')?.value || '', most: this._nsTeamEd ? this._nsTeamEd.most() : team.form.most, lead: team.lead, agent, agents: team.who && team.who.agents });
     if (!no) return team.lead ? null : undefined;
-    return no.why === 'name' || no.why === 'most' ? { row: no.row, key: null, text: no.why === 'name' ? t('Give the team a name first') : mostWords() } : cannot(no.why);
+    return no.why === 'name' || no.why === 'most' ? { row: no.row, key: null, text: no.why === 'name' ? t('Enter a team name') : mostWords() } : cannot(no.why);
   };
   /** CREATE IS PRESSED → true: answered here (something holds it, or the lead runs already and nothing is started); false: a new conversation is started like any other, and ends in _nsTeamStart */
   App.prototype._nsTeamPress = function () {

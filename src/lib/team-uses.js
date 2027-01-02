@@ -18,7 +18,7 @@ export function thingWords({ what, name }) {
 }
 /** by whom it has that; `lead`: the key of whoever leads */
 export function byWords(from, lead) {
-  const word = (s) => (s.by === 'user' ? t('given by you') : s.by === 'lead' ? t('as the lead') : s.by === 'group' ? t('inherited from “{group}”', { group: s.name || s.id }) : s.by === 'everyone' ? t('every conversation has it') : s.key && s.key === lead ? t('given by the lead') : t('shared by “{name}”', { name: s.name || s.key || '' }));
+  const word = (s) => (s.by === 'user' ? t('granted by you') : s.by === 'lead' ? t('as the lead') : s.by === 'group' ? t('inherited from “{group}”', { group: s.name || s.id }) : s.by === 'everyone' ? t('available to every conversation') : s.key && s.key === lead ? t('granted by the lead') : t('shared by “{name}”', { name: s.name || s.key || '' }));
   return list(from).map(word).join(resolveLang() === 'en' ? ', ' : '、');
 }
 /** the press that takes it away: 'cut' the shares (or the lead's place) · 'keep' it from this one · 'props': it is taken where it was given · null: there is none */
@@ -27,7 +27,7 @@ export function cutOf(x, { leads = false } = {}) {
   if (leads && by.has('lead')) return 'cut';   // (what the person gave it by its name besides stands, the answer says so, and its press is there next)
   if (by.has('user') || by.has('everyone')) return 'props'; if (by.has('group')) return leads ? 'props' : 'keep'; return 'cut';
 }
-const CUT = { cut: () => t('Take back'), keep: () => t('Not for this one'), props: () => t('Change…') };
+const CUT = { cut: () => t('Take back'), keep: () => t('Block for this member'), props: () => t('Change…') };
 
 /**
  * The part of one team's page. `drawn()`: something here is to be drawn anew; `props(key)`: that conversation's Properties, at what it may use; `press`: a button as that page draws it.
@@ -47,12 +47,12 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
     const st = open.get(m.key); if (!st) return ''; const d = st.data, box = (inner) => `<div class="team-w-use" data-of="${escHtml(m.key)}">${inner}</div>`;
     if (!d) return box(`<div class="team-w-by" role="status">${escHtml(st.no || t('Reading what it may use…'))}</div>${st.no ? press('use-again', t('Try again')) : ''}`);
     const row = (what, words, by, act, button1) => `<li data-key="${escHtml(`${m.key} ${what}`)}" data-what="${escHtml(what)}"><span class="team-w-thing">${escHtml(words)}</span><span class="team-w-by">${escHtml(by)}</span>${act ? press(`use-${act}`, button1) : ''}</li>`;
-    const things = list(d.things).map((x) => { const act = cutOf(x, { leads: m.lead }); return row(x.what, thingWords(x), x.own ? t('stored by itself') : `${byWords(x.from, leadOf())}${x.alone ? ` · ${t('it cannot let others use it')}` : ''}`, act, act && CUT[act]()); });
-    const kept = list(d.kept).map((k) => (k.all ? row('', t('Everything the team has'), t('a line of its record cannot be read'), null) : row(k.what, thingWords(k), k.key ? t('kept by “{name}”', { name: k.by }) : t('kept by the lead or by you'), 'let', t('Let it have it again'))));
+    const things = list(d.things).map((x) => { const act = cutOf(x, { leads: m.lead }); return row(x.what, thingWords(x), x.own ? t('stored by this conversation') : `${byWords(x.from, leadOf())}${x.alone ? ` · ${t('can’t be shared with others')}` : ''}`, act, act && CUT[act]()); });
+    const kept = list(d.kept).map((k) => (k.all ? row('', t('All resources of the team'), t('one record can’t be read'), null) : row(k.what, thingWords(k), k.key ? t('blocked by “{name}”', { name: k.by }) : t('blocked by the lead or you'), 'let', t('Unblock'))));
     const dark = list(d.unknown).map((u) => (u.code === 'vault_locked' ? t('the vault is locked') : t(KIND_NAME[GROUP_DOOR_KIND[u.door]] || u.door)));
-    return box(`${st.no ? `<div class="team-w-says" role="status">${escHtml(t('It could not be read again just now: this is how it stood before.'))} ${press('use-again', t('Try again'))}</div>` : ''}${things.length ? `<ul class="team-w-things">${things.join('')}</ul>` : `<div class="team-w-by">${escHtml(t('Nothing was given to it so far.'))}</div>`}${d.more ? `<div class="team-w-by">${escHtml(t('and {n} more', { n: d.more }))}</div>` : ''}`
-      + `${kept.length ? `<div class="team-w-by">${escHtml(t('Not for this one:'))}</div><ul class="team-w-things">${kept.join('')}</ul>` : ''}${dark.length ? `<div class="team-w-says" role="note">${escHtml(t('Not all of it can be told now: {what}', { what: dark.join(resolveLang() === 'en' ? ', ' : '、') }))}</div>` : ''}`
-      + `${m.lead ? '' : `<label class="team-w-share"><input type="checkbox" data-act="use-shares"${d.shares === false ? '' : ' checked'}><span>${escHtml(t('May share what it has with the team'))}</span></label>`}`);
+    return box(`${st.no ? `<div class="team-w-says" role="status">${escHtml(t('Couldn’t refresh. Showing the last known state.'))} ${press('use-again', t('Try again'))}</div>` : ''}${things.length ? `<ul class="team-w-things">${things.join('')}</ul>` : `<div class="team-w-by">${escHtml(t('No resources granted yet.'))}</div>`}${d.more ? `<div class="team-w-by">${escHtml(t('and {n} more', { n: d.more }))}</div>` : ''}`
+      + `${kept.length ? `<div class="team-w-by">${escHtml(t('Blocked for this member:'))}</div><ul class="team-w-things">${kept.join('')}</ul>` : ''}${dark.length ? `<div class="team-w-says" role="note">${escHtml(t('Some of this can’t be read right now: {what}', { what: dark.join(resolveLang() === 'en' ? ', ' : '、') }))}</div>` : ''}`
+      + `${m.lead ? '' : `<label class="team-w-share"><input type="checkbox" data-act="use-shares"${d.shares === false ? '' : ' checked'}><span>${escHtml(t('Can share its resources with the team'))}</span></label>`}`);
   }
 
   const ACTS = { cut: 'cut', keep: 'keep', let: 'let' };
@@ -65,7 +65,7 @@ export function usesOf(teamId, { drawn, props, press, leadOf }) {
     try {
       const r = await fetchJson(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (closed) return undefined;
       if (!r || !r.ok) showToast(teamNo(r), { type: 'error' });
-      else { const says = [body.act !== 'let' && list(r.still).length ? t('It may still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }) : '', r.raw ? t('It has the raw API of that account, which reaches this chat too.') : '', lostWords(list(r.lost).map((x) => x.name), !!r.unsure, list(r.stays).map((x) => x.name))].filter(Boolean); if (says.length) showToast(says.join(' · '), { type: 'info', duration: 9000 }); }
+      else { const says = [body.act !== 'let' && list(r.still).length ? t('It can still use “{thing}”: {by}', { thing: r.thing || what, by: byWords(r.still, leadOf()) }) : '', r.raw ? t('It can use the raw API of that account, which also gives access to this chat.') : '', lostWords(list(r.lost).map((x) => x.name), !!r.unsure, list(r.stays).map((x) => x.name))].filter(Boolean); if (says.length) showToast(says.join(' · '), { type: 'info', duration: 9000 }); }
     } finally { st.busy = false; }
     drawn(true); return read(key);
   }

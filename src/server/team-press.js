@@ -34,7 +34,7 @@ const TAKEN = i18nKey('Another conversation leads this team by now, so nothing w
 const AWAY = i18nKey('This team is archived, so nothing was started. Bring it back first, then press again.');
 const NOT_READY = i18nKey('VibeSpace is still starting, so the team could not be made. Try again in a moment.');
 
-const TOO = i18nKey('Taken from {names} too: they had it through that.'), UNSURE = i18nKey('Whether somebody else had it through that cannot be told right now.'), STAYS = i18nKey('The share of {names} could not be taken off the list. It can be taken back on the page of that thing.');
+const TOO = i18nKey('Also removed for {names}, who had access through it.'), UNSURE = i18nKey('It can’t be determined right now whether others had access through it.'), STAYS = i18nKey('The access of {names} couldn’t be removed from the list. You can revoke it on the page of that resource.');
 const CHANGED = i18nKey('Who may use {things} was changed.'), A_THING = i18nKey('{kind}: {name}'), THINGS_MOST = 3;
 /** who else has a thing no more, as a line that each page says in its own language (src/lib/team-words.js lostWords says the same of a press on a page). `things`: [{ kind, name }] whose list it was, for a page that did not press: said first */
 const takenToo = (names, unsure = false, stays = [], things = []) => {

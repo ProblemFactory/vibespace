@@ -1,5 +1,5 @@
 // WHAT WAS SAID IN A TEAM, ON THIS PAGE (the owner, 2026-12-31): the turns of each of its conversations, as the hub tells them (PURE ../talk-said.js: what the person typed, the last words that answer it, never what was done), held once for a team and drawn in each place that shows them:
-// «Me and the team» has the words of everybody with the person, a member's row the same words of that one alone. Read a page at a time, then kept by the hub's word at each change of a turn (`talk-said`). No card of what was done comes here, so a talk of days stays small.
+// «You and the team» has the words of everybody with the person, a member's row the same words of that one alone. Read a page at a time, then kept by the hub's word at each change of a turn (`talk-said`). No card of what was done comes here, so a talk of days stays small.
 import { fetchJson } from './utils.js';
 import { clearedText } from './record-clear-ui.js';
 import { asksByItself, owe } from './late-focus.js';

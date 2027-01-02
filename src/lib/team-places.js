@@ -13,16 +13,16 @@ const el = (tag, cls, text = '') => { const n = document.createElement(tag); n.c
 const say = (n, text) => { if (n.textContent !== text) n.textContent = text; };
 /** what the page's own Save does to them: it leaves them · the page has no Save of one list · its «Nobody» is nobody */
 const HINT = {
-  save: () => t('They are not on the list above, and saving it leaves them as they are.'),
-  each: () => t('They are not on the list above.'),
-  nobody: () => t('They are not on the list above. Saving «Nobody» takes this from them too; any other list leaves them as they are.'),
+  save: () => t('They are not in the list above. Saving the list does not change them.'),
+  each: () => t('They are not in the list above.'),
+  nobody: () => t('They are not in the list above. Saving “Nobody” also removes their access; saving any other list does not change them.'),
 };
 
 /** one of them in words: who it is, and by what */
 export function placeWords(p) {
-  const holds = p.holds === false ? t('it gives nothing now') : p.holds === null ? t('whether it counts cannot be told now') : '', of = (...words) => words.filter(Boolean).join(' · ');
-  if (p.lead) return { who: t('Whoever leads “{team}”', { team: p.title }), by: of(p.alone ? t('for the lead alone') : t('may let the members use it'), p.reach && reachWord(p.reach), holds !== t('it gives nothing now') && Number.isFinite(p.until) && t('until {time}', { time: stampAt(p.until, { now: Date.now(), words: true }) }), holds) };
-  return { who: t('“{name}” of “{team}”', { name: p.toName, team: p.title }), by: of(t('shared by “{name}”', { name: p.fromName }), holds) };
+  const holds = p.holds === false ? t('not in effect now') : p.holds === null ? t('can’t tell whether it is in effect now') : '', of = (...words) => words.filter(Boolean).join(' · ');
+  if (p.lead) return { who: t('Lead of “{team}”', { team: p.title }), by: of(p.alone ? t('lead only') : t('can share it with members'), p.reach && reachWord(p.reach), holds !== t('not in effect now') && Number.isFinite(p.until) && t('until {time}', { time: stampAt(p.until, { now: Date.now(), words: true }) }), holds) };
+  return { who: t('“{name}” in “{team}”', { name: p.toName, team: p.title }), by: of(t('shared by “{name}”', { name: p.fromName }), holds) };
 }
 
 /**
@@ -34,7 +34,7 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
   const node = el('section', 'team-places'), list = el('ul', 'team-w-things'), says = el('div', 'team-w-says'), word = el('span', ''), retry = el('button', 'agent-btn', t('Try again')), drawn = new Map();
   let rows = null, of = '', turn = 0, timer = null, over = false; const stands = () => !over && live();
   node.hidden = true; says.hidden = true; says.setAttribute('role', 'status'); retry.type = 'button'; retry.onclick = () => read(); says.append(word, retry);
-  node.append(el('div', 'team-places-head', t('Who has it through a team')), list, says, el('p', 'team-w-hint', HINT[hint]()));
+  node.append(el('div', 'team-places-head', t('Access through a team')), list, says, el('p', 'team-w-hint', HINT[hint]()));
 
   function draw(no) {
     const now = new Set((rows || []).map((r) => r.key)); for (const [key, d] of drawn) if (!now.has(key)) { d.li.remove(); drawn.delete(key); }
@@ -44,7 +44,7 @@ export function teamPlaces(things, { live = () => true, hint = 'save', on = null
       const w = placeWords(r); say(d.who, w.who); say(d.by, r.part ? `${r.part} · ${w.by}` : w.by);
       if (list.children[i] !== d.li) list.insertBefore(d.li, list.children[i] || null);   // a line that stands where it stood is not moved: its press keeps the keyboard
     });
-    say(word, no ? `${rows ? t('It could not be read again just now: this is how it stood before.') : t('Who has it through a team cannot be told right now.')} ` : ''); says.hidden = !no; node.hidden = !no && !(rows && rows.length);
+    say(word, no ? `${rows ? t('Couldn’t refresh. Showing the last known state.') : t('Access through teams can’t be read right now.')} ` : ''); says.hidden = !no; node.hidden = !no && !(rows && rows.length);
   }
   async function read() {
     if (over) return;

@@ -323,7 +323,7 @@ of each turn they began; so say there what came of it, whole and in plain words,
 words of a turn they did not begin are folded into one line, «Progress», which says how many they are and nothing more. Commands, tool
 calls and your messages to each other are not in it. The person names whom they write to; a message to all of you begins with @ and a
 word for everybody: answer that in one or two lines, and only if it asks something of you. What you say to each other they can read in
-a place of its own, under «Among the members».
+a place of its own, under «Between members».
 
 **To say something in a turn they did not begin**, mark your last message: its first line is `<!-- to-user -->`, alone, and nothing of
 that line is shown. It then stands in the talk as an answer does, at its hour, and is marked as new.
