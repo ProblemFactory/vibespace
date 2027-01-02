@@ -468,7 +468,7 @@ if (fs.existsSync('/proc/self')) {
     //    (B's own thread drawn «live» with B's window) — two rows, the listing's twin with no window (a press on it attaches nothing)
     const sbSrc = fs.readFileSync(REPO + '/src/lib/sidebar.js', 'utf8'), CALLED = PIreq(REPO + '/src/session-name.js');   // (row B-333c: what a row is called, which the merge asks)
     const mergeSrc = sbSrc.slice(sbSrc.indexOf('  _merge() {'), sbSrc.indexOf('\n    this._allSessions = unified;\n  }\n') + '\n    this._allSessions = unified;\n  }\n'.length);
-    const Merge = new Function('getSessionKey', 'liveSessionFacts', 'accountBound', 'isSignInRow', 'namedRow', 'nobodysName', `return class { ${mergeSrc} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => ({}), () => false, () => false, CALLED.namedRow, CALLED.nobodysName);
+    const Merge = new Function('getSessionKey', 'liveSessionFacts', 'accountBound', 'isSignInRow', 'namedRow', 'rowTitle', `return class { ${mergeSrc} }`)((s) => `${s.backend || 'claude'}:${s.backendSessionId || s.sessionId}`, () => ({}), () => false, () => false, CALLED.namedRow, CALLED.rowTitle);
     const rosterB = [{ id: 'wB', backend: 'codex', backendSessionId: null, claudeSessionId: null, name: 'B', mode: 'terminal', cwd: FOLDER, createdAt: 1 }];
     const merged = (listingRows) => { const m = new Merge(); m._systemSessions = listingRows; m._webuiSessions = rosterB; m._merge(); return m._allSessions; };
     // the unit's listing row of B's own thread: its `active` was the owner's { id, session } — the same row an adopted conversation's thread gets
