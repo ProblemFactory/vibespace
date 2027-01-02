@@ -9,6 +9,7 @@
 //      meanwhile, and the window hears of it on its next socket
 //   ④ on a phone, in Chinese and in English
 //   ⑤ that machine is away (row B-333c): a window is drawn from the copy, and its bar says from when it is, that the machine did not respond, and offers to ask it again
+//   ⑥ it is back, and its program has cleared the file: a person presses that, and the bar says that the conversation was not found there; what was said stays on the screen
 //   after ①, and on the phone: a small file takes the place of an ordinary window's file, and that window draws itself again from it (step A3)
 //   after ③, and in ④ at each width: an agent too old to give lines (its refusal put in the hub's place: this machine has no agent) is named over
 //   the list and under the search box, whole, each with the way to its update
@@ -196,6 +197,14 @@ try {
     await page(width, mobile ? 844 : 800, mobile, to); const c = await open(CARTS[0], to === 'zh' ? '购物车' : 'Cart page'), [pre, post] = AWAY(to);
     const bar = await until(() => ev(`(() => { const r = ${VIEW}._container.querySelector('.chat-resume-bar'), x = r && r.textContent.replace(/\\s+/g, ' '); if (!x || !x.includes(${JSON.stringify(post.trim())})) return null; const b = r.getBoundingClientRect(); return { x, whole: b.left >= 0 && b.right <= innerWidth && r.scrollWidth <= r.clientWidth, high: Math.round(b.height) }; })()`), 15000);
     ok(!!c && at(c, 'Step 6 of the new cart') >= 0 && !!bar && bar.x.includes(pre.trim()) && /\d{1,2}:\d{2}/.test(bar.x) && bar.x.includes(said('Reconnect to {machine}')) && !bar.x.includes(said('Resume on {machine}')) && bar.whole, `the copy is drawn (${to}, ${width}), and its bar says from when it is and that the machine did not respond, and offers to ask it again, not to go on there`, { bar, tail: (c || []).slice(-1) }); await shot(`old-copy-${to}-${width}.png`);
+  }
+  console.log('⑥ it is back, and its program has cleared the file');
+  fs.rmSync(path.join(far, '.away')); fs.rmSync(path.join(farClaude, `${CARTS[0]}.jsonl`));
+  for (const [to, width, mobile] of [['zh', 1280, false], ['en', 1280, false], ['zh', 390, true], ['en', 390, true]]) {
+    await page(width, mobile ? 844 : 800, mobile, to); lang = to; const c = await open(CARTS[0], to === 'zh' ? '购物车' : 'Cart page'), post = said('Copy from {time}. This conversation was not found on device {machine}.').split('{time}')[1].trim();
+    const words = () => ev(`(() => { const r = ${VIEW}._container.querySelector('.chat-resume-bar'); return r && r.textContent.replace(/\\s+/g, ' '); })()`), first = await until(words), pressed = !!first && first.includes(said('Reconnect to {machine}')); if (pressed) await ev(`${VIEW}._container.querySelector('.chat-resume-btn').click()`);
+    const bar = await until(async () => { const x = await words(); return x && x.includes(post) ? x : null; }), still = await ev(`${VIEW}._messageList.textContent.includes('Step 6 of the new cart')`);
+    ok((width === 1280 && to === 'zh' ? pressed : true) && !!bar && bar.includes(said('Try again')) && !bar.includes(said('Resume on {machine}')) && still && !!c, `${pressed ? 'a press asks it at once' : 'it is asked as the window opens'}, and the bar says that it was not found there (${to}, ${width}): ${bar}`, { first, bar, still }); await shot(`gone-there-${to}-${width}.png`);
   }
   ok(pageErrors.length === 0, 'no page exception in the whole run', pageErrors.slice(0, 3));
 } catch (e) { ok(false, 'the suite threw: ' + ((e && e.stack) || e)); }
