@@ -5,6 +5,8 @@
 # data/bin/helpers/ to a paired Mac whose agent has no compiler (src/server/desktop-webrtc.js pushMacHelper: the hub pushes what
 # it has; the record and the signed release's row are checks when present; the Mac judges the bytes by codesign) — getting the
 # release's assets into a hub's data/bin/helpers/ is the publish step's.
+# WHOSE RELEASE: GitHub tells every release published here, and another program of VibeSpace's may be published under a tag of its own. Only
+# VibeSpace's own (its version, v2…; a name such as vibespace-… begins with a v too) gets the helper: on any other this job does not run at all, for it would put its files there, over what stands.
 name: mac-helper
 on:
   push:
@@ -15,6 +17,7 @@ on:
   workflow_dispatch:
 jobs:
   build:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v2')
     runs-on: macos-15
     timeout-minutes: 15
     permissions:
