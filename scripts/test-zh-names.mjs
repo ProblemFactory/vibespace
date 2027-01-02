@@ -37,6 +37,18 @@ const SCENES = [
   ['via the hub', '经 hub 中转', '经 Hub 中转', 'hub'],
   ['Use the account’s', '沿用账户的设置', '沿用账号的设置', 'account'],
   ['Allow everything, never ask', '全部放行，不问', '全部允许，不问', 'allow'],
+  // (r20204, 2027-01-02)
+  ['{who} wants to use the automation key "{key}"', '{who} 想用自动化 key「{key}」', '{who} 想用自动化密钥“{key}”', 'an automation key'],
+  ['The key was revoked — mint a new one in the Vault window', '这把 key 已撤销', '这把密钥已撤销', 'the same, said shortly: the Vault window tells it'],
+  ['Add API key…', '添加 API key…', '添加 API key…', 'an API key is another thing'],
+  ['Or paste a key: create one at dropline.fish.audio/app → API keys', '或者粘贴一个 key', '或者粘贴一个 key', 'and so is a provider’s'],
+  ['Listed by {harness}, not reported by this harness', '由 {harness} 列出，该 harness不报告', '由 {harness} 列出，该智能体程序不报告', 'a harness'],
+  ['Opens in this browser profile, run by vibespace-browser profiles', '用这个浏览器档案打开（见 vibespace-browser profiles）', '用这个浏览器配置打开（见 vibespace-browser profiles）', 'a browser profile; the command stays'],
+  ['“Log in on {host} as “{name}””', '请在「管理 agent」里使用「以“{name}”在 {host} 上登录…」', '请在“管理智能体”里使用“以‘{name}’在 {host} 上登录…”', 'quotes, and quotes inside them'],
+  ['Re-authorize "{name}" ("reduce motion")', '重新授权 "{name}"（"减弱动态效果"）', '重新授权“{name}”（“减弱动态效果”）', 'straight quotes, without the blank beside them'],
+  ['Run: rclone authorize "drive"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', 'what is typed or stands in a file keeps its own'],
+  ['«{name}» is refused', '«{name}» 被拒绝', '“{name}”被拒绝', 'the pointed ones'],
+  ['a «(» alone', '一个「没有关上', '一个「没有关上', 'a pair that does not close is left for a person'],
 ];
 for (const [en, zh, want, what] of SCENES) ok(zhName(en, zh) === want, `${what}: «${zh}» → «${want}»`, zhName(en, zh));
 
@@ -75,6 +87,9 @@ ok(gone.length === 0, 'each exception names a sentence the product has (one that
 const idle = [...Object.entries(KEEP).flatMap(([k, v]) => v.words.filter((w) => !(by.get(k) || []).some((z) => z.includes(w))).map((w) => [k.slice(0, 80), w])), ...Object.entries(SAY).flatMap(([k, l]) => l.filter(([a, b]) => !(by.get(k) || []).some((z) => z.includes(a) || z.includes(b))).map(([a]) => [k.slice(0, 80), a]))];
 ok(idle.length === 0, 'and words that stand in it', idle);
 ok(Object.values(KEEP).every((v) => v.why && v.words.length) && Object.values(SAY).every((l) => l.every(([a, b]) => a && b && !b.includes(a))), 'every kept word has its reason, and no word given by hand holds the one it replaces');
+
+const uneven = rows.filter((r) => { const now = zhName(r.en, r.zh); return (now.match(/“/g) || []).length !== (now.match(/”/g) || []).length || (now.match(/‘/g) || []).length !== (now.match(/’/g) || []).length || /[「」『』«»]/.test(now); });
+ok(uneven.length === 0, 'every quote closes, and none of another kind is left', uneven.slice(0, 8).map((r) => [r.file, zhName(r.en, r.zh).slice(0, 120)]));
 
 console.log('⑤ the red copies');
 const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);

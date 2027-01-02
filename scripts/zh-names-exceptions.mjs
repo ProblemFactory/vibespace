@@ -48,6 +48,14 @@ export const SAY = {
   // the box a conversation is drawn in, which is no 对话框 (a dialog)
   "Show how warm each conversation's prompt cache still is (a band on its box; green to red over the cache hour; nothing after it expires). Off by default. It costs nothing: no request and no timer of its own — it rides the session list the page already asks for.": [["会话框上", "对话卡片上"]],
   "Prompt-cache warmth on conversation boxes": [["会话框上", "对话卡片上"]],
+  // an automation key, which the English does not name
+  "{who} used “{name}” — refused": [["用 key「", "用密钥「"]],
+  "“{name}” was refused": [["key「", "密钥「"]],
+  "{who} used “{name}” for “{verb}” — refused": [["用 key「", "用密钥「"]],
+  "“{name}” was refused for “{verb}”": [["key「", "密钥「"]],
+  // a browser profile, called a file or said as one talks
+  "The agent proposes clearing {host}'s login and stored data in the profile \"{profile}\".": [["清除配置文件", "清除浏览器配置"]],
+  "Opens a browser with a profile": [["用档案开浏览器", "使用浏览器配置打开浏览器"]],
   // a device in the list, not the one the page is open on
   "New session on this device": [["在此设备上开新会话", "在这台设备上新建对话"]],
   "Rename this device": [["重命名此设备", "重命名设备"]],
@@ -59,6 +67,9 @@ export const KEEP = {
   "One bounded read-only request to api.browser-use.com with this key; creates no session, runs no page.": { words: ["不创建会话"], why: "a browser session at that vendor" },
   "One bounded read-only request to the host inside your API URL with this key; creates no session, runs no page.": { words: ["不创建会话"], why: "a browser session at that vendor" },
   "One bounded read-only request to the host inside your endpoint with this key; creates no session, runs no page.": { words: ["不创建会话"], why: "a browser session at that vendor" },
+  "Long-lived token only, without the profile scope: can’t be probed — refreshes when a session uses it": { words: ["无 profile 权限"], why: "«profile» is the name of a right of the sign-in" },
+  "token required (run: rclone authorize \"drive\")": { words: ["rclone authorize \"drive\""], why: "a command as it is typed" },
+  "Schedule (cron \"41 9 * * *\" / every 30m / at 2026-09-05 06:00)": { words: ["cron \"41 9 * * *\""], why: "a schedule as it is typed" },
   "Session token": { words: ["会话令牌"], why: "a kind of secret in the vault: the token of a sign-in" },
   "Graphics card in remote sessions (optional)": { words: ["远程会话"], why: "the remote session of Windows" },
   "Remote sessions use the graphics card": { words: ["远程会话"], why: "the remote session of Windows" },

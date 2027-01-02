@@ -18,7 +18,7 @@ const require = createRequire(import.meta.url), REPO = path.resolve(path.dirname
 const HAN = '\\u3400-\\u9fff';
 
 /** What is no word of a sentence: a parameter, a command, a path, a product's own name. It is set aside while the rules read the sentence. */
-const ASIDE = /\{\w+\}|`[^`]*`|<[^>]*>|https?:\/\/[^\s，。）]+|[\w./~@-]*(?:agent|hub|session)[-_./\w]*[-_./]\w+|[\w./~@-]+[-_./@](?:agents?|hub)\b[\w./-]*|--[\w-]+|Claude Agent|Agent SDK|AgentCore|Agents API/gi;
+const ASIDE = /vibespace-[\w-]+(?: [a-z]+)+(?=[）),，。；\s]|$)|\{\w+\}|`[^`]*`|<[^>]*>|https?:\/\/[^\s，。）]+|[\w./~@-]*(?:agent|hub|session)[-_./\w]*[-_./]\w+|[\w./~@-]+[-_./@](?:agents?|hub)\b[\w./-]*|--[\w-]+|Claude Agent|Agent SDK|AgentCore|Agents API/gi;
 
 /** The Latin word in a Chinese sentence: never a part of a name or a path; a «/» beside a Chinese word is no path. */
 const AGENT = '(?<![\\w.-]|[\\w.~]/)[Aa]gents?(?![\\w-]|/\\w)';
@@ -34,8 +34,22 @@ const DEVICE_AGENT = new RegExp([
 /** The kinds of session that are no conversation: a terminal's, a sign-in's, a desktop's, a browser's. */
 const OTHER_SESSION = 'terminal|终端|登录|桌面|显示|浏览器|邮件|Wayland|X11|SSH|tmux|RemoteApp|管理用户', OWN_SESSION = new RegExp(`(?:${OTHER_SESSION}) ?会话`, 'g');
 
+/** An automation key is told from every other key by its English: what it is granted to, its row in the Vault window, its reach. An API key, a provider's, a release key are none. */
+const LATIN_KEY = '(?<![\\w./-])[Kk]eys?(?![\\w/-])';
+const OTHER_KEY = /\b(?:API|access|secret|release|public|private|SSH|host|device|preset|credential) keys?\b|\bkey (?:helper|value|=)|\bkey = |\.ppk\b|\bDropline\b|\bOpen(?:AI|Router)\b|\bcluster\b|\b(?:at|to) (?:its|the) provider\b|\bkeys file\b|\bown key\b|\bmaster\b|\bAdd key\b|\bShow key\b|\bread the key\b/i;
+const AUTOMATION_KEY = (en) => /\bautomation keys?\b/i.test(en) || (/\bkeys?\b/i.test(en.replace(/\{keys?\}/g, '')) && !OTHER_KEY.test(en) && /\bgrants?(?:ed)?\b|\bVault window\b|\breach(?:es)?\b|\b(?:this|the|its|a|that|no|one|per) key(?:[’']s)?\b|\bwas refused\b|\bused “/i.test(en));
+/** Quotes are “ ” and, inside them, ‘ ’ — whatever stood there: 「 」, 『 』, « », and a straight pair round Chinese or round one name. A sentence whose pairs do not close is left for a person. */
+const OPENS = '「『“«', CLOSES = '」』”»';
+const QUOTE_BLANK = new RegExp(`(?<=[${HAN}]) (?=“)|(?<=”) (?=[${HAN}])`, 'g');
+export function quotes(s0) {
+  const kept = [], s = s0.replace(/`[^`]*`|<[^>]*>/g, (m) => `\ue001${kept.push(m) - 1}\ue001`), back = (x) => x.replace(/\ue001(\d+)\ue001/g, (_, i) => kept[i]);   // (typed text and markup stand aside)
+  const pairs = (x) => { let at = 0, o = ''; for (const m of x.matchAll(/"([^"]*)"/g)) { const body = m[1].replace(/\{\w+\}/g, ''), code = !m[1] || /[{}[\]]/.test(body) || /^\s*:/.test(x.slice(m.index + m[0].length)) || /(?:":\s*|\w:|=)$/.test(x.slice(0, m.index)); o += x.slice(at, m.index) + (code ? m[0] : `“${m[1]}”`); at = m.index + m[0].length; } return o + x.slice(at); };   // (a pair of a command or of a file's text stays as it is typed)
+  const u = pairs(s); let depth = 0, out = '';
+  for (const c of u) { if (OPENS.includes(c)) { depth++; out += depth % 2 ? '“' : '‘'; } else if (CLOSES.includes(c)) { if (!depth) return s0; out += depth % 2 ? '”' : '’'; depth--; } else out += c; }
+  return depth ? s0 : back(out.replace(QUOTE_BLANK, ''));
+}
 /** A Latin word stands off from Chinese by a blank; the Chinese name that takes its place does not. */
-const TIGHT = ['(?:管理|子)?智能体', '设备服务'].map((name) => new RegExp(`(?<=[${HAN}，。；：、（「“]) (?=${name})|(?<=${name}) (?=[${HAN}，。；：、）」”])`, 'g'));
+const TIGHT = ['智能体程序', '(?:管理|子)?智能体', '设备服务', '(?:自动化)?密钥', '浏览器配置'].map((name) => new RegExp(`(?<=[${HAN}，。；：、（「“」”]) (?=${name})|(?<=${name}) (?=[${HAN}，。；：、）」”「“])`, 'g'));
 /** The rules, in their order. `when` reads the English sentence; what it leaves is for the next rule, or for the exceptions. */
 export const RULES = [
   { name: 'the window Manage agents', from: /Manage [Aa]gents/g, to: '管理智能体' },
@@ -57,12 +71,18 @@ export const RULES = [
   { name: 'hub, alone', from: /中枢|(?<![\w./@-])hub(?![\w./@-])/g, to: 'Hub' },
   { name: 'account', from: /[账帐]户|帐号/g, to: '账号' },
   { name: 'allow', from: /放行/g, to: '允许' },
+  { name: 'harness', from: /(?<![\w./-])[Hh]arness(?:es)?(?![\w/-])/g, to: '智能体程序' },
+  { name: 'automation key', from: /自动化 ?[Kk]eys?(?![\w/-])/g, to: '自动化密钥' },
+  { name: 'automation key, said shortly', from: new RegExp(LATIN_KEY, 'g'), to: '密钥', when: AUTOMATION_KEY },
+  { name: 'browser profile', from: /(?:浏览器 ?)?(?:档案|(?<![\w./-])[Pp]rofiles?(?![\w/-]))/g, to: '浏览器配置', when: (en) => /\bprofiles?\b/i.test(en) },
 ];
 /** What an older name looks like, for the check: every one of them, whatever it means. */
 export const OLDER = new RegExp(`子?代理|${AGENT}|机器(?!人|翻译|学习)|电脑|会话|产出|中枢|(?<![\\w./@-])hub(?![\\w./@-])|[账帐]户|帐号|放行`, 'g');
 
 /** A file is read only when it holds an older name beside Chinese at all: most hold none, and a parse of every file would cost seconds. */
 const IN_CHINESE = new RegExp(`${OLDER.source.split('|').filter((x) => /[\u4e00-\u9fff]/.test(x)).join('|')}|[${HAN}] ?(?:[Aa]gents?|hub)(?![\\w/-])|(?<![\\w./-])(?:[Aa]gents?|hub) ?[${HAN}]`);
+/** …or a Chinese sentence with quotes of another kind: read over the text without its comments, which hold thousands. */
+const IN_QUOTES = (src) => /[「」『』]/.test(src) && /(['"`])(?:(?!\1|\n).)*[\u4e00-\u9fff](?:(?!\1|\n).)*[「」『』](?:(?!\1|\n).)*\1/.test(src.replace(/^\s*(?:\/\/|\*|\/\*).*$|\s\/\/\s.*$/gm, ''));
 const aside = (s, keep = null) => { const kept = [], own = keep ? new RegExp(`${keep.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|${ASIDE.source}`, 'gi') : ASIDE; return [s.replace(own, (m) => { kept.push(m); return `\ue000${String.fromCharCode(0xe100 + kept.length - 1)}`; }), (t) => t.replace(/\ue000([\ue100-\uefff])/g, (_, c) => kept[c.charCodeAt(0) - 0xe100])]; };
 /** One Chinese sentence with today's names, by its English: the rules go over it until it is at rest, so a second run finds nothing to do. */
 export function zhName(en, zh) { let s = zh; for (let i = 0; i < 5; i++) { const n = once(en, s); if (n === s) return s; s = n; } throw new Error(`zh-names: «${en}» never comes to rest`); }
@@ -72,10 +92,11 @@ function once(en, zh) {
   const [body, back] = aside(s, KEEP[en]); s = body;
   for (const r of RULES) if (!r.when || r.when(en)) s = s.replace(r.from, r.to);
   for (const r of TIGHT) s = s.replace(r, '');
-  return back(s);
+  return back(quotes(s));
 }
 /** The older names a sentence still holds and no exception explains: [] when it is as it should be. */
 export function olderIn(en, zh) {
+  if (zhName(en, zh) !== zh) return ['a rule would change it'];
   const [body] = aside(zh, KEEP[en]);
   return (body.replace(OWN_SESSION, '').match(OLDER) || []).filter((w) => !(w === '代理' && PROXY.test(en)) && !(w === '会话' && /\bthreads?\b/i.test(en) && !/\b(?:session|conversation|chat)s?\b/i.test(en)) && !(w === '产出' && !/\bartifacts?\b/i.test(en)));
 }
@@ -122,13 +143,15 @@ export function rehashed(page) {
   return script === undefined ? page : page.replace(/(script-src ')sha256-[^']+(')/, (_, a, b) => `${a}sha256-${createHash('sha256').update(script).digest('base64')}${b}`);
 }
 
+/** Chinese of the code that an agent reads, and no page shows: what the head of a team is told, the manual's lines about the vault. */
+const NOT_ON_THE_PAGE = ['src/team-introduction.js', 'src/vault-kinds.js'];
 /** The places Chinese is written in. */
 export function places(repo = REPO) {
   const read = (f) => fs.readFileSync(path.join(repo, f), 'utf8'), list = [];
   const dict = read('src/lib/i18n-zh.js'); list.push({ file: 'src/lib/i18n-zh.js', src: dict, rows: sentences(dict, 'dictionary') });
   const card = read('public/card.html'), from = card.indexOf('<script>') + 8, to = card.indexOf('</script>', from); list.push({ file: 'public/card.html', src: card, rows: sentences(card.slice(from, to), 'page', from) });
-  const files = trackedFiles(repo, 'src').filter((f) => /\.js$/.test(f) && !/\/i18n-(?:zh|ja)\.js$|\.generated\.js$/.test(f));
-  for (const f of files) { const src = read(f); if (!IN_CHINESE.test(src)) continue; const rows = sentences(src, 'code'); if (rows.length) list.push({ file: f, src, rows }); }
+  const files = trackedFiles(repo, 'src').filter((f) => /\.js$/.test(f) && !NOT_ON_THE_PAGE.includes(f) && !/\/i18n-(?:zh|ja)\.js$|\.generated\.js$/.test(f));
+  for (const f of files) { const src = read(f); if (!IN_CHINESE.test(src) && !IN_QUOTES(src)) continue; const rows = sentences(src, 'code'); if (rows.length) list.push({ file: f, src, rows }); }
   return list;
 }
 
