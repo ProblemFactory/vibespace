@@ -161,8 +161,12 @@ function vaultHead(app = null) {
     if (state === 'not_set_up') btn(t('Set a second password…'), 'btn-create vault-do-setup', () => showSetup());
     if (state === 'locked') btn(t('Unlock…'), 'btn-create vault-do-unlock', () => showUnlock());
     // WHAT A LOCK DOES TO THE OPEN BROWSERS IS SAID BEFORE THE PRESS (主开发 r20214): under a password or single sign-on it signs every one of them out; one that came by the access code stays (out there nobody has the code at hand), and the question says so
-    const signs = !!(app && app._authEnabled), stays = !signs && !!(app && app._asksCode), asks = { title: t('Lock the vault'), message: t('Open browsers stay signed in. To sign out other browsers, use “Sign out other browsers” in “Other browsers…”.'), confirmText: t('Lock the vault') };
-    if (state === 'unlocked') btn(signs ? t('Lock and sign out') : stays ? t('Lock the vault') : t('Lock now'), 'btn-cancel vault-do-lock', async () => (stays && !await showConfirmDialog(asks) ? null : lockNow({ openFrontends: app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null, signInOn: signs })));   // row B-3dc8 P2 U3: the toast's one press opens the Paired frontends list (r9143: on a hub with a sign-in, after the person signs in again)
+    const signs = !!(app && app._authEnabled), stays = !signs && !!(app && app._asksCode);
+    const lock = async () => {
+      if (stays && !await showConfirmDialog({ title: t('Lock the vault'), message: t('Open browsers stay signed in. To sign out other browsers, use “Sign out other browsers” in “Other browsers…”.'), confirmText: t('Lock the vault') })) return;
+      await lockNow({ openFrontends: app && typeof app._openFrontends === 'function' ? () => app._openFrontends() : null, signInOn: signs });   // row B-3dc8 P2 U3: the toast's one press opens the Paired frontends list (r9143: on a hub with a sign-in, after the person signs in again)
+    };
+    if (state === 'unlocked') btn(signs ? t('Lock and sign out') : stays ? t('Lock the vault') : t('Lock now'), 'btn-cancel vault-do-lock', lock);
     if (state !== 'not_set_up') btn(t('Change the second password…'), 'btn-cancel vault-do-change', () => showChange());
     head.append(line);
     if (state === 'not_set_up') { head.append(acts); return; }
