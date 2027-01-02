@@ -3226,7 +3226,7 @@ async function homeNow(resumeId, { harness, hosts, cwd }) {
     const cacheRel = harness.store.remoteFind(resumeId).cacheRel; // where hosts.fetchTranscript caches this harness's transcript
     try {
       for (const hd of await fsp.readdir(cacheRoot)) {
-        try { if (hosts.get(hd)) { await fsp.access(path.join(cacheRoot, hd, cacheRel)); owners.push(hd); } } catch { }   // (a folder left of a machine that was removed: hosts.get throws for it, and the others are read on)
+        try { if (hosts.get(hd)) { const f = path.join(cacheRoot, hd, cacheRel); await fsp.access(f).catch(() => fsp.access(require('./copy-pack.js').packedName(f))); owners.push(hd); } } catch { }   // (a folder left of a machine that was removed: hosts.get throws for it, and the others are read on)
       }
     } catch { }
     // conversation-location INDEX (R3 tail, 2.297.0): the

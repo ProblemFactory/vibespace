@@ -271,7 +271,7 @@ console.log('⑸ THE LANDING: a file of its own beside the copy, proven, and onl
   };
   const stays = 'codex/b.jsonl,copy.jsonl,copy.jsonl.meta,other.jsonl.end-tmp', swept = await sweeps(HostManager), keeps = await sweeps(hostsWith('unswept', 'END.isLeftover(f) ? mtimeMs < startedAt : ', '')), flat = await sweeps(hostsWith('flat', "for (const sub of ['codex', 'agents'])", 'for (const sub of [])')), wide = await sweeps(hostsWith('wide', '.filter(END.isLeftover)', ''));
   ok(swept === stays && verdictOf(keeps.includes('copy.jsonl.end-tmp,copy.jsonl.end-tmp2')) && verdictOf(flat === `agents/agent-c.jsonl.end-tmp3,codex/b.jsonl,codex/b.jsonl.end-tmp,${stays.split(',').slice(1).join()}`), `at a start: ${swept}; RED (as old copies go, after thirty days): ${keeps}; RED (the machine's own folder alone): ${flat}`, { swept, keeps, flat });
-  ok(verdictOf(wide === stays.split(',').slice(1).join()), `RED (whatever lies in the folders down): a Codex copy goes with the leftovers: ${wide}`, wide);
+  ok(verdictOf(wide === stays.replace('codex/b.jsonl', 'codex/b.jsonl.gz')), `RED (whatever lies in the folders down): a Codex copy is taken for one of this folder's own, and is packed: ${wide}`, wide);
 
   // THE LOOP: the kept part is moved a step at a time, each a turn of its own. A count, never a time
   const NINE = Buffer.concat([Buffer.alloc(9 * MB, 'x'.repeat(99) + '\n'), L]), KEEP = 9 * MB + P, steps = async (R) => {

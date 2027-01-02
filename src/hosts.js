@@ -30,6 +30,7 @@ const SOCK = require('./sock-path.js');   // B-3767 unit 2: THE folder verdict (
 const { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_NONE, nodeFinder, agentNodeOf, RUN_ACCOUNT_FN } = require('./remote-shell.js');
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
 const END = require('./copy-end.js');   // B-1309 step B: the end of a copy fetched alone — where the two part, and its landing
+const PACK = require('./copy-pack.js');   // row B-333c: a copy that nobody opens lies packed
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
 // is 65536 ENCODED characters (a byte outside the kept alphabet costs five): an ask past it goes with fewer PROBES, cut from the end, then
@@ -302,6 +303,7 @@ function fetchFailCause(e) {
   if (e && e.code === COPY_REPLACED) return 'replaced';   // r10899 (b): the copy no longer mirrors its file, and cannot be fetched whole
   if (e && (e.code === SLOT_MOVED || /^remote transcript too large/.test(String(e.message || '')))) return 'unreadable';
   if (e && HUB_WRITE_CODES.has(e.code) && typeof e.syscall === 'string' && HUB_FILE_CALLS.test(e.syscall)) return 'unwritten';
+  if (e && e.packed) return 'unreadable';   // row B-333c: a copy is here, packed, and is broken
   return 'unreachable';
 }
 /** How many bytes the LAST fetch of a remote-transcript slot stamped (B-7638
@@ -459,7 +461,7 @@ class HostManager {
     const drop = async (f) => { await require('./zst-plain.js').dropPlain(f); try { W.forget(f); } catch { /* none of its */ } await fsp.rm(f, { force: true }); went++; };
     const helperOf = async (f) => { let fh = null; try { fh = await fsp.open(f, 'r'); const b = Buffer.alloc(65536), n = await require('./read-exact.js').readExact(fh, b, 0, b.length, 0), m = /"sessionId":"([\w-]{1,200})"/.exec(b.toString('utf8', 0, n)); return m ? m[1] : null; } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } finally { if (fh) await fh.close().catch((e) => console.warn(`[hosts] a helper's copy that was read did not close (${(e && e.code) || 'an error'})`)); } };
     const walk = async (d, agents) => { for (const e of await list(d)) { const f = path.join(d, e.name); if (e.isDirectory()) await walk(f, e.name === HELPER_LOGS); else if (named(e.name)) await drop(f); else if (agents && /\.jsonl$/.test(e.name) && its.has(await helperOf(f))) for (const x of await list(d)) if (x.name.startsWith(e.name)) await drop(path.join(d, x.name)); } };
-    await walk(base, false); if (!takeRows) return { went, rows: false };   // its file there stays, and so does its row: all there is to delete it by while that machine is away
+    await PACK.quiet((f) => named(path.basename(f))); await walk(base, false); if (!takeRows) return { went, rows: false };   // its file there stays, and so does its row: all there is to delete it by while that machine is away
     const other = (l) => (Array.isArray(l) ? l.filter((s) => !its.has(s && (s.backendSessionId || s.sessionId))) : l); let rows = false;
     for (const c of this._discoveryCache.values()) if (c && Array.isArray(c.sessions)) c.sessions = other(c.sessions);
     for (const [id, d] of Object.entries(this._persistedDisc)) { const l = d && other(d.sessions); if (l && l.length < d.sessions.length) { this._persistDiscovery(id, l); this._persistedDisc[id].at = d.at; rows = true; } }
@@ -1478,20 +1480,28 @@ class HostManager {
     let dirs = [];
     try { dirs = await fs.promises.readdir(base); } catch { return; }
     const live = (id) => this._state.hosts.some((h) => h.id === id);
-    const cutoff = Date.now() - 30 * 86400000, startedAt = Date.now() - process.uptime() * 1000;
+    const startedAt = Date.now() - process.uptime() * 1000;
     for (const d of dirs) {
       const dir = path.join(base, d);
       if (!live(d)) { if (this.namedByCopy(d)) continue; try { await fs.promises.rm(dir, { recursive: true, force: true }); } catch {} continue; }   // (B-f276 family unit 2: a machine a kept copy names keeps its cache)
+      await PACK.sweep(dir, { gone: (sid, at) => require('./server/deleted-list.js').goneSince(sid, null, at), since: startedAt, leftover: END.isLeftover }).catch(() => { });
       let files = [];
       try { files = await fs.promises.readdir(dir); } catch { continue; }
       for (const sub of ['codex', 'agents']) try { files.push(...(await fs.promises.readdir(path.join(dir, sub))).filter(END.isLeftover).map((f) => path.join(sub, f))); } catch {}   // …a folder down a landing's leftovers alone
       for (const f of files) {
         try {
-          const fp = path.join(dir, f), { mtimeMs } = await fs.promises.stat(fp);
-          if (END.isLeftover(f) ? mtimeMs < startedAt : mtimeMs < cutoff && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);   // B-1309 step B: a landing's own file, left by a hub that stopped in the middle — never one of this life's
+          const fp = path.join(dir, f), s = await fs.promises.stat(fp), { mtimeMs } = s;
+          if (END.isLeftover(f) ? mtimeMs < startedAt : await this._restsFor(fp, s, files)) await fs.promises.unlink(fp);   // B-1309 step B: a landing's own file, left by a hub that stopped in the middle — never one of this life's
         } catch {}
       }
     }
+  }
+
+  /** row B-333c: MAY THIS ONE OF THEM GO → true: nobody opened it for thirty days. A conversation's copy is packed instead where the person wants copies kept (src/copy-pack.js): its program clears the file there after as long, and nobody else would have it. A copy's record stays for as long as the copy does (`names`: what lies in that folder) */
+  async _restsFor(fp, s, names) {
+    const name = path.basename(fp), copy = name.replace(/\.meta$/, ''); if (copy !== name && names.includes(copy)) return false; if (Date.now() - PACK.usedAt(s) < PACK.REST_MS || await this._standsOnDisk(fp)) return false;
+    if (!/^(?!agent-)[\w-]+\.jsonl$/.test(name) || !require('./server/conversation-record.js').keepsCopies()) return true;
+    if (Date.now() - (await this._copyRecord(fp)).landedAt > PACK.REST_MS) await PACK.pack(fp, { gone: () => require('./server/deleted-list.js').goneLately(name.slice(0, -6)) || !!this._slotFetches?.has(fp) }); return false;
   }
 
   /** Config transfer: host records + the private-key TEXT of any uploaded keys. */
@@ -3503,7 +3513,7 @@ class HostManager {
   /** HOW OLD THE COPY HERE IS (row B-333c) → { at: when that machine's file was last read, or found to be what the copy is (by this life's looks; before the first of them: when the copy's newest
    *  bytes came), of: when they came } | null: none stands here. A conversation of several files: the newest of them */
   async copyAsOf(id, backend, sessionId) {
-    const slot = this.copySlotOf(id, backend, sessionId); if (!slot) return null;
+    const slot = this.copySlotOf(id, backend, sessionId); if (!slot) return null; await this._copyReady(id, slot);
     const h = require('./harnesses').get(backend || 'claude'), dir = path.dirname(slot), later = h.store.remoteFind(sessionId).later;
     const names = later ? (await fs.promises.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.jsonl') && n.includes(later)) : [];
     const came = await Promise.all([slot, ...names.map((n) => path.join(dir, n))].map((f) => fs.promises.stat(f).then((s) => s.mtimeMs, () => 0))), of = Math.floor(Math.max(...came));
@@ -3723,9 +3733,9 @@ class HostManager {
    *  the copy's own record inside the flight (one writer a slot), only when the word changes. `said.stands`: 'large' | 'waits' | null, or
    *  undefined where this look learned nothing (the machine did not answer) */
   async _fetchNoting(id, findExpr, cacheRel, opts, slot) {
-    const { said } = opts;
-    try { return await this._fetchRemoteByFindOnce(id, findExpr, cacheRel, opts); }
-    catch (e) { said.failed = true; throw e; }
+    const { said } = opts, lost = await this._copyReady(id, slot);
+    try { const got = await this._fetchRemoteByFindOnce(id, findExpr, cacheRel, opts); if (lost && !got) throw lost; return got; }
+    catch (e) { said.failed = true; throw lost || e; }
     finally {
       if (said.landed || said.replaced || !(said.failed || said.unanswered || said.gone)) {   // …else this look learned nothing of the copy (no file there now: it is no more the file's than it was), and its word stands
         const now = said.landed || !said.replaced ? null : said.large ? 'large' : 'waits';
@@ -3739,6 +3749,10 @@ class HostManager {
         }
       }
     }
+  }
+  /** the copy of a conversation is asked for: one that lies packed is laid out first (src/copy-pack.js) → null, or why it could not be: it stays as it is, its machine is asked as if none were here, and where that gives nothing the window says it */
+  _copyReady(id, slot) {
+    return PACK.ready(slot, { gone: (at) => require('./server/deleted-list.js').goneSince(path.basename(slot).replace(/\.jsonl$/, ''), null, at) }).then(() => null, (e) => { this._warnDegradeOnce(id, `[hosts] ${id}: a copy that lies packed could not be laid out (${(e && e.code) || 'an error'}): it stays, and is tried again at the next opening`); return e; });
   }
   /** the word of one copy by its own record, for the bytes that stand (a stop in the middle of a landing: `_resolveLanding`; the old ones
    *  under a record that knows another file was landing stand still too). null: none, or no copy, or no record. A record that is there and

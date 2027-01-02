@@ -305,7 +305,7 @@ app.post('/api/hub-acts/asks/:askId', async (req, res) => {
   try { res.json(await hosts.hubActs.answer(req.params.askId, { answer: (req.body || {}).answer, by: 'user', answeredBy: DAU.byOfReq(req), person: true })); }
   catch (e) { cookieFail(res, e); }
 });
-setTimeout(() => { Promise.resolve().then(() => hosts.sweepJsonlCache()).catch(() => {}); }, 60000); // orphaned/stale remote-transcript cache (off the loop: r15331 (3))
+const sweepCopies = () => { Promise.resolve().then(() => hosts.sweepJsonlCache()).catch(() => {}); }; setTimeout(sweepCopies, 60000); setInterval(sweepCopies, 86400000).unref?.(); // orphaned/stale remote-transcript cache (off the loop: r15331 (3)), and each day those that nobody opened for thirty are packed (row B-333c)
 setTimeout(() => { try { hosts.sweepKeyFiles(); } catch {} }, 60000);   // 主开发 r15780 (ii): a private key a stop left behind (src/ssh-key-files.js; it never rejects)
 // …and a key file goes only while no STORAGE row names it (an SFTP storage made from a machine takes its key path); null = cannot tell: it stays
 hosts.keyNamedElsewhere = (file) => { const M = getMounts?.(); return M && typeof M.namesKeyFile === 'function' ? M.namesKeyFile(file) : null; };

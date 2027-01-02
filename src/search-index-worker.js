@@ -602,7 +602,8 @@ function mergeWords() {
 }
 
 /** THE BACKFILL STEP: one conversation through its harness's own reader. */
-async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null } = {}) {
+async function indexConversation({ sid, host = '', backend, cwd = '', live = false, maxBytes = 512 * 1024 * 1024, sent = null, keepTyped = null, present = null, packed = null } = {}) {
+  if (packed) { const c = S.cursor.get(packed.file), as = { done: 'same', failed: 'failed-before', 'too-large': 'too-large' }[c && c.mtime === packed.mtime ? c.state : '']; return { skipped: as || 'packed', file: packed.file }; }   // (row B-333c: a copy that lies packed, as it was read before that; its time stays the plain one's)
   const harnesses = require('./harnesses');
   const store = harnesses.has(backend) ? harnesses.get(backend).store : null;   // (one that a plugin brought is not registered in this thread: what VibeSpace keeps of it is handed over by the hub, `indexKept`)
   if (!store || typeof store.locate !== 'function' || typeof store.createReader !== 'function') return { skipped: 'no-reader' };

@@ -213,6 +213,7 @@ const OWNERS = Object.freeze([
       name('copy-stands'),   // B-1309 step A (主开发 r16393 / r16400): the copies of paired machines' files that stand still — the hub's note (the fetch writes it, both readers lay its line, the ws-handler tells the open windows)
       name('kept-beside'),   // 主开发 r19005 / r19231: the name of a version that is kept, for the share's door and the copy of a Task Group's folder
       name('copy-end'),   // B-1309 step B (主开发 r18244 / r18294): the end of such a copy fetched alone — where the two part (PURE) and its landing beside the copy, off the loop (hosts.js endAnew)
+      name('copy-pack'),   // row B-333c: such a copy that nobody opens, packed and laid out again before it is read, off the loop (hosts.js, the search's walk)
       name('bulk-read'),   // B-cd4b r1062: the bulk mark's ONE place — a paced resume's FIRST history read only (PURE; transcript-service, ws-handler)
       name('notice-ring'),   // C1 (stage C, r7047): VibeSpace's own notices kept on the conversation (PURE; normalizers.js — a device-bundle input)
       name('journal-head'),   // B-54e3 THE KEPT HEAD (主开发 r14502): an ACP journal's cut head kept on disk and read back (src/server/journal-head.js — acp-events, the wiring, the release)

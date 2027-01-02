@@ -225,6 +225,7 @@ function create({ dataDir, buffersDir, place, isGone = (id, p) => require('./del
     odd: () => ({ checked, odd: Object.fromEntries(odd) }),
     /** …and how many records there are, for ⚙ Diagnostics: { n, bytes, checked, odd } | { no, checked, odd }: none are kept here · null for those two: no answer now, for something long is being made */
     async figures({ ms = 2000 } = {}) { const s = opened ? await within(api.sizes(), ms) : { n: 0, bytes: 0 }; return { ...(s ? (s.no ? { no: s.no } : { n: s.n, bytes: s.bytes }) : { n: null, bytes: null }), ...api.odd() }; },
+    keepsCopies: () => keeps(),
     _state: () => ({ waits: waits.size, bells: bells.size, busy: !!busy, no, opened }),
   };
   return api;
@@ -279,10 +280,12 @@ function begin({ rootDir, dataDir, buffersDir, activeSessions, throwaway = null,
 }
 /** a turn of a conversation has ended */
 const turnEnded = (session) => { const w = current && whoseOf(session, sessions); if (w) current.spoke(w); };
+/** does the person want copies kept? (asked for a paired machine's too: src/hosts.js _restsFor) */
+const keepsCopies = () => !current || current.keepsCopies();
 /** somebody opened one, a window that runs it or its history alone */
 const opened = (of, { ended = false } = {}) => { const w = current && (ended ? ofEnded(of) : whoseOf(of, sessions)); if (w && w.files) current.opened(w); };
 /** those whose program's own file is gone are looked for, whoever asks: the list, as it is drawn (src/routes/sessions.js) */
 const look = () => { if (current) current.look(standsIn).catch(() => { }); };
 /** the rows of copies, for the list: not those of which a file is known to stand, that the program does not name just now (a drive that is away): what they show is an older state of it */
 const onlyOurs = (rows) => (current ? rows.filter((r) => !current.stands(r.backendSessionId)) : rows);
-module.exports = { opened, look, onlyOurs, ofEnded, standsSomewhere, standsIn, create, within, placeOf, here, sourceOf, keepsOf, opensOf, farOf, mayHave, makesOf, whoseOf, begin, turnEnded, install: (r) => (current = r), installed };
+module.exports = { opened, look, onlyOurs, keepsCopies, ofEnded, standsSomewhere, standsIn, create, within, placeOf, here, sourceOf, keepsOf, opensOf, farOf, mayHave, makesOf, whoseOf, begin, turnEnded, install: (r) => (current = r), installed };

@@ -31,6 +31,7 @@ const { Worker } = require('worker_threads');
 const { trackWorker } = require('../worker-memory.js');
 const { exitWithout } = require('./exit-hook.js'); // THE re-raise past a join bound (lane usage-fold-worker-exit-hook)
 const M = require('../search-model.js');
+const PACK = require('../copy-pack.js'); // row B-333c: a paired machine's copy that nobody opens lies packed
 const { takenBack } = require('../card-search-text.js'); // PURE: a card that its program took out of the list
 const AN = require('../assistant-note.js'); // PURE (B-19bd): the person-row verdict a live row carries into the index
 
@@ -632,7 +633,8 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
           // stopped transcript)
           const ls = liveNow(key), owed = !!ls && owedBackfill.has(key);
           const present = c.host ? null : presentFileOf(c);
-          r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', ...(present ? { present } : {}), live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
+          if (c.packed) { r = await call('indexConversation', { sid: c.sid, host: c.host, backend: c.backend, packed: c.packed }); if (r.skipped === 'packed') { r = null; await PACK.ready(c.packed.file).catch(() => { }); } }   // (row B-333c: what it says is in the index by then; where it is not, it is laid out to be read)
+          if (!r) r = await call('indexConversation', { sid: c.sid, host: c.host || '', backend: c.backend, cwd: c.cwd || '', ...(present ? { present } : {}), live: !!ls && !owed, sent: require('./sent-record.js').rowsFor(c.sid) || null, ...(ls ? { keepTyped: typedHeld(ls._normalizer) } : {}) });   // B-9a2e: the conversation's own record, as data
           if (r && r.parsed) {
             const lsNow = liveNow(key);
             if (owed) { const kept = owedBackfill.get(key); try { if (kept && lsNow) handBack(lsNow, kept); owedBackfill.delete(key); } catch { } }   // r12725 t1 + r12758 (c)
@@ -773,7 +775,7 @@ function copiesHere(dataDir) {
   const out = [], at = (host, b, sid) => { const find = store(b).remoteFind; return path.join(dataDir, 'remote-jsonl', host, typeof find === 'function' ? find(sid).cacheRel : `${sid}.jsonl`); };
   try {
     const ci = JSON.parse(fs.readFileSync(path.join(dataDir, 'conversation-index.json'), 'utf-8'));
-    for (const [sid, c] of Object.entries((ci && ci.conv) || {})) for (const [host, h] of Object.entries(c.hosts || {})) if (h && h.backend && fs.existsSync(at(host, h.backend, sid))) out.push({ sid, backend: h.backend, cwd: h.cwd || '', host, name: null });
+    for (const [sid, c] of Object.entries((ci && ci.conv) || {})) for (const [host, h] of Object.entries(c.hosts || {})) if (h && h.backend) { const f = at(host, h.backend, sid), s = fs.existsSync(f) ? null : fs.statSync(PACK.packedName(f), { throwIfNoEntry: false }); if (s !== undefined) out.push({ sid, backend: h.backend, cwd: h.cwd || '', host, name: null, ...(s ? { packed: { file: f, mtime: Math.floor(s.mtimeMs) } } : {}) }); }
   } catch { }
   return out;
 }
