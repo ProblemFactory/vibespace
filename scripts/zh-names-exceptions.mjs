@@ -33,7 +33,7 @@ export const SAY = {
   "Nothing to restart — this session has no conversation id yet": [["该会话还没有对话 id", "这个对话还没有 ID"]],
   "The account is fixed when the CLI starts, so the session restarts and the conversation continues via resume.": [["所以会话将重启，", "所以程序将重启，"]],
   "Reads are spread evenly: at most this many quota units a second (a full conversation read costs 120, so at 60 one conversation is read every 2 s), and never faster than the per-minute budget above allows. Google refuses bursts well inside its 6000-a-minute cap; when it does, the account waits a few seconds and the card says so.": [["每 2 秒读一个会话）", "每 2 秒读一个）"]],
-  "How long after a turn ends the conversation's own browser (and its helpers' browsers) keep running before they are released. The tab stays in the Agent browser window and the next command starts the browser again. Never while you are driving it or watching it in a live view. Chat sessions only: a terminal session's browser keeps running until its idle timeout. 0 = never release; anything under 30 s is raised to 30 s.": [["仅对聊天会话生效", "仅适用于对话"]],
+  "How long after a turn ends the conversation's own browser (and its helpers' browsers) keep running before they are released. The tab stays in the Agent browser window and the next command starts the browser again. Never while you are driving it or watching it in a live view. Chat sessions only: a terminal session's browser keeps running until its idle timeout. 0 = never release; anything under 30 s is raised to 30 s.": [["仅对聊天会话生效", "仅适用于聊天对话"]],
   // the device the page is open on is «此设备», and nothing else is
   "Copied in the app — click to copy": [["点击复制到本机", "点击复制到此设备"]],
   "Off — shortcuts stay with this computer": [["留在这台电脑上", "留在此设备上"]],

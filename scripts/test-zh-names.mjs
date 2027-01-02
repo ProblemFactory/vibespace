@@ -29,6 +29,7 @@ const SCENES = [
   ['That machine was lost, or its agent was restarted or updated', '那台机器的代理重启或更新了', '那台设备的设备服务重启或更新了', 'the same program again (审查): it is no agent of a conversation that restarts'],
   ['Used as this address (reverse mounts, agent installs)', '（反向挂载、远程 agent 安装）', '（反向挂载、远程设备服务安装）', 'and what is installed on a machine'],
   ['No chat session is open', '没有打开的聊天会话', '没有打开的对话', 'a chat session is a conversation, said once'],
+  ['The lead runs in a terminal, but only a chat can lead', '组长在终端中运行，而只有聊天会话可担任组长', '组长在终端中运行，而只有聊天对话可担任组长', '…but where a terminal stands against it the chat is named: «only a conversation can lead» would say nothing'],
   ['The agent goes through a proxy', 'agent 经由代理上网', '智能体经由代理上网', 'a proxy stays 代理'],
   ['Asking the machine…', '正在问这台机器…', '正在问这台设备…', 'machine'],
   ['Shortcuts stay with this computer', '快捷键留在这台电脑上', '快捷键留在这台设备上', 'computer'],
