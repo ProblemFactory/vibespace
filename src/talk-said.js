@@ -204,7 +204,7 @@ const bare = (text) => quoteOf({ text }).text || text;
 function withSends(turns, sends = []) {
   const lines = []; for (const t of turns) if (t.mine) for (const x of t.typed) { delete x.talk; lines.push([x, t.who]); }
   // (the newest first, and of each of them one line for one message: the same words may be sent again)
-  for (const s of [...sends].sort((a, b) => b.at - a.at)) for (const who of s.to) { const l = lines.filter(([x, w]) => w === who && !x.talk && x.text === bare(s.text) && x.at >= s.at - 2e3 && x.at < s.at + SENT_MS).sort((a, b) => a[0].at - b[0].at)[0]; if (l) l[0].talk = { id: s.id, to: s.to, off: s.off || [] }; }
+  for (const s of [...sends].sort((a, b) => b.at - a.at)) for (const who of s.to) { const its = { text: bare(s.text) }; const l = lines.filter(([x, w]) => w === who && !x.talk && sameWords(x, its) && x.at >= s.at - 2e3 && x.at < s.at + SENT_MS).sort((a, b) => a[0].at - b[0].at)[0]; if (l) l[0].talk = { id: s.id, to: s.to, off: s.off || [] }; }
   const by = new Map(); for (const [x, who] of lines) if (!x.talk && x.text) { const l = by.get(x.text); if (l) l.push([x, who]); else by.set(x.text, [[x, who]]); }
   for (const l of by.values()) { l.sort((a, b) => a[0].at - b[0].at); for (let i = 0; i < l.length;) { const same = []; for (const y of l.slice(i)) if (y[0].at - l[i][0].at < SAME_MS && !same.some((z) => z[1] === y[1])) same.push(y); else break; if (same.length > 1) { const talk = { id: `${l[i][0].at.toString(36)}`, to: same.map((y) => y[1]), off: [] }; for (const y of same) y[0].talk = talk; } i += same.length; } }
   return turns;
