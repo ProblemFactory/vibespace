@@ -107,6 +107,7 @@ console.log('④ the exceptions are alive');
 const by = new Map(); for (const r of rows) by.set(r.en, [...(by.get(r.en) || []), r.zh]);
 const gone = [...Object.keys(SAY), ...Object.keys(KEEP)].filter((k) => !by.has(k));
 ok(gone.length === 0, 'each exception names a sentence the product has (one that left takes its line with it)', gone);
+const CODE = trackedFiles(REPO, 'src').filter((f) => /\.js$/.test(f) && !/\/i18n-(?:zh|ja)\.js$|\.generated\.js$/.test(f)).map((f) => fs.readFileSync(path.join(REPO, f), 'utf8')).filter((s) => /[\u4e00-\u9fff]/.test(s)); by.set('proxy', [...(by.get('proxy') || []), ...CODE]);   // (a file of the code is read for its sentences only while an older name stands in it)
 const bare = (s) => s.replace(/[「」『』«»“”‘’"\s]/g, '');   // (after the run the words given by hand stand there with today's quotes and names)
 const idle = [...Object.entries(KEEP).flatMap(([k, v]) => v.words.filter((w) => !(by.get(k) || []).some((z) => z.includes(w))).map((w) => [k.slice(0, 80), w])), ...Object.entries(SAY).flatMap(([k, l]) => l.filter(([a, b]) => !(by.get(k) || []).some((z) => z.includes(a) || z.includes(b) || bare(z).includes(bare(zhName(k, b))))).map(([a]) => [k.slice(0, 80), a]))];
 ok(idle.length === 0, 'and words that stand in it', idle);
