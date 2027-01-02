@@ -674,7 +674,7 @@ check('the audit holds the reveals (vault-reveal: who / ip / entry)', audit.spli
 
 console.log('⑨ 立即锁定 from the header (lane vault-one-door; zh)');
 await evalJs(`document.querySelectorAll('.dialog-overlay, .dialog-form').forEach((o) => o.remove()); true`);
-check('the header\'s words in Chinese: 「已解锁」, 「立即锁定」, 「修改第二密码…」', (await until(`document.querySelector('.vw-head .vw-state')?.textContent === '已解锁'`, { timeout: 5000 })) === true && (await evalJs(`[...document.querySelectorAll('.vw-head .vault-actions button')].map((b) => b.textContent).join('|')`)) === '立即锁定|修改第二密码…');
+check('the header\'s words in Chinese: 「已解锁」, 「锁定并登出」 (a sign-in is on: every browser goes, this one too), 「修改第二密码…」', (await until(`document.querySelector('.vw-head .vw-state')?.textContent === '已解锁'`, { timeout: 5000 })) === true && (await evalJs(`[...document.querySelectorAll('.vw-head .vault-actions button')].map((b) => b.textContent).join('|')`)) === '锁定并登出|修改第二密码…');
 await headShot('vw-head-3-unlocked-zh.png');
 await click('.vw-head .vault-do-lock');
 check('立即锁定 locks the vault — a lock signs every login out: the page lands on the sign-in', !!(await until(`location.pathname === '/login'`, { timeout: 20000 })));

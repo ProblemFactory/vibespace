@@ -13477,6 +13477,8 @@ export default {
   "very long": "很长", // lane vault-contents-window
   "{n} stored values, sealed in the vault. Showing one asks for the second password again; they stay visible for 5 minutes.": "保险库中封存了 {n} 个值。显示时需要再次输入第二密码，之后 5 分钟内可见。", // lane vault-contents-window
   "Set up {when}": "设置于 {when}", // lane vault-e2e-password
+  "Lock and sign out": "锁定并登出",
+  "Open browsers stay signed in. To sign out other browsers, use “Sign out other browsers” in “Other browsers…”.": "已打开的浏览器保持登录。如需登出其他浏览器，请使用“其他浏览器…”中的“登出其他浏览器”。",
   "Lock now": "立即锁定", // lane vault-e2e-password (lane vault-one-door: 立即锁定, the owner's word for the header's button)
   "Lock after idle": "闲置后锁定", // lane vault-e2e-password
   "Lock the vault after this long with no keyboard or mouse on any VibeSpace page": "在任何 VibeSpace 页面上都没有键盘或鼠标操作这么久之后锁定保险库", // lane vault-e2e-password

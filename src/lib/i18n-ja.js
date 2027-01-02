@@ -13476,6 +13476,8 @@ export default {
   "very long": "とても長い", // lane vault-contents-window
   "{n} stored values, sealed in the vault. Showing one asks for the second password again; they stay visible for 5 minutes.": "保管庫に {n} 個の値が封印されています。表示するには第二パスワードをもう一度入力します。表示は 5 分間です。", // lane vault-contents-window
   "Set up {when}": "{when} に設定", // lane vault-e2e-password
+  "Lock and sign out": "ロックしてサインアウト",
+  "Open browsers stay signed in. To sign out other browsers, use “Sign out other browsers” in “Other browsers…”.": "開いているブラウザーはサインインしたままです。ほかのブラウザーをサインアウトするには、「ほかのブラウザー…」の「ほかのブラウザーをサインアウト」を使用してください。",
   "Lock now": "今すぐロック", // lane vault-e2e-password
   "Lock after idle": "アイドル後にロック", // lane vault-e2e-password
   "Lock the vault after this long with no keyboard or mouse on any VibeSpace page": "どの VibeSpace ページでもキーボードやマウスの操作がこの時間なければ保管庫をロックします", // lane vault-e2e-password

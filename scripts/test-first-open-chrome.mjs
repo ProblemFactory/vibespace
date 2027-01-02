@@ -5,6 +5,7 @@
 //   ② THE ADDRESS WITH THE CODE: one press and the page of VibeSpace stands; the address is clean, no step back leads to the code, and nothing that the hub was asked held it
 //   ③ ANOTHER BROWSER: the page that asks; a wrong code is told so; the right one, in small letters, and then a password or not now; «not now» opens VibeSpace
 //   ④ EVERY OTHER BROWSER OUT, from the gear menu: the other one comes to the page that asks by itself, and the code is another one
+//   ④b THE VAULT locked from a browser that came by the code: the press says first who stays signed in, and this browser stays
 //   ⑤ A PASSWORD, set by the second browser where the code was typed: the first one comes to the page of the password
 //   ⑤b A SECOND VIBESPACE ON ANOTHER PORT of the same computer, opened in the same browser: both stay open, and a sign-out of the one leaves the other (a browser keeps cookies by the host name alone)
 //   ⑥ nothing is cut and nothing stands past the edge, on a phone and on a wide page, in three languages and for each way it was installed
@@ -93,6 +94,16 @@ ok(!!box && box.code === first && J(box.at) === J(THERE) && /同一网络内可�
 ok(await A.press(OUT), 'a press on «sign out all other browsers»'); const thrown = await B.until(ASKS, 400), second = codeNow(), redrawn = await A.until(`document.querySelector('.browsers-dialog-body .is-code code')?.textContent === ${J(second)}`);
 ok(thrown === '/login' && second !== first && !!redrawn && await A.ev('fetch("/api/home").then((r) => r.status)') === 200, '④ the other one comes to the page that asks by itself, this one stays, and the dialog shows the new code', { thrown, redrawn });
 await A.ev('(() => { document.querySelector(".browsers-dialog-body").closest(".dialog, .form-window, .dialog-overlay")?.querySelector(".dialog-close, .window-close, [data-close]")?.click(); return 1; })()');
+
+console.log('④b the vault, where browsers came by the access code');
+{
+  const PW = 'the first-open suite second password', set = await A.ev(`fetch('/api/vault/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: ${J('the first-open suite second password')} }) }).then((r) => r.status)`); void PW;
+  await A.ev("(() => { app.replayOpenSpec({ action: 'openVault' }); return 1; })()"); const DO = `document.querySelector('.vw-head[data-state="unlocked"] .vault-do-lock')`, label = await A.until(`${DO} && ${DO}.textContent`, 300); await A.press(DO);
+  const ASKED = `[...document.querySelectorAll('.dialog, .form-window, .dialog-overlay, .dialog-form')].map((d) => d.innerText).find((x) => /已打开的浏览器保持登录/.test(x))`, said = await A.until(ASKED, 200); await A.shot('lock-zh'); const before = await A.ev("fetch('/api/vault/state').then((r) => r.json()).then((j) => j.state)");
+  ok(set === 200 && label === '锁定保险库' && /请使用“其他浏览器…”中的“登出其他浏览器”/.test(said || '') && before === 'unlocked', '④b the press says «lock the vault», and asks first: who is open stays signed in, and where the others are signed out; nothing is locked yet', { set, label, said, before });
+  const YES = `[...document.querySelectorAll('.dialog button, .form-window button, .dialog-overlay button, .dialog-form button')].filter((e) => e.getClientRects().length && !e.classList.contains('vault-do-lock')).find((e) => e.textContent.trim() === '锁定保险库')`; await A.press(YES); const shut = await A.until(`document.querySelector('.vw-head')?.dataset.state === 'locked'`, 300);
+  ok(!!shut && await A.ev('fetch("/api/home").then((r) => r.status)') === 200 && await A.ev('location.pathname') === '/', '④b it is locked, and this browser is in still', shut); await A.ev("(() => { document.querySelectorAll('.dialog-overlay, .dialog-form').forEach((o) => o.remove()); return 1; })()");
+}
 
 console.log('④ what a VibeSpace from before the codes is told, in For you');
 {
