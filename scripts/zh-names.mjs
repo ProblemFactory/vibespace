@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { trackedFiles } from './tracked-files.mjs';
-import { SAY, KEEP } from './zh-names-exceptions.mjs';
+import { SAY, KEEP, ON_HUB } from './zh-names-exceptions.mjs';
 
 const require = createRequire(import.meta.url), REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HAN = '\\u3400-\\u9fff';
@@ -50,6 +50,12 @@ export function quotes(s0) {
 }
 /** A Latin word stands off from Chinese by a blank; the Chinese name that takes its place does not. */
 const TIGHT = ['智能体程序', '(?:管理|子)?智能体', '设备服务', '(?:自动化)?密钥', '浏览器配置'].map((name) => new RegExp(`(?<=[${HAN}，。；：、（「“」”]) (?=${name})|(?<=${name}) (?=[${HAN}，。；：、）」”「“])`, 'g'));
+/** The device VibeSpace runs on is «Hub» in a list and «Hub 所在的设备» in a sentence (主开发 r20212): on a phone 本机 reads as the phone. What VibeSpace keeps or counts itself is the hub's own: «Hub». */
+const HUB_ITSELF = /\b(?:this|the) hub\b|\b(?:saved|stored) here\b|\bsaved (?:results|message|copy)\b|\brequests here\b/i, ON_HUB_SET = new Set(ON_HUB);
+/** What is said to stand on the hub, without its device being named. */
+const ON_THE_HUB = 'CLI|Claude|DNS|PATH|VNC|strace|全局|登录(?!照)|锁|解析器|托管|磁盘|新版本|另一个|绝对路径|路径|共享|终端|用户 systemd|浏览器配置|凭据目录|localhost|\ue000';
+/** A Latin word and a Chinese one beside it stand off by a blank. */
+const beside = (name) => (...a) => { const s = a.at(-1), at = a.at(-2), han = new RegExp(`[${HAN}]`); return `${han.test(s[at - 1] || '') && /^\w/.test(name) ? ' ' : ''}${name}${(/\w$/.test(name) ? han : /[\w\ue000]/).test(s[at + a[0].length] || '') ? ' ' : ''}`; };
 /** The rules, in their order. `when` reads the English sentence; what it leaves is for the next rule, or for the exceptions. */
 export const RULES = [
   { name: 'the window Manage agents', from: /Manage [Aa]gents/g, to: '管理智能体' },
@@ -60,6 +66,15 @@ export const RULES = [
   { name: 'agent, called 代理', from: /(?<!浏览器|上游|反向|网络|内置|放行)代理(?!服务器|地址|链|端口)/g, to: '智能体', when: (en) => /\b(?:sub-?)?agents?\b|\bparent\b/i.test(en) && !PROXY.test(en) },
   { name: 'this machine', from: /(?:此|本)(?:机器(?!人|翻译|学习)|电脑)/g, to: '这台设备' },
   { name: 'machine', from: /机器(?!人|翻译|学习)|电脑/g, to: '设备' },
+  { name: 'the device of the hub, called this one', from: /这台设备/g, to: '本机', when: (en) => ON_HUB_SET.has(en) },
+  { name: 'the hub, in a list', from: /^本机$|(?<=[「“"«])本机(?=[」”"»])/g, to: 'Hub' },
+  { name: 'the hub\'s, in a list', from: /^本机的$|(?<=[「“"«])(?:本机|这台设备)的(?=[」”"»])/g, to: 'Hub 的' },
+  { name: 'the hub itself', from: /本机/g, to: beside('Hub'), when: (en) => HUB_ITSELF.test(en) },
+  { name: 'only the hub; the hub\'s own sign-in', from: /(?<=仅限)本机|本机(?=自[身己]的? ?(?:CLI|登录|浏览器|Antigravity))/g, to: beside('Hub') },
+  { name: 'what stands on the hub', from: new RegExp(`本机上?的 ?(?=${ON_THE_HUB}|是|、)|(?<!在)本机 ?(?=${ON_THE_HUB})`, 'g'), to: beside('Hub 上的') },
+  { name: 'on the device of the hub', from: /(?<=[在留])本机(?![上的自之（或])/g, to: beside('Hub 所在的设备上') },
+  { name: 'the device of the hub', from: /本机/g, to: beside('Hub 所在的设备') },
+  { name: 'the device of the hub, named twice', from: new RegExp(`(?<=Hub 所在的设备[^]*?[${HAN}]) Hub 所在的设备(?: (?=[${HAN}]))?|(?<=Hub 所在的设备[^]*)Hub 所在的设备`, 'g'), to: '那台设备', when: (en) => !/\b(?:that|other|another|the remote) (?:machine|computer|device|host)|\{(?:machine|host)\}/i.test(en) },
   { name: 'its device agent, once', from: /(?<![台此该本])设备的?设备服务/g, to: '设备服务' },
   { name: 'conversation', from: new RegExp(`(?<!(?:${OTHER_SESSION}) ?)会话`, 'g'), to: '对话', when: (en) => !/\bthreads?\b/i.test(en) || /\b(?:session|conversation|chat)s?\b/i.test(en) },
   { name: 'chat session', from: /对话对话|聊天对话/g, to: '对话' },

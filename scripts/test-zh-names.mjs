@@ -9,7 +9,7 @@ import './scratch.mjs';   // FIRST of the lib imports (B-ba47); nothing is start
 import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { zhName, olderIn, places, renamed, rehashed, sentences, RULES } from './zh-names.mjs';
-import { SAY, KEEP, READ } from './zh-names-exceptions.mjs';
+import { SAY, KEEP, READ, ON_HUB } from './zh-names-exceptions.mjs';
 
 const { ok, report } = checker({ whole: true }), { STORED_WORDS_LEGACY } = createRequire(import.meta.url)('../src/foryou-actions.js');
 
@@ -48,6 +48,17 @@ const SCENES = [
   ['Re-authorize "{name}" ("reduce motion")', '重新授权 "{name}"（"减弱动态效果"）', '重新授权“{name}”（“减弱动态效果”）', 'straight quotes, without the blank beside them'],
   ['Run: rclone authorize "drive"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', '运行 `rclone authorize "drive"`，{mode:"flex"}，"a": "b"', 'what is typed or stands in a file keeps its own'],
   ['«{name}» is refused', '«{name}» 被拒绝', '“{name}”被拒绝', 'the pointed ones'],
+  // (r20212, 2027-01-02: 本机 reads as the phone in hand)
+  ['This machine', '本机', 'Hub', 'the device of the hub, as a list names it'],
+  ["This machine's", '本机的', 'Hub 的', 'and what is its own, as a list names it'],
+  ['Recent now shows Local', '「最近」现在显示「本机」', '“最近”现在显示“Hub”', 'the name of a list, quoted'],
+  ['New session on this machine', '在本机新建会话', '在 Hub 所在的设备上新建对话', 'the same device in a sentence'],
+  ['Only windows on this machine can be shared', '只有本机上的窗口可以共享', '只有 Hub 所在的设备上的窗口可以共享', 'and with what stands on it'],
+  ['same account as this machine’s CLI login', '与本机的 CLI 登录是同一账号', '与 Hub 上的 CLI 登录是同一账号', 'what belongs to it is said shortly'],
+  ['This hub could not save its copy', '本机无法保存副本', 'Hub 无法保存副本', 'what the hub does is the hub’s'],
+  ['this machine has no strace, which the check needs to prove nothing leaves the machine', '本机没有 strace，而确认需要它来证明没有任何东西离开本机', 'Hub 所在的设备没有 strace，而确认需要它来证明没有任何东西离开那台设备', 'named twice, the second is «that device»'],
+  ['On this machine, or on another machine', '在本机运行，或在另一台机器上；本机先试', '在 Hub 所在的设备上运行，或在另一台设备上；Hub 所在的设备先试', 'but not where another device stands between'],
+  ['{name} started in this machine', '{name} 在这台机器上', '{name} 在这台设备上', '«this machine» of a row is the row’s: only a sentence a person read (ON_HUB) is given the hub'],
   ['a «(» alone', '一个「没有关上', '一个「没有关上', 'a pair that does not close is left for a person'],
 ];
 for (const [en, zh, want, what] of SCENES) ok(zhName(en, zh) === want, `${what}: «${zh}» → «${want}»`, zhName(en, zh));
@@ -74,7 +85,10 @@ const NEAR_AGENT = /\bagents?\b[^.;—]{0,60}?\b(?:upgrad\w+|updat\w+|install\w*
 const NEAR_SESSION = /\b(?:remote|sign-in|login|desktop|browser|browsing|keeper|pipe|Windows|display|terminal|shell|RemoteApp|Wayland|app[’']s|web) sessions?\b|\bcreates no session\b|\bsession (?:token|file|cookie|bus|policy|key)s?\b|\bwithout its session\b|\bits own session\b/i;
 const unread = (list) => list.filter((r) => { const now = zhName(r.en, r.zh); return (/(?<!子)智能体/.test(now) && NEAR_AGENT.test(r.en.replace(NO_AGENT, '·')) && !READ.agent.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))) || (/对话/.test(now) && !/会话/.test(now) && NEAR_SESSION.test(r.en) && !READ.session.some((h) => r.en.replace(/\n/g, ' ').startsWith(h))); });
 const un = unread(rows); ok(un.length === 0, 'a sentence whose English says «agent» or «session» near a machine, an update, an install or a key, and that reads 智能体 or 对话, was read by a person (READ) — the program on a device is 设备服务, a sign-in\'s session stays 会话', un.map((r) => `${r.en.slice(0, 120)} → ${zhName(r.en, r.zh).slice(0, 90)}`));
-const idleRead = [...READ.agent, ...READ.session].filter((h) => !rows.some((r) => r.en.replace(/\n/g, ' ').startsWith(h))); ok(idleRead.length === 0, 'and each line of READ still begins a sentence of the product', idleRead);
+const undevice = (list) => list.filter((r) => /\b[Tt]his computer\b/.test(r.en) && /这台设备/.test(zhName(r.en, r.zh)) && !READ.device.some((h) => r.en.startsWith(h)));
+ok(undevice(rows).length === 0, '«this computer» is the device VibeSpace runs on, so it reads Hub 所在的设备 (a line in ON_HUB, or written so); 这台设备 only where a person read that the row or the window is about another one (READ.device)', undevice(rows).map((r) => r.en.slice(0, 120)));
+const unhub = ON_HUB.filter((k) => !rows.some((r) => r.en === k)); ok(unhub.length === 0, 'and each line of ON_HUB is a sentence of the product', unhub);
+const idleRead = [...READ.agent, ...READ.session, ...READ.device].filter((h) => !rows.some((r) => r.en.replace(/\n/g, ' ').startsWith(h))); ok(idleRead.length === 0, 'and each line of READ still begins a sentence of the product', idleRead);
 
 console.log('③ what is written in this tree');
 const left = (list) => list.filter((r) => olderIn(r.en, r.zh).length), still = left(rows), WRITTEN = still.length < 500;
@@ -93,10 +107,11 @@ ok(uneven.length === 0, 'every quote closes, and none of another kind is left', 
 
 console.log('⑤ the red copies');
 const byWords = (zh) => RULES.reduce((s, r) => s.replace(r.from, r.to), zh);
-ok(byWords('经由代理上网') !== '经由代理上网' && byWords('这台机器没有桌面会话') === '这台设备没有桌面会话', 'RED: the rules without the English give a proxy the agent\'s name', byWords('经由代理上网'));
+ok(byWords('经由代理上网') !== '经由代理上网' && byWords('没有桌面会话') === '没有桌面会话', 'RED: the rules without the English give a proxy the agent\'s name', byWords('经由代理上网'));
 const K0 = Object.keys(KEEP)[0], z0 = by.get(K0)[0];
 ok(olderIn('', z0).length > 0 || olderIn(K0.replace(/\w/g, 'x'), z0).length > 0, 'RED: a kept word without its exception is counted', [K0, z0]);
 ok(unread([{ en: 'Its agent there is older than this', zh: '那里的 agent 较旧' }, { en: 'creates no session', zh: '不创建会话' }]).length === 2 && unread([{ en: 'Update the device agent there', zh: '更新那里的 agent' }]).length === 0, 'RED: a new sentence about a program to update that reads 智能体, or a session that reads 对话, asks for a person');
+ok(undevice([{ en: 'Nothing is kept on this computer', zh: '这台电脑上什么都没有保留' }]).length === 1 && undevice([{ en: 'Nothing is kept on this machine', zh: '这台机器上什么都没有保留' }]).length === 0, 'RED: a new sentence about «this computer» that says 这台设备 asks for a person');
 const back = renamed('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', sentences('export default {\n  "Session ended": "会话已结束",   // a note\n};\n', 'dictionary'));
 ok(left([{ en: 'Session ended', zh: '会话已结束' }]).length === 1 && back.n === 1 && back.out === 'export default {\n  "Session ended": "对话已结束",   // a note\n};\n', 'RED: one older name written back is found; the run gives it today\'s name and keeps the line\'s note', back);
 
