@@ -174,7 +174,8 @@ window.ready = true;`;
       else if (op.op === 'remove') rows = rows.filter((x) => x.id !== op.row);
       return json(r, { ok: true, fill: viewOf() });
     }
-    const f = path.join(dir, 'www', path.basename(u.pathname)); if (fs.existsSync(f)) { r.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }); r.end(fs.readFileSync(f)); return; }
+    const f = path.join(dir, 'www', path.basename(u.pathname)); if (fs.statSync(f, { throwIfNoEntry: false })?.isFile()) {   // (a file alone: whoever asks for «/» on a busy runner gets a 404, and the suite goes on, r20221)
+      r.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }); r.end(fs.readFileSync(f)); return; }
     r.writeHead(404); r.end();
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));

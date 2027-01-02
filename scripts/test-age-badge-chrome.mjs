@@ -77,10 +77,12 @@ window.ready = true;`;
   ok(gateOf(fs.readFileSync(path.join(dir, 'www/before.css'), 'utf8').includes(SHIPPED)) && !CURE.test(fs.readFileSync(path.join(dir, 'www/before.css'), 'utf8')), 'the control serves the shipped rule (top −5 px, no nowrap) in the cure\'s place');
   srv = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); const m = /^\/page\/(after|before)\/(en|zh|ja)$/.exec(u.pathname);
     if (m) { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html(m[1] + '.js', m[1] + '.css', m[2])); return; }
-    const f = path.join(dir, 'www', path.basename(u.pathname)); if (fs.existsSync(f)) { r.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }); r.end(fs.readFileSync(f)); return; }
+    const f = path.join(dir, 'www', path.basename(u.pathname)); if (fs.statSync(f, { throwIfNoEntry: false })?.isFile()) {   // (a file alone: whoever asks for «/» on a busy runner gets a 404, and the suite goes on, r20221)
+      r.writeHead(200, { 'content-type': f.endsWith('.css') ? 'text/css' : 'text/javascript' }); r.end(fs.readFileSync(f)); return; }
     r.writeHead(404); r.end(); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const ORIGIN = 'http://127.0.0.1:' + srv.address().port;
+  ok((await fetch(ORIGIN + '/')).status === 404, 'a request for the folder itself is answered 404 (read as a file it ended the whole suite on a runner)');
   const launch = async (face) => {
     const home = path.join(dir, 'home-' + face); fs.mkdirSync(home, { recursive: true });
     // B-1279 slice 5 (主开发 r11406, lane bl-ci): the browser starts through THE ONE SCRUB, handed this suite's own temp folder; the scrub drops
