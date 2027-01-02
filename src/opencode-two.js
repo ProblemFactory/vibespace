@@ -102,7 +102,7 @@ function exportToAcpRecords(data) {
     if (m.type === 'user') {
       closeAsItStands(); open = null; asked = id;
       const text = [str(m.text), ...list_(m.files).map((f) => `[file: ${str(f && f.name) || str(obj(f && f.source).uri) || str(f && f.mime) || 'attachment'}]`)].filter(Boolean).join('\n').trim();
-      if (text) push({ ts: isoOf(at), kind: 'user', msgId: id, content: [{ type: 'text', text }], peer: null });
+      if (text) push({ ts: isoOf(at), kind: 'user', msgId: id, content: [{ type: 'text', text }], peer: null, conv: sessionId });   // (`conv`: whose words they are says VibeSpace's own record, src/sent-provenance.js saidBy)
     } else if (m.type === 'assistant') {
       config(at, modelOf(m.model), str(m.agent)); let nth = 0;
       for (const p of list_(m.content)) {

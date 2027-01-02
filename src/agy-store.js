@@ -180,20 +180,29 @@ function dbStepOf(row) {
   return {
     idx: Number(r.idx), source: SOURCE_OF[type] || 'MODEL', type, status: DB_STATUS[Number(r.status)] || `STATUS_${Number(r.status)}`,
     at: sec != null ? sec * 1000 + Math.floor(ns / 1e6) : null,
-    content: text, thinking: pbStr(pay, '20.3'), toolCalls: calls,
+    content: type === 'USER_INPUT' ? wordsSent(text) : text, thinking: pbStr(pay, '20.3'), toolCalls: calls,
     verb: pbStr(ren, '5') || pbStr(pay, '140.2.3.5'), summary: pbStr(ren, '9.1') || pbStr(pay, '140.2.3.9.1'),
     command: pbStr(ren, '10.3.1'), exitCode: pbNum(ren, '10.3.3'),
   };
 }
 
 // ── THE TRANSCRIPT (legible) ──
+/** THE WORDS THAT WERE SENT, OUT OF THE SHELL THAT agy PUTS ROUND THEM (row B-333c; 主开发 r20277, r20278; seen with agy 1.6.7 in January 2027): `<USER_REQUEST>` round the words, and behind it what it tells its model beside them, `<ADDITIONAL_METADATA>` and, where a setting was changed, `<USER_SETTINGS_CHANGE>`.
+ *  None of that is anybody's words; left on, no message of ours was known again in its step, and each stood twice. The end of the words is the LAST `</USER_REQUEST>` with nothing but such blocks behind it, for somebody may have written one into them. A step that agy cut short has no end. One with no shell (an older agy) is as it was. PURE */
+const REQUEST = '</USER_REQUEST>';
+function onlyBeside(t) { for (let s = t.trim(); s;) { const m = /^<([A-Z][A-Z0-9_]*)>/.exec(s), end = m ? s.indexOf(`</${m[1]}>`) : -1; if (!m) return false; if (end < 0) return true; s = s.slice(end + m[1].length + 3).trim(); } return true; }
+function wordsSent(content) {
+  const t = str(content), m = /^\s*<USER_REQUEST>\n?/.exec(t); if (!m) return t; const s = t.slice(m[0].length);
+  for (let i = s.lastIndexOf(REQUEST); i >= 0; i = i ? s.lastIndexOf(REQUEST, i - 1) : -1) if (onlyBeside(s.slice(i + REQUEST.length))) return s.slice(0, i).replace(/\n$/, '');
+  return s;
+}
 /** One transcript.jsonl line (text or parsed) → the step, or null. */
 function transcriptStepOf(line) {
   const r = typeof line === 'string' ? parseJson(line) : line;
   if (!r || typeof r !== 'object' || !Number.isFinite(Number(r.step_index))) return null;
   return {
     idx: Number(r.step_index), source: str(r.source), type: str(r.type), status: str(r.status), at: timeOf(r.created_at),
-    content: str(r.content), thinking: str(r.thinking),
+    content: r.type === 'USER_INPUT' ? wordsSent(r.content) : str(r.content), thinking: str(r.thinking),
     toolCalls: (Array.isArray(r.tool_calls) ? r.tool_calls : []).filter((c) => c && c.name).map((c) => ({ name: String(c.name), args: c.args && typeof c.args === 'object' ? c.args : {} })),
     error: r.error ? clip(typeof r.error === 'string' ? r.error : JSON.stringify(r.error), 400) : '',
     truncated: Array.isArray(r.truncated_fields) ? r.truncated_fields.map(String) : [],
@@ -337,7 +346,7 @@ function conversationRecords(steps, { convId, max = 100000, maxSide = 20000, cal
   for (const step of steps || []) {
     if (!step) continue;
     const key = `${convId}:${step.idx}`, ts = step.at ? new Date(step.at).toISOString() : null, its = callOf ? callOf.get(step) || null : callFor(pending, step);
-    if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null, replay: true }); continue; }
+    if (step.type === 'USER_INPUT') { const text = userTextOf(step); if (text) out.push({ ts, type: 'acp', kind: 'user', msgId: key, content: [{ type: 'text', text: clip(text, max) }], peer: null, replay: true, conv: convId }); continue; }
     if (step.type === 'SYSTEM_MESSAGE') {
       const d = deliveredMessageOf(step.content);
       if (d) out.push({ ts, type: 'acp', kind: 'user', msgId: key, peer: { name: d.sender.slice(0, 8), kind: 'peer', body: clip(d.content, max) }, content: [{ type: 'text', text: clip(d.content, max) }] });
@@ -594,7 +603,7 @@ function spawnPromptOf(read, parentId, step) {
 module.exports = { startedNoticeOf, noticeSpawnsOf,
   TOKEN_FILE, isId, storeReadable, storePaths, SUMMARIES, COLUMNS_SQL, summarySql, ruleSql, selfRow, summaryRowOf,
   pbFields, pbTree, pbAll, pbStrings, dbStepOf, DB_STEP_TYPES, DB_STATUS,
-  transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
+  wordsSent, transcriptStepOf, resultBody, deliveredMessageOf, kindOfTool, stepRecords, writesOf, artifactRecordsOf,
   subagentRowOf, messageRowOf, taskOf, answersOf, createdSubagentOf, subagentInfoIds, subPhaseOf, cardOf,
   unlinkedSpawns, snapshotOf, subIdForStep, closePendingRecords, SUB_TERMINATED,
   callFor, saysIt, spawnPromptOf, conversationRecords, ringStart, spliceCut, historySplice, userTextOf, lastUserInputAt,

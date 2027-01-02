@@ -24,7 +24,7 @@ const SP = require('../sent-provenance.js');
 const FILE = 'sent-record.json';
 const STORE_NAME = 'sent-record.write';
 const STORE_NAME_BAD = 'sent-record.bad.write';
-const PER_CONV_MAX = 100, LATE_MAX = 40;
+const { PER_CONV_MAX } = SP, LATE_MAX = 40;
 const CONV_MAX = 1000;
 const LINKS_MAX = 8;   // B-9a2e part 2: the ids one conversation was adopted from, kept
 const ID_RE = SP.ID_RE, okRow = SP.okRow;   // the PURE module's one shape of an id and of a row

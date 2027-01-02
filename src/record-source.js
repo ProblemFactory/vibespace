@@ -112,6 +112,8 @@ function wayOn(made, runs, stops, fill = []) {
 }
 /** who fills the places where none of our lines is, by the name that the program's harness gives: `fill(records, where)` → the lines with what its transcript alone has, and its mark for the key; `goesOn(mark, where)`: may a record of this mark stand as it is → true, or the mark that it has from now on */
 const FILLS = { agy: () => require('./agy-record-source.js') };
+/** …and the join itself, for a list that is read with no record (src/server/journal-head.js) → a function, or null: that program has nothing beside our lines */
+const joinOf = (by) => (Object.hasOwn(FILLS, String(by)) ? FILLS[by]().join : null);
 /** WHAT IS TO BE LAID → { from: a stop | null, records, key, upto: how far its last run reaches, same?: nothing new stands anywhere, no? }. `made`, `stops`: as above; `upto`: as the last making had it */
 async function read(where, { made = null, stops = [], upto = null } = {}) {
   const { runs, no, cwd } = await runsNow(where); if (no || (!runs.length && !where.fill)) return { no: no || 'nothing-said', ...(no ? {} : { unheard: true }), key: [], from: null, records: [] };
@@ -125,7 +127,7 @@ async function read(where, { made = null, stops = [], upto = null } = {}) {
   }
   const all = []; for (const r of runs) all.push(...await linesOf(r));
   const its = OWN.chain(named(OWN.holed(all))), whole = { key, cwd, upto: last.to ? reach(all, last, 0) : till, from: null, records: its }; if (!F) return whole;
-  const r = await F.fill(its, { ...of, was: stood }); return r.no || (!runs.length && !r.filled) ? { ...none(r.no || 'nothing-said'), ...(r.no ? {} : { unheard: true }) } : { ...whole, key: [...base, r.mark], records: r.records, lost: r.lost || 0 };   // (none of our lines, and a transcript: it was never said here, and its record is made of that alone)
+  const r = await F.fill(its, { ...of, was: stood, sent: where.sent || null }); return r.no || (!runs.length && !r.filled) ? { ...none(r.no || 'nothing-said'), ...(r.no ? {} : { unheard: true }) } : { ...whole, key: [...base, r.mark], records: r.records, lost: r.lost || 0 };   // (none of our lines, and a transcript: it was never said here, and its record is made of that alone)
 }
 /** THE LINES OF ONE CALL AGAIN, up to a place, for a card whose row is cut: as they were said, or, where that is all there is, as they were said again */
 async function ofCall(where, id, { before = null } = {}) {
@@ -134,4 +136,4 @@ async function ofCall(where, id, { before = null } = {}) {
   for (const r of runs) for (const rec of await linesOf(r, { take: its })) { const it = numberOf(rec); if (OWN.isFoot(rec) || (stop && it && it.run === stop.run && it.n > stop.n)) continue; out.push(rec); }
   const own = out.filter((r) => r.replay !== true); return own.length ? own : out;
 }
-module.exports = { MOST, runsNow, linesOf, keyOf, isRaw, wayOn, read, ofCall, nameFor };
+module.exports = { MOST, runsNow, linesOf, keyOf, isRaw, wayOn, read, joinOf, ofCall, nameFor };

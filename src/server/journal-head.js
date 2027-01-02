@@ -561,7 +561,7 @@ async function readHead(session, sid, { buffersDir, max = READ_MAX } = {}) {
  *  keeps heads gets `wholeRead` (this file's wholeText for its session) — never a ring-only one, never another store's, and never one of a
  *  session whose history is LOADED (round 354 M5 (a): its re-attach and its status answer from its own manager; they read no head). PURE */
 function readerWords(store, session, sid, { buffersDir = null, ringOnly = false, active = () => false } = {}) {
-  if (keepsHead(store) && !sid && buffersDir && session && session.backendSessionId) return { ownRead: (parse) => require('./own-lines-store.js').readRuns(buffersDir, session.backend, session.backendSessionId, { active, parse }) };   // row B-333c: a conversation that has no window: the lines kept as its windows went
+  if (keepsHead(store) && !sid && buffersDir && session && session.backendSessionId) return { ownRead: (parse) => require('./own-lines-store.js').readRuns(buffersDir, session.backend, session.backendSessionId, { active, parse }), ...(store.recordBeside ? { ownJoin: (...a) => require('../record-source.js').joinOf(store.recordBeside)(...a) } : {}) };   // row B-333c: a conversation that has no window: the lines kept as its windows went
   if (!keepsHead(store) || ringOnly === true || !session || !sid || session._historyLoaded === true) return {};
   return { wholeRead: () => wholeText(session, sid, { buffersDir }) };
 }

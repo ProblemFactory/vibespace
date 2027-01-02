@@ -17,6 +17,7 @@
 const KINDS = Object.freeze(['typed', 'auto-resume', 'dispatch', 'peer', 'notice']);   // notice: VibeSpace's own notification frame on the rpc road (the batch's readers)
 const WINDOW_MS = 60 * 60 * 1000;   // a send the CLI takes later (queued behind a running turn) is still its own within an hour
 const LATE_MS = 24 * 60 * 60 * 1000;   // …but for the frame of a press that hands group messages to a running turn (`late`, row B-74e3): the program takes it in when its tool call ends, which may be hours, and its number makes its words that press's alone
+const PER_CONV_MAX = 100;            // the newest sends of a conversation that the store keeps (src/server/sent-record.js)
 const SKEW_MS = 5000;               // the transcript's clock may run a little ahead of the hub's
 
 const fold = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -56,6 +57,20 @@ function matchKind(rows, { at, text } = {}) {
   }
   const best = before || after;
   return best ? best.k : null;
+}
+
+/** WHOSE WORDS A MESSAGE IS THAT WAS READ OUT OF A PROGRAM's OWN STORE (row B-333c; 主开发 r20277: two messages of a team's lead stood there as the person's). The program calls each of them the user's. In this order:
+ *    what VibeSpace sent, by its own record · the line that our wrappers write over another agent's words, also where that record has no row of it: another agent's, by name ·
+ *    nobody but the person ever had words of theirs sent here (no row of another's), or no row is so old (and the record is not full), or none so late: it is what its program says, {}, for what somebody types in a program's own terminal leaves no row · else others wrote here in those days and this is none of what was sent: NOBODY CAN SAY, and it is not taken for the person's.
+ *  → { typed: true } | { peer: { name, kind, body } } | { originKind: 'auto-resume' } | { whose: 'unknown' } | {} */
+const OVER_ANOTHERS = /^Message from ([^\n]{1,300}):\n([\s\S]*\S[\s\S]*)$/;
+function saidBy(rows, { at, text } = {}) {
+  const words = String(text == null ? '' : text), t = Number(at), k = matchKind(rows, { at, text: words }), m = OVER_ANOTHERS.exec(words), peer = (kind) => ({ peer: { name: m ? m[1] : null, kind, body: m ? m[2] : null } });
+  if (k === 'typed') return { typed: true }; if (k === 'auto-resume') return { originKind: 'auto-resume' };
+  if (k || m) return peer((k || matchKind(rows, { at, text: m[2] })) === 'notice' ? 'notification' : 'peer');   // (a dispatch too: an agent's words, typed by VibeSpace)
+  const own = (Array.isArray(rows) ? rows : []).filter((r) => r && r.late !== 1); if (!(t > 0) || !(rows || []).some((r) => r && r.k !== 'typed' && r.k !== 'auto-resume') || !own.length) return {};
+  const first = own.reduce((n, r) => Math.min(n, r.at), Infinity), last = own.reduce((n, r) => Math.max(n, r.at), 0);
+  return (t < first - SKEW_MS && own.length < PER_CONV_MAX) || t > last + SKEW_MS ? {} : { whose: 'unknown' };
 }
 
 // THE SOURCE: the hub installs its store's reader (conversation id → rows); a worker scopes the rows it was HANDED for the
@@ -170,4 +185,4 @@ function withRows(rows, fn) {
 /** The rows' signature (a scan's cache key): what changes when a row is added or leaves. */
 const sigOf = (rows) => (Array.isArray(rows) && rows.length ? `${rows.length}:${rows[rows.length - 1].at}:${rows[0].at}` : '');
 
-module.exports = { KINDS, WINDOW_MS, LATE_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };
+module.exports = { KINDS, WINDOW_MS, LATE_MS, SKEW_MS, ID_RE, HAND_IDS_MAX, HAND_ROWS_MAX, fold, digestOf, rowOf, okRow, matchKind, saidBy, PER_CONV_MAX, rowsFor, setSource, setLinks, setPlaces, setScope, setGate, rowsOf, kindFor, withRows, sigOf, holdFor, idsFor, sentFor, mayHandMore };

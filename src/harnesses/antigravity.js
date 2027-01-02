@@ -414,6 +414,7 @@ module.exports = {
     keepsHead: true,
     // row B-333c: a conversation's record is made of the lines VibeSpace has of it, by the reader that says what those lines made; its history is opened from that
     recordFrom: 'lines', recordMakes: 'antigravityLines',
+    recordBeside: 'agy',   // …and who lays its transcript beside them, for a list that is read with no record (src/record-source.js joinOf)
     // …and its transcript fills the places that none of our lines have (src/agy-record-source.js). IN WHOSE HOME IT STANDS: of a window that runs in its account's; of a conversation that nobody runs in those of the accounts that hold it, as its resume asks (`holders`). Where that could not be read there is no record now: «not read» is no «there is none». No home at all: agy does not have it any more. `kept`: its account was removed here, and VibeSpace set its conversations aside (src/agy-aside.js): they are read there, and nobody can go on with them
     recordFill: async (conv, { account, dataDir } = {}) => {
       const homeOf = (id) => AGY_BACKFILL.homeOf({ _accountId: id }, { dataDir, stat: false }); if (account !== undefined) return { by: 'agy', homes: [homeOf(account)].filter(Boolean) };

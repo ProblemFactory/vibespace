@@ -333,7 +333,7 @@ class AcpMessageManager extends MessageWindow {
   // records — a hash of the record minus its timestamp.
   static recordKey(record) {
     const { ts, n, ...stable } = record || {};   // `n`: which line of its wrapper's run it is (row B-333c); a message read back by another run keeps its id
-    if (stable.kind === 'user') delete stable.replay;   // where a message was read back from says nothing of what it is: its id stays the one it had
+    if (stable.kind === 'user') { if (stable.replay) { delete stable.typed; delete stable.whose; delete stable.originKind; } delete stable.replay; delete stable.conv; }   // where a message was read back from says nothing of what it is: its id stays the one it had
     let str;
     try { str = JSON.stringify(stable); } catch { str = String(record?.kind || ''); }
     return MessageWindow.hashKey(str);
@@ -772,6 +772,9 @@ class AcpMessageManager extends MessageWindow {
     }
     if (!content.length) return;
     const text = content.map((b) => b.text || '').join('\n');
+    // row B-333c: READ OUT OF ITS PROGRAM's OWN STORE, UNDER THE TIME AT WHICH IT WAS SAID (`conv`: whose): the program calls each message the user's, and whose it is says VibeSpace's own record (src/sent-provenance.js saidBy). Without it the line says it itself (`typed`, `whose`, `originKind`: src/agy-record-source.js signed), or nothing is known
+    const by = !rec.replay || rec.peer ? {} : rec.conv ? SP.saidBy(SP.rowsFor(rec.conv), { at: this._currentTs, text }) : rec;
+    if (by.peer) { this._processUser({ ...rec, peer: by.peer }, emit); return; }
     if (rec.peer) {
       // the PATH the words took (S3 verify F3): the wrapper's recorded kind, else the rung that names the delivered text
       const inferred = peerOriginOf(null, text);
@@ -803,7 +806,7 @@ class AcpMessageManager extends MessageWindow {
     const msgId = rec.msgId ? String(rec.msgId) : null;
     // r15151: VIBESPACE's OWN CONTINUE (src/server/auto-resume.js) is labelled as every harness's is, never «you typed this»: the hub's record
     // names it (originKind, its note); the wrapper's own record of the line names nothing — the hub's sent record does (the codex twin's rule)
-    const own = rec.originKind === 'auto-resume' || (rec.originKind === undefined && SP.kindFor({ conv: this._status.sessionId, at: this._currentTs, text }) === 'auto-resume')
+    const own = rec.originKind === 'auto-resume' || by.originKind === 'auto-resume' || (rec.originKind === undefined && SP.kindFor({ conv: this._status.sessionId, at: this._currentTs, text }) === 'auto-resume')
       ? { originKind: 'auto-resume', ...(typeof rec.originNote === 'string' && rec.originNote ? { originNote: rec.originNote } : {}) } : null;
     if (msgId) {
       const existingId = this.userMessageIds.get(msgId);
@@ -825,8 +828,9 @@ class AcpMessageManager extends MessageWindow {
     // `userMessageIds`. Same stamp as the codex normalizer.
     if (msgId) { msg.webuiMsgId = msgId; this.userMessageIds.set(msgId, msg.id); }
     if (own) Object.assign(msg, own);
-    else if (msgId && !rec.replay) msg.typed = true;   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp).
+    else if ((msgId && !rec.replay) || by.typed) msg.typed = true;   // sent from VibeSpace: the person's words, whatever tag they open with (message-manager userRecordOf's stamp).
     // A record read back from a program's own store (`replay`) has the store's id: a prompt of VibeSpace's own stands in a person's place there too
+    if (by.whose) msg.whose = by.whose;   // nobody can say who sent it: no surface takes it for the person's (src/assistant-note.js personRow)
     this._lastPromptText = text;
     if (emit) this._emit({ op: 'create', message: msg });
   }
