@@ -105,7 +105,10 @@ const IN_CHINESE = new RegExp(`${OLDER.source.split('|').filter((x) => /[\u4e00-
 const IN_QUOTES = (src) => /[「」『』]/.test(src) && /(['"`])(?:(?!\1|\n).)*[\u4e00-\u9fff](?:(?!\1|\n).)*[「」『』](?:(?!\1|\n).)*\1/.test(src.replace(/^\s*(?:\/\/|\*|\/\*).*$|\s\/\/\s.*$/gm, ''));
 const aside = (s, keep = null) => { const kept = [], own = keep ? new RegExp(`${keep.words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}|${ASIDE.source}`, 'gi') : ASIDE; return [s.replace(own, (m) => { kept.push(m); return `\ue000${String.fromCharCode(0xe100 + kept.length - 1)}`; }), (t) => t.replace(/\ue000([\ue100-\uefff])/g, (_, c) => kept[c.charCodeAt(0) - 0xe100])]; };
 /** One Chinese sentence with today's names, by its English: the rules go over it until it is at rest, so a second run finds nothing to do. */
-export function zhName(en, zh) { let s = zh; for (let i = 0; i < 5; i++) { const n = once(en, s); if (n === s) return s; s = n; } throw new Error(`zh-names: «${en}» never comes to rest`); }
+export function zhName(en, zh) { const k = `${en}\0${zh}`; let v = NAMED.get(k); if (v === undefined) NAMED.set(k, v = atRest(en, zh)); return v; }
+/** …each worked out once: the check asks for one sentence a dozen times */
+const NAMED = new Map();
+function atRest(en, zh) { let s = zh; for (let i = 0; i < 5; i++) { const n = once(en, s); if (n === s) return s; s = n; } throw new Error(`zh-names: «${en}» never comes to rest`); }
 function once(en, zh) {
   let s = zh;
   for (const [from, to] of SAY[en] || []) s = s.replace(from, to);
@@ -152,9 +155,9 @@ export function sentences(src, kind, at = 0) {
 const quoted = (s, q) => { if (!q) return s; const body = JSON.stringify(s).slice(1, -1); return q === '"' ? `"${body}"` : q === '`' ? `\`${s.replace(/[`\\]|\$\{/g, '\\$&')}\`` : `'${body.replace(/\\"/g, '"').replace(/'/g, "\\'")}'`; };
 /** A file with today's names: only the sentences whose name changes are written anew. */
 export function renamed(src, rows) {
-  let out = src, n = 0;
-  for (const r of [...rows].sort((a, b) => b.start - a.start)) { const zh = zhName(r.en, r.zh); if (zh === r.zh) continue; out = out.slice(0, r.start) + quoted(zh, r.quote) + out.slice(r.end); n++; }
-  return { out, n };
+  const parts = []; let from = 0, n = 0;   // (put together once: a file of two million signs cut anew for each of five thousand sentences took seconds)
+  for (const r of [...rows].sort((a, b) => a.start - b.start)) { const zh = zhName(r.en, r.zh); if (zh === r.zh) continue; parts.push(src.slice(from, r.start), quoted(zh, r.quote)); from = r.end; n++; }
+  return { out: parts.join('') + src.slice(from), n };
 }
 
 /** The card page lets one script run, by the hash of its text (its policy's line in the head): a sentence given another name is another text. */
