@@ -5,11 +5,12 @@
 //  ③ what is written: until the one run that gives the names, the product holds thousands of the older ones and this leg only says so; from that run on not one may come back
 //  ④ the exceptions are alive: each names a sentence the product has, and words that stand in it
 //  ⑤ the red copies: without the rule by the English, without the exceptions, and with one older name written back
+import { createRequire } from 'node:module';
 import { checker } from './lib/check.mjs';
 import { zhName, olderIn, places, renamed, rehashed, sentences, RULES } from './zh-names.mjs';
 import { SAY, KEEP } from './zh-names-exceptions.mjs';
 
-const { ok, report } = checker({ whole: true });
+const { ok, report } = checker({ whole: true }), { STORED_WORDS_LEGACY } = createRequire(import.meta.url)('../src/foryou-actions.js');
 
 console.log('① the rules, a scene a name');
 const SCENES = [
@@ -47,6 +48,9 @@ ok(again.length === PAGE.rows.length && renamed(card, again).n === 0, 'the card 
 ok(rehashed(PAGE.src) === PAGE.src && (card === PAGE.src || (rehashed(card) !== card && rehashed(rehashed(card)) === rehashed(card))), 'the card page\'s policy names its script by the hash of its text: the page as it stands keeps its line, the page with other words gets the line that lets them run');
 const lost = P.filter((p) => { const once = renamed(p.src, p.rows).out; return (once.match(/\n/g) || []).length !== (p.src.match(/\n/g) || []).length; });
 ok(lost.length === 0, 'every line stays one line: only what stands between the quotes changes', lost.map((p) => p.file));
+
+const MIXED = /^(?:feishu = 飞书|Used by the Lark \/ 飞书|Create a custom app in the Lark)/, mixed = [...new Set(rows.filter((r) => r.file === 'src/lib/i18n-zh.js' && /[\u4e00-\u9fff]/.test(r.en) && !MIXED.test(r.en)).map((r) => r.en))], BEFORE = new Set(Object.values(STORED_WORDS_LEGACY).map((x) => x.key));
+ok(mixed.every((k) => BEFORE.has(k)), 'no English sentence names a button in Chinese (r20189): what is left are the vendor\'s own name 飞书 and the sentences of before, kept for the cards an older hub filed', mixed.filter((k) => !BEFORE.has(k)));
 
 console.log('③ what is written in this tree');
 const left = (list) => list.filter((r) => olderIn(r.en, r.zh).length), still = left(rows), WRITTEN = still.length < 500;

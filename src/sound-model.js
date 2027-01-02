@@ -170,7 +170,7 @@ function soundRefusalKey(code) {
     case 'screen_permission': return 'The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture';
     case 'helper_changed_regrant': return 'The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on';
     case 'not_found': return 'That stream ended';
-    case 'autoplay': return 'The browser kept the sound muted — press 「声音」 again';
+    case 'autoplay': return 'The browser kept the sound muted — press Sound again';
     default: return 'The machine could not start its sound — press again';
   }
 }

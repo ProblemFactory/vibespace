@@ -911,8 +911,8 @@ export function installSidebarTasks(SidebarClass) {
     const wrap = document.createElement('div');
     wrap.className = 'sidebar-subtabs';
     for (const [view, label, tip] of [
-      ['groups', tr('Groups'), tr('Task Groups (岗位) with their member sessions')],
-      ['tasks', tr('Tasks'), tr('Every session (活儿) flat, sorted by status + urgency; untagged at the bottom')],
+      ['groups', tr('Groups'), tr('Task Groups with their member sessions')],
+      ['tasks', tr('Tasks'), tr('Every session flat, sorted by status + urgency; untagged at the bottom')],
     ]) {
       const b = document.createElement('button');
       b.className = 'sidebar-subtab' + (this._boardView === view ? ' active' : '');

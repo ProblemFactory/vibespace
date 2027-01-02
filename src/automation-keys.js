@@ -491,8 +491,8 @@ function reachVerdict({ keyId = '', caller = '', target = {}, opened = [], reach
   if (rv.code === 'groups_unreadable') { const unread = reachUnread(rv, t.folderUnknown); return { ok: false, code: 'groups_unreadable', reach: reachKind(r), unread, why: `${unread.cause}, so whether this grant reaches that conversation is unknown — nothing was done${unread.again ? `; ${unread.again}` : ''}` }; }
   const kind = reachKind(r);
   return { ok: false, code: 'not_granted', reach: kind, why: kind === 'groups'
-    ? `that conversation is not in the Task Groups this grant reaches (${r.taskGroups.join(', ')}) and the key did not open it — widen the grant's reach on the key's row in the Vault window (整个 VibeSpace)`
-    : 'the key did not open that conversation — this grant reaches only what the key opened and the caller itself; widen its reach on the key\'s row in the Vault window (这些岗位的会话 / 整个 VibeSpace)' };
+    ? `that conversation is not in the Task Groups this grant reaches (${r.taskGroups.join(', ')}) and the key did not open it — widen the grant's reach on the key's row in the Vault window (The whole VibeSpace)`
+    : 'the key did not open that conversation — this grant reaches only what the key opened and the caller itself; widen its reach on the key\'s row in the Vault window (The conversations of its Task Groups / The whole VibeSpace)' };
 }
 
 /**

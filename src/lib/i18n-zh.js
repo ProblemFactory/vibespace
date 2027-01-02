@@ -1222,7 +1222,7 @@ export default {
   "{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.": "{name} 没有保存——{why}。你的文字还在这里，未保存：再保存一次，或把它复制到别处保存。",
   "{name} has unsaved changes — they are only in this window. Close it and discard them?": "{name} 有未保存的修改——它们只在这个窗口里。关闭并丢弃它们吗？",
   "Error": "错误",
-  "Every session (活儿) flat, sorted by status + urgency; untagged at the bottom": "所有会话（活儿）平铺，按状态 + 紧急度排序；未打标签的置于底部",
+  "Every session flat, sorted by status + urgency; untagged at the bottom": "所有会话平铺，按状态 + 紧急度排序；未打标签的置于底部",
   "Everything (pages, APIs, terminals) will require login afterwards. Other open devices are logged out.": "之后所有内容（页面、API、终端）都将需要登录。其他已打开的设备会被登出。",
   "Expand editor": "展开编辑器",
   "Export": "导出",
@@ -1701,7 +1701,7 @@ export default {
   "Task Group operation failed": "任务组操作失败",
   "Task Group operation failed — server unreachable": "任务组操作失败——服务器无法访问",
   "Task Group title": "任务组标题",
-  "Task Groups (岗位) with their member sessions": "任务组（岗位）及其成员会话",
+  "Task Groups with their member sessions": "任务组及其成员会话",
   "Tasks": "任务",
   "Terminate": "终止",
   "Terminate Session": "终止会话",
@@ -14241,9 +14241,11 @@ export default {
   "{who} used an automation key for “{verb}” — refused": "{who} 用自动化 key 做「{verb}」被拒", // lane vault-key-row-compact
   "An automation key was refused for “{verb}”": "自动化 key 做「{verb}」被拒", // lane vault-key-row-compact
   "The vault is locked — Unlock… at the top of the page": "保险库已锁——在页面顶部点「解锁…」", // lane vault-key-row-compact
-  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (授权给…), or answer the card next time": "这把 key 没有授权给调用它的会话——在保险库窗口把 key 授权给那个会话（授权给…），或者下次回答卡片", // lane vault-key-row-compact
+  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (Grant to…), or answer the card next time": "这把 key 没有授权给调用它的会话——在保险库窗口把 key 授权给那个会话（授权给…），或者下次回答卡片", // lane vault-key-row-compact
+  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (授权给…), or answer the card next time": "这把 key 没有授权给调用它的会话——在保险库窗口把 key 授权给那个会话（授权给…），或者下次回答卡片",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "The key does not hold that verb — add it with Edit… on the key's row in the Vault window": "这把 key 不含这个动作——在保险库窗口该 key 的行里用「编辑…」加上", // lane vault-key-row-compact
-  "The one use you allowed was spent — answer the next card with 一直, or grant the key in the Vault window": "你允许的那一次已经用掉了——下次卡片选「一直」，或在保险库窗口授权这把 key", // lane vault-key-row-compact
+  "The one use you allowed was spent — answer the next card with Always, or grant the key in the Vault window": "你允许的那一次已经用掉了——下次卡片选「一直」，或在保险库窗口授权这把 key", // lane vault-key-row-compact
+  "The one use you allowed was spent — answer the next card with 一直, or grant the key in the Vault window": "你允许的那一次已经用掉了——下次卡片选「一直」，或在保险库窗口授权这把 key",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "The key was revoked — mint a new one in the Vault window and grant it": "这把 key 已撤销——在保险库窗口铸造一把新的并授权", // lane vault-key-row-compact
   "The calling conversation is not running any more — nothing to do": "发起的会话已经不在运行——无需处理", // lane vault-key-row-compact
   "Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window": "卡片 60 秒内没人回答——下次回答卡片，或在保险库窗口授权这把 key", // lane vault-key-row-compact
@@ -14251,9 +14253,12 @@ export default {
   "{target} is ended, but not archived: one of its For-you cards is still open — answer it, and the next archive goes through": "{target} 已结束，但还没有归档：它还有一张「待你处理」卡片没有答复 — 答复之后，再次归档就能完成",
   "{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key's row in the Vault window, or resume the conversation from its own window": "{target} 会以「{mode}」权限模式恢复，而这把 key 不允许这种模式——在保险库窗口该 key 的行里用「编辑…」勾选它，或从这个会话自己的窗口恢复", // lane bl-design (r16227)
   "{target} cannot come back in a permission mode the key allows — resume the conversation from its own window": "这把 key 允许的权限模式里，没有一种能让 {target} 恢复——从这个会话自己的窗口恢复", // lane bl-design (r16227)
-  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "这把 key 没有开过 {target}，而授权只触及它开的会话——在保险库窗口该 key 的行里扩大作用范围（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact
-  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (整个 VibeSpace)": "{target} 不在授权触及的岗位里——在保险库窗口该 key 的行里扩大作用范围（整个 VibeSpace）", // lane vault-key-row-compact
-  "No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time": "没有任何 key 授权给调用它的会话——在保险库窗口给它授权一把（授权给…），或者下次回答卡片", // lane vault-key-row-compact
+  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (The conversations of its Task Groups / The whole VibeSpace)": "这把 key 没有开过 {target}，而授权只触及它开的会话——在保险库窗口该 key 的行里扩大作用范围（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact
+  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "这把 key 没有开过 {target}，而授权只触及它开的会话——在保险库窗口该 key 的行里扩大作用范围（这些岗位的会话 / 整个 VibeSpace）",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
+  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (The whole VibeSpace)": "{target} 不在授权触及的岗位里——在保险库窗口该 key 的行里扩大作用范围（整个 VibeSpace）", // lane vault-key-row-compact
+  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (整个 VibeSpace)": "{target} 不在授权触及的岗位里——在保险库窗口该 key 的行里扩大作用范围（整个 VibeSpace）",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
+  "No key is granted to the calling conversation — grant one to it in the Vault window (Grant to…), or answer the card next time": "没有任何 key 授权给调用它的会话——在保险库窗口给它授权一把（授权给…），或者下次回答卡片", // lane vault-key-row-compact
+  "No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time": "没有任何 key 授权给调用它的会话——在保险库窗口给它授权一把（授权给…），或者下次回答卡片",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "1 thing it may do": "1 个动作", // lane vault-key-row-compact
   "{n} things it may do": "{n} 个动作", // lane vault-key-row-compact
   "No key granted to the calling conversation holds that verb — add it with Edit… on a key's row in the Vault window": "授权给调用它的会话的 key 都不含这个动作——在保险库窗口某把 key 的行里用「编辑…」加上", // lane vault-key-row-compact
@@ -14349,7 +14354,7 @@ export default {
   "The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture": "这台 Mac 需要为 vibespace-screen 打开「屏幕与系统录音」——和画面是同一个开关",
   "The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on": "这台 Mac 的屏幕助手已更新——请在「屏幕与系统录音」里移除 vibespace-screen，再把它加回去并打开开关", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "That stream ended": "这个串流已结束",
-  "The browser kept the sound muted — press 「声音」 again": "浏览器仍然静音——请再按一次「声音」",
+  "The browser kept the sound muted — press Sound again": "浏览器仍然静音——请再按一次「声音」",
   "The machine could not start its sound — press again": "对方电脑没能开始传声音——请再按一次",
   "Sound uses the same “Screen & System Audio Recording” permission": "声音用的是同一个“屏幕与系统录音”授权",
   "After the screen helper updates, vibespace-screen is removed from that list and added again": "屏幕助手更新后，要把 vibespace-screen 从那个列表里移除，再重新加进去", // B-cef0 U1: the recipe that works
@@ -15962,7 +15967,7 @@ export default {
   "The vault-use marks could not be read — this shows who may use it as last read; nothing is lost": "保险库的使用标记读不出来——这里显示的是上次读到的可使用者；没有丢失任何东西", // r3130
   "unknown — the vault-use marks could not be read (nothing is lost; they are read again by itself)": "未知——保险库的使用标记读不出来（没有丢失任何东西；会自动再读）", // r3104 (a)
   "The vault-use marks could not be read — nothing was changed; VibeSpace reads them again by itself": "保险库的使用标记读不出来——没有做任何改动；VibeSpace 会自动再读", // r3104 (a)
-  "This row's marks were lost — save the whole row as you want it (验证是你): that decides it; a single ✕ cannot vouch for the members it leaves. Nothing was changed": "这一行的标记丢失了——按你想要的样子保存整行（验证是你）即可决定它；单独一个 ✕ 无法为它留下的成员作保。没有做任何改动", // r3104 (a); r3130 (e)
+  "This row's marks were lost — save the whole row as you want it (Verify it’s you): that decides it; a single ✕ cannot vouch for the members it leaves. Nothing was changed": "这一行的标记丢失了——按你想要的样子保存整行（验证是你）即可决定它；单独一个 ✕ 无法为它留下的成员作保。没有做任何改动", // r3104 (a); r3130 (e)
   "The damaged marks are kept beside the store as {name} — they are not a copy to restore.": "损坏的标记保存在存储旁边，名为 {name}——它不是可以用来恢复的副本。", // r3104 (a)
   "The grants of the two-step codes could not be read — nothing was changed; VibeSpace reads them again by itself": "两步验证码的授权读不出来——没有做任何改动；VibeSpace 会自动再读", // r3104 (c)
   "The grants list is damaged — its bytes are kept beside it once, then it starts empty; grant the codes again then. Until then no grant gives a code.": "授权列表损坏了——它的内容会在旁边保存一次，然后从空开始；之后请重新授权这些验证码。在此之前，任何授权都不会给出验证码。", // r3275
@@ -15973,7 +15978,7 @@ export default {
   "VibeSpace cannot read your vault right now — nothing is lost and nothing was changed. It reads it again by itself; wait a few minutes, then unlock again.": "VibeSpace 暂时读不出你的保险库——没有丢失任何东西，也没有做任何改动。它会自动再读；请等几分钟，然后再解锁。", // r3002 (b): the vault record's row in the one table
   "your vault": "你的保险库", // r3002 (b): the vault record's plain name
   "Unverified: the vault-use marks could not be read — not in use until they read; nothing is lost.": "无法验证：保险库的使用标记读不出来——在读出之前不生效；没有丢失任何东西。", // r3002 (a)
-  "Unverified: this row's marks were damaged — save the row as you want it (验证是你): that decides it; not in use until then.": "无法验证：这一行的标记已损坏——按你想要的样子保存这一行（验证是你）即可决定它；在此之前不生效。", // r3002 (a); r3205
+  "Unverified: this row's marks were damaged — save the row as you want it (Verify it’s you): that decides it; not in use until then.": "无法验证：这一行的标记已损坏——按你想要的样子保存这一行（验证是你）即可决定它；在此之前不生效。", // r3002 (a); r3205
   "unknown — this entry's vault-use marks were damaged; save «Who may use it» on it to decide (nothing is lost)": "未知——这个条目的保险库使用标记已损坏；在它的「谁可以用」里保存一次即可决定（没有丢失任何东西）", // r3205 (2)
   "Un-pause this — let it be used again": "取消暂停——让它重新可用", // lane vault-use-grants (round 6)
   "every {host} host": "{host} 下的每个主机", // lane vault-use-grants (round 3)

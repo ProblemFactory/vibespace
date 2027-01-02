@@ -419,6 +419,13 @@ const AGENT_UPDATE_PRESS_WORDS = Object.freeze({
 // list is not kept by hand: test-needs-doors ⑩ reads every producer's stored words in this tree and in the last release (git) — a
 // release-stored sentence keeps its rows or is named here.
 const STORED_WORDS_LEGACY = Object.freeze({
+  // r20189: five refusals of an automation key named a button by its Chinese name inside the English sentence; they name it in the page's own language now,
+  // and the sentences of before, on the items a hub up to 2027.1.2 filed, stay drawable
+  'vault-label-granted': Object.freeze({ left: '2027.1.2', filedBy: 'src/vault-inventory.js', key: 'The key is not granted to the calling conversation — grant it to that conversation in the Vault window (授权给…), or answer the card next time' }),
+  'vault-label-once': Object.freeze({ left: '2027.1.2', filedBy: 'src/vault-inventory.js', key: 'The one use you allowed was spent — answer the next card with 一直, or grant the key in the Vault window' }),
+  'vault-label-opened': Object.freeze({ left: '2027.1.2', filedBy: 'src/vault-inventory.js', key: 'The key did not open {target} and its grant reaches only what it opened — widen the reach on the key\'s row in the Vault window (这些岗位的会话 / 整个 VibeSpace)' }),
+  'vault-label-groups': Object.freeze({ left: '2027.1.2', filedBy: 'src/vault-inventory.js', key: '{target} is not in the Task Groups the grant reaches — widen the reach on the key\'s row in the Vault window (整个 VibeSpace)' }),
+  'vault-label-nameless': Object.freeze({ left: '2027.1.2', filedBy: 'src/vault-inventory.js', key: 'No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time' }),
   // row B-6631 (Manage agents, made anew): the machines' own doors went to Remote and an account's «Re-login» is «Log in again on …»; the sentences of before,
   // on the items a hub up to 2.369.469 filed, stay drawable (their zh / ja rows say today's places)
   'agents-anew-repair': Object.freeze({ left: '2.369.469', filedBy: 'src/server/dial-health-watch.js', key: 'Re-pairing this machine from its Machines card retires the older installs of this hub for you (an install too old to know this hub is listed with its stop command).' }),

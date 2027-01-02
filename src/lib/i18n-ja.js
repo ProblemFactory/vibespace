@@ -1221,7 +1221,7 @@ export default {
   "{name} is not saved — {why}. Your text is still here, unsaved: save again, or copy it to keep it elsewhere.": "{name} は保存されていません — {why}。テキストはまだここにあり、未保存です。もう一度保存するか、コピーして別の場所に残してください。",
   "{name} has unsaved changes — they are only in this window. Close it and discard them?": "{name} には未保存の変更があります — このウィンドウにしかありません。閉じて破棄しますか？",
   "Error": "エラー",
-  "Every session (活儿) flat, sorted by status + urgency; untagged at the bottom": "すべてのセッション（活儿）をフラットに、ステータス + 緊急度順に表示；未タグは下部",
+  "Every session flat, sorted by status + urgency; untagged at the bottom": "すべてのセッションをフラットに、ステータス + 緊急度順に表示；未タグは下部",
   "Everything (pages, APIs, terminals) will require login afterwards. Other open devices are logged out.": "以後、すべて（ページ・API・ターミナル）にログインが必要になります。開いている他のデバイスはログアウトされます。",
   "Expand editor": "エディタを展開",
   "Export": "エクスポート",
@@ -1700,7 +1700,7 @@ export default {
   "Task Group operation failed": "タスクグループの操作に失敗しました",
   "Task Group operation failed — server unreachable": "タスクグループの操作に失敗しました——サーバーに到達できません",
   "Task Group title": "タスクグループのタイトル",
-  "Task Groups (岗位) with their member sessions": "メンバーセッション付きのタスクグループ（岗位）",
+  "Task Groups with their member sessions": "メンバーセッション付きのタスクグループ",
   "Tasks": "タスク",
   "Terminate": "終了",
   "Terminate Session": "セッションを終了",
@@ -14240,9 +14240,11 @@ export default {
   "{who} used an automation key for “{verb}” — refused": "{who} が自動化キーで「{verb}」をしようとして拒否されました", // lane vault-key-row-compact
   "An automation key was refused for “{verb}”": "自動化キーでの「{verb}」は拒否されました", // lane vault-key-row-compact
   "The vault is locked — Unlock… at the top of the page": "保管庫がロック中——ページ上部の「解除…」から解除してください", // lane vault-key-row-compact
-  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (授权给…), or answer the card next time": "このキーは呼び出し元の会話に許可されていません——保管庫ウィンドウでその会話に許可する（授权给…）か、次回カードに答えてください", // lane vault-key-row-compact
+  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (Grant to…), or answer the card next time": "このキーは呼び出し元の会話に許可されていません——保管庫ウィンドウでその会話に許可する（付与先…）か、次回カードに答えてください", // lane vault-key-row-compact
+  "The key is not granted to the calling conversation — grant it to that conversation in the Vault window (授权给…), or answer the card next time": "このキーは呼び出し元の会話に許可されていません——保管庫ウィンドウでその会話に許可する（付与先…）か、次回カードに答えてください",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "The key does not hold that verb — add it with Edit… on the key's row in the Vault window": "このキーはその操作を持っていません——保管庫ウィンドウのキーの行の「編集…」で追加してください", // lane vault-key-row-compact
-  "The one use you allowed was spent — answer the next card with 一直, or grant the key in the Vault window": "許可した 1 回分は使い切りました——次のカードで「一直」を選ぶか、保管庫ウィンドウでこのキーを許可してください", // lane vault-key-row-compact
+  "The one use you allowed was spent — answer the next card with Always, or grant the key in the Vault window": "許可した 1 回分は使い切りました——次のカードで「常に」を選ぶか、保管庫ウィンドウでこのキーを許可してください", // lane vault-key-row-compact
+  "The one use you allowed was spent — answer the next card with 一直, or grant the key in the Vault window": "許可した 1 回分は使い切りました——次のカードで「常に」を選ぶか、保管庫ウィンドウでこのキーを許可してください",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "The key was revoked — mint a new one in the Vault window and grant it": "このキーは失効しています——保管庫ウィンドウで新しいキーを作って許可してください", // lane vault-key-row-compact
   "The calling conversation is not running any more — nothing to do": "呼び出した会話はもう動いていません——対応は不要です", // lane vault-key-row-compact
   "Nobody answered its card in 60 s — answer the card next time, or grant the key in the Vault window": "カードに 60 秒以内の回答がありませんでした——次回はカードに答えるか、保管庫ウィンドウでこのキーを許可してください", // lane vault-key-row-compact
@@ -14250,9 +14252,12 @@ export default {
   "{target} is ended, but not archived: one of its For-you cards is still open — answer it, and the next archive goes through": "{target} は終了しましたが、まだアーカイブされていません：「あなた宛て」のカードが 1 件残っています — 回答すると、次のアーカイブで完了します",
   "{target} would come back in the permission mode “{mode}”, which the key does not allow — tick it with Edit… on the key's row in the Vault window, or resume the conversation from its own window": "{target} は権限モード「{mode}」で再開されますが、このキーはそのモードを許可していません——保管庫ウィンドウのキーの行の「編集…」で選ぶか、その会話のウィンドウから再開してください", // lane bl-design (r16227)
   "{target} cannot come back in a permission mode the key allows — resume the conversation from its own window": "このキーが許可する権限モードでは {target} を再開できません——その会話のウィンドウから再開してください", // lane bl-design (r16227)
-  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "このキーは {target} を開いておらず、許可の対象範囲は自分が開いた会話だけです——保管庫ウィンドウのキーの行で対象範囲を広げてください（这些岗位的会话 / 整个 VibeSpace）", // lane vault-key-row-compact
-  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (整个 VibeSpace)": "{target} は許可の対象タスクグループにありません——保管庫ウィンドウのキーの行で対象範囲を広げてください（整个 VibeSpace）", // lane vault-key-row-compact
-  "No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time": "呼び出し元の会話に許可されたキーがありません——保管庫ウィンドウでその会話に許可する（授权给…）か、次回カードに答えてください", // lane vault-key-row-compact
+  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (The conversations of its Task Groups / The whole VibeSpace)": "このキーは {target} を開いておらず、許可の対象範囲は自分が開いた会話だけです——保管庫ウィンドウのキーの行で対象範囲を広げてください（所属タスクグループの会話 / VibeSpace 全体）", // lane vault-key-row-compact
+  "The key did not open {target} and its grant reaches only what it opened — widen the reach on the key's row in the Vault window (这些岗位的会话 / 整个 VibeSpace)": "このキーは {target} を開いておらず、許可の対象範囲は自分が開いた会話だけです——保管庫ウィンドウのキーの行で対象範囲を広げてください（所属タスクグループの会話 / VibeSpace 全体）",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
+  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (The whole VibeSpace)": "{target} は許可の対象タスクグループにありません——保管庫ウィンドウのキーの行で対象範囲を広げてください（VibeSpace 全体）", // lane vault-key-row-compact
+  "{target} is not in the Task Groups the grant reaches — widen the reach on the key's row in the Vault window (整个 VibeSpace)": "{target} は許可の対象タスクグループにありません——保管庫ウィンドウのキーの行で対象範囲を広げてください（VibeSpace 全体）",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
+  "No key is granted to the calling conversation — grant one to it in the Vault window (Grant to…), or answer the card next time": "呼び出し元の会話に許可されたキーがありません——保管庫ウィンドウでその会話に許可する（付与先…）か、次回カードに答えてください", // lane vault-key-row-compact
+  "No key is granted to the calling conversation — grant one to it in the Vault window (授权给…), or answer the card next time": "呼び出し元の会話に許可されたキーがありません——保管庫ウィンドウでその会話に許可する（付与先…）か、次回カードに答えてください",   // the words of before, on a card a hub up to 2027.1.2 filed (foryou-actions STORED_WORDS_LEGACY)
   "1 thing it may do": "1 件の操作", // lane vault-key-row-compact
   "{n} things it may do": "{n} 件の操作", // lane vault-key-row-compact
   "No key granted to the calling conversation holds that verb — add it with Edit… on a key's row in the Vault window": "呼び出し元の会話に許可されたキーはどれもその操作を持っていません——保管庫ウィンドウでキーの行の「編集…」から追加してください", // lane vault-key-row-compact
@@ -14348,7 +14353,7 @@ export default {
   "The Mac needs “Screen & System Audio Recording” for vibespace-screen — the same switch as the picture": "この Mac では vibespace-screen に「画面とシステムオーディオの録音」が必要です——画面と同じスイッチです",
   "The Mac’s screen helper was updated — in “Screen & System Audio Recording”, remove vibespace-screen, add it again and switch it on": "Mac の画面ヘルパーが更新されました——「画面とシステムオーディオの録音」で vibespace-screen を削除し、もう一度追加してオンにしてください", // B-cef0 U1: the recipe that works (the row removed, the helper added again)
   "That stream ended": "そのストリームは終了しました",
-  "The browser kept the sound muted — press 「声音」 again": "ブラウザーがミュートのままにしました——もう一度「サウンド」を押してください",
+  "The browser kept the sound muted — press Sound again": "ブラウザーがミュートのままにしました——もう一度「サウンド」を押してください",
   "The machine could not start its sound — press again": "マシンの音を開始できませんでした——もう一度押してください",
   "Sound uses the same “Screen & System Audio Recording” permission": "サウンドは同じ「画面とシステムオーディオの録音」の許可を使います",
   "After the screen helper updates, vibespace-screen is removed from that list and added again": "画面ヘルパーの更新後は、そのリストから vibespace-screen を削除してもう一度追加します", // B-cef0 U1: the recipe that works
@@ -15961,7 +15966,7 @@ export default {
   "The vault-use marks could not be read — this shows who may use it as last read; nothing is lost": "保管庫の使用マークを読み取れません——最後に読み取った使用者を表示しています。失われたものはありません", // r3130
   "unknown — the vault-use marks could not be read (nothing is lost; they are read again by itself)": "不明——保管庫の使用マークを読み取れません（失われたものはありません。自動で読み直します）", // r3104 (a)
   "The vault-use marks could not be read — nothing was changed; VibeSpace reads them again by itself": "保管庫の使用マークを読み取れません——何も変更していません。VibeSpace が自動で読み直します", // r3104 (a)
-  "This row's marks were lost — save the whole row as you want it (验证是你): that decides it; a single ✕ cannot vouch for the members it leaves. Nothing was changed": "この行のマークが失われました——行全体を望む形で保存すると（验证是你）決まります。✕ ひとつでは残すメンバーを保証できません。何も変更していません", // r3104 (a); r3130 (e)
+  "This row's marks were lost — save the whole row as you want it (Verify it’s you): that decides it; a single ✕ cannot vouch for the members it leaves. Nothing was changed": "この行のマークが失われました——行全体を望む形で保存すると（本人確認）決まります。✕ ひとつでは残すメンバーを保証できません。何も変更していません", // r3104 (a); r3130 (e)
   "The damaged marks are kept beside the store as {name} — they are not a copy to restore.": "壊れたマークはストアの横に {name} として残してあります——復元に使うコピーではありません。", // r3104 (a)
   "The grants of the two-step codes could not be read — nothing was changed; VibeSpace reads them again by itself": "2段階コードの許可を読み取れません——何も変更していません。VibeSpace が自動で読み直します", // r3104 (c)
   "The grants list is damaged — its bytes are kept beside it once, then it starts empty; grant the codes again then. Until then no grant gives a code.": "許可の一覧が壊れています——内容を一度だけ横に残し、空から始めます。そのあとでコードを許可し直してください。それまで、許可によってコードが渡されることはありません。", // r3275
@@ -15972,7 +15977,7 @@ export default {
   "VibeSpace cannot read your vault right now — nothing is lost and nothing was changed. It reads it again by itself; wait a few minutes, then unlock again.": "VibeSpace は今、保管庫を読み取れません——失われたものはなく、何も変更していません。自動で読み直されます。数分待ってから、もう一度ロックを解除してください。", // r3002 (b): the vault record's row in the one table
   "your vault": "あなたの保管庫", // r3002 (b): the vault record's plain name
   "Unverified: the vault-use marks could not be read — not in use until they read; nothing is lost.": "検証できません：保管庫の使用マークを読み取れません——読み取れるまで使用されません。失われたものはありません。", // r3002 (a)
-  "Unverified: this row's marks were damaged — save the row as you want it (验证是你): that decides it; not in use until then.": "未検証：この行のマークが壊れています——行を望む形で保存すると（验证是你）決まります。それまでは使用されません。", // r3002 (a); r3205
+  "Unverified: this row's marks were damaged — save the row as you want it (Verify it’s you): that decides it; not in use until then.": "未検証：この行のマークが壊れています——行を望む形で保存すると（本人確認）決まります。それまでは使用されません。", // r3002 (a); r3205
   "unknown — this entry's vault-use marks were damaged; save «Who may use it» on it to decide (nothing is lost)": "不明——このエントリの保管庫使用マークが壊れています。「誰が使えるか」で保存すると決まります（失われたものはありません）", // r3205 (2)
   "Un-pause this — let it be used again": "一時停止を解除——再び使用可にする", // lane vault-use-grants (round 6)
   "every {host} host": "{host} のすべてのホスト", // lane vault-use-grants (round 3)
