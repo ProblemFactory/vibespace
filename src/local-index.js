@@ -544,6 +544,7 @@ function rawRecordLines(rec) {
   if (rec.type === 'queue_changed' && Array.isArray(rec.items)) return [{ who: 'note', text: rec.items.length ? `${rec.items.length} message(s) held until the running turn ends` : 'nothing held' }];
   // acp-events (data/bin/acp-wrapper.js, agy-wrapper.js): {type:'acp', kind, …}
   if (rec.type === 'acp') {
+    if (rec.kind === 'user' && rec.whose === 'unknown') return textBlocks(rec.content).map((t) => ({ who: 'note', text: `it is not known who sent this: ${oneLine(t, 400)}` }));   // (src/assistant-note.js personRow's word: never «you»)
     if (rec.kind === 'user') { for (const t of textBlocks(rec.content)) { const p = personText(t, !!rec.msgId && !rec.peer); if (p) out.push({ who: 'you', text: p }); } return out; }
     if (rec.kind === 'prompt_end') return [{ who: 'turn', text: rec.error && rec.error.message ? `turn ended (${oneLine(rec.error.message, 120)})` : 'turn ended' }];
     if (rec.kind === 'notice' && rec.text) return [{ who: 'note', text: oneLine(rec.text, 200) }];

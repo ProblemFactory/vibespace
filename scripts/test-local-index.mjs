@@ -227,6 +227,7 @@ const tr = [
 const H2 = call(LI.historyOf, tr.map((r) => JSON.stringify(r)).join('\n') + '\n{partial', { max: 50 }) || [];
 ok('the same records the web renders: the person\'s words, the agent\'s, ONE line per tool call, the turn\'s end — across claude / acp / codex (a receipt is no message)',
   verdictOf(deq(H2.map((m) => `${m.who}:${m.text}`), ['you:fix the bug', 'you:/compact keep it', 'agent:Looking.', 'tool:Bash: ls -la /tmp', 'turn:turn ended', 'you:acp hello', 'agent:Hello.', 'tool:Read file.txt', 'turn:turn ended', 'you:codex hi', 'agent:codex reply', 'tool:shell: bash -lc make', 'turn:turn ended'])), H2);
+{ const W = call(LI.historyOf, `${JSON.stringify({ type: 'acp', kind: 'user', msgId: 'm-1', whose: 'unknown', content: [{ type: 'text', text: 'count the\nshelf' }] })}\n`, { max: 5 }) || []; ok('a message that nobody can say the writer of says so, and is never «you»', verdictOf(deq(W.map((m) => `${m.who}:${m.text}`), ['note:it is not known who sent this: count the shelf'])), W); }
 ok('a system reminder, a tool result, a subagent\'s words, thinking and a torn first/last line are not messages', !H2.some((m) => /system-reminder|subagent words|hm|out|partial/.test(m.text)));
 const asks = [{ type: 'control_request', request_id: 'r', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'rm -rf build' } } },
   { type: 'acp', kind: 'permission_request', requestId: 1, toolCall: { title: 'Edit main.py' }, options: [] },

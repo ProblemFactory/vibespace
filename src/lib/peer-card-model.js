@@ -20,8 +20,9 @@ export const PEER_FOLD_SETTING = 'chat.foldPeerMessages';
 // a preview reads at most this much of its line (the line can be a 50 KB paste; the preview is 160 characters)
 const LINE_SCAN_MAX = 4096;
 
-/** 'group' | 'peer' | null — a card a peer wrote (an agent, a worker, a group member, a background job). */
+/** 'group' | 'peer' | null — a card a peer wrote (an agent, a worker, a group member, a background job). 'unknown': nobody can say who did (src/assistant-note.js personRow): as long as any of them may be */
 export function peerKindOf(msg) {
+  if (msg && msg.whose === 'unknown' && !msg.typed && !msg.originKind) return 'unknown';
   if (!msg || msg.originKind !== 'peer-message') return null;
   const g = msg.peerGroup;
   return g && typeof g === 'object' && g.id ? 'group' : 'peer';

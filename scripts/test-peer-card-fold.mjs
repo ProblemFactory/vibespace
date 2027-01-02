@@ -48,6 +48,8 @@ function table(M) {
     { name: 'the harness frame is not the preview (peerCore strips it before the verdict)', msg: peer(FRAMED), want: { collapsed: true, previewText: 'lane-jobs-browser verify r1 — report', lines: 12 } },
     { name: 'the CLI envelope (<cross-session-message>) is not the preview: the report under it folds by its own H1', msg: peer(CLI(REPORT)), want: { collapsed: true, previewText: 'lane-jobs-browser verify r1 — report', lines: 12 } },
     { name: 'a one-liner inside the CLI envelope is still a one-liner (never folds)', msg: peer(CLI(EN_ONE)), want: { collapsed: false, previewText: EN_ONE, lines: 1 } },
+    { name: 'a long one that nobody can say the writer of folds as another conversation\'s does, with no name on it', msg: { id: 'w1', role: 'user', whose: 'unknown', content: [{ type: 'text', text: REPORT }] }, want: { collapsed: true, kind: 'unknown', headLine: '' } },
+    { name: '…and one that was typed is the person\'s, whatever it bears', msg: { id: 'w2', role: 'user', typed: true, whose: 'unknown', content: [{ type: 'text', text: REPORT }] }, want: { collapsed: false, kind: null } },
     { name: 'the user\'s own multi-line message is never touched', msg: { id: 'u1', role: 'user', content: [{ type: 'text', text: REPORT }] }, want: { collapsed: false, kind: null } },
     { name: 'the assistant\'s answer is never touched', msg: { id: 'a1', role: 'assistant', content: [{ type: 'text', text: REPORT }] }, want: { collapsed: false, kind: null } },
     { name: 'the setting OFF ⇒ a report is shown whole', msg: peer(REPORT), opts: { setting: false }, want: { collapsed: false, kind: 'peer' } },
