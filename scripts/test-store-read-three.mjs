@@ -401,7 +401,7 @@ try {
     const body = '{"rows": [1, 2]}';
     const tornScene = async (Mod, tag, { onDisk = body, answer = null, late = false } = {}) => {
       const d = dirOf(tag), f = path.join(d, 'w.json'); fs.writeFileSync(f, onDisk);
-      const rf = fs.promises.readFile; let placed = answer !== null, release = null, value = null;
+      const rf = fs.promises.readFile; let placed = answer !== null, release = null, value = null, hangs = late;
       fs.promises.readFile = function (p, ...a) {
         if (String(p) === f && placed) { placed = false; return late ? new Promise((res) => { release = () => res(answer); }) : Promise.resolve(answer); }
         return rf.call(fs.promises, p, ...a);
@@ -409,10 +409,10 @@ try {
       const keep = setInterval(() => { }, 1000);   // (a let-go read's bound timer is unref'd)
       let h = null, out = null;
       try {
-        h = Mod.create({ file: f, code: 'w', aside: (m) => f + '.corrupt-' + m, words: () => 'w', onLift: (v) => { value = v; }, readMs: () => 30 });
+        h = Mod.create({ file: f, code: 'w', aside: (m) => f + '.corrupt-' + m, words: () => 'w', onLift: (v) => { value = v; }, readMs: () => (hangs ? SCENE_READ_MS : 10000) });   // (the short bound is for the placed read that hangs, alone: a busy disk took the file's own read past 30 ms, and the scene's one try answered nothing)
         h.start({ state: 'unreadable', code: 'EIO', why: 'the read failed (placed)' });
         const first = await h.again();
-        if (late) { for (let k = 0; k < 200 && !release; k++) await new Promise((r) => setImmediate(r)); if (release) release(); await until(() => !h.held() || (h.held() && h.held().code === 'a read unlike the file'), 2000); }
+        if (late) { for (let k = 0; k < 200 && !release; k++) await new Promise((r) => setImmediate(r)); hangs = false; if (release) release(); await until(() => !h.held() || (h.held() && h.held().code === 'a read unlike the file'), FACT_MS); }
         const copies = () => fs.readdirSync(d).filter((x) => x.startsWith('w.json.corrupt-'));
         const afterAnswer = { held: !!h.held(), code: h.held() ? h.held().code : null, copies: copies().length, copyBytes: copies().map((c) => fs.readFileSync(path.join(d, c), 'utf8')).join('|') };
         fs.promises.readFile = rf;
