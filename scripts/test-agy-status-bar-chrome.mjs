@@ -495,11 +495,16 @@ try {
       await evalJs(`document.documentElement.setAttribute('data-theme', ${JSON.stringify(was9 || 'dark')}); true`); };
     await evalJs(`document.querySelectorAll('.chat-status-dropdown').forEach((d) => d.remove()); window.__cl = ${JSON.stringify(clSid)}; if (!${viewOf('__cl')}) app.attachSession(${JSON.stringify(clSid)}, 'claude-facts', ${JSON.stringify(CWD)}, { mode: 'chat', backend: 'claude' }); true`);
     await waitFor(`(() => { const v = ${viewOf('__cl')}; return !!(v && v._statusBar && v._statusBar.element.querySelector('[data-chip="model"]')); })()`, 15000);
-    const at9 = await evalJs(`(() => { const v = ${viewOf('__cl')}; const c0 = v._statusBar.element.querySelector('[data-chip="model"]'); const c = c0.querySelector('.chat-status-model-label') || c0;
-      for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; }
+    // …and after the switch the page makes room for the rail at its left: #main-wrapper slides there for 0.2 s (public/style.css), the window with it. A label measured on the way
+    // stands somewhere else when the press comes (44 px further at the end): it is measured once nothing that holds it moves
+    const LABEL9 = `((v) => { const c = v && v._statusBar.element.querySelector('[data-chip="model"]'); return c && (c.querySelector('.chat-status-model-label') || c); })(${viewOf('__cl')})`, left9 = () => evalJs(`(() => { const c = ${LABEL9}; return c ? c.getBoundingClientRect().left : null; })()`);
+    await evalJs(`(() => { const v = ${viewOf('__cl')}; for (const [id, w] of app.wm.windows) if (w.element && w.element.contains(v._messageList)) { app.wm.focusWindow(id); break; } return true; })()`);
+    const still9 = await waitFor(`!document.getAnimations().some((a) => { const e = a.effect && a.effect.target; return !!e && e.contains(${LABEL9}); })`, 8000), from9x = await left9();
+    const at9 = await evalJs(`(() => { const c = ${LABEL9};
       c.scrollIntoView({ block: 'nearest' }); const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, at = document.elementFromPoint(x, y); window.__cm.length = 0; return { x, y, on: !!(r.width && at && c.contains(at)) }; })()`);
     if (at9.on) await press(at9.x, at9.y);
-    await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000);
+    const menu9 = await waitFor(`!!document.querySelector('.chat-status-dropdown .chat-status-models-head')`, 8000), to9x = await left9();
+    check('a real press on a claude chat\'s model label opens its menu: the label stood still when it was measured, and stands there after the press (what follows reads that menu)', still9 === true && at9.on === true && menu9 === true && from9x === to9x, { still9, at9, menu9, from9x, to9x });
     const read9 = () => evalJs(`(() => { const d = document.querySelector('.chat-status-dropdown'); if (!d) return null; const xs = [...d.querySelectorAll('.chat-status-dropdown-item')].filter((i) => !i.classList.contains('chat-status-dropdown-lock')); const h = d.querySelector('.chat-status-models-head'); if (h) h.scrollIntoView({ block: 'nearest' }); const r = h && h.getBoundingClientRect(), b = d.getBoundingClientRect(), hx = r ? r.left + r.width / 2 : 0, hy = r ? r.top + r.height / 2 : 0, at = r && document.elementFromPoint(hx, hy);
       return { rows: xs.map((i) => i.textContent.trim()), ids: xs.map((i) => i.dataset.model || ''), heads: d.querySelectorAll('.chat-status-models-head').length, over: d.scrollWidth - d.clientWidth, head: r && { x: hx, y: hy, on: !!at && h.contains(at), inside: r.left >= b.left - 1 && r.right <= b.right + 1 }, active: xs.filter((i) => i.classList.contains('active')).map((i) => i.textContent.trim()) }; })()`);
     const c9 = await read9(), h9 = c9 ? c9.rows.indexOf(HEAD9) : -1;
