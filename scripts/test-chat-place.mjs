@@ -443,6 +443,17 @@ await leg('§5 its file was replaced', async () => {
   const red = often(await viewWithout('forever', [['    if (this._movedTooOften?.()) {', '    if (false) {']]));
   ok(red.seen.asks === 3, 'RED (no bound): it is drawn again each time', red.seen.asks);
 });
+await leg('§5 drawn by its own machine first', async () => {
+  // row B-333c: a conversation of a paired machine of which no copy was here: its first screen is that machine's own (each card under that reader's name for the list), and its file came behind it
+  const as = (conv, pre) => conv.map((m) => ({ ...m, id: m.id.replace('win:', pre) })), scene = (Of, stands) => {
+    const x = opened(Of, as(talk(200), 'api:'), { _readOnly: true, _ofAgent: true, _copyStands: false, _oldCopy: { at: T0, of: 0, why: 'there' }, _getSessionIds: () => ({ host: 'one', backend: 'claude', backendSessionId: 'conv', cwd: '/w' }) }); x.v._ofAgent = true; if (stands) x.stand(170, 3); const sent = []; let answered;
+    Object.assign(x.v, { _viewSpecNow: () => ({ sessionId: 'win' }), _reask: { code: COPY_STANDS }, _refreshResumeNote() { }, _reaskEvent: (e) => { if (e.type === 'ready') x.v._reloadHistory(); }, ws: { request(ask, f) { sent.push(ask); answered = f; return () => { }; } } }); x.v._onHistoryReady(); x.go(1200); answered({ type: 'attached', sessionId: 'win', messages: slab(as(talk(204), 'view:'), null).messages, totalCount: 204 }); x.go(200); const at = x.at(170), end = x.end(); x.go(3000);
+    return { at, later: x.at(170), end, said: x.seen.said, agent: x.v._ofAgent === true, looked: sent[0] && sent[0].looked === true, n: sent.length };
+  };
+  const reads = scene(ChatView, true), follows = scene(ChatView, false); ok(reads.at === 3 && reads.later === 3 && !reads.end && !reads.said.length && reads.agent === false && reads.looked && reads.n === 1, 'its file is here and the window is drawn of it: the reader stands at the very line, now and three seconds later, nothing is said, and its pages are asked of the hub from then on', reads);
+  ok(follows.end && !follows.said.length, 'one that followed the end goes on with it', follows);
+  const jump = scene(await viewWithout('nowhere', [['  _layViewSlab(msg) {\n    this._takePlace?.();', '  _layViewSlab(msg) {']]), true); ok(jump.at !== 3, 'RED (the place not taken before the cards go): the window jumps', jump);
+});
 await leg('§5 why it is drawn again', async () => {
   // a paired machine's file was replaced: the hub says so, and the answer takes `ms`
   const WHY = 'This history was read again while this window was open, so the window is drawn again from it.', LOAD = 'Loading messages…';

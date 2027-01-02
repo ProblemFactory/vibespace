@@ -5369,8 +5369,8 @@ class ChatView {
   /** row B-333c: …from a copy that its look did not bring up to date (`oldCopy`: { at, of, why }): said under the window for as long as it is so, and asked about by the same quiet ask. null: it is the machine's file again */
   _oldCopyIs(old) { this._oldCopy = old && Number.isFinite(old.at) ? old : null; this._refreshResumeNote(); }
   /** …whose look is out still (the window did not wait for it): how it ends is asked at once, and that ask waits for it */
-  _looksNow() { return this._oldCopy?.why === 'looking'; }
-  _oldCopyLine() { const o = this._oldCopy; return o ? oldCopyWords(o.why, when(o.at), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
+  _looksNow() { return this._oldCopy?.why === 'looking' || this._oldCopy?.why === 'there'; }
+  _oldCopyLine() { const o = this._oldCopy; return o && o.why !== 'there' ? oldCopyWords(o.why, when(o.at), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
   /** …a window made with its conversation draws its history from the page's own answer, and no «attached» ever tells it the word: it is noted here,
    *  and said to the hub — whose list of what its windows have drawn knows nothing of it — or, its session ended by now, what that end says.
    *  A FORK draws its parent's history and is another conversation: it notes the word and says nothing while it runs. So does a window the
@@ -5546,7 +5546,7 @@ class ChatView {
   _layViewSlab(msg) {
     this._takePlace?.();   // where the reader stands and what they had open, before the cards go (src/lib/chat-place.js)
     this._messageList.querySelectorAll('.chat-msg, .chat-msg-system').forEach(el => { if (!this._placeKeeps?.(el)) el.remove(); });
-    this._slabGoes();
+    this._slabGoes(); this._ofAgent = msg.byAgent === true;
     this._gapRedraws = (this._gapRedraws || 0) + 1; this._resetGapAfterJump(); this._forgetResident?.(); this._search?.placesGone?.(); this._elements.clear(); this._renderedMsgIds.clear(); this._messages = []; this._newMsgCount = 0;   // r10016: counted; the start forgotten (主开发 r16897 (2a1)), and what a search found: a view's slab is another reading
     this._noteResidentMark(msg);   // E8 (b), r12651 b3: the slab IS replaced — its read's mark, noted before the draw (the draw's minimap ask carries it)
     this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy });
@@ -10402,7 +10402,7 @@ class ChatView {
       // _getSessionIds/openSpec — nothing addresses the dead server id anymore.
       this.sessionId = viewId;
       this._noteResidentMark(msg);   // r12651 M2: THE RESCUE's answer is a view's — its mark noted before its draw (every window after a hub restart)
-      if (msg.messages?.length) this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy });
+      if (msg.messages?.length) { this._ofAgent = msg.byAgent === true; this.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy }); }
       if ((!msg.messages?.length || msg.historyRefused) && !msg.historyNotLoaded) this._sayEmpty(msg);
       if (msg.historyNotLoaded) this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null });   // row B-422c: never «no messages» for a history the reader refused
       else this._noteCopyStands(msg);

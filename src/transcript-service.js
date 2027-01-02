@@ -1133,6 +1133,13 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     return { messages: newest, total: mm.total, ...(stood ? { copyStands: true } : {}), ...floorSaid(r0, v, mm.total - newest.length), ...named(r0, v), ...saidOf(v) };
   }
 
+  /** THE NEWEST SCREEN OF A CONVERSATION OF WHICH NO COPY IS HERE, drawn by its machine's own agent (row B-333c): that machine reads the end of its file, however long it is, and nothing of it has come here. Its window is that agent's (`by=agent` in every ask) until the copy is its source
+   *  → { messages, total, chatStatus } | { old: true }: that agent does not know the ask | null: it could not be asked, or gave nothing */
+  async function firstThere(ref) {
+    const r = norm({ ...ref, byAgent: true }), answer = await tryDevice(r, 'page', {}); if (!answer || answer.refused || !Array.isArray(answer.messages) || !answer.messages.length) return r.agentOld ? { old: true } : null;
+    return { messages: answer.messages, total: Number(answer.total) || answer.messages.length, chatStatus: (answer.chatStatus && typeof answer.chatStatus === 'object' && answer.chatStatus) || null };
+  }
+
   /** Was this list read and drawn for the ask (a window's own list, a conversation nobody has loaded)? Then nobody writes into it, and it may hold a whole file: its map and its search go in slices.
    *  A loaded conversation's goes on meanwhile: the answer is of one moment */
   const readHere = (v) => v.read === true || (!v.session && !v.goesOn);
@@ -2112,6 +2119,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     listStart: 'where a window\'s own list begins, by its mark — it reads the file\'s head, never the history',
     personAsk: 'a person\'s own act (bulk-read personAct) — it reads nothing',
     bulkOf: 'the verdict\'s reader',
+    firstThere: 'the newest screen of a stopped conversation, drawn on its machine: no bulk resume has one',
     sayThere: 'why a paired machine shows nothing of a compressed record — a cause said on the reader, never the history',
   };
   const door = (fn) => (ref, ...rest) => {
@@ -2123,7 +2131,7 @@ function createTranscriptService({ activeSessions, createSessionMessages, hosts,
     const out = fn(ref, ...rest);
     return out && typeof out.then === 'function' ? out.then(reply) : reply(out);
   };
-  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, listStart, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, lineOfRecord, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
+  const api = { copyMoved, copyMovedNow: (ref) => copyMovedNow(norm(ref)), holdsUnder: (ref) => { const r = norm(ref); return !!heldUnder(r) && STANDS.conversation(r.host, r.backend, r.sessionId); }, view, listStart, firstThere, page, turnmap, searchIndexed, status, taskState, filePath, gapInfo, gapSlab, gapSlabAt, gapSlabHere, lineOfRecord, searchFull, searchPage, fullTurnmap, refreshRemote, rescue, rescues: () => rescuesView(), picture, pictureHere, folds, foldsHere, personAsk, bulkOf, sayThere };
   for (const k of Object.keys(api)) if (!Object.prototype.hasOwnProperty.call(NOT_DOORS, k)) api[k] = door(api[k]);
   return api;
 }

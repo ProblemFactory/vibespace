@@ -40,7 +40,7 @@ for (const [backend, K] of Object.entries(KINDS)) {
   ok(mute.away === `${run(1, 2)} fresh`, `RED (the silence not said): ${mute.away}`, mute);
   const byBytes = await scene(hub.WSH, copyOf(HOSTS, "    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));\n", '', 'as of its bytes').HostManager);
   ok(!byBytes.at && byBytes.of, 'RED (as of when its bytes came): an hour older than it is', byBytes);
-  const blind = await scene(copyOf(SOCKET, ' same = (await copyHere(data))?.of === data.oldCopy;', '', 'what came not compared'));
+  const blind = await scene(copyOf(SOCKET, ' same = ((await copyHere(data))?.of || 0) === data.oldCopy;', '', 'what came not compared'));
   ok(blind.grown === 'copy-stands, no more', `RED (what came not compared): a window whose conversation went on is left as it was: ${blind.grown}`, blind);
 }
 
@@ -78,7 +78,7 @@ for (const backend of ['claude', 'codex']) {
   ok(g.ended === `${run(1, 2)} looking, its ask does not wait: copy-stands, no more, 1 look(s)`, `${backend}: asked when that look is over (a window that was not on screen): ${g.ended}`, g);
   ok(g.more === `${run(1, 2)} looking, its ask waits: ready, 1 look(s)` && g.again === `${run(1, 3)} fresh`, `${backend}: something newer: ${g.more}; drawn again: ${g.again}`, g);
   if (backend !== 'claude') continue;   // (the two controls are of the hub's road, which is one for every program)
-  const whole = await scene(copyOf(SOCKET, 'const first = await soon(p, FIRST_LOOK_MS); if (first) return first;', 'return p;', 'waited for'), (turn) => turn(0));
+  const whole = await scene(copyOf(SOCKET, 'const first = await soon(p, FIRST_LOOK_MS), old =', 'if (p) return p; const first = await soon(p, FIRST_LOOK_MS), old =', 'waited for'), (turn) => turn(0));
   ok(whole === 'not drawn before its machine answered', `RED (waited for): ${whole}`, whole);
   const second = await scene(copyOf(SOCKET, 'Number.isFinite(data.oldCopy) ? openLooks.get(ws)?.get(lookKey(data)) : null;', 'null;', 'its look forgotten'), (turn) => turn(0, true));
   ok(/2 look\(s\)$/.test(second), `RED (its look forgotten): ${second}`, second);

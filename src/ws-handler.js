@@ -427,16 +427,23 @@ function registerWsHandler(wss, ctx) {
    *  long file is fetched by a later look · `failed`: the look failed over the copy that is kept · `looking`: it is out still */
   const oldCopyOf = async (data, look, failed) => { const why = failed ? 'failed' : look.endLater ? 'later' : look.unanswered ? 'silent' : null, was = why ? await copyHere(data) : null; return was ? { ...was, why } : null; };
   /** THE LOOK OF AN OPENING (row B-333c): where a copy is here it is given FIRST_LOOK_MS, and behind that the window is drawn of the copy and asks how the look ended (`history-ask` with `oldCopy`), which waits for this very one: no second look, and none in another's name.
-   *  → { failed: why no copy came, or null } | { old: the copy's time, as it was before it is read }. `looked`: the page comes back from that ask, and the look is not made again */
-  const openLooks = new WeakMap(), FIRST_LOOK_MS = 400, LOOK_HELD_MS = 15000, soon = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); })]).finally(() => clearTimeout(t)); }, lookKey = (data) => `${data.sessionId}\n${STANDS.keyOf(data.host, data.backend, data.backendSessionId || data.claudeSessionId)}`;
+   *  WITH NO COPY HERE that machine's own agent is asked to draw the newest screen meanwhile (src/transcript-service.js firstThere), whichever comes first: a long file is a minute on its way, and one past FETCH_CAP never comes. The window is that agent's then, and asks the same way how the look ended: the copy is here, and the
+   *  window is drawn of it, the reader's place kept; or none will come, and it stays with the agent. An agent that was asked and says nothing in THERE_MS: that machine does not answer
+   *  → { failed: why no copy came, or null, old agent?: `agentOld` } | { old: the copy's time, as it was before it is read } | { there: the screen } | { silent: true }. `looked`: the page comes back from that ask, and the look is not made again */
+  const openLooks = new WeakMap(), THERE_MS = 10000, FIRST_LOOK_MS = 400, LOOK_HELD_MS = 15000, soon = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); })]).finally(() => clearTimeout(t)); }, lookKey = (data) => `${data.sessionId}\n${STANDS.keyOf(data.host, data.backend, data.backendSessionId || data.claudeSessionId)}`;
   async function lookOf(ws, data, look) {
     const conv = data.backendSessionId || data.claudeSessionId; if (data.looked === true) { const was = await copyHere(data); if (was && Date.now() - was.at < 10000) return { failed: null }; }
     const p = (async () => { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', conv, { by: pressedBy(ws, data), look }); return { failed: null }; } catch (e) { console.error('remote jsonl fetch failed:', e && e.message); return { failed: (e && e.message) || 'failed' }; } })();   // the harness's store.remoteFind names where it lives
-    const first = await soon(p, FIRST_LOOK_MS); if (first) return first; const old = await copyHere(data); if (!old) return p;
-    const m = openLooks.get(ws) || new Map(), k = lookKey(data), its = { p, look }; openLooks.set(ws, m); m.delete(k); m.set(k, its); if (m.size > 64) m.delete(m.keys().next().value); return { old: { ...old, why: 'looking' } };
+    const first = await soon(p, FIRST_LOOK_MS), old = !first || first.failed ? await copyHere(data) : null; if (first && (!first.failed || old || harnessOf(data.backend || 'claude').store?.hostUnanswered?.(conv, data.host) === 'unreachable')) return first;
+    const keep = () => { const m = openLooks.get(ws) || new Map(), k = lookKey(data); openLooks.set(ws, m); m.delete(k); m.set(k, { p, look }); if (m.size > 64) m.delete(m.keys().next().value); };
+    if (old) { keep(); return { old: { ...old, why: 'looking' } }; } if (typeof harnessOf(data.backend || 'claude').store?.remoteFind !== 'function' || look.held || typeof hosts.deviceBounded !== 'function') return p;
+    let agentOld = false, asked = true; const drawn = thereService().firstThere({ backend: data.backend || 'claude', sessionId: conv, cwd: data.cwd || '', host: data.host, by: pressedBy(ws, data) }).catch(() => null).then((x) => { if (x && x.messages) return { there: x }; agentOld = !!(x && x.old); asked = false; return null; });
+    const came = await soon(Promise.race([p.then((r) => (r.failed ? drawn.then((d) => d || { ...r, agentOld }) : r)), drawn.then((d) => d || p.then((r) => ({ ...r, agentOld })))]), THERE_MS);
+    if (came && came.there) { keep(); return came; } if (came) return came; return asked ? { silent: true } : p.then((r) => ({ ...r, agentOld }));
   }
   let _there = null;
-  const compressedSaid = (sm, data, failed) => (_there ||= require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts }))
+  const thereService = () => (_there ||= require('./transcript-service').createTranscriptService({ activeSessions, createSessionMessages, hosts }));
+  const compressedSaid = (sm, data, failed) => thereService()
     .sayThere(sm, { backend: data.backend || 'claude', sessionId: data.backendSessionId || data.claudeSessionId, host: data.host }, failed)
     .catch((e) => { console.warn(`[view] why ${data.host} shows nothing of it was not learned (${(e && (e.code || e.name)) || 'error'})`); return false; });
 
@@ -2345,7 +2352,7 @@ function registerWsHandler(wss, ctx) {
           } else if (data.viewOnly && (data.backendSessionId || data.claudeSessionId)) {
             const bsid = data.backendSessionId || data.claudeSessionId;
             const first = data.host && hosts && Number.isFinite(data.oldCopy) ? openLooks.get(ws)?.get(lookKey(data)) : null;   // row B-333c: the look of its opening
-            if (first) { const r = await soon(first.p, LOOK_HELD_MS); if (!current()) break; if (r) { copyFailed = r.failed; Object.assign(look, first.look); openLooks.get(ws).delete(lookKey(data)); } else { const was = await copyHere(data); reply({ type: 'history-not-loaded', historyNotLoaded: 'copy-stands', historyNotLoadedInfo: null, oldCopy: was && { ...was, of: data.oldCopy, why: 'looking' } }); break; } }
+            if (first) { const r = await soon(first.p, LOOK_HELD_MS); if (!current()) break; if (r) { copyFailed = r.failed; Object.assign(look, first.look); openLooks.get(ws).delete(lookKey(data)); } else { const was = await copyHere(data); reply({ type: 'history-not-loaded', historyNotLoaded: 'copy-stands', historyNotLoadedInfo: null, oldCopy: data.oldCopy ? was && { ...was, of: data.oldCopy, why: 'looking' } : { at: Date.now(), of: 0, why: 'there' } }); break; } }
             else if (data.host && hosts) { try { await hosts.fetchTranscript(data.host, data.backend || 'claude', bsid, { by: pressedBy(ws, data), look }); } catch (e) { copyFailed = (e && e.message) || 'failed'; } }   // 主开发 r7942: a view of a conversation on another machine asks that machine again (its note follows the answer: never «ready» while it does not answer)
             // B-1309 step A: a window under «this copy stands still» asks whether that is still so (`copyStands`: what it has drawn) — that look
             // is the whole answer: no transcript is read for it. The window's clock asks, and its frame says so (`byItself`): the hub's own look
@@ -2354,7 +2361,7 @@ function registerWsHandler(wss, ctx) {
               noteCopyView(ws, data.sessionId, data.host, data.backend, bsid);
               // …and one under «this copy is an old one» (`oldCopy`: when the bytes it was drawn from came): the machine answered and nothing newer came ⇒ its line goes; something did ⇒ it is drawn again
               let old = null, same = STANDS.conversation(data.host, data.backend, bsid) === data.copyStands;
-              if (same && Number.isFinite(data.oldCopy)) { old = await oldCopyOf(data, look, copyFailed); same = (await copyHere(data))?.of === data.oldCopy; if (!current()) break; }
+              if (same && Number.isFinite(data.oldCopy)) { old = await oldCopyOf(data, look, copyFailed); same = ((await copyHere(data))?.of || 0) === data.oldCopy; if (!current()) break; }   // (0: none was here as its machine's agent drew it)
               if (same && look.held && Number.isFinite(data.oldCopy)) { reply({ type: 'history-not-loaded', historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: { readerCause: require('./transcript-service').NOT_LOOKED }, oldCopy: null }); break; }   // (that machine's list let nobody look)
               reply(same ? { type: 'history-not-loaded', historyNotLoaded: 'copy-stands', historyNotLoadedInfo: null, ...(Number.isFinite(data.oldCopy) ? { oldCopy: old } : {}) } : { type: 'history-ready' });
               break;
@@ -3047,8 +3054,12 @@ function registerWsHandler(wss, ctx) {
             // Remote session: pull the transcript over ssh into the local
             // cache first (findSessionJsonlPath scans it) — history then
             // loads through the normal path. Stale cache beats no history.
-            let copyFailed = null, oldCopy = null; const look = {};   // look: its list held this look back (row B-0577) · oldCopy: from when what is drawn is, where the look did not bring it up to date, or is out still (row B-333c)
-            if (data.host && hosts) { const r = await lookOf(ws, data, look); copyFailed = r.failed || null; oldCopy = r.old || await oldCopyOf(data, look, copyFailed); }
+            let copyFailed = null, oldCopy = null, agentOld = false; const look = {};   // look: its list held this look back (row B-0577) · agentOld: no copy came, and that machine's agent is too old to draw a screen · oldCopy: from when what is drawn is, where the look did not bring it up to date, or is out still (row B-333c)
+            if (data.host && hosts) { const r = await lookOf(ws, data, look); copyFailed = r.failed || null; oldCopy = r.old || (r.there || r.silent ? null : await oldCopyOf(data, look, copyFailed)); agentOld = r.agentOld === true;
+              if ((r.there || r.silent) && ws.readyState !== WS_OPEN) break;
+              const first = { type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', isStreaming: false, viewOnly: true };
+              if (r.there) { ws.send(JSON.stringify({ ...first, messages: r.there.messages, totalCount: r.there.total, chatStatus: r.there.chatStatus, historyNotLoaded: null, historyNotLoadedInfo: null, byAgent: true, oldCopy: { at: Date.now(), of: 0, why: 'there' } })); break; }
+              if (r.silent) { _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId); ws.send(JSON.stringify({ ...first, messages: [], totalCount: 0, chatStatus: null, historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: withRetryIn({ readerCause: 'unreachable' }) })); break; } }
             const copyAt = data.host ? STANDS.tick() : null;   // B-1309 step A3: this window's mark — when its read of the copy began
             copyView = noteCopyView(ws, data.sessionId, data.host, data.backend, backendSessionId, true);
             // row B-333c: ITS RECORD, where it has one: the newest screen, however long it is (src/server/record-view.js); else as ever
@@ -3096,6 +3107,7 @@ function registerWsHandler(wss, ctx) {
               _viewWaiters.note(SSH.getHistorySessionId({ backendSessionId, claudeSessionId: data.claudeSessionId || backendSessionId }), ws, data.sessionId); ws.send(JSON.stringify({ type: 'attached', sessionId: data.sessionId, ...(attachId != null ? { attachId } : {}), ...(Number.isSafeInteger(data.askId) ? { askId: data.askId } : {}), name: data.name || '', cwd: data.cwd || '', mode: 'chat', messages: [], totalCount: 0, chatStatus: null, isStreaming: false, viewOnly: true, historyNotLoaded: 'transcript_reader_restarting', historyNotLoadedInfo: withRetryIn(kept.unread ? { storageHung: true } : { readerCause: 'own-copy' }) })); return true;   // (it is being made, or where its program keeps it gives no answer: the page says so and asks again by itself)
             };
             const bare = !data.host && !sm.notLoaded && !sm.raw().length; if (bare && await keptOf()) break;
+            if (agentOld && copyFailed && sm.notLoaded && sm.notLoadedReaderCause === 'unreadable') sm.notLoadedReaderCause = 'agent-old';   // (past what a look brings whole, and its agent does not know the ask: an update of it is what opens this one)
             if (copyFailed) await compressedSaid(sm, data, copyFailed);   // B-574d (主开发 r15562 line 7): a paired machine's compressed record that neither machine shows is SAID, never an empty view
             if (look.held) require('./transcript-service').markNotLooked(sm);   // row B-0577: nor a history nobody looked at drawn as the whole of it
             const placed = () => typeof sm.readOwn === 'function' && !sm.notLoaded && sm.total > 0;   // records of a file, whose place a stamp says

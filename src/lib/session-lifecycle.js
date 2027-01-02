@@ -2980,6 +2980,7 @@ export function installSessionLifecycle(App, ctx = {}) {
         loadingEl?.remove();
         chatView._noteResidentMark?.(msg);   // E8 unit 11 (主开发 r16307): the mark of the list this window draws (of a paired machine's copy: B-1309 step A3), before its draw: the minimap's ask at the draw carries it
         if (msg.messages?.length) {
+          chatView._ofAgent = msg.byAgent === true;   // row B-333c: its machine's own agent drew it, for no copy of it is here: whose list its pages, its map and its search are asked of
           chatView.loadHistory(msg.messages, msg.totalCount, false, { chatStatus: msg.chatStatus, ownCopy: msg.ownCopy }); if (!msg.historyNotLoaded) tellFirstCard(chatView, openAt);
         } else if (!msg.historyNotLoaded) {
           // Zero messages (empty/aborted transcript, or a brand-new session
