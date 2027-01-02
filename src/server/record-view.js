@@ -20,12 +20,12 @@ const WAIT_MS = 400, VIEW_MS = 1500, GONE_MS = 5000, VIEWS_MOST = 400, MARK = 'r
 const views = new Map();   // a list's name → { w, made, laid, sid, drawn: what is said at the cards whose rest stood in the file alone }
 const isMark = (rs) => typeof rs === 'string' && rs.startsWith(MARK);
 
-/** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now. On another machine (`host`): a program that answers there is asked there first, and only where that gave nothing (`away`) what we have is shown; of any other what we have is all that there is */
+/** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now. On another machine (`host`): a program that answers there is asked there first, and only where that gave nothing (`away`) what we have is shown; of any other what we have is all that there is (`far`: the record asked this computer's accounts who holds the conversation, and that machine was not asked: nobody says that its program has it no more) */
 function may({ backend, host = null, conv, away = false }, activeSessions = null) {
   const file = REC.opensOf(backend), lines = REC.keepsOf(backend); if (!conv || !REC.installed() || !(file || lines) || (host && !lines)) return null;
   for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && (s.backendSessionId === conv || s.claudeSessionId === conv)) return null;   // (one that runs is shown by its window's own list)
   if (file) return { says: false, file }; const st = require('../harnesses').get(backend).store, own = typeof st.offBecause === 'function'; let off = null; try { off = own ? st.offBecause() : null; } catch { return null; }
-  return own && !(host ? away : off) ? null : { says: own };
+  return own && !(host ? away : off) ? null : { says: own, ...(host ? { far: true } : {}) };
 }
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 /** the hub's own cards of it, each with the row it stands in front of → [{ before, card }] */
@@ -66,7 +66,7 @@ async function heldNowhere(R, w, ms) { const a = await within(R.held(w).then((is
 async function shown({ w, sid, opts, ok, waitMs, make = (R) => R.make({ ...w, window: null }) }) {
   const R = REC.installed();
   try {
-    const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false; const own = ok.gone === true || ok.unsure === true || m.gone === true, drawn = own ? (c) => alone(c, ok.unsure === true) : null;
+    const m = await within(make(R), waitMs); if (!m) return null; if (m.no || !m.made) return false; const own = ok.gone === true || ok.unsure === true || (m.gone === true && !ok.far), drawn = own ? (c) => alone(c, ok.unsure === true) : null;
     const laid = await laidOf(R, w, m.made, sid, ok); if (!laid) return false;
     let a = await R.tell(w, m.made, 'newest', { sessionId: sid, opts, laid, ...(own ? {} : WHOLE(w)) }); if (!a || !a.total) return false; if (!own && a.whole) { a = await opened(w, `${m.made} ${a.total}`, a, opts); if (!a) return false; }
     const mark = `${MARK}${crypto.randomBytes(9).toString('base64url')}`; views.set(mark, { w, made: m.made, laid, sid, drawn }); if (views.size > VIEWS_MOST) views.delete(views.keys().next().value);
