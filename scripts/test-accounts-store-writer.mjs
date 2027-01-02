@@ -242,8 +242,8 @@ console.log('F. r3763 REQUIRED 4 — the two boot migrations that reshape the li
   ok(m2.applied === false && m2.status === 'failed', 'F1 the pool-manual-priority migration (the second one, r3977 (4)) whose write is refused: NOT recorded either', m2);
   ok(a.applied === false && a.status === 'failed', 'F1 the default-key-names migration reshaped the live list and its write could not land: NOT recorded (its save is synchronous by r3782, and the runner lands the stores a migration dirtied before its own row), it runs again at the next start', a);
   const MSRC = fs.readFileSync(path.join(REPO, 'src/server/migrations.js'), 'utf8');
-  const cutL = 'todos: userTodos, landStores, onLate:';
-  const MIGx = MUT.load('src/server/migrations.js', anchored(MSRC, cutL, 'todos: userTodos, onLate:', 'no-land-stores'), 'no-land-stores');
+  const cutL = 'todos: userTodos, landStores, beside, onLate:';
+  const MIGx = MUT.load('src/server/migrations.js', anchored(MSRC, cutL, 'todos: userTodos, beside, onLate:', 'no-land-stores'), 'no-land-stores');
   const ASRC = fs.readFileSync(path.join(REPO, 'src/accounts.js'), 'utf8');
   const cutS = "if (out.length) { this._save({ now: true, why: 'the migration of the default key names' }); this._notify(); }";
   const AMy = MUT.load('src/accounts.js', anchored(ASRC, cutS, 'if (out.length) { this._save(); this._notify(); }', 'migration-off-loop'), 'migration-off-loop');

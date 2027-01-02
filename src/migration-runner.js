@@ -253,7 +253,7 @@ function runMigrations({ ledgerPath, migrations, log = console.log, warn = conso
   if (!beside && !BESIDE.has(ledgerPath)) { if (left.length || !fs.existsSync(ledgerPath)) writeLedger(ledgerPath, ledger, warn); }   // (a pass that recorded nothing writes the first one alone)
   else if (left.length) {
     void recordBeside(ledgerPath, (l) => { for (const id of left) { l.applied[id] = ledger.applied[id]; if (ledger.reports && ledger.reports[id]) (l.reports || (l.reports = {}))[id] = ledger.reports[id]; } }, warn)
-      .then((u) => { if (u) warn(`[migrate] ${path.basename(ledgerPath)} could not be read (${u.unread}) — ${left.join(', ')} ended but ${left.length === 1 ? 'is' : 'are'} not recorded; ${left.length === 1 ? 'it runs' : 'they run'} again at the next start`); });
+      .then((u) => { if (!u) return; const why = `${path.basename(ledgerPath)} is there and could not be read (${u.unread}) — ${left.join(', ')} ended but ${left.length === 1 ? 'is' : 'are'} not recorded; ${left.length === 1 ? 'it runs' : 'they run'} again at the next start`; warn(`[migrate] ${why}`); });
   }
   return results;
 }
