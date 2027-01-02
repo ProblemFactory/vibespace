@@ -7453,6 +7453,8 @@ button.plugin-chip.plugin-chip-primary { border: 1px solid color-mix(in srgb, va
 .ports-proc { color: var(--text-dim); font-size: 10px; }
 .ports-machine { margin-top: 10px; }
 .ports-machine-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ports-machine-head > span { min-width: 0; overflow-wrap: anywhere; }   /* in a narrow sidebar the name and the line under it take the next line, never the words of the button */
+.ports-machine-head > .mounts-btn { flex-shrink: 0; white-space: nowrap; }
 .ports-machine-says { display: block; margin-top: 1px; font-size: 11px; font-weight: 400; letter-spacing: normal; color: var(--text-dim); }   /* what «Hub» is, under its name */
 .ports-pub { font-size: 10px; }
 

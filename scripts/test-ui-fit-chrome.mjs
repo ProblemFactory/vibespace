@@ -210,6 +210,7 @@ const openGearPorts = async () => {
   return evalJs(`(async () => { const row = () => [...document.querySelectorAll('.global-settings-popover .gs-menu-item')].find((e) => /^(Ports…|端口…)/.test(e.textContent.trim())); const sub = row()?.closest('.gs-sub'); if (sub && !sub.classList.contains('open')) { sub.previousElementSibling?.click(); await new Promise((r) => setTimeout(r, 200)); } const r = row(); if (r) r.click(); return !!r; })()`);
 };
 const UNDO_CARD = '#all-sessions-list .prog-card { width: 460px !important; }';   // the cards of Manage agents follow their column by its own width (a container, style.css)
+const UNDO_HEAD = '.ports-machine-head > .mounts-btn { flex-shrink: 1 !important; white-space: normal !important; }';   // the button beside a machine's name keeps its words on one line
 const UNDO_ROW = `.btn-bar, .rail-panel .agent-actions, .rail-row, .rail-row > .rail-row-ctl { flex-wrap: nowrap !important; } .btn-bar > :is(button, .btn-bar-group), .rail-panel .agent-actions > button { white-space: normal !important; flex: 0 1 auto !important; }`;
 
 try {
@@ -286,11 +287,11 @@ try {
       check(`① CONTROL: a fold planted in «agents» at 200, its body 2 em wide — CLOSED none of its words is judged (${closed && closed.length}), OPEN they are (${said && said.slice(0, 2).join(' · ')})`, open === true && !!closed && closed.length === 0 && !!said && said.length > 0, { closed, said, open });
     }
     if (w === 200) { // CONTROL: the row's and the bar's wrap undone
-      for (const id of ['agents', 'jobs']) {
+      for (const id of ['agents', 'jobs', 'ports']) {
         await openRail(id); await sleep(1500);
-        const f = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify(id === 'agents' ? UNDO_CARD : UNDO_ROW)}; document.head.appendChild(s); return true; })()`) && await evalJs(FIT_FACTS('#all-sessions-list'));
+        const f = await evalJs(`(() => { const s = document.createElement('style'); s.id = 'zz-undo'; s.textContent = ${JSON.stringify({ agents: UNDO_CARD, jobs: UNDO_ROW, ports: UNDO_HEAD }[id])}; document.head.appendChild(s); return true; })()`) && await evalJs(FIT_FACTS('#all-sessions-list'));
         await evalJs(`document.getElementById('zz-undo')?.remove(); true`);
-        check(`① CONTROL: «${id}» at 200 with ${id === 'agents' ? 'its cards as wide as in a window' : 'the rail row\'s and the bar\'s wrap undone'} faults (${f && [...(f.sideways ? ['sideways'] : []), ...f.wrapped, ...f.cut, ...f.clipped, ...f.squeezed].slice(0, 3).join(' · ')})`, !!f && !reads(f), f);
+        check(`① CONTROL: «${id}» at 200 with ${{ agents: 'its cards as wide as in a window', jobs: 'the rail row\'s and the bar\'s wrap undone', ports: 'the button free to shrink beside the machine\'s name' }[id]} faults (${f && [...(f.sideways ? ['sideways'] : []), ...f.wrapped, ...f.cut, ...f.clipped, ...f.squeezed].slice(0, 3).join(' · ')})`, !!f && !reads(f), f);
       }
     }
     if (w === 200) { // 主开发 r13965: the Remote column's note with the long made-up base wraps INSIDE the column; RED: its wrap rule undone
