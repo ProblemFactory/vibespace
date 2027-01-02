@@ -18,6 +18,7 @@ src/lib/sidebar-tasks.js
 src/lib/sidebar-team.js
 src/routes/teams.js
 src/server/goal-sync.js
+src/server/pay-card.js
 src/step-paths.js
 src/talk-said.js
 src/room-owed.js > src/channel-groups.js

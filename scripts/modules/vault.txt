@@ -34,6 +34,8 @@ src/server/job-secrets-door.js
 src/server/sealed-json.js
 src/signin-table.js
 src/stranger-page.js
+src/team-changes.js
+src/team-pay.js
 src/totp.js
 src/write-origin.js
 src/app-secrets.js > child_process
