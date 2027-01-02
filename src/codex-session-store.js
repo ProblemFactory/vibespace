@@ -703,6 +703,8 @@ const gapSaid = (gap, held) => (gap && gap.gap && (!gap.gapOwn || held.whole) ? 
  *  (L3 cure, 主开发 23:16Z — counted and logged by parseCodexSessionJsonl). */
 const NOT_LOADED = 'transcript_reader_restarting';
 // r1461 (2): the session store's waiting marks (its one entry point notifies the pages — ws-handler's `history-ready`), lazily
+/** row B-333c: why the machine that holds a conversation's files gave none (src/session-store.js noteHostUnanswered: src/hosts.js, for each program whose copies it fetches), or null */
+const machineSilent = (id, host) => { if (!id || !host) return null; try { return require('./session-store').hostUnansweredOf?.(id, host) || null; } catch { return null; } };
 const noteHistoryMark = (k, id) => { if (!id) return; try { const SS = require('./session-store'); if (typeof SS[k] === 'function') SS[k](id); } catch { } };
 const _notLoadedSaid = new Set();
 function noteNotLoadedOnce(threadId, why) {
@@ -1013,12 +1015,16 @@ class CodexSessionMessages {
    *  the index's own answer (the walk out, or its result). `notFound`: the index answered «none» for this thread (a whole walk begun
    *  after its miss): the page's FINAL word, and the re-ask stops. A read that knows every rollout again clears the cause it set. */
   _markRead(partial, threadId) {
-    this._partial = !!partial.unknown; this._partialEpoch = rolloutIndexEpoch();
-    this.notFound = !partial.unknown && !!partial.absent;
+    const silent = partial.absent && !partial.unknown ? this._silent(threadId) : null;   // row B-333c: no file of it here BECAUSE its machine did not answer: «not loaded», with that cause, and never «not found»
+    this._partial = !!(partial.unknown || silent); this._partialEpoch = rolloutIndexEpoch();
+    this.notFound = !partial.unknown && !!partial.absent && !silent;
+    if (silent) { if (!this.notLoaded) this.notLoaded = NOT_LOADED; this._sayCause({ readerCause: silent }); }
     if (partial.notRead) { if (!this.notLoaded) this.notLoaded = NOT_LOADED; this.notLoadedWhy = partial.notRead; }   // r8661 (1): a file not read whole — «not loaded», its cause
     if (partial.unknown) { if (!this.notLoaded) this.notLoaded = NOT_LOADED; this.notLoadedNotKnown = rolloutIndexUnreadable() ? 'folder' : true; }   // r2873 (d): 'folder' — the index's walks keep failing: a folder of its history cannot be read   // r2743 (2): a re-read began from nothing (_resetNotLoaded): what it marks is this read's alone
     noteHistoryMark(this.notLoaded ? 'noteAwaiting' : 'noteReadable', threadId);   // any cause (line 411's own or this one) waits; none ⇒ readable
   }
+
+  _silent(threadId) { return machineSilent(threadId, this._session?.host); }
 
   /** r2743 (2): THE LOADED MARK's PAIRS — a re-read starts from nothing, so ONE reader never says loaded while line 411's storage still
    *  refuses (its cause set by this read, ours cleared), nor «not loaded» over a history that came in (an earlier read's cause kept) */
@@ -1129,7 +1135,7 @@ class CodexSessionMessages {
       const currentHistory = threadId ? tagRecordThread(currentRead, threadId) : [];
       if (currentHistory.length) { history = await mergeCodexRecordsAsync(history, currentHistory); stood(fps.get(threadId)); }
       this._sayNotRead(reads, history.length);   // row B-422c: the page says the history waits on the reader (the live buffer still shown) — which door, when again
-      if (this.notLoaded || partial.unknown) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them
+      if (this.notLoaded || partial.unknown || (partial.absent && this._silent(threadId))) noteHistoryMark('noteAwaiting', threadId); else noteHistoryMark('noteReadable', threadId);   // r1461 (2): the waiting mark by THIS conversation's id (the one its windows wait under) — a later read that loads it tells them
       if (!history.length) holes.length = 0;   // a hole is one among others that were read
       if (partial.later) holes.push({ fp: partial.later, after: lastTimeOf(history) });
       const live = parseBufferRecords(this._session?.buffer || '');

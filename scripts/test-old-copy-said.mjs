@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// ROW B-333c: A COPY OF A PAIRED MACHINE'S CONVERSATION THAT A LOOK DID NOT BRING UP TO DATE SAYS SO. The machine is away, or the end of a long file comes later: the window is drawn from
+// the copy that is kept here, and under it stands from when that copy is and why it is no newer. Its own quiet ask takes the line away where nothing newer was there, and draws the window
+// again where something was. And a Codex conversation of which no copy is here, its machine away, is «not loaded» by that name, as a Claude one is, never «not found».
+// No CLI, no machine, no network: scripts/lib/copy-stands-world.mjs.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { anchored } from './scratch.mjs';
+import { checker } from './lib/check.mjs';
+import { CHECKOUT, REPO, COPIES, read, copyOf, HOSTS, CODEX, SOCKET, CWD, farCodex, put, newId, turns, claude, machine, server, drawn, run, start } from './lib/copy-stands-world.mjs';
+const { ok, report } = checker();
+if (!fs.existsSync(path.join(CHECKOUT, 'src/lib/build-version.js'))) fs.writeFileSync(path.join(REPO, 'src/lib/build-version.js'), "export const BUILD_VERSION = 'stand-in';\n");   // (in this run's own copy of src/: the page's modules ask for it)
+const hub = start();
+const back = (m) => { m.away = false; m.hm._hostDownUntil?.clear(); }, goes = (m) => { m.away = true; m.hm._hostDownUntil?.clear(); };
+const codexTurns = (id, a, b) => [{ type: 'session_meta', payload: { id, session_id: id, cwd: CWD, originator: 'codex', cli_version: '0.153.0' } }].concat(Array.from({ length: b - a + 1 }, (_, k) => a + k).flatMap((i) => [
+  { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: `VS-U${i} go on` }] } }, { type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: `VS-A${i} done` }] } }]))
+  .map((r, k) => JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 22, 9, 0, k)).toISOString(), ...r }) + '\n').join('');
+const KINDS = { claude: { write: (c, a, b) => claude(c, turns(c, a, b)), copy: (m, c) => path.join(COPIES, m.id, `${c}.jsonl`) },
+  codex: { write: (c, a, b) => put(farCodex, `rollout-2026-12-22T09-00-00-${c}.jsonl`, codexTurns(c, a, b)), copy: (m, c) => path.join(COPIES, m.id, 'codex', `${c}.jsonl`) } };
+const old = (a) => (a.oldCopy ? a.oldCopy.why : a.oldCopy === null ? 'no more' : 'fresh');
+
+console.log('— ① the window is drawn from the copy: from when it is, and why it is no newer');
+for (const [backend, K] of Object.entries(KINDS)) {
+  const scene = async (WSH = hub.WSH, HM = undefined) => {
+    const c = newId(), m = machine(hub, HM), srv = server({ ...hub, WSH }, m), p = srv.page(), at = { backend }; K.write(c, 1, 2);
+    const first = await p.open('a', c, at), copy = K.copy(m, c), then = new Date(Date.now() - 3600000); fs.utimesSync(copy, then, then);   // (its bytes came an hour ago)
+    const asked = Date.now(), same = await p.open('a', c, at);   // found to be the file, now
+    goes(m); const away = await p.open('a', c, at), of = away.oldCopy && away.oldCopy.of, ask = () => p.say({ type: 'history-ask', sessionId: 'a', viewOnly: true, backend, backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id, byItself: true, copyStands: false, oldCopy: of });
+    const answer = async () => { const n = p.frames.length; await ask(); for (let k = 0; k < 4000; k++) { const f = p.frames.slice(n).find((x) => ['history-ready', 'history-not-loaded'].includes(x.type)); if (f) return f.type === 'history-ready' ? 'ready' : `${f.historyNotLoaded}, ${old(f)}`; await new Promise((r) => setTimeout(r, 2)); } return 'no answer'; };
+    const still = await answer(); back(m); const unchanged = await answer();
+    K.write(c, 1, 4); const grown = await answer(), again = await p.open('a', c, at);
+    return { first: `${drawn(first.messages)} ${old(first)}`, same: old(same), away: `${drawn(away.messages)} ${old(away)}`, of: Math.abs(of - then) < 2, at: !!away.oldCopy && away.oldCopy.at >= asked && away.oldCopy.at <= Date.now(), still, unchanged, grown, again: `${drawn(again.messages)} ${old(again)}` };
+  };
+  const g = await scene();
+  ok(g.first === `${run(1, 2)} fresh` && g.same === 'fresh' && g.away === `${run(1, 2)} silent`, `${backend}: a look that the machine answered says nothing; away, the copy is drawn and says so: ${g.away}`, g);
+  ok(g.at && g.of, `${backend}: …as of the last look at which the machine's file was what the copy is, though its bytes came an hour before`, g);
+  ok(g.still === 'copy-stands, silent' && g.unchanged === 'copy-stands, no more' && g.grown === 'ready' && g.again === `${run(1, 4)} fresh`, `${backend}: its quiet ask: the machine away «${g.still}»; back, with nothing newer «${g.unchanged}»; with something newer «${g.grown}», and drawn again: ${g.again}`, g);
+  const mute = await scene(copyOf(SOCKET, 'look.unanswered ? \'silent\' : null', 'null', 'the silence not said'));
+  ok(mute.away === `${run(1, 2)} fresh`, `RED (the silence not said): ${mute.away}`, mute);
+  const byBytes = await scene(hub.WSH, copyOf(HOSTS, "    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));\n", '', 'as of its bytes').HostManager);
+  ok(!byBytes.at && byBytes.of, 'RED (as of when its bytes came): an hour older than it is', byBytes);
+  const blind = await scene(copyOf(SOCKET, "if (!old && !look.held) same = (await hosts?.copyAsOf?.(data.host, data.backend || 'claude', bsid).catch(() => null))?.of === data.oldCopy;", '', 'what came not compared'));
+  ok(blind.grown === 'copy-stands, no more', `RED (what came not compared): a window whose conversation went on is left as it was: ${blind.grown}`, blind);
+}
+
+console.log('— ② its copy here is none, and its machine away: «not loaded» by that name, never «not found»');
+for (const backend of ['codex', 'claude']) {
+  const scene = async (hubNow) => {
+    const c = newId(), m = machine(hubNow), srv = server(hubNow, m), p = srv.page(), at = { backend }; KINDS[backend].write(c, 1, 2); goes(m);
+    const away = await p.open('b', c, at); const waits = await p.ask('b', c, undefined, at); back(m); const ready = await p.ask('b', c, undefined, at), home = await p.open('b', c, at);
+    const said = (a) => `${a.historyNotLoaded || 'loaded'} ${(a.historyNotLoadedInfo || {}).readerCause || ''}${a.historyNotFound ? ' not found' : ''}`.trim();
+    return `${said(away)} · ${waits.type} · ${ready.type} · ${drawn(home.messages)} ${old(home)}`;
+  };
+  const WANT = `transcript_reader_restarting unreachable · history-not-loaded · history-ready · ${run(1, 2)} fresh`, g = await scene(hub);
+  ok(g === WANT, `${backend}: ${g}`, g);
+  if (backend === 'codex') {
+    const CX = copyOf(CODEX, "const silent = partial.absent && !partial.unknown ? this._silent(threadId) : null;", 'const silent = null;', 'its silence not heard'), red = await scene({ ...hub, CX });
+    ok(/^loaded +not found · history-ready/.test(red), `RED (the machine's silence not heard): ${red}`, red);
+  }
+}
+{
+  const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(), a = await p.open('n', c, { backend: 'codex' });
+  ok(!a.historyNotLoaded && a.historyNotFound === true, 'a machine that answered, and has no such conversation: «not found», as ever', { nl: a.historyNotLoaded, nf: a.historyNotFound });
+}
+
+console.log('— ③ the window: the line under it, for as long as it is so');
+{
+  globalThis.requestAnimationFrame ||= (fn) => setTimeout(fn, 0);
+  const VIEW = 'src/lib/chat-view.js', { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW)).href), red = path.join(REPO, 'src/lib/chat-view-old-red.js');
+  fs.writeFileSync(red, anchored(read(VIEW), 'if (this._copyStands || this._oldCopy) this._copyAskLater();', 'if (this._copyStands) this._copyAskLater();', 'never asked'));
+  const { ChatView: Never } = await import(pathToFileURL(red).href);
+  const was = globalThis.document, el = () => ({ className: '', dataset: {}, kids: [], words: '', get textContent() { return [this.words, ...this.kids.map((k) => k.textContent)].join(' | '); }, set textContent(x) { this.words = x; this.kids = []; }, appendChild(k) { this.kids.push(k); } });
+  globalThis.document = { createElement: el, visibilityState: 'visible' };
+  const scene = async (View = ChatView) => {
+    const c = newId(), m = machine(hub), srv = server(hub, m), p = srv.page(), note = el(), did = []; note.dataset.sig = ''; KINDS.claude.write(c, 1, 2); await p.open('v', c); goes(m); const a = await p.open('v', c);
+    const spec = { type: 'attach', sessionId: 'v', viewOnly: true, backend: 'claude', backendSessionId: c, claudeSessionId: c, cwd: CWD, host: m.id };
+    const v = Object.assign(Object.create(View.prototype), { sessionId: 'v', _readOnly: true, _viewAttachSpec: spec, winInfo: { _openSpec: { backend: 'claude', backendSessionId: c } }, app: { sidebar: { _allSessions: [] } }, _resumeBar: { querySelector: () => note }, _historyReadyOff: () => { },
+      _renderers: { _machineName: () => 'the far one' }, _reloadHistory() { did.push('drawn again'); }, _showHistoryStatus() { }, _sayHistoryNotLoaded(code) { did.push(code); } });
+    v.ws = { request: (ask, hear) => { const n = p.frames.length; v.out = p.say(ask).then(async () => { for (let k = 0; k < 4000; k++) { const f = p.frames.slice(n).find((x) => x.type.startsWith('history-')); if (f) return hear(f); await new Promise((r) => setTimeout(r, 2)); } }); return () => { }; } };
+    const asks = async () => { const due = !!(v._reask && v._reask.code); if (due) { v._reaskEvent({ type: 'due' }); await v.out; } return due; };
+    v._noteCopyStands(a); const line = note.textContent, first = await asks(), kept = note.textContent === line; back(m); const second = await asks(), gone = note.textContent, third = await asks(); clearTimeout(v._historyReaskTimer);
+    return { line, asks: `${first} ${second} ${third}`, kept, gone, did: did.join() };
+  };
+  const g = await scene(), never = await scene(Never);
+  ok(/Copy from .*\d:\d\d.*\. the far one did not respond\.$/.test(g.line), `the line: «${g.line.split(' | ').pop()}»`, g);
+  ok(g.asks === 'true true false' && g.kept && !/Copy from/.test(g.gone) && g.did === 'copy-stands', `asked while it is so, and the line stays; the machine back and nothing newer: the line goes and nothing is asked any more (${g.asks})`, g);
+  ok(never.asks === 'false false false' && /Copy from/.test(never.gone), 'RED (never asked): the line stays, the machine long back', never);
+  globalThis.document = was;
+}
+
+report();

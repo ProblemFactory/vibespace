@@ -41,7 +41,7 @@ import { readMark, mayBe } from '../to-user.js';
 import { lettersOnto } from '../letters.js';   // PURE (row B-f955): letters more on an open card
 import { HISTORY_FLOOR } from '../history-at.js';   // E8 cut (ii): the hub's list may begin later than the conversation (src/server/history-floor.js)
 import { COPY_STANDS, COPY_ASK_MS } from './history-reask.js';   // B-1309 step A: a window drawn from a copy that stands still
-import { readerKindOf, readerFinal, readerAskWords, readerLineWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
+import { readerKindOf, readerFinal, readerAskWords, readerLineWords, oldCopyWords } from './reader-words.js'; // row B-422c (r3077): the reader's refusal in the words of the cause it has // row B-422c (r1461): the page's re-ask of a history «not loaded» — PURE // lane ui-language: the ONE formatter of a time / number a person reads
 import { valueWord } from './value-words.js'; // lane ui-language: the message details' stored values in words (the walk's chat-core-4)
 import { SignInCard } from './signin-card.js'; // lane door-signin-card: the humane sign-in card (chat / tour / Manage agents)
 import { waitingTurnOf, signinWallOf } from '../signin-model.js'; // PURE (lane door-signin-fixes): the turn waiting at the wall; which wall a death gets
@@ -5364,8 +5364,11 @@ class ChatView {
    *  history itself) — it asks quietly, at the back-off, whether that is still so; nothing is said of when */
   _noteCopyStands(msg) {
     this._copyStands = !!(msg && msg.copyStands === true); this._ofCopyAlone = true;
-    if (this._copyStands) this._copyAskLater();
+    this._oldCopyIs(msg && msg.oldCopy); if (this._copyStands || this._oldCopy) this._copyAskLater();
   }
+  /** row B-333c: …from a copy that its look did not bring up to date (`oldCopy`: { at, of, why }): said under the window for as long as it is so, and asked about by the same quiet ask. null: it is the machine's file again */
+  _oldCopyIs(old) { this._oldCopy = old && Number.isFinite(old.at) ? old : null; this._refreshResumeNote(); }
+  _oldCopyLine() { const o = this._oldCopy; return o ? oldCopyWords(o.why, when(o.at), this._renderers._machineName(this._viewSpecNow()?.host)) : ''; }
   /** …a window made with its conversation draws its history from the page's own answer, and no «attached» ever tells it the word: it is noted here,
    *  and said to the hub — whose list of what its windows have drawn knows nothing of it — or, its session ended by now, what that end says.
    *  A FORK draws its parent's history and is another conversation: it notes the word and says nothing while it runs. So does a window the
@@ -5459,7 +5462,7 @@ class ChatView {
       ? viewAsk(spec, this)
       : { type: 'history-ask', sessionId: this.sessionId, ...askedAgain(this) };
     const sid = ask.sessionId, code = () => this._reask?.code;
-    if (spec && code() === COPY_STANDS && this._copyStands !== null) ask.copyStands = this._copyStands === true;   // what this window has drawn: the hub answers whether it is still so
+    if (spec && code() === COPY_STANDS && this._copyStands !== null) Object.assign(ask, { copyStands: this._copyStands === true }, this._oldCopy ? { oldCopy: this._oldCopy.of } : {});   // what this window has drawn: the hub answers whether it is still so
     if (spec) this._listenHistoryReady();
     if (readerKindOf(this._historyLastInfo) === 'not-looked' && !asksByItself(this.winInfo, this.app)) this._historyLastInfo = null;   // row B-0577: its person asks now: an ask that fails is not said in the words of the one nobody let go
     try { this._historyAskCancel?.(); } catch { }
@@ -5469,6 +5472,7 @@ class ChatView {
       if (this._disposed) return true;
       if (msg.type === 'history-not-loaded') {
         if (spec && this._copyStands === null && readerKindOf(msg.historyNotLoadedInfo) === 'not-looked') { this._onHistoryReady(); return true; }   // its copy moved, and this is the ask it owed from then (hidden, it asks at its show): nobody looked at that machine now, but the new copy is here to be drawn, and its answer says the rest
+        if (spec && msg.oldCopy !== undefined) { this._oldCopyIs(msg.oldCopy); if (!this._oldCopy && !this._copyStands) { this._reaskEvent({ type: 'loaded' }); return true; } }   // row B-333c: what is drawn is the machine's file again: its line goes, and nothing is asked any more
         this._sayHistoryNotLoaded(msg.historyNotLoaded, { info: msg.historyNotLoadedInfo || null }); return true;
       }
       if (msg.type === 'history-ready') { if (spec && !this._historyReadyOff) this._onHistoryReady(); return true; }   // taken ONCE: a live window's by its attach handler, a view's by its own listener
@@ -10424,11 +10428,11 @@ class ChatView {
     const spec = this.winInfo?._openSpec || {}, rows = this.app?.sidebar?._allSessions;
     const why = stoppedWhyFor(spec.backend, spec.backendSessionId, rows);
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, rows, when);
-    const sig = `${why}\n${waits}`;
+    const old = this._oldCopyLine(), sig = `${why}\n${waits}\n${old}`;
     if (note.dataset.sig === sig) return;
     note.textContent = readOnlyNote(why);   // 主开发 r9208 (7): no space after «。» (zh / ja); en keeps its space
     if (why) note.dataset.stopWhy = '1'; else delete note.dataset.stopWhy;
-    if (waits) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = waits; note.appendChild(wl); }
+    for (const text of [waits, old]) if (text) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = text; note.appendChild(wl); }
     note.dataset.sig = sig;
   }
 
@@ -10489,8 +10493,9 @@ class ChatView {
     if (why) note.dataset.stopWhy = '1';
     // the manager design's piece 7: what waits for it (and why a delivery did not resume it) — the same line as its row
     const waits = endedWaitLine(spec.backend, spec.backendSessionId, this.app?.sidebar?._allSessions, when);
-    if (waits) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = waits; note.appendChild(wl); }
-    note.dataset.sig = `${why}\n${waits}`;   // B-882d r7701 (3): what _refreshResumeNote compares
+    const old = this._oldCopyLine();   // row B-333c: how old the copy above is
+    for (const text of [waits, old]) if (text) { const wl = document.createElement('div'); wl.className = 'chat-resume-waiting'; wl.textContent = text; note.appendChild(wl); }
+    note.dataset.sig = `${why}\n${waits}\n${old}`;   // B-882d r7701 (3): what _refreshResumeNote compares
 
     bar.append(note, btn);
     this.app?.layoutManager?.offerDoor?.(bar, { backend: spec.backend, id: spec.backendSessionId }); // «Resume all N» while the dismissed boot offer's conversations stay stopped (B-6352)

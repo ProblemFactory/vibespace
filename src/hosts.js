@@ -410,6 +410,9 @@ const DELTA_STEP = 4 * 1024 * 1024;   // …and a delta is written into it this 
  *  a login a sign-out had blanked, and one that keeps only its MCP servers' tokens: «held there», and the start ran signed out */
 const holdsClaudeLogin = (file) => `tr -d "\\n\\r" 2>/dev/null < "${file}" | grep -qE '${require('./harnesses').get('claude').creds.probe.marker}'`;
 
+/** row B-333c: that copy was the machine's file just now (`copyAsOf`) */
+function seenNow(m, key) { m.delete(key); m.set(key, Date.now()); if (m.size > 2000) m.delete(m.keys().next().value); }
+
 class HostManager {
   constructor({ dataDir }) {
     this._serveOpen = new Set();   // machines whose agent, of an older release, runs the OpenCode service there (_serveOpenThere)
@@ -3490,11 +3493,21 @@ class HostManager {
     const said = (flight && flight.said) || {};
     if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
+    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));
     if (look) { look.unanswered = !!said.unanswered && !said.landed; look.endLater = look.unanswered && !!said.endLater; }   // (`endLater`, row B-1c52: it answered, and the end of its long file is fetched at a later look; not where the last act was refused: step B)
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)
     return r;
+  }
+  /** HOW OLD THE COPY HERE IS (row B-333c) → { at: when that machine's file was last read, or found to be what the copy is (by this life's looks; before the first of them: when the copy's newest
+   *  bytes came), of: when they came } | null: none stands here. A conversation of several files: the newest of them */
+  async copyAsOf(id, backend, sessionId) {
+    const slot = this.copySlotOf(id, backend, sessionId); if (!slot) return null;
+    const h = require('./harnesses').get(backend || 'claude'), dir = path.dirname(slot), later = h.store.remoteFind(sessionId).later;
+    const names = later ? (await fs.promises.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.jsonl') && n.includes(later)) : [];
+    const came = await Promise.all([slot, ...names.map((n) => path.join(dir, n))].map((f) => fs.promises.stat(f).then((s) => s.mtimeMs, () => 0))), of = Math.floor(Math.max(...came));
+    return of > 0 ? { at: Math.max(of, this._copySeen?.get(STANDS.keyOf(id, h.id, sessionId)) || 0), of } : null;
   }
   /** where the copy of that machine's conversation stands here, if one does (row B-1c52): a name, no look at a disk; null: no such conversation. A fetch can fail over a copy that is kept */
   copySlotOf(id, backend, sessionId) {
