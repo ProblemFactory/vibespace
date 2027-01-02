@@ -96,7 +96,7 @@ console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): 
   const settledOf = (p) => { const s = { done: false, v: null }; p.then((v) => { s.done = true; s.v = v; }); return s; };
   const specOf = (J, job) => { const run = job.runs[job.runs.length - 1]; return path.join(J._ctlDir(job, run.startedAt), `spec.${run.startedAt}.json`); };
   // one start of a task, jobs.json HELD on the thread; `between` runs while it is held (an ender, a second press); then the storage answers
-  const heldStart = async (JMod, tag, { between = null, deps = {}, stub = null } = {}) => {
+  const heldStart = async (JMod, tag, { between = null, deps = {}, stub = null, landMs = 1500 } = {}) => {   // landMs: how long a child behind the storage's answer is waited for (a scene in which none may come waits it out)
     const w = await f4world(JMod, tag, u2task('jb-0574d4' + tag.slice(0, 2).replace(/[^0-9a-f]/g, '0')), deps), J = w.J, job = [...J.jobs.values()][0];
     if (stub) stub(J);
     SANDf.clearApplied('jobs.json'); SANDf.holdUntil('jobs.json');
@@ -112,7 +112,7 @@ console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): 
     const mid = between ? await between({ J, job, answer }) : null;
     SANDf.unhold('jobs.json');
     await until4(() => answer.done);
-    await until4(() => spawnsOf(job) > 0 || !J.jobs.has(job.id) || (job.runs[job.runs.length - 1] || {}).endedAt, 1500);
+    await until4(() => spawnsOf(job) > 0 || !J.jobs.has(job.id) || (job.runs[job.runs.length - 1] || {}).endedAt, landMs);
     await new Promise((r) => setTimeout(r, 50));   // a landing that could still spawn has had its turn
     const out = { threw, returnedIn, during, mid, answer: answer.v, spawned: spawnsOf(job), state: job.state, owner: w.owner.length };
     killKid(job); J.shutdown();
@@ -165,17 +165,19 @@ console.log('§F4 B-574d family (4), the jobs door (主开发 r11357 / r11620): 
   ok(hubG.spawned === 0 && !!hubG.answer && hubG.answer.code === 'not-on-disk' && /^not started \(manual\): its run could not be recorded on disk first \(the hub is stopping\) — no process was started; start it again once the storage answers$/.test(hubG.answer.error || ''), 'R2 (5) THE HUB STOPPING WHILE THE WRITE IS HELD (its exit\'s hand-over): taken back by name, as before the cure — no child, the press answered with the refusal (not-on-disk)', hubG);
 T('§F4 R1 the bound');
   // R1 PAST THE BOUND: told «waiting for the disk» at the bound (the same words as before the cure), ONE child at the later landing
-  const pastG = await heldStart(JM, 'past', { deps: { startBoundMs: 0 }, between: async ({ answer }) => { await until4(() => answer.done, 2000); return { at: answer.v }; } });
+  const pastG = await heldStart(JM, 'past', { landMs: 20000 /* (the press was answered at its bound, so nothing else is waited for here: 1.5 s were too few where the disk was slow) */, deps: { startBoundMs: 0 }, between: async ({ answer }) => { await until4(() => answer.done, 2000); return { at: answer.v }; } });
   ok(!!pastG.mid && !!pastG.mid.at && pastG.mid.at.waiting === 'disk' && /^waiting for the disk: its run is not on disk yet \(its write was still held by the storage at the bound \(\d+\.\d s\)\) — it starts once, when the storage answers$/.test(pastG.mid.at.words || '') && pastG.spawned === 1, 'R1 THE BOUND KEPT: a start whose record is still held at its bound is told «waiting for the disk» (the words a slow disk gave before) — and ONE child at the later landing', pastG);
   // 主开发 r14809 (the round's must): a start whose record's write FAILS by a coded error (the stand-in's EIO, its message «the storage
   // failed»): at its bound the words reach the job's OWNER CONVERSATION (the events ring), the next start's answer (_waitWords) and the
   // press — every one reads the writer's CODE, never its message. RED: the tip's own line (the writer's message, forPerson, handed in)
-  const failScene = async (JMod, tag, id, SWm) => {
-    const w = await f4world(JMod, tag, u2task(id), { startBoundMs: 400, SWm }), J = w.J, job = [...J.jobs.values()][0];
+  // (the scene stands only where the failure is back before the bound: at 0.4 s it was not, once, on a crowded machine, and the words were rightly those of a write still held. Then it is played once more with a bound of six seconds)
+  const failScene = async (...a) => { const o = await failOnce(400, ...a); return /still held by the storage/.test(o.words) ? failOnce(6000, a[0], a[1] + '-again', ...a.slice(2)) : o; };
+  const failOnce = async (startBoundMs, JMod, tag, id, SWm) => {
+    const w = await f4world(JMod, tag, u2task(id), { startBoundMs, SWm }), J = w.J, job = [...J.jobs.values()][0];
     SANDf.clearApplied('jobs.json'); SANDf.failOn('jobs.json', true);
     try { J._spawn(job, 'manual'); } catch { }
     const answer = settledOf(J.startAnswer(job, 0));
-    await until4(() => answer.done, 3000);
+    await until4(() => answer.done, startBoundMs + 3000);
     const run = job.runs[job.runs.length - 1] || {};
     const out = { failed: SANDf.applied('jobs.json').includes('fail'), answered: answer.done, words: String((answer.v && answer.v.words) || ''), wait: String(run._waitWords || ''), ring: (J.events || []).filter((e) => e.jobId === job.id).map((e) => String(e.what || '')).join('\n') };
     SANDf.failOn('jobs.json', false); J.shutdown();
