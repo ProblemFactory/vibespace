@@ -11,6 +11,7 @@ remote-*
 ssh-*
 sysinfo-*
 src/agentd/
+src/open-address.js
 src/spawn/
 src/agentd-signature.js
 src/ctx-sync.js

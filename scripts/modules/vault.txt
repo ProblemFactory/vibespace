@@ -1,6 +1,7 @@
 # vault: secrets, grants, hub sign-in, the book of decisions
 # how to read a line: scripts/modules.mjs
 app-secrets-*
+first-open-*
 grant-*
 grants-*
 key-file-*
