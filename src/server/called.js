@@ -64,12 +64,13 @@ function settle(s, id = '') {
   if (given) {
     if (!keyOf(s)) owe(s, given);
     // (opened again under the person's own name: what it is called by itself is heard later, or is the window's plain name)
-    const o = s._ownName || (s.name !== given ? { name: s.name || '', explicit: s._nameExplicit === true } : s._nameExplicit === true ? { name: '', explicit: false } : { name: given, explicit: false }), both = word(o.name) === given || word(s._cliTitle) === given;
+    const o = s._ownName || (s.name !== given ? { name: s.name || '', explicit: s._nameExplicit === true } : s._nameExplicit === true ? { name: '', explicit: false } : { name: given, explicit: false }), both = word(o.name) === given || (word(s._cliTitle) === given && !(s.name === given && s._nameExplicit === true));   // (one that was started under the name: that title may be its echo)
     if (s._ownName && s.name === given && (both || wasGiven(s, given))) return null;   // `both`: its program calls it so too, which stays the program's word when the person takes theirs away
     const moved = s.name !== given; s._ownName = o; if (!both) gave(s, given); shown(s, given, true); return { ...facts(s), moved };
   }
   if (!s._ownName) return null; const o = s._ownName, its = (n) => (wasGiven(s, n) ? '' : word(n)), by = o.explicit && its(o.name); s._ownName = null; if (!keyOf(s)) owe(s, '');
-  const name = by || its(s._cliTitle) || its(o.name) || plainName(id), moved = s.name !== name; shown(s, name, !!by); return { ...facts(s), moved };
+  const echo = !!s._cliTitle && wasGiven(s, s._cliTitle); if (echo) s._cliTitle = null;   // (kept as its title by a release that took the name its program was started with for one)
+  const name = by || word(s._cliTitle) || its(o.name) || plainName(id), moved = s.name !== name; shown(s, name, !!by); return { ...facts(s), ...(echo ? { cliTitle: null } : {}), moved };
 }
 /** A CONVERSATION IS OPENED AGAIN: what the record of its last end knows of its names (`meta`: src/server/boot-restore.js keptMetaOfSession) — those that the person gave it, which its program may have written down as its own; and, under the person's name, what it is called by itself */
 function remember(s, id, meta) {
