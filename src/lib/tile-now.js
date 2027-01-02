@@ -3,15 +3,21 @@
 // Every conversation says its state, one at rest too, in the folder's own pale colour: of a tile that said nothing nobody could tell whether it rests or is cut off. A terminal of which nobody can say more says nothing.
 // The word takes no press and no pointer of its own (style.css): it comes and goes, and a press whose element left the page between its down and its up is no click.
 // A tile of several windows says what matters most among them and how many it is true of («Working: 1 window»), for the one word would be read as said of all; its list says which. Nothing here asks the hub anything more: the list listens for as long as the page is open (sidebar-team.js _nowHeard), and the tiles are brought to what it knows, in place, once in a picture.
-import { tc } from './i18n.js';
+import { t, tc } from './i18n.js';
+import { nameOfConv } from '../session-name.js';
 import { busy, convNow, nowWords, wordOf } from './conv-now.js';
 
 const LOUD = ['you', 'busy', 'lead', 'queue', 'away', 'rests', 'stopped'], kindOf = (n) => (busy(n.does) ? 'busy' : n.does), rankOf = (n) => LOUD.indexOf(kindOf(n));
 /** of the states of one tile's conversations the one it says, and of how many → { n, many }, `n` null where none has a word */
 export function loudestNow(list) { let n = null, at = LOUD.length, many = 0; for (const x of list) { const r = x ? rankOf(x) : -1; if (r < 0 || r > at) continue; if (r < at) { n = x; at = r; many = 0; } many++; } return { n, many }; }
 
-/** what the pointer reads on a tile: the whole name of its window, and under it what its conversation does; on a row of a list, where the name stands, that alone */
-export const tileHover = (el, win) => [el.classList.contains('taskbar-item') && win ? win.title : '', el._nowWords].filter(Boolean).join('\n');
+/** WHY THE TILE OF A TEAM'S WINDOW BLINKS: who of it waits, and for what, a line each (./tab-group.js whoWaits). In its own question's words, else that an answer is due, or that its turn is over. `rowOf(app, win)`: as below */
+export function waitLines(app, win, rowOf) {
+  const l = app.wm.whoWaits?.(win) || [], line = (w) => { const s = rowOf(app, w), asks = !!(w._asks || w._waitWhy?.has('ask')); return t('{name}: {why}', { name: nameOfConv(app.sidebar, s) || w.title, why: (asks && s && app.sessionAsks?.line?.(s)) || (asks ? tc('task', 'waiting for your answer') : t('finished')) }); };
+  return [...l.slice(0, 3).map(line), ...(l.length > 3 ? [t('+{n} more', { n: l.length - 3 })] : [])];
+}
+/** what the pointer reads on a tile: the whole name of its window, and under it why it blinks (`el._why`: waitLines, asked anew each time) or what its conversation does; on a row of a list, where the name stands, that alone */
+export const tileHover = (el, win) => { const why = el._why && win ? el._why(win) : []; return [el.classList.contains('taskbar-item') && win ? win.title : '', ...(why.length ? why : [el._nowWords])].filter(Boolean).join('\n'); };
 /** …and what a screen reader calls the tile of several windows: its name, the word on it, how many they are (`_label`: taskbar.js paintTaskbarText) */
 export const tileLabel = (el) => { if (el._label) el.setAttribute('aria-label', [el._label[0], el._says, el._label[1]].filter(Boolean).join(' \u2014 ')); };
 /** the word on `el` (a tile, a row of a group's list). `rowOf(app, win)`: the conversation of a window (taskbar.js sessionForWin) */

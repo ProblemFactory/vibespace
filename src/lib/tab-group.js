@@ -254,6 +254,8 @@ const tabGroupMethods = {
     for (const id of at) { const w = this.windows.get(id); if (!w) continue; w._waitWhy?.clear(); if (windowWaits(w)) { w.element.classList.remove('window-waiting'); moved = true; } }
     if (moved) this._notify(); return moved;
   },
+  /** WHO IN THIS FRAME WAITS, whoever waits for an answer first → [windows]: what its tile says at the pointer, and where a press on the tile leads. [] of any window that is no such frame */
+  whoWaits(win) { const c = win && win._seat && win._tabChain, asks = (w) => Number(!!(w._asks || w._waitWhy?.has('ask'))); return c && c.tabs[0] === win.id ? c.tabs.map((id) => this.windows.get(id)).filter((w) => w && windowSign(w) !== 'none').sort((a, b) => asks(b) - asks(a)) : []; },
   /** where a guest's content is drawn */
   _holdIn(hostWin, guestWin) { (hostWin._seat ? hostWin._seat.el : hostWin.element).appendChild(guestWin.content); },
   /** …and taken out of */
