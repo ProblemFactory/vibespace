@@ -873,8 +873,12 @@ leg('§3 REAL 主开发 r11118 WHO STOPPED, ON ANY DISK — the stop\'s intent p
   //  past:   landed once the engine's own record says its bound answered «not landed» AND the wrapper's stop line is in the log (its
   //          read done) — then the main ends (its end record's wait meets the intent);
   //  stale:  its bytes made at the press, landed once they are 2.5 s old (a floor, never a margin: later only makes them staler)
+  // r20221: TWO EQUAL SIGNALS ARE ONE where the second comes before the process has run to hear the first (the kernel keeps one pending of a
+  // kind, never a queue). Who is told twice is counted only if it heard the first: this wrapper, before its read, waits for that fact
+  const HEARD_FIRST = (f) => anchored(WRAPPER_SRC, '  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);', `  { const F = ${JSON.stringify(f)}, end = Date.now() + 20000; while (Date.now() < end && !(fs.existsSync(F) && fs.statSync(F).size)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); }\n  const s = stopIntent(), v = intentVerdict(s, intentMe(), takenIntents);`, 'the main heard the first');
   const one = async (tag, { road, wrapperSrc = null, noWord = false }) => {
     const dir = scratch(), f = path.join(dir, 'main.signals');
+    if (noWord && !wrapperSrc) wrapperSrc = HEARD_FIRST(f);
     if (wrapperSrc) { fs.mkdirSync(path.join(dir, 'bin'), { recursive: true }); fs.writeFileSync(path.join(dir, 'bin', 'job-wrapper.js'), wrapperSrc); }   // a control's wrapper
     const early = road === 'stale', E = engineIn(dir)({ memoryRungs: ['rlimit-data'], memorySample: { stopMs: 3000 }, stopIntentMs: road === 'past' ? 300 : 30000, ...(noWord ? { stopWordRoot: null } : {}) });   // noWord: a hub with no memory place (r12417 R6: the group as before)
     let land = null, madeAt = 0; const landing = new Promise((r) => { land = r; });
@@ -948,12 +952,14 @@ leg('§3 REAL 主开发 r11165 (unit A, THE JUDGE ONLY) THE TABLE — the BASE\'
     signal();
     await until(() => fs.existsSync(H + '.held'), 30000, 5);   // the wrapper heard it — held BEFORE its read
     if (land === 'between') intent();
+    // r20221: the group was told: its main and its row have heard it before the wrapper reads on, or a second signal of its own would be one with the first
+    const count = (x) => { try { return fs.readFileSync(x, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
+    if (reach === 'group') await until(() => count(f) > 0 && count(f2) > 0, 30000, 2);
     fs.writeFileSync(H + '.go', '');                         // its read
     await until(() => /\[job-wrapper\] stop: SIG[A-Z]+ — /.test(logOf()), 30000, 5);   // its own stop line: the read is done
     if (land === 'after' || land === 'during-wait') intent();   // after the read, before the end (the end record's wait finds it)
     await until(() => wEnd, 30000, 10);   // a hang guard, never a verdict
     const ex = readJson(path.join(ctl, 'exit.json')) || {}, line = (logOf().match(/\[job-wrapper\] stop: SIG[A-Z]+ — [^\n]*/) || [''])[0];
-    const count = (x) => { try { return fs.readFileSync(x, 'utf8').trim().split('\n').filter(Boolean).length; } catch { return 0; } };
     const heard = count(f), rowHeard = count(f2);
     if (!wEnd) endLed(wid, `the wrapper of the table's row ${tag}`);   // it and what it leads, by identity (never on a green road)
     return { tag, reach, land, kind, stopBy: ex.stopBy || null, mainBy: ex.mainBy || null, heard, rowHeard, forced: ex.forced || null, code: ex.code, line };
