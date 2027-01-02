@@ -4,7 +4,7 @@ const { BACKEND_CAPS } = require('../backend-caps');
 const { HARNESS_SETTINGS } = require('../harness-settings'); // PURE: THE declared settings table (design-harness-settings §2)
 const { cliConfigFile } = require('../harness-config');       // SHARED: the descriptor-side file objects over the table's `files`
 const { CodexAdapter } = require('../adapters/codex');
-const { codexTakenBack, codexFileIdOf, codexThreadIdOf, codexLaterFile } = require('../discovery-facts');
+const { codexTakenBack, codexFileIdOf, codexLaterFile } = require('../discovery-facts');
 /** B-437e unit 1 B3: WHICH FILE OF A PAIRED MACHINE's CONVERSATION IS FETCHED NEXT, picked here from the names it listed (never by its sort):
  *  with no `base` the present file — null: it was never taken back; else the file that `base` names (the history_base in the head of the copy
  *  in hand), `holds` = how much of it the history takes (Codex writes to no earlier file again: a copy that has that much is whole). null: its first file, which every fetch asks
@@ -382,7 +382,6 @@ module.exports = {
         return (is && names.find((n) => n === `${is}.jsonl` || n.endsWith(`_${is}.jsonl`))) || null;
       },
       replaced: (copy) => { COPY_BASES.delete(copy); },   // that copy is another file's now
-      conversationOf: (name) => codexThreadIdOf(name) || name.replace(/\.jsonl(?:\.zst)?$/, ''),   // whose a copy is, by its name: its copies go together (src/hosts.js sweepListCopies)
     }),
   },
   quota: require('./codex-quota.js'),    // QuotaSignalSource (S4)

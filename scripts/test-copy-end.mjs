@@ -265,13 +265,13 @@ console.log('⑸ THE LANDING: a file of its own beside the copy, proven, and onl
     const { hm, m } = world(HM, true); m.data = L; const sid = `77777777-0000-4000-8000-${String(k).padStart(12, '0')}`, c = await hm.fetchTranscript('hk', 'claude', sid), dir = path.dirname(c), old = new Date(Date.now() - process.uptime() * 1000 - 60000);
     const put = (rel, at = old) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'x'); if (at) fs.utimesSync(f, at, at); };
     for (const rel of [sid + '.jsonl.end-tmp', sid + '.jsonl.end-tmp2', 'codex/b.jsonl.end-tmp', 'agents/agent-c.jsonl.end-tmp3']) put(rel);
-    put('agents/agent-d.jsonl', new Date(Date.now() - 31 * 86400000));   // a copy in a folder down is not this sweep's, however old (a Codex conversation's copies go by their own rule, all of them together: test-copy-stands)
+    put('codex/b.jsonl', new Date(Date.now() - 31 * 86400000));   // a copy in a folder down is not this sweep's, however old
     put('other.jsonl.end-tmp', null); fs.utimesSync(c, old, old); await hm.sweepJsonlCache();
     return fs.readdirSync(dir, { recursive: true }).map((n) => String(n).replace(sid, 'copy')).filter((n) => n.includes('.')).sort().join();
   };
-  const stays = 'agents/agent-d.jsonl,copy.jsonl,copy.jsonl.meta,other.jsonl.end-tmp', swept = await sweeps(HostManager), keeps = await sweeps(hostsWith('unswept', 'END.isLeftover(f) ? mtimeMs < startedAt : ', '')), flat = await sweeps(hostsWith('flat', "for (const sub of ['codex', 'agents'])", 'for (const sub of [])')), wide = await sweeps(hostsWith('wide', '.filter(END.isLeftover)', ''));
-  ok(swept === stays && verdictOf(keeps.includes('copy.jsonl.end-tmp,copy.jsonl.end-tmp2')) && verdictOf(flat === `agents/agent-c.jsonl.end-tmp3,agents/agent-d.jsonl,codex/b.jsonl.end-tmp,${stays.split(',').slice(1).join()}`), `at a start: ${swept}; RED (as old copies go, after thirty days): ${keeps}; RED (the machine's own folder alone): ${flat}`, { swept, keeps, flat });
-  ok(verdictOf(wide === stays.split(',').slice(1).join()), `RED (whatever lies in the folders down): a helper's copy goes with the leftovers: ${wide}`, wide);
+  const stays = 'codex/b.jsonl,copy.jsonl,copy.jsonl.meta,other.jsonl.end-tmp', swept = await sweeps(HostManager), keeps = await sweeps(hostsWith('unswept', 'END.isLeftover(f) ? mtimeMs < startedAt : ', '')), flat = await sweeps(hostsWith('flat', "for (const sub of ['codex', 'agents'])", 'for (const sub of [])')), wide = await sweeps(hostsWith('wide', '.filter(END.isLeftover)', ''));
+  ok(swept === stays && verdictOf(keeps.includes('copy.jsonl.end-tmp,copy.jsonl.end-tmp2')) && verdictOf(flat === `agents/agent-c.jsonl.end-tmp3,codex/b.jsonl,codex/b.jsonl.end-tmp,${stays.split(',').slice(1).join()}`), `at a start: ${swept}; RED (as old copies go, after thirty days): ${keeps}; RED (the machine's own folder alone): ${flat}`, { swept, keeps, flat });
+  ok(verdictOf(wide === stays.split(',').slice(1).join()), `RED (whatever lies in the folders down): a Codex copy goes with the leftovers: ${wide}`, wide);
 
   // THE LOOP: the kept part is moved a step at a time, each a turn of its own. A count, never a time
   const NINE = Buffer.concat([Buffer.alloc(9 * MB, 'x'.repeat(99) + '\n'), L]), KEEP = 9 * MB + P, steps = async (R) => {

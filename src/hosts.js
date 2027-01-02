@@ -1491,19 +1491,7 @@ class HostManager {
           if (END.isLeftover(f) ? mtimeMs < startedAt : mtimeMs < cutoff && !(await this._standsOnDisk(fp))) await fs.promises.unlink(fp);   // B-1309 step B: a landing's own file, left by a hub that stopped in the middle — never one of this life's
         } catch {}
       }
-      for (const h of require('./harnesses').list()) await this._sweepListCopies(dir, h.store && typeof h.store.remoteFind === 'function' ? h.store.remoteFind('x') : null, cutoff);
     }
-  }
-  /** …THE COPIES OF A PROGRAM WHOSE CONVERSATION IS A LIST OF FILES (row B-333c; Codex's, in a folder of their own): they never went. A file that is written no more is as old as the day it came, and is a part of a conversation that goes on: so a conversation's copies stand or go together, and with them
-   *  those that one of them goes on from (a branch's first part is its parent's: `drawnFrom`). What a copy's head cannot say lets nothing in that folder go: the next start asks again */
-  async _sweepListCopies(dir, rf, cutoff) {
-    if (!rf || typeof rf.conversationOf !== 'function' || typeof rf.drawnFrom !== 'function') return; const at = path.join(dir, path.dirname(rf.cacheRel)), isCopy = (n) => !END.isLeftover(n) && /\.jsonl$/.test(n);
-    try {
-      const all = await fs.promises.readdir(at), names = all.filter(isCopy), ageOf = async (n) => Math.max(...await Promise.all([n, `${n}.meta`].map((f) => fs.promises.stat(path.join(at, f)).then((s) => s.mtimeMs, (e) => { if (e && e.code === 'ENOENT') return 0; throw e; }))));
-      const used = new Set(), stays = async (n) => (await ageOf(n)) >= cutoff || await this._standsOnDisk(path.join(at, n)), wait = []; for (const n of names) if (await stays(n)) wait.push(n);
-      while (wait.length) { const n = wait.pop(); if (used.has(n)) continue; used.add(n); const of = rf.conversationOf(n), from = await rf.drawnFrom(path.join(at, n), names); wait.push(...names.filter((x) => !used.has(x) && (x === from || rf.conversationOf(x) === of))); }
-      for (const n of names) if (!used.has(n) && !(await stays(n))) for (const f of [n, `${n}.meta`]) if (all.includes(f)) await fs.promises.unlink(path.join(at, f));   // (asked again right before: it may have come meanwhile)
-    } catch (e) { if (!e || e.code !== 'ENOENT') console.warn(`[hosts] the old copies in ${path.basename(dir)}/${path.dirname(rf.cacheRel)} stay until the next start (${(e && e.code) || (e && e.name) || 'an error'})`); }
   }
 
   /** Config transfer: host records + the private-key TEXT of any uploaded keys. */
