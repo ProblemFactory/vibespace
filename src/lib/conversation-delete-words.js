@@ -23,11 +23,11 @@ export function whyNotWords(no, { program = '', machine = '' } = {}, say = t) {
   return say('VibeSpace cannot read everything it needs for this right now. Nothing was deleted. Try again in a moment.');
 }
 /** WHAT STAYS, a sentence for each word of src/delete-places.js STAYS (`said`): scripts/test-conversation-delete.mjs holds the two together */
-const SENT = i18nKey('What it sent to others stays, and so do the files that it wrote into your folders.'), USED = i18nKey('How much it used, the record of what it did, and pictures of pages in a browser stay as well.');
+const SENT = i18nKey('Messages it sent to others and files it wrote to your folders are kept.'), USED = i18nKey('Usage data, activity records and browser screenshots are kept as well.');
 export const STAYS = { sent: SENT, folder: SENT, usage: USED, logs: USED, browser: USED };
 /** what the dialog says of a deletion → { lines, box: null | { on, can, off, left } }: `off` = what is true with the box off, `left` = what stays of it in its program all the same, with the box on. PURE */
 export function sayOf(f, { program = '' } = {}, say = t) {
-  const lines = [say('The messages and pictures of this conversation go, with the copy that VibeSpace keeps, and so do its name, its settings and the messages that still wait for it.')], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
+  const lines = [say("This deletes the conversation's messages and pictures, including the copy kept by VibeSpace, its name, its settings and any messages not yet delivered to it.")], machines = f.machines || [], here = f.keeps === 'service' ? !f.off && !f.never && !machines.length : f.files > 0;
   if ((f.stopped || []).length) lines.push(say('Background work that it started and that has stopped goes too: {names}.', { names: few(f.stopped, 0, say) }));
   if (f.helpers > 0) lines.push(say('The conversations of the helpers that it began go with it ({n}).', { n: f.helpers }));
   if (f.dropped === 'maybe') lines.push(say('Files that you dropped into it go too, if there are any on {machine}. A conversation that was forked from it can no longer show them.', { machine: machines.map((m) => m.name).join(', ') }));

@@ -488,8 +488,8 @@ const SETTINGS_SCHEMA = {
   // row B-333c (主开发 r20089): read by the hub alone, live, at the moment it would ask (src/server/name-ask.js)
   'chat.askClaudeForName': {
     type: 'boolean', default: true,
-    label: t('Let Claude name new chats'),
-    description: t("After the first answer in a new Claude chat, Claude is asked once for a short name for it. This uses a tiny part of the account's usage. A name you give yourself always stands. With this off, a chat is called by your first message."),
+    label: t('Name new Claude conversations automatically'),
+    description: t("After the first answer in a new conversation, Claude creates a short name for it. This happens once per conversation and uses a small amount of the account's usage. A name you set yourself always takes precedence. When off, your first message is used as the name."),
     category: t('Chat'), liveApply: true,
   },
   'chat.showHookCards': {
@@ -538,8 +538,8 @@ const SETTINGS_SCHEMA = {
   'history.keepCopies': {   // row B-333c: read by src/server/conversation-record.js alone, live, at each making
     type: 'boolean', default: true,
     label: t('Keep a copy of Claude and Codex conversations'),
-    description: t('Claude and Codex may remove old conversations. With this on, VibeSpace keeps one copy of each, renewed after every answer: you can still open and read it from the list, but not go on with it. Off makes and renews no more; the copies that are there stay.'),
-    details: [t('Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.'), t("Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation."), t('Conversations with other agents are always kept, whatever you set here.')],
+    description: t('Claude and Codex may delete older conversations. When on, VibeSpace keeps a copy of each conversation and updates it after every answer. After the original is deleted, you can open and read the copy from the list, but you cannot continue it. When off, no copies are created or updated; existing copies are kept.'),
+    details: [t('Messages are kept whole, long tool outputs are cut. All copies together take at most 1 GB.'), t("Once a conversation's file is gone, its copy is kept in VibeSpace's data folder, outside that limit, until you delete the conversation."), t('Conversations with other agents are always kept, regardless of this setting.')],
     category: t('Chat'), liveApply: true,
   },
   'history.trimWindow': {   // E8 cut (ii), unit 14 (主开发 r17547 / r17699): read by src/server/history-trim.js alone, live: at each pass, and for whoever asks its mayCut (an older page, the walk behind an answer: src/server/short-load.js)

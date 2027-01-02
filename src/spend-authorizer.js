@@ -71,7 +71,7 @@ const SPEND_REASONS = Object.freeze({
   'codex-reset-credit': { turn: false, what: 'a stored Codex rate-limit reset credit' },
   // row B-333c (主开发 r20089, the person's word of 2027-01-01): ONE small request by which Claude is asked what to call a new chat, at the end of its first good turn
   // (src/server/name-ask.js). `quiet`: a refusal is journaled and counted as any other and puts nothing into For you: the chat keeps its first words as its name, and nobody was promised more
-  'conversation-name': { turn: false, quiet: true, what: 'the name Claude is asked for, once, for a new conversation' },
+  'conversation-name': { turn: false, quiet: true, what: 'naming a new conversation (once per conversation)' },
   // B-87fd, THE SERVER-SIDE RESTART (the owner's «可以», 2026-11-28; 主开发 r5804 law 3): a pool's restart of a LIVE conversation onto another
   // member (its CLI cannot re-read its credentials) — on a page's road or the hub's. The restart starts nothing and sends nothing, but
   // what the person left running there (a goal, a queued message, a CLI timer) goes on after it, on the member it lands on: so EACH
