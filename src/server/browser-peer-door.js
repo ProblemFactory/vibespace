@@ -160,7 +160,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
       if (!Array.isArray(args.read)) Object.defineProperty(out, TOLD, { value: { browserKey: told.bk, id: n.id }, enumerable: false });
       return out;
     } catch (e) {
-      log.warn?.(`[peer-link] the hand-back's note waits for the next answer — ${e && e.message}`);
+      log.warn?.(`[peer-link] the hand-back's note waits for the next answer — ${(e && (e.code || e.name)) || 'an error'}`);
       return ans;
     }
   }
@@ -180,7 +180,7 @@ function create({ keeper, dialogs = () => null, engine, bracket = null, now = ()
     if (!h.ok) return no(h.code, h.cap ? { cap: h.cap } : {});
     const bk = h.browserKey;
     told.bk = bk;   // r9069 (2): the note rides in run() once the answer stands — never here, before it exists
-    if (Array.isArray(read) && read.length && typeof engine.noteRead === 'function') { try { engine.noteRead(bk, read); } catch (e) { log.warn?.(`[peer-link] what that conversation read was not kept — ${e && e.message}`); } }   // r20201: whatever becomes of this command
+    if (Array.isArray(read) && read.length && typeof engine.noteRead === 'function') { try { engine.noteRead(bk, read); } catch (e) { log.warn?.(`[peer-link] what that conversation read was not kept — ${(e && (e.code || e.name)) || 'an error'}`); } }   // r20201: whatever becomes of this command
     const pictured = argv[0] === 'screenshot';   // row B-98ea 2d C4a: the viewport picture (the verb table judged it)
     const partRef = pictured && typeof argv[1] === 'string' ? argv[1] : null;   // unit 2e (r10255): one part by its ref (the table judged its shape)
     if (pictured) told.picture = true;

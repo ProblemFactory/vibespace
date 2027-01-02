@@ -88,7 +88,7 @@
    "src/server/browser-key.js": 4,
    "src/server/browser-logins.js": 9,
    "src/server/browser-peer-client.js": 1,
-   "src/server/browser-peer-door.js": 4,
+   "src/server/browser-peer-door.js": 3,
    "src/server/browser-picture-take.js": 1,
    "src/server/browser-propose.js": 5,
    "src/server/browser-proxy-logins.js": 1,
