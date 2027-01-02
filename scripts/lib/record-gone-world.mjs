@@ -1,5 +1,6 @@
 // record-gone-world.mjs — a hub's own folders, a home and a program's transcripts, all made up, over the two real threads of the records (src/server/conversation-record.js): what scripts/test-record-gone.mjs and scripts/test-record-kept.mjs stand on. `name`: that of the suite's scratch folder.
 import { scratchDir, anchored } from '../scratch.mjs';
+import './gone-when-killed.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';

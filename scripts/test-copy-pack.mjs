@@ -41,7 +41,7 @@ console.log('— ① the sweep: which one is packed, and which stays as it is');
   // a person goes back to the VibeSpace of before: its sweep removes, by no name, whatever lies in the machine's own folder and is thirty days old
   const before = (dir) => { for (const n of fs.readdirSync(dir)) { const f = path.join(dir, n); try { if (fs.statSync(f).mtimeMs < Date.now() - 30 * DAY) fs.unlinkSync(f); } catch { /* a folder */ } } };
   opened(31)(path.join(dirOf(m), 'packed')); before(dirOf(m)); ok(names(m, c) === PACKED, 'an older VibeSpace sweeps that folder: the packed one stands', names(m, c));
-  const beside = await scene(hubWith("path.join(path.dirname(copy), FOLDER, path.basename(copy))", 'copy', 'packed in its place')); before(dirOf(beside.m)); ok(beside.long.includes('.jsonl.gz') && names(beside.m, beside.c) === '', `RED (packed in its place: «${beside.long}»): an older VibeSpace removes the last there is`, names(beside.m, beside.c));
+  const beside = await scene(hubWith("path.join(folderOf(path.dirname(copy)), path.basename(copy))", 'copy', 'packed in its place')); before(dirOf(beside.m)); ok(beside.long.includes('.jsonl.gz') && names(beside.m, beside.c) === '', `RED (packed in its place: «${beside.long}»): an older VibeSpace removes the last there is`, names(beside.m, beside.c));
 }
 {
   const REC = require(path.join(REPO, 'src/server/conversation-record.js')), m = machine(hub), a = await kept(m), b = await kept(m); await m.hm.sweepJsonlCache(); const packed = names(m, a), c = await kept(m); opened(31)(`${at(m, c)}.meta`);
@@ -58,7 +58,7 @@ console.log('— ② it is opened: as it was, whatever its machine says');
     const a = await p.open('a', c), then = names(m, c), s = fs.existsSync(at(m, c)) ? fs.statSync(at(m, c)) : null; m.gone = false; back(m);
     return { packed, drawn: drawn(a.messages), old: a.oldCopy ? `${a.oldCopy.why} ${a.oldCopy.of === came}` : 'fresh', then, used: !!s && Date.now() - PACK.usedAt(s) < 60000, came: !!s && Math.floor(s.mtimeMs) === came, looks: m.looks - ino, whole };
   };
-  const WANT = { same: ['fresh', 3], away: ['silent true', 3], gone: ['fresh', 3], more: ['fresh', 4] }, g = {};
+  const WANT = { same: ['fresh', 3], away: ['silent true', 3], gone: ['gone true', 3], more: ['fresh', 4] }, g = {};
   for (const [how, [old, n]] of Object.entries(WANT)) { g[how] = await scene(undefined, how); ok(g[how].packed === PACKED && g[how].drawn === run(1, n) && g[how].old === old && g[how].then === PLAIN && g[how].used && (how === 'more' || g[how].came) && g[how].whole === 0, `${{ same: 'its machine answers, nothing newer', away: 'its machine is away', gone: 'its program has the file no more', more: 'something came since' }[how]}: ${g[how].drawn}, ${g[how].old}; it stands plain again, used today, and was not fetched whole`, g[how]); }
   const blind = copyOf(HOSTS, [['await this._copyReady(id, slot);\n    const h', 'const h'], ['lost = await this._copyReady(id, slot);', 'lost = null;']], null, 'never unpacked').HostManager, r = { away: await scene(blind, 'away'), gone: await scene(blind, 'gone') };
   ok(r.away.drawn === '' && r.gone.drawn === '', 'RED (never laid out): its machine away, or the file gone there: nothing is drawn', r);
@@ -103,5 +103,27 @@ console.log('— ④ a person deletes the conversation: no name of it is left, a
     const gone = new Map([[c, Date.now() - 10 * DAY], [d, Date.now() - 50 * DAY]]); D.goneSince = (id, p, t) => gone.has(id) && gone.get(id) > t; goes(m); const shown = await server(hub, m).page().open('o', c); back(m); await m.hm.sweepJsonlCache();
     ok(not === PLAIN && packed.every((x) => x === PACKED) && drawn(shown.messages) === '' && names(m, c) === '' && names(m, d) === PACKED, 'one that was deleted a moment ago is not packed; one that an older VibeSpace deleted, which knew nothing of that folder, is not laid out and goes; one that somebody opened again behind its deletion stays', { not, packed, shown: drawn(shown.messages), c: names(m, c), d: names(m, d) });
   } finally { Object.assign(D, was); }
+}
+
+console.log('— ⑤ its machine names it no more: its row stays in the list while its copy is here, and the window says what that machine answered');
+{
+  const KEPT = require(path.join(REPO, 'src/far-kept.js')), scene = async (HM) => {
+    const m = machine(hub, HM), a = await kept(m, { days: 1 }), b = await kept(m, { days: 31 }), none = newId(), X = newId(); m.ssh = true; const ssh = m.hm._ssh; m.hm._ssh = async (h, cmd, o) => { const r = await ssh(h, cmd, o); return /LOCK/.test(cmd) ? String(r) : r; }; claude(none, turns(none, 1, 1));   // (one there that nobody opened here)
+    put(farCodex, `rollout-2026-12-22T09-00-00-${X}.jsonl`, `${J({ timestamp: '2026-12-22T09:00:00.000Z', type: 'session_meta', payload: { id: X, session_id: X, cwd: CWD, originator: 'codex', cli_version: '0.153.0' } })}\n${J({ timestamp: '2026-12-22T09:00:01.000Z', type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'VS-U1 go on' }] } })}\n`); await m.look(X, 'codex');
+    const mine = new Map([[a, 'a'], [b, 'b'], [none, 'never opened'], [X, 'codex']]), said = async () => { const rows = await m.hm.discoverSessions(m.id, { ttlMs: 0 }), all = await m.hm.withKept(m.id, rows), of = (l) => l.filter((r) => mine.has(KEPT.idOf(r))).map((r) => `${mine.get(KEPT.idOf(r))}${r.ownCopy ? ', to be read' : ''}`).sort().join(' · '); return { there: of(rows), shown: of(all), row: all.find((r) => KEPT.idOf(r) === b) }; };
+    const first = await said(); for (const c of [a, b, none]) fs.rmSync(path.join(farClaude, `${c}.jsonl`)); fs.rmSync(path.join(farCodex, `rollout-2026-12-22T09-00-00-${X}.jsonl`)); const gone = await said(); await m.hm.sweepJsonlCache(); const packed = names(m, b), again = await said();
+    m.hm._copySeen?.clear();   // (the hub was started again since)
+    const before = Date.now(), w = await server(hub, m).page().open('g', b), later = await said(), copies = m.hm.dataDir; m.hm.dataDir = path.join(copies, 'no-such'); fs.mkdirSync(path.join(copies, 'no-such', 'remote-jsonl'), { recursive: true }); fs.writeFileSync(path.join(copies, 'no-such', 'remote-jsonl', m.id), ''); const shut = await said(); m.hm.dataDir = copies; fs.rmSync(path.join(copies, 'no-such'), { recursive: true });
+    await m.hm.dropConversation([b]); const dropped = await said(); claude(a, turns(a, 1, 2)); const back1 = await said(); return { first, gone, packed, again, later, shut, dropped, back: back1, w: `${drawn(w.messages)} ${w.oldCopy && w.oldCopy.why}`, old: !!w.oldCopy && w.oldCopy.at < before - 30 * DAY };
+  };
+  const g = await scene(), TWO = 'a, to be read · b, to be read'; ok(g.first.there === 'a · b · codex · never opened' && g.first.shown === g.first.there, 'while its files stand there the list is that machine\'s', g.first);
+  ok(g.gone.there === '' && g.gone.shown === TWO && g.gone.row.status === 'remote-stopped' && g.gone.row.cwd === CWD, `its program has cleared them: ${g.gone.shown}; of one that nobody opened here, and of a Codex one, nothing is held`, g.gone);
+  ok(g.packed === PACKED && g.again.shown === TWO, 'its copy lies packed by then: its row stands', g.again);
+  ok(g.w === `${run(1, 2)} gone` && g.old && g.later.shown === TWO, 'the window is drawn from the copy, and says that it was not found there, and from when it is', { w: g.w, old: g.old });
+  ok(g.shut.shown === '' && g.dropped.shown === 'a, to be read', 'a folder that gives no answer shows none of them and lets none go; one that a person deletes goes from the list', { shut: g.shut, dropped: g.dropped });
+  ok(g.back.shown === 'a' && g.back.there === 'a', 'its file stands there again: the row is that machine\'s', g.back);
+  const red = await scene(copyOf(HOSTS, '...(kept.length ? { kept } : {})', '', 'not held').HostManager); ok(red.gone.shown === '' && red.w.endsWith('gone'), 'RED (not held): the card goes with the file there, and the full search alone finds it', red.gone);
+  const claims = await scene(copyOf(HOSTS, 'said.replaced || said.gone)) seenNow(', 'said.replaced)) seenNow(', 'looked at now').HostManager); ok(!claims.old, 'RED (a look that found no file taken for one that read it): the copy is called one of today', claims.w);
+  const rows = Array.from({ length: 1200 }, (_, i) => ({ sessionId: `c${i}`, mtime: i, pid: 7, stale: true, status: 'remote-running' })), h = KEPT.held({ sessions: [...rows, { sessionId: 'h', agentKind: 'subagent' }] }, [], { clears: () => true }); ok(h.length === KEPT.MOST && h[0].sessionId === 'c1199' && !('pid' in h[0]) && !('stale' in h[0]) && h[0].status === 'remote-stopped' && !h.some((r) => r.sessionId === 'h'), 'the newest thousand, each as one that does not run; a helper\'s is none of them', h[0]);
 }
 report('copy-pack');

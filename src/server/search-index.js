@@ -696,7 +696,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
     if (!worker) start();
     if (clearedReady) { let t; await Promise.race([clearedReady, new Promise((r) => { t = setTimeout(r, CLEARED_WAIT_MS); t.unref?.(); })]); clearTimeout(t); } // B-b291: no answer before the worker holds the whole cleared set
     const r = await call('search', { q: String(q || '').slice(0, 500), scope: sc, limit, offset }, { timeoutMs: searchWaitMs });
-    for (const h of r.hits) { const n = names.get((h.host || '') + '|' + (h.kind === 'artifact' ? h.sessionId : h.sid)); h.name = (n && n.name) || null; if (h.kind === 'message' && n) h.cwd = n.cwd; }
+    for (const h of r.hits) { const n = names.get((h.host || '') + '|' + (h.kind === 'artifact' ? h.sessionId : h.sid)); h.name = (n && n.name) || null; if (h.kind === 'message' && n) h.cwd = n.cwd; if (h.kind === 'message' && unread && (unread.get((h.host || '') + '|' + h.sid) || {}).part) h.part = true; }   // (`part`: not all of that conversation was searched)
     asItStands(r);
     return r;
   }

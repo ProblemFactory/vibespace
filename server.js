@@ -1193,7 +1193,7 @@ hosts.onUsageEvents = (hostId, text, lead = 0) => {   // lead: how far that mach
       discDirtyTimers.delete(hostId);
       try {
         if (!wss.clients.size) return; // nobody to tell — do not spend the scan
-        const d = await hosts.discoverSessions(hostId, { ttlMs: 0 });
+        const d = await hosts.withKept(hostId, await hosts.discoverSessions(hostId, { ttlMs: 0 }));   // (row B-333c: with the conversations it named before, whose copy is here)
         bcastAll({ type: 'remote-sessions', hostId, sessions: Array.isArray(d) ? d : (d?.sessions || []), at: Date.now() });   // B-5278 (r951): discoverSessions answers the ROWS (an array) — `d.sessions` pushed [] every time
       } catch (e) {
         // An unreachable machine must not silently freeze the list at a state

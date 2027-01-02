@@ -3,6 +3,7 @@
 // scripts/test-copy-stands-windows.mjs (the windows that are open) and scripts/test-copy-landing-windows.mjs (another file lands over the copy).
 // ON IMPORT, for the whole process: HOME is a folder of the run's own, the product is copied into it, and the journal of a refused look is not printed.
 import { scratch, anchored } from '../scratch.mjs';
+import './gone-when-killed.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

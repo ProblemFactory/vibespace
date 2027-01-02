@@ -424,8 +424,8 @@ function registerWsHandler(wss, ctx) {
   // own reason is asked once and said on the reader (src/transcript-service.js sayThere); no reason: the view answers as before
   const copyHere = (data) => (data.host && hosts?.copyAsOf ? hosts.copyAsOf(data.host, data.backend || 'claude', data.backendSessionId || data.claudeSessionId).catch(() => null) : null);
   /** A PAIRED MACHINE'S COPY THAT THIS LOOK DID NOT BRING UP TO DATE (row B-333c) → { at, of, why } | null: it did, or none is here. `silent`: the machine gave no answer · `later`: it did, and the end of a
-   *  long file is fetched by a later look · `failed`: the look failed over the copy that is kept · `looking`: it is out still */
-  const oldCopyOf = async (data, look, failed) => { const why = failed ? 'failed' : look.endLater ? 'later' : look.unanswered ? 'silent' : null, was = why ? await copyHere(data) : null; return was ? { ...was, why } : null; };
+   *  long file is fetched by a later look · `failed`: the look failed over the copy that is kept · `gone`: it answered, and has no file of that conversation · `looking`: it is out still */
+  const oldCopyOf = async (data, look, failed) => { const why = failed ? 'failed' : look.gone ? 'gone' : look.endLater ? 'later' : look.unanswered ? 'silent' : null, was = why ? await copyHere(data) : null; return was ? { ...was, why } : null; };
   /** THE LOOK OF AN OPENING (row B-333c): where a copy is here it is given FIRST_LOOK_MS, and behind that the window is drawn of the copy and asks how the look ended (`history-ask` with `oldCopy`), which waits for this very one: no second look, and none in another's name.
    *  WITH NO COPY HERE that machine's own agent is asked to draw the newest screen meanwhile (src/transcript-service.js firstThere), whichever comes first: a long file is a minute on its way, and one past FETCH_CAP never comes. The window is that agent's then, and asks the same way how the look ended: the copy is here, and the
    *  window is drawn of it, the reader's place kept; or none will come, and it stays with the agent. An agent that was asked and says nothing in THERE_MS: that machine does not answer

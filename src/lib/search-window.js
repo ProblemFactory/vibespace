@@ -135,7 +135,7 @@ export function openSearchWindow(app, opts = {}) {
   function paintFoot(ix) {
     const said = listing ? t('Back') : footText(ix), press = listing || !!(ix && !ix.left && ix.missed), was = foot.firstChild;
     if (!said) { foot.textContent = ''; return; } if (was && was.textContent === said && (was.tagName === 'BUTTON') === press) return;
-    const x = el(press ? 'button' : 'span', press ? 'search-unread' : null, said); if (press) x.onclick = () => (listing ? run() : listUnread()); foot.replaceChildren(x);
+    const x = el(press ? 'button' : 'span', press ? 'search-unread' : null, said); if (press) x.onclick = () => (listing ? run() : listUnread()); if (press && !listing) x.append(opens()); foot.replaceChildren(x);
   }
   async function listUnread() {
     const st = await fetchJson('/api/search/status').catch(() => null), its = (st && st.missedList) || []; if (!root.isConnected) return; if (!its.length) { run(); return; }
@@ -175,13 +175,13 @@ export function openSearchWindow(app, opts = {}) {
       const head = el('div', 'search-group-head');
       if (s && (s.status === 'live' || s.webuiId)) head.append(el('span', 'palette-dot on'));
       const name = el('span', 'search-group-name', first.kind === 'artifact' ? t('Files') : labelOf(app, s, first)); name.title = name.textContent;
-      head.append(name);
+      head.append(name); if (first.part) head.append(el('span', 'search-group-part', t('Partly searched')));   // (what stands under it may not be all there is)
       const addHit = (h) => {
         const k = hitKey(h);
         const row = oldRows.get(k) || el('div', 'search-hit'); row._key = k; row.setAttribute('role', 'option'); row.classList.remove('active');
         const meta = el('span', 'search-hit-meta', h.kind === 'artifact' ? h.path.split('/').pop() : `${fmtTime(h.ts)} · ${hitWho(h)}`);
         if (h.kind === 'artifact') meta.title = h.path;
-        row.replaceChildren(meta, ...(h.struck ? [el('span', 'search-hit-struck', t('No longer part of the conversation'))] : []), snippetNode(h.snippet || {}));   // (the conversation was rewound past it; its card in the chat is struck, and has the word for that)
+        row.replaceChildren(meta, ...(h.struck ? [el('span', 'search-hit-struck', t('Removed by a rewind'))] : []), snippetNode(h.snippet || {}));   // (the conversation was rewound past it; its card in the chat is struck, and has the word for that)
         row.onclick = () => { lost = false; activate(row._hit, { pressed: true }); };
         row._hit = h;
         return row;

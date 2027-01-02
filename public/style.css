@@ -11020,6 +11020,8 @@ button.mounts-exit-door.mounts-exit-door-open { border-color: var(--accent); }
 .palette-search-all .palette-name { color: var(--accent); }
 .search-hit-opens { flex: none; margin-left: auto; align-self: center; color: var(--text-secondary); line-height: 0; }
 .search-hit-opens svg { width: 12px; height: 12px; }
+.search-unread .search-hit-opens { margin-left: 2px; color: inherit; } .search-unread .search-hit-opens svg { vertical-align: -1px; }
+.search-group-part { flex: none; font-size: 11px; font-weight: 400; color: var(--text-secondary); }
 @media (max-width: 480px) { .search-hit:not(.search-goes) { flex-direction: column; gap: 2px; } .search-group-name { white-space: normal; overflow-wrap: anywhere; } }
 /* lane app-register-ui: an agent's registration card shows every argv verbatim, one line each */
 .ut-app-argv, .app-card-sum-argv { font-family: var(--font-mono, monospace); font-size: 11px; overflow-wrap: anywhere; }

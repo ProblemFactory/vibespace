@@ -55,6 +55,7 @@ export function readerAskWords(info, when = null) {
 export function oldCopyWords(why, at, machine) {
   if (why === 'looking') return t('Copy from {time}. Checking device {machine} for newer messages…', { time: at, machine });
   if (why === 'silent') return t('Copy from {time}. Device {machine} did not respond.', { time: at, machine });
+  if (why === 'gone') return t('Copy from {time}. This conversation was not found on device {machine}.', { time: at, machine });
   return why === 'later' ? t('Copy from {time}. The newest part has not been fetched yet.', { time: at }) : t('Copy from {time}. It could not be updated.', { time: at });
 }
 

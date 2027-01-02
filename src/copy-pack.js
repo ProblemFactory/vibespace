@@ -21,8 +21,9 @@ const fsp = fs.promises;
 
 const REST_MS = 30 * 86400000, DAY = 86400000, FOLDER = 'packed', TAIL = '.gz', TEMP = '.end-tmp';   // (TEMP: the name of a landing's own file, src/copy-end.js isLeftover: what a stopped hub left of one goes at the next start)
 const WHERE = 'a kept copy', say = (l) => console.warn(l);
-const below = (copy) => path.join(path.dirname(copy), FOLDER, path.basename(copy)), recordOf = (f) => `${f}.meta`;
-/** where a copy lies packed */
+const below = (copy) => path.join(folderOf(path.dirname(copy)), path.basename(copy)), recordOf = (f) => `${f}.meta`;
+/** where those of one machine lie, whose folder is `dir`; where a copy lies packed */
+const folderOf = (dir) => path.join(dir, FOLDER);
 const packedName = (copy) => below(copy) + TAIL;
 /** when somebody last had to do with it */
 const usedAt = (s) => Math.max(s.atimeMs, s.mtimeMs);
@@ -68,7 +69,7 @@ const ready = (copy, { gone = () => false } = {}) => inTurn(copy, async () => {
 });
 /** what lies packed of one machine (`dir`: its folder), once a sweep: one whose plain copy stands goes, one that was deleted since it was used last (by a VibeSpace that knew nothing of this folder), what a stopped hub left (`since`: this one's start), and a record with nothing beside it */
 async function sweep(dir, { gone = () => false, since = 0, leftover = () => false } = {}) {
-  const at = path.join(dir, FOLDER); let names = []; try { names = await fsp.readdir(at); } catch (e) { if (none(e)) return; throw e; }
+  const at = folderOf(dir); let names = []; try { names = await fsp.readdir(at); } catch (e) { if (none(e)) return; throw e; }
   for (const n of names) try {
     const f = path.join(at, n); if (leftover(n)) { const s = await look(f); if (s && s.mtimeMs < since) await away(f); continue; }
     const name = n.replace(/(?:\.gz|\.meta)$/, ''), copy = path.join(dir, name); if (n.endsWith('.meta')) { if (!names.includes(name + TAIL) && !turns.has(copy)) await away(f); continue; }
@@ -76,4 +77,4 @@ async function sweep(dir, { gone = () => false, since = 0, leftover = () => fals
   } catch { /* the next sweep */ }
 }
 
-module.exports = { REST_MS, packedName, usedAt, pack, ready, quiet, sweep };
+module.exports = { REST_MS, folderOf, packedName, usedAt, pack, ready, quiet, sweep };

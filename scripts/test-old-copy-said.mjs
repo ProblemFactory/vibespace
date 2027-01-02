@@ -38,7 +38,7 @@ for (const [backend, K] of Object.entries(KINDS)) {
   ok(g.still === 'copy-stands, silent' && g.unchanged === 'copy-stands, no more' && g.grown === 'ready' && g.again === `${run(1, 4)} fresh`, `${backend}: its quiet ask: the machine away «${g.still}»; back, with nothing newer «${g.unchanged}»; with something newer «${g.grown}», and drawn again: ${g.again}`, g);
   const mute = await scene(copyOf(SOCKET, 'look.unanswered ? \'silent\' : null', 'null', 'the silence not said'));
   ok(mute.away === `${run(1, 2)} fresh`, `RED (the silence not said): ${mute.away}`, mute);
-  const byBytes = await scene(hub.WSH, copyOf(HOSTS, "    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));\n", '', 'as of its bytes').HostManager);
+  const byBytes = await scene(hub.WSH, copyOf(HOSTS, "    if (said.landed || !(said.unanswered || said.replaced || said.gone)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));\n", '', 'as of its bytes').HostManager);
   ok(!byBytes.at && byBytes.of, 'RED (as of when its bytes came): an hour older than it is', byBytes);
   const blind = await scene(copyOf(SOCKET, ' same = ((await copyHere(data))?.of || 0) === data.oldCopy;', '', 'what came not compared'));
   ok(blind.grown === 'copy-stands, no more', `RED (what came not compared): a window whose conversation went on is left as it was: ${blind.grown}`, blind);
@@ -102,8 +102,8 @@ console.log('— ④ the window: the line under it, for as long as it is so');
 {
   globalThis.requestAnimationFrame ||= (fn) => setTimeout(fn, 0);
   const VIEW = 'src/lib/chat-view.js', { ChatView } = await import(pathToFileURL(path.join(REPO, VIEW)).href), red = path.join(REPO, 'src/lib/chat-view-old-red.js');
-  fs.writeFileSync(red, anchored(read(VIEW), 'if (this._copyStands || this._oldCopy) this._copyAskLater();', 'if (this._copyStands) this._copyAskLater();', 'never asked'));
-  const { ChatView: Never } = await import(pathToFileURL(red).href); fs.writeFileSync(red.replace('red', 'offers'), anchored(read(VIEW), "silent = this._oldCopy?.why === 'silent';", 'silent = false;', 'the press of before')); const { ChatView: Offers } = await import(pathToFileURL(red.replace('red', 'offers')).href);
+  fs.writeFileSync(red, anchored(read(VIEW), "if (this._copyStands || (this._oldCopy && this._oldCopy.why !== 'gone')) this._copyAskLater();", 'if (this._copyStands) this._copyAskLater();', 'never asked'));
+  const { ChatView: Never } = await import(pathToFileURL(red).href); fs.writeFileSync(red.replace('red', 'offers'), anchored(read(VIEW), "silent = ['silent', 'gone'].includes(this._oldCopy?.why);", 'silent = false;', 'the press of before')); const { ChatView: Offers } = await import(pathToFileURL(red.replace('red', 'offers')).href);
   const was = globalThis.document, el = () => ({ className: '', dataset: {}, kids: [], words: '', get textContent() { return [this.words, ...this.kids.map((k) => k.textContent)].join(' | '); }, set textContent(x) { this.words = x; this.kids = []; }, appendChild(k) { this.kids.push(k); } });
   globalThis.document = { createElement: el, visibilityState: 'visible' };
   const scene = async (View = ChatView) => {
@@ -131,7 +131,7 @@ console.log('— ④ the window: the line under it, for as long as it is so');
   ok(s.sent === 'history-ask,attach looked' && s.did === run(1, 3) && !/Copy from/.test(s.gone), 'something newer: the window is drawn again with it, the line goes, and nobody is told that a history was read again', s);
   const g = await scene(), never = await scene(Never);
   ok(/Copy from today .*\d:\d\d.*\. Device the far one did not respond\.$/.test(g.line), `the line: «${g.line.split(' | ').pop()}»`, g);
-  ok(g.press === 'Try again, then Resume on the far one' && g.did === 'asked now,copy-stands,resumed', `its press: while that machine does not answer there is nothing to go on with there: ${g.press}`, g);
+  ok(g.press === 'Reconnect to the far one, then Resume on the far one' && g.did === 'asked now,copy-stands,resumed', `its press: while that machine does not answer there is nothing to go on with there: ${g.press}`, g);
   const offers = await scene(Offers); ok(offers.press === 'Resume on the far one, then Resume on the far one', `RED (the press of before): beside «did not respond» it offers to go on there: ${offers.press}`, offers);
   ok(g.asks === 'true true false' && g.kept && !/Copy from/.test(g.gone), `asked while it is so, and the line stays; the machine back and nothing newer: the line goes and nothing is asked any more (${g.asks})`, g);
   ok(never.asks === 'false false false' && /Copy from/.test(never.gone), 'RED (never asked): the line stays, the machine long back', never);

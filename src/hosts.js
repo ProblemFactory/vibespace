@@ -31,6 +31,7 @@ const { REMOTE_PRELUDE, AGENT_STDIO, AGENT_REACH, AGENT_NONE, nodeFinder, agentN
 const STANDS = require('./copy-stands.js');   // B-1309 step A: the copies that stand still, this hub's own note
 const END = require('./copy-end.js');   // B-1309 step B: the end of a copy fetched alone — where the two part, and its landing
 const PACK = require('./copy-pack.js');   // row B-333c: a copy that nobody opens lies packed
+const KEPT = require('./far-kept.js');   // …and a conversation whose machine names it no more keeps its row while its copy is here
 const RC = require('./remote-command.js');   // B-3972: the one road a command takes to another machine's login shell
 // 主开发 r14059 F1 (B-3972 S1): THE FOLDER FIELD's ASK NEVER DIES OF ITS LENGTH on the ssh road — its paths ride the one builder, whose bound
 // is 65536 ENCODED characters (a byte outside the kept alphabet costs five): an ask past it goes with fewer PROBES, cut from the end, then
@@ -464,7 +465,7 @@ class HostManager {
     await PACK.quiet((f) => named(path.basename(f))); await walk(base, false); if (!takeRows) return { went, rows: false };   // its file there stays, and so does its row: all there is to delete it by while that machine is away
     const other = (l) => (Array.isArray(l) ? l.filter((s) => !its.has(s && (s.backendSessionId || s.sessionId))) : l); let rows = false;
     for (const c of this._discoveryCache.values()) if (c && Array.isArray(c.sessions)) c.sessions = other(c.sessions);
-    for (const [id, d] of Object.entries(this._persistedDisc)) { const l = d && other(d.sessions); if (l && l.length < d.sessions.length) { this._persistDiscovery(id, l); this._persistedDisc[id].at = d.at; rows = true; } }
+    for (const [id, d] of Object.entries(this._persistedDisc)) { const l = d && other(d.sessions), k = d && other(d.kept); if ((l && l.length < d.sessions.length) || (k && k.length < d.kept.length)) { this._persistedDisc[id] = { ...d, sessions: l, kept: k }; this._persistDiscovery(id, l); this._persistedDisc[id].at = d.at; rows = true; } }
     for (const id of Object.keys(this._persistedDisc)) if (rows) try { this.invalidateDiscovery(id); } catch { /* the page's next look */ }   // the card goes on every page, also where nothing on that machine tells of it
     return { went, rows };
   }
@@ -473,6 +474,13 @@ class HostManager {
     if (this._unread) throw this._heldError();
     const its = new Set(ids), claims = new Set(ids.flatMap((id) => Object.keys((this.convIndex.lookup(id) || {}).hosts || {})));
     return this._state.hosts.map((h) => h.id).filter((h) => claims.has(h) || this._lastRows(h).some((s) => s && its.has(s.backendSessionId || s.sessionId)));
+  }
+  /** row B-333c: A MACHINE'S LIST, as a page is shown it (`rows`: what `discoverSessions` answers, which says what stands there and no more): with the conversations it named before, whose copy is here (src/far-kept.js) */
+  async withKept(id, rows) {
+    const d = this._persistedDisc[id], l = d && d.kept; if (!l || !l.length || !Array.isArray(rows)) return rows;
+    const dir = path.join(this.dataDir, 'remote-jsonl', id), lists = await Promise.all([dir, PACK.folderOf(dir)].map((x) => fs.promises.readdir(x).catch((e) => (e && e.code === 'ENOENT' ? [] : null)))); if (lists.includes(null)) return rows;   // (that folder gives no answer now: nothing is let go by it)
+    const has = new Set(lists.flat().map((n) => /^([\w-]+)\.jsonl(?:\.gz)?$/.exec(n)).filter(Boolean).map((m) => m[1])), its = l.filter((r) => has.has(KEPT.idOf(r))); if (its.length < l.length && this._persistedDisc[id] === d) d.kept = its;
+    return [...rows, ...KEPT.shown(its, rows, has)];
   }
   _lastRows(id) { const last = this._discoveryCache.get(id) || this._persistedDisc[id]; return last && Array.isArray(last.sessions) ? last.sessions : []; }
   /** …the threads that a program began there for one of them: their rows say whose they are, and no list shows them */
@@ -494,7 +502,7 @@ class HostManager {
    *  above, at the next start, and the incident snapshot (src/server/incident-wiring.js, a debug copy of the counts: at most one paced
    *  write older); a failed write is the writer's to say (and it retries). */
   _persistDiscovery(id, sessions) {
-    this._persistedDisc[id] = { at: Date.now(), sessions };
+    const kept = KEPT.held(this._persistedDisc[id], sessions, { clears: (b) => { try { return typeof require('./harnesses').get(b).store?.clearsAfter === 'function'; } catch { return false; } } }); this._persistedDisc[id] = { at: Date.now(), sessions, ...(kept.length ? { kept } : {}) };
     const W = this._storeWriter || require('./store-writer.js').storeWriter();
     W.dirty(this._discFile, { name: 'remote-sessions-cache.write', debounceMs: 2000, produce: () => JSON.stringify(this._persistedDisc) });
   }
@@ -3503,8 +3511,8 @@ class HostManager {
     const said = (flight && flight.said) || {};
     if (said.held && said.unanswered && !said.landed) { if (require('./device-acts.js').kindOf(by) === 'human' && !(look && look.again)) return this._heldLook(null, look, { id, backend, sessionId, maxBytes, by }); if (look) look.held = said.held; }
     if (!said.unanswered || said.landed || said.replaced) noteUn(null);   // a copy that landed is the machine's own answer, whatever rung handed it back; and one that saw another file was answered
-    if (said.landed || !(said.unanswered || said.replaced)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));
-    if (look) { look.unanswered = !!said.unanswered && !said.landed; look.endLater = look.unanswered && !!said.endLater; }   // (`endLater`, row B-1c52: it answered, and the end of its long file is fetched at a later look; not where the last act was refused: step B)
+    if (said.landed || !(said.unanswered || said.replaced || said.gone)) seenNow(this._copySeen ||= new Map(), STANDS.keyOf(id, h.id, sessionId));
+    if (look) { look.gone = !!said.gone && !said.unanswered && !said.landed; look.unanswered = !!said.unanswered && !said.landed; look.endLater = look.unanswered && !!said.endLater; }   // (`endLater`, row B-1c52: it answered, and the end of its long file is fetched at a later look; not where the last act was refused: step B)
     noteCopy(r);
     if (names && r) await this._fetchFilesBefore(id, rf, names, r, fetchOf, noteCopy);
     if (h.spawn?.isLocalConversation) { try { this.convIndex.note(sessionId, id, { src: 'fetch' }); } catch { } } // conversation-location index (R3 tail)

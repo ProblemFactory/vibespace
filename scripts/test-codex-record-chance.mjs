@@ -8,6 +8,7 @@
 //   RED: each rule of the source that these conversations were the first to need, taken out, is met by a seed
 // `node scripts/test-codex-record-chance.mjs 1-400`: other seeds than its own, and each that is wrong in a line of its own.
 import { scratchDir, anchored } from './scratch.mjs';
+import './lib/gone-when-killed.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';

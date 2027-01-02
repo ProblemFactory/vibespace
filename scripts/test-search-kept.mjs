@@ -198,6 +198,7 @@ console.log('⑨ WHAT WAS NOT SEARCHED, AND WHY');
   await x.walk(); const again = Object.fromEntries(((await x.ix.status()).missedList || []).map((u) => [u.sid, u.why])); fs.writeFileSync(fb, claudeTalk(33, 3, { more: false }).map((r) => J(r) + '\n').join('')); st.standsAt = was; await x.walk(); const later = Object.fromEntries(((await x.ix.status()).missedList || []).map((u) => [u.sid, u.why])); ok(J(again) === J(told) && !later[big] && !later[away] && x.ix.stats().missed === 2, 'the next walk says the same, and one that can be read by then is told of no more', { again, later });
   // one that was searched before, and grew past the bound: what the index has of it is still found, so it is never told as not searched
   write(small, claudeTalk(34, 120)); await x.walk(); const grown = ((await x.ix.status()).missedList || []).filter((u) => u.sid === small || u.why === 'device').map((u) => [u.why, u.part === true]); ok(J(grown.sort()) === J([['device', false], ['too-large', true]]), 'one that was searched before and is too large by now is told as searched in part', grown);
+  const marks = async (sid) => { const [r] = (await x.rows(sid)).filter((y) => y.body.length > 20), { hits } = await x.ix.search({ q: r.body.slice(0, 18) }), h = hits.find((y) => y.sid === sid); return h ? h.part === true : 'not found'; }, of = [await marks(small), await marks(big)]; ok(J(of) === J([true, false]), '…and its hits say so, where those of a conversation that was searched whole do not', of);
   await x.end();
 }
 

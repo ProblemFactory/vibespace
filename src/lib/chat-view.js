@@ -5364,7 +5364,7 @@ class ChatView {
    *  history itself) — it asks quietly, at the back-off, whether that is still so; nothing is said of when */
   _noteCopyStands(msg) {
     this._copyStands = !!(msg && msg.copyStands === true); this._ofCopyAlone = true;
-    this._oldCopyIs(msg && msg.oldCopy); if (this._copyStands || this._oldCopy) this._copyAskLater(); if (this._looksNow()) this._askHistory();
+    this._oldCopyIs(msg && msg.oldCopy); if (this._copyStands || (this._oldCopy && this._oldCopy.why !== 'gone')) this._copyAskLater(); if (this._looksNow()) this._askHistory();
   }
   /** row B-333c: …from a copy that its look did not bring up to date (`oldCopy`: { at, of, why }): said under the window for as long as it is so, and asked about by the same quiet ask. null: it is the machine's file again */
   _oldCopyIs(old) { this._oldCopy = old && Number.isFinite(old.at) ? old : null; this._refreshResumeNote(); }
@@ -10427,10 +10427,10 @@ class ChatView {
   /** B-882d (主开发 r7701 (3)): THE BAR's SENTENCE FOLLOWS THE LIST — a conversation that stopped while its window was open gets its row
    *  (its kept record lands after the exit) once the bar is drawn; the sidebar's merge asks each ended window again (src/lib/sidebar.js
    *  _mergeAndRender). The same two lines as the bar's own (stoppedWhyFor, endedWaitLine); written only when they changed */
-  /** …and that bar's press: one of another device goes on there, never here from a copy, and the press says where. While that device does not answer (`_oldCopy`) there is nothing to go on with there: it is asked once more */
+  /** …and that bar's press: one of another device goes on there, never here from a copy, and the press says where. While that device does not answer, or has the conversation no more (`_oldCopy`), there is nothing to go on with there: it is asked once more */
   _resumePress(btn) {
-    const there = this._viewSpecNow()?.host, silent = this._oldCopy?.why === 'silent';
-    btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(silent ? t('Try again') : there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;
+    const there = this._viewSpecNow()?.host, silent = ['silent', 'gone'].includes(this._oldCopy?.why);
+    btn.innerHTML = `${UI_ICONS.refresh} <span>${escHtml(this._oldCopy?.why === 'gone' ? t('Try again') : silent ? t('Reconnect to {machine}', { machine: this._renderers._machineName(there) }) : there ? t('Resume on {machine}', { machine: this._renderers._machineName(there) }) : t('Resume this session'))}</span>`;
     btn.title = silent ? '' : t('Resume the session and continue chatting'); btn.onclick = silent ? () => { this._reopenForce = true; this._reloadHistory({ press: true, again: true }); } : () => this._resumeAndClose();
   }
   _refreshResumeNote() {

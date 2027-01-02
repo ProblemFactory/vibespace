@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { anchored, sceneHome } from '../scratch.mjs';
+import './gone-when-killed.mjs';
 import { talk, textOf, nameOf, idOf, lay } from './codex-talk.mjs';
 
 export function codexWorlds({ REPO, HOME, require }) {
