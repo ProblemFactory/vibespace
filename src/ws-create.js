@@ -46,6 +46,7 @@ const { takenStart } = require('./resume-continuity');   // rows B-ea64 / B-0848
 const onlyModels = (d) => { for (const k of ['model', 'lockModel']) if (d[k]) d[k] = require('./model-providers.js').namedModel(d[k]) || undefined; return d; };
 const { startGoesOn } = require('./task-membership.js');   // PURE: what a start still owes its Task Groups goes on with a restart (row B-16eb)
 const NAMES = require('./server/name-ask.js'), { handedName, goesOnGiven } = require('./session-name.js');   // PURE: the ladder of names
+const CALLED = require('./server/called.js');   // what a conversation is called: its one writer
 const STATED = require('./stated-picks.js');   // PURE (主开发 r15027 / r15029): the stated picks live with the conversation
 const TICKS = require('./start-ticks.js');   // PURE (row B-604a): what a person ticked in the form for the conversation of a start
 const THIRD = require('./server/interactive-start.js'), INTERACTIVE = require('./server/interactive-road.js');   // row B-1c52: the third mode, Chat (interactive)
@@ -656,7 +657,8 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           let keptGiven = null;
           if (data.resume && data.resumeId && !data.fork && !data.keeperSid && !(typeof data.sessionName === 'string' && data.sessionName.trim())) {
             let kept = null; try { kept = (await require('./server/boot-restore.js').keptRecordOf(`${backend}:${data.resumeId}`))?.meta || null; } catch { kept = null; }
-            if (kept && typeof kept.name === 'string' && kept.name.trim()) { data.sessionName = kept.name.trim(); keptGiven = kept.nameExplicit === true; }
+            const saved = CALLED.savedName(`${backend}:${data.resumeId}`), own = saved ? { name: saved, explicit: true } : CALLED.ownIn(kept);   // (the person's own name first, as it stands now)
+            if (own.name) { data.sessionName = own.name; keptGiven = own.explicit; }
           }
           const goesOnHere = () => (data.mode === 'chat' || third) && !!data.resume && !!data.resumeId && !data.fork;   // row B-cf46: the same conversation going on in a chat, whoever started it — never a fork, never a terminal (one of the third mode has a box: row B-1c52)
           const keptChat = goesOnHere() && !OPS.lastChatOf(activeSessions, backend, data.hostId, data.resumeId) ? await OPS.keptChatOf(backend, String(data.resumeId)) : null;   // asked only where this hub's memory knows nothing
@@ -2578,7 +2580,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
           } else setupSessionPty(session, id, createPty, { newWrapper: true });   // (f) r6410: each spawn is a NEW wrapper process
 
           if (typedHere) require('./server/conversation-ops.js').typedRun.begins(session, nameTyped);   // row B-eccc: where a folder was mistyped beside the flag, this run says nothing of that conversation's last one
-          activeSessions.set(id, session);
+          activeSessions.set(id, session); CALLED.settle(session, id);   // (one that goes on under an id of its own is called as the person saved it)
           require('./server/boot-restore.js').windowStands(session);   // row B-1137: a window of this conversation that a silent machine kept from coming back at this hub's start comes back no more: what it held is judged now
           // the book of decisions (data/trail.jsonl): in which mode it was opened, and how that came about
           try { const N = require('./server/mode-notes.js'); N.noteOpened(session, id, data, { who: asker, via: require('./server/who-acts.js').door(), under: require('./server/trail.js').leans(), saved: data.resume && data.resumeId ? OPS.savedNoteOf(backend, String(data.resumeId)) : null, ran: ended ? ended.permission : ws && typeof ws._ranIn === 'string' ? ws._ranIn : null, laid: data._teamMode === true || (!!ws && (ws._lineHere === true || ws._laid === true)), headless: !!ws && ws._headless === true, lead: data._modeLess === true && data.resumeId ? OPS.leadOver(`${backend}:${data.resumeId}`) : null }); } catch (e) { console.warn(`[trail] ${id}: the mode it was opened in is not in the book of decisions (${(e && (e.code || e.name)) || 'an error'})`); }
@@ -2744,6 +2746,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
             name: session.name,
             nameExplicit: session._nameExplicit || undefined, // lane peer-card-sender: restored by boot-restore
             nameAsk: NAMES.kept(session._nameAsk) || undefined,
+            ...(session._ownName ? { ownName: session._ownName } : {}),   // …and what it is called by itself, where the person's name stands (src/server/called.js)
             form: session.form || undefined,   // row B-1c52: which of the forms of its mode it runs in
             purpose: session._purpose || undefined, // lane door-day-one-landing: a sign-in terminal stays one after a restart
             cwd,
@@ -2960,7 +2963,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
               session.backendSessionId = threadId || session.backendSessionId;
               session.claudeSessionId = null;
               require('./server/sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-              if (m.name) session.name = m.name;
+              if (m.name) CALLED.own(session, m.name);
               if (m.cwd) session.cwd = m.cwd;
               if (m.sourceKind) session.sourceKind = m.sourceKind;
               if (m.agentKind) session.agentKind = m.agentKind;
@@ -2970,7 +2973,7 @@ function createWsCreateHandler({ ctx, agentEnv, crashLoopRef, noConvoRef,
 
               writeSessionMeta(sockName, {
                 ...(readSessionMeta(sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)
-                name: session.name,
+                ...CALLED.facts(session),
                 cwd: session.cwd,
                 backend: session.backend,
                 backendSessionId: session.backendSessionId,

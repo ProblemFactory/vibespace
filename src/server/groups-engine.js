@@ -321,8 +321,15 @@ function create({
     const r = String(ref || '').trim();
     if (!r) return { ok: false, code: 'bad-member', error: 'an empty member reference' };
     const hits = live().filter((s) => s.cid === r || (s.name && s.name === r));
+    // …AND ONE THAT WAS CALLED SO UNTIL A MOMENT AGO (src/server/called.js, a day): whoever writes by the old name has that one in mind. Found by it where nobody else is called so now; where somebody is, neither is picked, and both are named
+    const once = hits.some((s) => s.cid === r) ? [] : live().filter((s) => s.cid !== by && Array.isArray(s.was) && s.was.includes(r) && msgAcl.canMessage(reach(by, s.cid)));
     if (!hits.length && by === G.OWNER && G.isCid(r) && teamAt(r)) return { ok: true, cid: r, name: calledNow(r) || null };   // row B-5418: the person takes a stopped member of a team into a group too; what is written there starts it
     const ok = hits.filter((s) => s.cid !== by && msgAcl.canMessage(reach(by, s.cid)));
+    if (once.length) {
+      const both = [...ok, ...once]; if (both.length === 1) return { ok: true, cid: both[0].cid, name: both[0].name || null };
+      const candidates = both.map((s) => ({ name: s.name || null, conversationId: s.cid }));
+      return { ok: false, code: 'ambiguous', candidates, error: `"${r}" was the name of ${once.map((s) => `${s.cid} (now "${G.cleanName(s.name || '')}")`).join(' and of ')} until today${ok.length ? `, and ${ok.map((s) => s.cid).join(', ')} is called that now` : ''}: nothing was sent; name one by its conversation id` };
+    }
     if (hits.some((s) => s.cid === by) && !ok.length) return { ok: false, code: 'self', error: 'that is this session' };
     if (!ok.length) return (!hits.length && stoppedOfTeam(r, by)) || uniform(r);
     if (ok.length > 1) {

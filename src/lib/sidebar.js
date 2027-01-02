@@ -3,7 +3,7 @@ import { agoText, escHtml, createPopover, hostStateChip, sessionMatchesFilter, s
 import { t as tr } from './i18n.js';
 import { BACKEND_META, createAgentKindIcon, createBackendIcon, getAgentKindMeta, getBackendMeta, getSessionKey, AGENT_KIND_FILTER_KEY, agentKindFilterAtLoad, passesAgentKindFilter, agentKindsIn, accountBound } from './agent-meta.js';
 import { installSidebarState } from './sidebar-state.js';
-import { namedRow, nobodysName } from '../session-name.js';
+import { namedRow, rowTitle } from '../session-name.js';
 import { folderSetKey, turnFoldKeys } from '../user-state-ops.js'; // the rename's U1: the folder sets keyed by the machine's id (PURE CJS, as sidebar-state imports it)
 import { installSidebarRender } from './sidebar-render.js';
 import { installSidebarRenderMobile } from './sidebar-render-mobile.js';
@@ -151,6 +151,7 @@ const LIVE_SESSION_FACTS = Object.freeze({
   // lane session-title-record: the CLI's own title (2.1.288 session_title_changed) — the name ladder's middle rung
   // (src/session-name.js); a scalar that changes a few times per session at most, and the card draws it, so it gates
   cliTitle: { digest: (v) => v || '' },
+  namesGiven: { digest: null },   // carried for the line above it in the merge: the names the person gave it
   // The B-6b6d spawn knobs and the origin each one came from. CARRIED-ONLY:
   // nothing on the CARD draws them (Session Properties does, and it re-reads
   // the merged row when it opens), so gating on them would buy a re-render
@@ -1380,7 +1381,7 @@ class Sidebar {
         // page's Resume (stopped-why keptAccountOf) stated no account — or a stale saved pick — and the switcher ticked the saved pick
         ...(!wm && accountBound(s.backend) && typeof s.accountId === 'string' && s.accountId ? { accountId: s.accountId } : {}),
         // the CLI's title: the live fact (the newest) else the transcript's (discovery) — an absent live row must not blank it
-        cliTitle: (wm?.cliTitle && !nobodysName(wm.cliTitle, s.name, s.cwd) ? wm.cliTitle : s.cliTitle) || null,
+        cliTitle: rowTitle(s, wm),
       });   // (its `name` is that title, for whoever asks no ladder: src/session-name.js namedRow)
     });
 

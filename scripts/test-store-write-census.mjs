@@ -906,6 +906,7 @@ console.log('⑦ round 2 — session-meta\'s writes in two columns (a binding / 
 {
   const M = [
     ['server.js', 'persistAskedAt', 0, 2, 'first-seen stamps of an ask (the inbox clock)'], ['server.js', 'persistSessionMeta', 0, 1, 'browser facts — the binding itself is browser-bindings\' document (the store writer, B-574d browser-stores); the meta is its copy'],
+    ['server.js', 'persist', 0, 1, 'row B-333c: what a conversation is called (src/server/called.js): the act itself is in the person\'s own state, on the disk before it is answered; its record follows, and a start of the hub lays that state on it once more'],
     ['server.js', 'save', 0, 1, 'row B-5e94: the hints beside a chat\'s box that a person put away (src/server/hints-seen.js) — a seen mark: lost with a crash inside the pace, the hint is drawn again and can be pressed again'],
     ['server.js', 'persistFlag', 0, 1, 'the per-session auto-continue choice (lane auto-resume-bulk) — its restart copy, through the store\'s patch (lg-recovery U2 cure); the page writes the same choice into its resume carrier in the same act'],
     ['src/server/session-stdout.js', 'create > liftMeta', 1, 0, 'r3137: the changes that waited for a record that could not be read, saved ONCE merged over it at its read (a person\'s act among them)'],

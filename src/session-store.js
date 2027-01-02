@@ -9,7 +9,7 @@ const { readWholeSync, readExactSync } = require('./read-exact.js');   // r7700:
 const { LINE_BOUND, lineCarry } = require('./line-bound.js');   // row B-54e3: the one line bound and its carry (the task scan)
 const os = require('os');
 const { execFile } = require('child_process');
-const { extractTailIds, nameFromUserRecord, titleFromText, titleLinesOf, TITLE_NEEDLES, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, lockStart } = require('./discovery-facts');
+const { extractTailIds, nameFromUserRecord, titlesFromText, titleLinesOf, TITLE_NEEDLES, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, lockStart } = require('./discovery-facts');
 const PI = require('./proc-identity.js');   // B-55ac: the start a running row carries beside its number
 // THE process reader (B-3185): identity, and since 2026-09-09 the two
 // process-tree facts this sweep used to buy with one child process per item.
@@ -1417,20 +1417,21 @@ const META_SCAN_CHUNK = 65536;
 const META_SCAN_MAX = 2 * 1024 * 1024;
 
 // The CLI's own title (lane session-title-record): the head + tail windows — ONE rule with the ssh scanner's TT lines
-// and the device snapshot (discovery-facts titleLinesOf → titleFromText). A file with no title record costs one
+// and the device snapshot (discovery-facts titleLinesOf → titlesFromText). A file with no title record costs one
 // raw-byte search per window (no utf-8 decode).
+/** → { cliTitle, ownTitle } : what its program calls it, and the title that the program made where a name given to it stands over that */
 function readCliTitle(filePath, size, first = '', folder = '') {   // `first`: what the conversation begins with, which is nobody's name for it (discovery-facts nobodysName)
-  if (!size) return null;
+  const none = { cliTitle: null }; if (!size) return none;
   try {
     const fd = fs.openSync(filePath, 'r');
     try {
       // r7700 / r7717: each window WHOLE or «not read» (ESHORTREAD): the catch answers null (no title known), read again at the next look
       const head = Buffer.alloc(Math.min(TITLE_HEAD_BYTES, size)); readWholeSync(fd, head, 0, head.length, 0);
       const tail = Buffer.alloc(Math.min(TITLE_TAIL_BYTES, size)); readWholeSync(fd, tail, 0, tail.length, size - tail.length);
-      if (!TITLE_NEEDLES.some((n) => head.indexOf(n) >= 0 || tail.indexOf(n) >= 0)) return null;
-      return titleFromText(titleLinesOf(head.toString('utf-8') + '\n' + tail.toString('utf-8')).join('\n'), { first, folder });
+      if (!TITLE_NEEDLES.some((n) => head.indexOf(n) >= 0 || tail.indexOf(n) >= 0)) return none;
+      const { title, own } = titlesFromText(titleLinesOf(head.toString('utf-8') + '\n' + tail.toString('utf-8')).join('\n'), { first, folder }); return { cliTitle: title, ...(own && own !== title ? { ownTitle: own } : {}) };
     } finally { fs.closeSync(fd); }
-  } catch { return null; }
+  } catch { return none; }
 }
 
 function extractSessionMeta(filePath, st0 = null) {   // st0 (B-891e): the walk's own stat of this file — ONE stat, no parse, for an unchanged transcript
@@ -1444,7 +1445,7 @@ function extractSessionMeta(filePath, st0 = null) {   // st0 (B-891e): the walk'
   // the head; past the cap the answer cannot change.
   const resume = cached && st && !cached.meta.name && cached.ino === st.ino && st.size >= cached.size ? cached : null;
   if (resume && resume.pos >= META_SCAN_MAX) {
-    const meta = { ...resume.meta, cliTitle: readCliTitle(filePath, st.size, '', resume.meta.cwd) }; // a nameless worker is exactly who the CLI's title names
+    const meta = { ...resume.meta, ownTitle: undefined, ...readCliTitle(filePath, st.size, '', resume.meta.cwd) }; // a nameless worker is exactly who the CLI's title names
     _sessionMetaCache.set(filePath, { ...resume, mtimeMs: st.mtimeMs, size: st.size, meta });
     return meta;
   }
@@ -1493,7 +1494,7 @@ function extractSessionMeta(filePath, st0 = null) {   // st0 (B-891e): the walk'
     } finally { fs.closeSync(fd); }
   } catch {}
 
-  const meta = { cwd, name, cliTitle: readCliTitle(filePath, st ? st.size : 0, name, cwd) };
+  const meta = { cwd, name, ...readCliTitle(filePath, st ? st.size : 0, name, cwd) };
   try {
     _sessionMetaCache.set(filePath, { mtimeMs: st ? st.mtimeMs : fs.statSync(filePath).mtimeMs, size: st ? st.size : 0, ino: st ? st.ino : 0, pos, meta });
     if (_sessionMetaCache.size > _metaCap) _sessionMetaCache.delete(_sessionMetaCache.keys().next().value);
@@ -2973,7 +2974,7 @@ async function discoverClaudeSessions({ activeSessions, webuiPids = new Set(), d
           startedAt: mtime,
           status,
           name: meta.name || '',
-          cliTitle: meta.cliTitle || null, // the CLI's own title (lane session-title-record) — the name ladder's middle rung
+          ...(meta.ownTitle ? { ownTitle: meta.ownTitle } : {}), cliTitle: meta.cliTitle || null, // the CLI's own title (lane session-title-record) — the name ladder's middle rung
           tmuxTarget,
         };
 

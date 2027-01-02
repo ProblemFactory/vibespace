@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 const { sameToken } = require('../pairing-token.js'); // B-8dda
 const { onScreen } = require('../foryou-actions.js');   // row B-1c52: a reminder of VibeSpace's own is no question of the conversation
+const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const { agentTokenOf } = require('../window-standing.js');   // the one reader of the token a window's agent hands
 const { fileReader } = require('./file-reply.js');   // 主开发 r10528 (small): the file reply's helper loaded with this module — never read from disk on the hub's loop at a first request
 const http = require('http');
@@ -119,6 +120,8 @@ const keptPlaceIn = (cid) => {
   for (const key of ownerKeysOf(cid)) { const p = keptPlaceOf(key); if (p && !p.unread) return { ...p, key }; unread = unread || p; }
   return unread;
 };
+/** is there such a conversation at all, by what this hub has at hand: a row of its list, or the place where one that ended worked (row B-333c: a name is given to none that is not there) */
+const isConversation = (key) => { const cid = String(key).slice(String(key).indexOf(':') + 1); return !!(keptOwnerRow(cid, { madeAt: Number.MAX_SAFE_INTEGER }) || keptPlaceIn(cid)); };
 /** WHERE A STOPPED CONVERSATION LAST WORKED, by the later of two words (row B-11fa): `record` (a kept record, a row, or what a job recorded of it) and the last end this hub knows of. A job was made while its
  *  conversation ran here, and that one went on, and ended, on another machine, of which the job and a list from before that end say nothing; or it came back here from the machine its job names. (A job from
  *  before jobs were dated: by the start of the session it was made in.) But a kept record alone does not say that nothing ran after it: where it names another machine than the job does, it is taken only where
@@ -584,13 +587,14 @@ const resumeLine = RL.createResumeLine({ start: (e) => (e.payload && typeof e.pa
 // BUFFERS_DIR — small files in the own data dir, read async only when a key asks to resume
 const readDataJson = async (p) => JSON.parse(await fs.promises.readFile(p, 'utf8'));
 const resumeFactsOf = RL.factsReaderOver({ buffersDir: BUFFERS_DIR, road: resumeRoad, readJson: readDataJson });
+const savedState = () => (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)();   // the person's own state as it stands now, for the one reader of the names in it (src/server/called.js savedName)
 // an ENDED conversation's key and names from the stores that still name it — the sidebar's names, the Task Groups — else its row of the list, else its
 // kept record; none of them: claude:<id>, and `guessed` says so (the resume verb's deadOf; piece 7's deliveries read the SAME, never a copy)
 function endedKeyOf(target, record = null, { asks = true } = {}) {   // `asks` false: its key alone is wanted, and nobody has that machine asked for it · `target` = by the name it has today; `record` = where it worked (its kept record's folder and machine, or what a job recorded of it): endedGroupsOf says what of it is read
   const t = String(target || '');
   if (!t || /^sess-/.test(t)) return null;   // a dead webui id names nothing durable
   const cid = t.includes(':') ? t.slice(t.indexOf(':') + 1) : t;
-  let backend = t.includes(':') ? t.slice(0, t.indexOf(':')) : null, name = null;
+  let backend = t.includes(':') ? t.slice(0, t.indexOf(':')) : null;
   let st = {};   // B-225b: a HELD list names nothing (no name, no backend from it) — the doors after this ask isArchived, which answers UNKNOWN
   try { st = (persistenceRouter && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState) && (persistenceRouter.readUserStatePending || persistenceRouter.readUserState)()) || {}; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; }   // B-0248 (c) r1053 (1): the PENDING list — the backend the wake's turn runs on, the moment it was set
   const keyed = (o) => Object.keys(o || {}).find((k) => k.endsWith(`:${cid}`));
@@ -601,7 +605,7 @@ function endedKeyOf(target, record = null, { asks = true } = {}) {   // `asks` f
   // row B-11fa: nothing a person set names its program: its row of the list does, else its kept record. Neither (or neither read yet): Claude's is taken, and `guessed` says so
   if (!backend) { const row = keptOwnerRow(cid, { madeAt: Number.MAX_SAFE_INTEGER }), kept = row && row.backend ? null : keptPlaceIn(cid); backend = row && row.backend ? row.backend : kept && kept.key ? kept.key.slice(0, kept.key.indexOf(':')) : null; }
   const sessionKey = `${backend || 'claude'}:${cid}`;
-  if (st.customNames && st.customNames[sessionKey]) name = String(st.customNames[sessionKey]);
+  const name = CALLED.savedName(sessionKey, () => st) || null;
   // row B-96a4: its groups by THE reader a stopped owner's job is judged by (every key spelling, the folder and the machine the sessions list still
   // keeps, the archived groups, their ancestors). By the key alone a member through its FOLDER was «in no group», and «everyone but that group» reached it
   return { conversationId: cid, sessionKey, name, ...(backend ? {} : { guessed: true }), ...endedGroupsOf(tasks, cid, record, { asks }) };
@@ -819,7 +823,7 @@ const teamActs = (() => {
     realpath: async (p) => { const sf = app.locals && app.locals.safeFs; if (!p) return null; if (!sf) throw Object.assign(new Error('the hub\'s file pool is not up'), { code: 'not_ready' }); const r = await sf.call('realpath', { path: p }, { timeoutMs: 8000 }); return r && typeof r.path === 'string' ? r.path : null; },
     fence: async () => { const c = ((adapterRegistry && adapterRegistry.get('codex')) || {}).config || {}; await c.codexSandboxAsked; return c.codexSandboxAnswer === true; },
     letGo: (key, s) => { if (s) { require('./conversation-ops.js').handPick(s, { permission: '' }); return true; } return parts().savePicks([{ key, config: { permission: '' }, over: ['permission'], at: { permission: Date.now() } }]) !== null; },   // (of one that runs it is the press of its own window: an unsaved one is owed and kept)
-    kept: resumeFactsOf, picks: (key) => { const c = rowIn(saved().sessionConfigs, key); return { byHand: SM.byHandOf(c), tools: (c && c.tools) || null, mode: SM.savedMode(c) || null, beneath: SM.modeBeneath(c) || null, model: (c && c.model) || null, effort: (c && c.effort) || null }; }, nameOf: (key) => { try { return rowIn(saved().customNames, key) || null; } catch { return null; } },
+    kept: resumeFactsOf, picks: (key) => { const c = rowIn(saved().sessionConfigs, key); return { byHand: SM.byHandOf(c), tools: (c && c.tools) || null, mode: SM.savedMode(c) || null, beneath: SM.modeBeneath(c) || null, model: (c && c.model) || null, effort: (c && c.effort) || null }; }, nameOf: (key) => CALLED.savedName(key, saved) || null,
     rowOf: (id) => listFacts.rowOf(id), press: (frame, o) => (parts().hubPress ? parts().hubPress(frame, o) : { ok: false, code: 'not_ready', why: 'the hub is still starting: nothing was changed' }), modelOf: (s) => require('./stream-wall.js').ownModelOf(s),
     named: (word, by) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.resolveTarget(word, by) : null; }, lineOf: teamLine.lineOf, ask: teamAsks.ask, folderOf: (id) => asksSaid.folderOf(id, { team: true }), talk: (T, here) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here) : null; }, say: async (what) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.report(what) : { ok: false, code: 'not-ready', error: 'the message groups are not up yet: nothing was sent' }; }, rooms: () => (mayUseDoors ? mayUseDoors() || {} : {}).rooms || null, shares: teamShares, room: spendRoom, belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), block: (text) => require('../peer-text.js').toAgentText(text, { kind: 'block' }), log: (m) => console.log(`[team] ${m}`) });
 })();
@@ -861,7 +865,7 @@ if (deliver) {
   memberHolds.onChange((T) => one.moved(T)); require('./spend-guard.js').onGateFree((e) => one.chance(e)); }
 // …and the questions of its members, which lie with whoever leads until it answers them or passes them on (src/server/team-questions.js; the doors of vibespace-ask and vibespace-status ask it, src/agent-routes/status.js)
 require('./team-questions.js').install(require('./team-questions.js').create({ tasks: () => getTasks && getTasks(), userTodos: () => userTodos, statuses: () => (getSessionStatus ? getSessionStatus() : null), sessions: () => activeSessions, deliver, begun: () => (typeof whenRoadsKnown === 'function' ? whenRoadsKnown() : null),
-  keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, nameOf: (key) => { try { const l = ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {}; return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
+  keyOf: (s) => { const c = require('../claude-lock-capture.js').addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, nameOf: (key) => CALLED.savedName(key, savedState) || null,
   putAway: (key) => isArchivedKey(key),
   send: async (what) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.sendToAgent({ ...what, mayWake: g.pacerFor(what.from) }) : { ok: false, code: 'not-ready', error: 'the message groups are not up yet: nothing was sent' }; }, log: (m) => console.log(`[team] ${m}`) }));
 // …and what a member's PROGRAM stops for: whoever leads says yes to what it would do itself with nobody asked, and everything else is the person's (src/server/team-approvals.js; the rule: src/team-approval.js)
@@ -881,11 +885,11 @@ require('./team-questions.js').install(require('./team-questions.js').create({ t
 vault.onUnlock(() => { teamActs.sharesFollow({ opened: true }).catch(() => { }); });   // (a chat of a team that was cleared while the vault was locked: what it had in there by others of the team follows now)
 // …and what the person does with one: makes it, sets its limits, says who leads (src/server/team-press.js)
 const teamPress = (() => {
-  const LOCK = require('../claude-lock-capture.js'), OPS = require('./conversation-ops.js'), H = require('../harnesses'), names = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {};
+  const LOCK = require('../claude-lock-capture.js'), OPS = require('./conversation-ops.js'), H = require('../harnesses');
   return require('./team-press.js').create({ shares: teamShares, tasks: () => getTasks && getTasks(), sessions: () => activeSessions, keyOf: (s) => { const c = LOCK.addressableId(s); return c ? `${s.backend || 'claude'}:${c}` : null; }, copyWaits: LOCK.liveForkPending,
     program: (agent) => ({ caps: require('../backend-caps.js').capsOf(agent), told: H.has(agent) && !!H.get(agent).inject }), programs: () => H.chatHarnessIds(), talk: (T, here, day) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkIn(T, here, day) : null; }, evenings: (T) => { const g = (mayUseDoors ? mayUseDoors() || {} : {}).talk; return g ? g.talkDays(T) : []; },
     stood: (heads, at) => require('./trail.js').here().ask('stood', { heads, at }), zone: () => require('./owner-facts.js').zone().zone || 'UTC', wider: (id) => teamActs.wider(id), picked: (id) => teamActs.picked(id), yourModes: (id) => teamActs.yourModes(id), accountOf: async (agent) => { try { const f = teamFacts(agent); return f ? await f.accountType(f.accountId) : null; } catch { return null; } }, beside: (id) => teamActs.beside(id), tighten: (id) => { teamActs.tighten(id).catch((e) => console.warn(`[team] ${id}: its members were not put under its lead (${(e && (e.code || (e.constructor && e.constructor.name))) || 'an error'})`)); },
-    nameOf: (key) => { try { const l = names(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
+    nameOf: (key) => CALLED.savedName(key, savedState) || null,
     rowOf: (key) => require('../routes/sessions').sessionRow(key),
     lastWindow: (key) => { const i = key.indexOf(':'); return OPS.lastChatOf(activeSessions, key.slice(0, i), '', key.slice(i + 1)); },
     bindWindow: (key, team) => OPS.bindConversation({ sessionKey: key }, team, { kind: 'human', actBy: null }), notice: (said) => bcastAll({ type: 'server-notice', key: `team-taken:${Date.now()}`, level: 1, ...said }), log: (m) => console.log(`[team] ${m}`) });
@@ -922,7 +926,7 @@ require('../routes/automation.js').registerAutomationRoutes(app, { engine: autom
   permissionNow: (cwd) => require('./permission-rules.js').resolveDefaultMode({ backend: 'claude', cwd: cwd || process.cwd(), version: require('./permission-rules.js').versionHere(getAccounts()) }),   // q-049 M2: the picker's 「照程序自己的设置（现在是：X）」 — the key's first folder, else the hub's own
   callerOf: sessionCallerOf, subjects: conversationSubjects,
   // lane vault-key-row-compact: an ended grant's words — the names the sidebar kept (user-state customNames, keyed <backend>:<id>)
-  conversationNames: () => { let st = {}; try { st = (persistenceRouter && persistenceRouter.readUserState && persistenceRouter.readUserState()) || {}; } catch (e) { if (!(e && e.code === 'store_unread')) throw e; } const out = {}; for (const [k, v] of Object.entries(st.customNames || {})) if (k.includes(':') && v) out[k.slice(k.indexOf(':') + 1)] = String(v); return out; } });
+  conversationNames: () => { try { return CALLED.savedNames(savedState); } catch (e) { if (!(e && e.code === 'store_unread')) throw e; return {}; } } });
 setTimeout(() => { try { const n = automation.reconcile(); if (n) console.log(`[automation] ${n} first-use card(s) from before the restart resolved expired`); } catch { } }, 3000).unref?.();
 // r2 (verify r1): THE GATE the credential doors registered before this line ask (the account key, the mount config, the export)
 app.locals.vaultGate = require('../routes/vault.js').vaultGate({ vault, contents: vaultContents, who: (req) => require('../auth.js').Auth.signInHandle(req) });
@@ -2520,9 +2524,9 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     });
     mayUse.mount(app, { personVerdict: require('../routes/vault.js').personVerdict }); rowNameFn = mayUse.rowName; mayUseNow = mayUse;
     // WHERE A RIGHT COMES FROM (the owner, 2026-12-31): who gave it, when, by which right, up to the person: the doors' own answers put together with the book of decisions (src/server/why.js). The person's page asks it, and an agent of itself or of its team (data/bin/vibespace-why)
-    const FACTS = require('./owner-facts.js'), idOf = require('../claude-lock-capture.js').addressableId, CEILING = require('../team-ceiling.js'), namesKept = () => ((persistenceRouter.readUserStatePending || persistenceRouter.readUserState)() || {}).customNames || {};
+    const FACTS = require('./owner-facts.js'), idOf = require('../claude-lock-capture.js').addressableId, CEILING = require('../team-ceiling.js');
     const why = require('./why.js').create({ book: () => require('./trail.js').here(), factsOf: (key, o) => mayUse.factsOf(key, o), lets: (word, f) => teamActs.lets(word, f), yourModes: (T) => teamActs.yourModes(T), mayAsk: (ask, caller) => teamActs.mayAsk(ask, caller), tasks: () => getTasks && getTasks(), sessions: () => activeSessions,
-      keyOf: (s) => { const c = idOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; }, lastMode: async (key) => { const f = await resumeFactsOf(key); return f && f.mode === 'terminal' ? false : f && typeof f.permission === 'string' ? f.permission : null; }, nameOf: (key) => { try { const l = namesKept(); return l[key] || l[key.slice(key.indexOf(':') + 1)] || null; } catch { return null; } },
+      keyOf: (s) => { const c = idOf(s); return c ? `${s.backend || 'claude'}:${c}` : ''; }, lastMode: async (key) => { const f = await resumeFactsOf(key); return f && f.mode === 'terminal' ? false : f && typeof f.permission === 'string' ? f.permission : null; }, nameOf: (key) => CALLED.savedName(key, savedState) || null,
       steps: (s) => (CEILING.stepsOfSession(s) || []).some((x) => x.free.includes('all')), belt: (text, max) => require('../peer-text.js').toAgentText(text, { kind: 'line', max }), when: (ms) => FACTS.when(ms), day: (ms) => FACTS.day(ms) || 'a day that is not known' });
     require('../routes/why.js').registerWhyRoutes(app, { why: () => why, callerOf: (token) => sessionCallerOf(token), personVerdict: require('../routes/vault.js').personVerdict }); require('../routes/why.js').registerRecordRoute(app, { book: () => require('./trail.js').here() });
     // B-ab6c: may THIS conversation use that login? — the logins' own lister (the fill's grant rows) over its facts; unknown ⇒ no
@@ -2539,4 +2543,4 @@ function createSessionMessages(session, sessionId, { ringOnly = false } = {}) { 
     // lane engine-distribution (P4, §5.4): THE FLEET'S ENGINE PLUGIN at boot — ONE job after the listen, never on the boot path
     bootEngineDistribution: () => { if (!engineDistribution) return; engineDistribution.bootFleet().then((r) => { const line = engineDistribution.bootLine(r); if (line) console.log(line); }, (e) => console.warn(`[plugins] the fleet's engine plugin boot job failed — ${e && e.message}`)); } };
 }
-module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, browserEnvReads, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, jobOwnerTasks, jobOwnerWhere, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, mayRunStill, endedGroupsOf, rcloneConfImport };
+module.exports = { create, storedRowOf, browserSocketBaseOf, hubSocketBase, browserEnvSocketPlace, browserEnvReads, BROWSER_SOCKET_BASE_ENV, ownerKeysOf, ownerStartGroups, keptOwnerRow, stoppedOwnerGroupIds, jobOwnerTasks, jobOwnerWhere, stoppedOwnerTasks, stoppedOwnerWhere, conversationKeysIn, keptPlaceIn, isConversation, mayRunStill, endedGroupsOf, rcloneConfImport };

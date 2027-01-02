@@ -91,6 +91,7 @@ const code = recordNames(REPO);
 const ADOPTED = ['backendSessionId', 'claudeSessionId', 'forkedFrom', 'forkRequested'];   // src/claude-lock-capture.js adoptCapturedId
 const HANDED = [
   ['src/ws-create.js', 'adoptCapturedId(', ADOPTED], ['src/server/boot-restore.js', 'adoptCapturedId(', ADOPTED], ['src/server/claude-there.js', 'LC.adoptCapturedId(', ADOPTED], ['src/server/claude-there.js', 'its', ['begunId', 'begunNot']],   // (…`its`: whose that conversation is, src/server/conversation-ops.js begunTold)
+  ...['server.js', 'src/server/boot-restore.js', 'src/server/conversation-ops.js', 'src/ws-create.js'].map((f) => [f, f === 'server.js' ? 'f' : 'CALLED.facts(', ['name', 'nameExplicit', 'ownName', 'calledBefore', 'namesGiven']]),   // what it is called: src/server/called.js facts, and the hub's `persist`, which it hands them to
   ['src/server/boot-restore.js', 'inHand.patch', ['poolPin', 'heldPoolOrigin', 'startOwes', 'letGoThreads', 'letGoAt', 'letGoOlder']],   // what a restore changed of the record in its hand
 ];
 const record = (T, c = code) => { const all = new Map(c.names); for (const [, , ns] of HANDED) for (const n of ns) if (!all.has(n)) all.set(n, new Set(['by name']));

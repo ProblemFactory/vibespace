@@ -10,6 +10,7 @@
 // exactly as the inline branch kept it; every other field is on the session
 // object (src/session-schema.js rows, owner 'stdout').
 const { normalizeCodexSource, noteCodexTakenBack } = require('../../adapters/codex');
+const CALLED = require('../called.js');   // what a conversation is called: its one writer
 const { refusalBy, refusalLine } = require('../../model-refusal.js'); // B-e243: the vendor refused the conversation's model — its journal line
 const { codexRefusalOf } = require('../../harnesses/model-refusals.js'); // B-e243: Codex's OWN measured reader (the one its descriptor declares)
 const { codexErrorEnum } = require('../../harnesses/codex-quota.js'); // lane auto-resume-bulk: THE reader of codexErrorInfo's two shapes (never a second one)
@@ -25,7 +26,7 @@ const protocol = 'codex-events';
 
 /** IS THE THREAD'S NAME, AS ITS WRAPPER SAYS IT, NEWS? Each of its records says it, and a wrapper that was started with a made-up name has no other. Where Codex's own file of names called the thread something since (src/server/session-brain.js `noteTitle`), only another word than its last one is: else the name went to and fro with each record and each list */
 const wordsOf = new WeakMap();
-function newsOfName(session, name) { const last = wordsOf.get(session); wordsOf.set(session, name); return session.name !== name && !(session._cliTitle && session._nameExplicit !== true && (last === undefined || last === name)); }
+function newsOfName(session, name) { const last = wordsOf.get(session); wordsOf.set(session, name); const o = CALLED.ownOf(session); return o.name !== name && !CALLED.wasGiven(session, name) && !(session._cliTitle && !o.explicit && (last === undefined || last === name)); }   // (…and the person's own name, said back by the program that was told it, is none: src/server/called.js)
 
 /** 主开发 r5164 (2) / r5176 / r5235, a silence of the release: on every road of a hand-back (the ladder's own stash, a hand-over's restore,
  *  the re-stash) the entry is the ONLY copy of the frame a wrapper handed back — a stash whose file is not current (a held list, a failed
@@ -179,7 +180,7 @@ function create({ engine, deliverRef, permissionRulesRef }) {
           }
           if (nextThreadId) require('../sent-record.js').adoptFor(session);   // B-9a2e part 2: an id report (new or the same) — the sends made before the first one follow it
           if (nextThreadName && newsOfName(session, nextThreadName)) {
-            session.name = nextThreadName;
+            CALLED.own(session, nextThreadName);
             changed = true;
           }
           // THE THREAD'S OWN FOLDER, FROM THE THREAD'S OWN RECORDS ONLY (主开发 r14859, unit one): session_meta and turn_context

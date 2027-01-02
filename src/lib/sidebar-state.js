@@ -718,16 +718,8 @@ export function installSidebarState(SidebarClass) {
     if (legacyId && legacyId !== stateKey) delete this._customNames[legacyId];
     this._pushUserState(); this._render();
     const newName = name.trim() || currentName || (legacyId ? legacyId.substring(0, 12) + '...' : tr('Session'));
-    // Write the new name back into the AGENT's own store only where the
-    // harness HAS one (§2.13 `renameWriteback` — codex's thread name; claude's
-    // JSONL carries no title, so a rename stays ours). This is the TRIGGER half
-    // of the capability and the ws case is the action half (ws-handler.js
-    // `rename-session`, which also writes session.name + session-meta and
-    // broadcasts): both must read the same row, or the first harness whose row
-    // flips to true gets a server ready to write and a client that never asks
-    // — the mirror image of the round-2 fork defect (button on caps, handler on
-    // an id). Never a backend id.
-    if (backendFeatureCaps(sessionOrKey?.backend).renameWriteback && name.trim()) this.app.renameBackendSession?.(sessionOrKey, name.trim());
+    // The page keeps the name in the person's own state and does no more (row B-333c): the hub follows that list for every program alike (src/server/called.js),
+    // and hands the name to the program's own list where it has one (backend-caps `renameWriteback`).
     this.app.syncSessionName(sessionOrKey, newName);
   };
 

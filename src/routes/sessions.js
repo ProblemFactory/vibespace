@@ -917,7 +917,7 @@ function setup(ctx) {
   /** what the programs call the conversations that run here (the sweep's `titles`): each one's live name follows, told once for all of them */
   const hearTitles = (titles) => {
     if (!Array.isArray(titles) || !titles.length || typeof ctx.noteTitle !== 'function') return; const { addressableId } = require('../claude-lock-capture.js'), by = new Map(titles.map((t) => [`${t[0]}:${t[1]}`, t])); let news = 0;
-    for (const [, s] of activeSessions) { const id = s && !s.host ? addressableId(s) : null, t = id ? by.get(`${s.backend || 'claude'}:${id}`) : null; if (t && ctx.noteTitle(s, t[2], { first: t[3], tell: false })) news++; if (t && s._nameAsk) require('../server/name-ask.js').current()?.firstSaid(s, t[3]); }
+    for (const [, s] of activeSessions) { const id = s && !s.host ? addressableId(s) : null, t = id ? by.get(`${s.backend || 'claude'}:${id}`) : null; if (t && ctx.noteTitle(s, require('../server/called.js').wasGiven(s, t[2]) ? t[4] : t[2], { first: t[3], tell: false })) news++; if (t && s._nameAsk) require('../server/name-ask.js').current()?.firstSaid(s, t[3]); }
     if (news) ctx.tellActive?.();
   };
   const _runSessionsSweep = async () => {

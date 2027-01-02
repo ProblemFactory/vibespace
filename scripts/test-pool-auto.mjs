@@ -11,7 +11,7 @@ import path from 'node:path';
 import './scratch.mjs';   // FIRST (B-ba47): handed a home outside every temp root, this script runs on a temp home of its own before any of its code
 import './lib/ledger-asked.mjs';   // B-574d (r16329): a start books no turn ahead — the guards of this suite were asked once already
 import { verdictOf, gateOf } from './lib/check.mjs';
-import { require, waitEverySave, bucketRemaining, accountRemaining, weeklyDeadline, decidePoolSwitch, poolBlockedNotice, classifyAuthFailure, conversationDisplayName, pass, fail, ck, editAnchor, okAnchor, NOW, H, D, acct, members, run } from './pool-auto-world.mjs';   // THE ONE WORLD of the two suites (B-7e49, 主开发 r11308)
+import { require, waitEverySave, bucketRemaining, accountRemaining, weeklyDeadline, decidePoolSwitch, poolBlockedNotice, classifyAuthFailure, pass, fail, ck, editAnchor, okAnchor, NOW, H, D, acct, members, run } from './pool-auto-world.mjs';   // THE ONE WORLD of the two suites (B-7e49, 主开发 r11308)
 
 // the byte-identity sweeps below compare DECISIONS against older commits; lane pool-silent-members R2 added four NAMING
 // fields to a blocked verdict (who is out of quota / refused / unplaceable / not better — reporting only, no decision
@@ -320,20 +320,7 @@ ck('auth: 5xx never qualifies no matter how many retries', classifyAuthFailure({
 ck('auth: overload is not an identity problem', classifyAuthFailure({ status: 529, message: 'Overloaded' }) === false);
 ck('auth: hostile/empty input is quiet', classifyAuthFailure({}) === false && classifyAuthFailure() === false);
 
-// ── conversationDisplayName: the pool switch bubble shows the SIDEBAR name ──
-// (owner 2026-09-08: "切换账户的那个气泡提示里没有用session的自定义名，而是用了第一句话")
-{
-  // customNames is keyed by the client's getSessionKey = `<backend>:<backendSessionId>`
-  const CN = { 'claude:9f4cd444-uuid': 'B2B助手', 'bare-id-2': 'Legacy Name' };
-  const live = { backend: 'claude', claudeSessionId: '9f4cd444-uuid', name: '你是主要负责管理我在HanabiAI的B2B任务的Agent，我下面给你一些资源' };
-  ck('name: the custom rename WINS over the first-message name (the bug)', conversationDisplayName(live, CN, 'sess-1-123') === 'B2B助手');
-  ck('name: NEGATIVE — with no custom name it falls back to the session name, not the id', conversationDisplayName({ backend: 'claude', claudeSessionId: 'no-rename', name: '第一句话' }, CN, 'sess-2-123') === '第一句话');
-  ck('name: with neither, the webui id is the last resort (never empty)', conversationDisplayName({ backend: 'claude', claudeSessionId: 'x' }, {}, 'sess-3-123') === 'sess-3-123');
-  ck('name: a legacy bare-backend-id key still resolves', conversationDisplayName({ backend: 'claude', claudeSessionId: 'bare-id-2', name: 'first msg' }, CN, 'sess-4') === 'Legacy Name');
-  ck('name: backendSessionId is accepted when claudeSessionId is absent (codex/other)', conversationDisplayName({ backend: 'codex', backendSessionId: 'th_9', name: 'msg' }, { 'codex:th_9': 'My Codex Job' }, 'sess-5') === 'My Codex Job');
-  ck('name: null customNames / hostile input never throws and never returns undefined', conversationDisplayName({ name: 'ok' }, null, 'sid') === 'ok' && conversationDisplayName(null, null, 'sid') === 'sid' && conversationDisplayName(null, null) === '');
-  ck('name: an empty/whitespace custom rename does NOT win (falls through to the session name)', conversationDisplayName({ backend: 'claude', claudeSessionId: 'w', name: 'real' }, { 'claude:w': '   ' }, 'sid') === 'real');
-}
+// (what a pool's notice calls a conversation: scripts/test-called.mjs)
 
 // ── B-73fe (2026-09-17): the verdict NAMES the bucket that sets its wait ─────
 // An identity unblocks when the LAST of its dead buckets resets, so the arm

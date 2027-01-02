@@ -3250,17 +3250,6 @@ class App {
     }
   }
 
-  renameBackendSession(sessionRef, newName) {
-    if (!sessionRef || typeof sessionRef !== 'object') return;
-    this.ws.send({
-      type: 'rename-session',
-      webuiId: sessionRef.webuiId || undefined,
-      sessionKey: getSessionKey(sessionRef) || undefined,
-      backendSessionId: sessionRef.backendSessionId || sessionRef.sessionId || undefined,
-      name: newName || '',
-    });
-  }
-
   syncSessionName(sessionRef, newName) {
     const targetKey = (sessionRef && typeof sessionRef === 'object')
       ? getSessionKey(sessionRef)

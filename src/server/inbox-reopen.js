@@ -18,6 +18,7 @@
  */
 const { reopenCreate, conversationOfKey } = require('../inbox-reopen.js');
 const { HELD_RUNS, HELD_LOST } = require('../spawn/dial-hold.js');
+const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const MUTE = 'keeper-probe-failed';   // the look for a run of VibeSpace's own there was not answered (src/spawn/dial-hold.js heldMute)
 
 const WS_OPEN = 1;
@@ -87,14 +88,14 @@ function create({ getOpenConversation, activeSessions, discover = async () => nu
     // 主开发 r15027 (the name's roads): the row may be older than the end (swept while it ran), or there may be none: a name somebody GAVE the
     // conversation, held by its own kept record, goes before the row's word (its first message). None at all: the create asks the record too
     let kept = null; try { kept = ((await keptOf(key)) || {}).meta || null; } catch { kept = null; }
-    const keptName = kept && typeof kept.name === 'string' ? kept.name.trim() : '';
-    const given = stateOf(us.customNames, key), name = given || (kept && kept.nameExplicit === true ? keptName : '') || (entry && entry.name) || item.sessionName || '';
+    const own = CALLED.ownIn(kept);   // (what it was called by itself: the person's own name is read where that is kept, and may have been taken away since)
+    const given = CALLED.savedName(key, () => us), name = given || (own.explicit ? own.name : '') || (entry && entry.name) || item.sessionName || '';
     let taskId = null;
     try { taskId = taskFor(key) || null; } catch { }
     let defaults = {};
     try { defaults = defaultsFor(conv.backend) || {}; } catch { }
     const reqId = `reopen-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, nameSaved: !!given, nameGiven: require('../session-name.js').wasGiven(name, entry, given) && !!(given || !kept || kept.nameExplicit === true), taskId, reqId });
+    const spec = reopenCreate({ key, entry, item, cfg: stateOf(us.sessionConfigs, key), defaults, name, nameSaved: !!given, nameGiven: require('../session-name.js').wasGiven(name, entry, given) && !!(given || !kept || own.explicit), taskId, reqId });
     if (!spec.ok) return spec;
     // B-87fd, the pool's restart (主开发 r5913 (3)): a move to another provider names the model it chose — the resume starts on THAT one, as the
     // page's own restart does (never the old model the new provider may refuse)

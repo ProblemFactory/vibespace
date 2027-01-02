@@ -10,6 +10,7 @@
  * feature is in `src/server/channels-engine.js` and `src/routes/channels.js`.
  */
 const path = require('path');   // B-3774 (b): the session records' folder (the hub's knowledge of its conversations)
+const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const { create: createEngine } = require('./channels-engine.js');
 const { create: createGroups } = require('./groups-engine.js');
 const channelsRoutes = require('../routes/channels.js');
@@ -202,7 +203,7 @@ function create({ indexSteps = false, app, dataDir, lineageOf = null, groupsNow 
   let ran = null;   // who ran as the session list was last told, or as the last sweep began
   const justStopped = (cid) => resting.has(cid) || !!(ran && ran.has(cid));   // (asked of one that is not live: one that `ran` holds has stopped just now, and its end is not told yet)
   const liveness = livenessReader({ liveSessions, readUserState, convIndex, metaDir: require('path').join(dataDir, 'session-meta'), transcriptIndex, mayRun, justStopped });   // transcriptIndex: a drill's own trees (null = the hub's)
-  const savedName = (cid) => { const k = memberKey(cid); if (!k) return null; try { const l = (readUserState() || {}).customNames || {}; return l[k] || l[cid] || null; } catch { return null; } };   // row B-5418
+  const savedName = (cid) => { const k = memberKey(cid); return (k && CALLED.savedName(k, readUserState)) || null; };   // row B-5418
   const groups = createGroups({ store: channels.store, dataDir, deliver, idChanges: require('./id-changes-store.js').installed(), broadcast: (msg) => bcastAll(msg), now, roster: liveSessions, groupSetting, teamOf, teamsNow, leadNow, memberKey, speaksFirst, savedName, startMember, sessionAt: (id) => { const m = typeof sessions === 'function' ? sessions() : null; return (m && m.get(id)) || null; }, awaited: (cid) => resting.has(cid) || (mayRun(cid) && !mayRun('')), putAway: (cid) => { const a = arch(); return !!a && a.has(cid); }, onPending: onGroupsPending, onCleared: onGroupCardsCleared, liveness, userTodos });   // awaited: while the hub does not know yet what runs at all, a row of the ledger stands as it was written
   SEARCH.setClearedSource((gid, o) => groups.clearedCopies(gid, o), () => groups.clearedCopiesAsync());   // B-b291: what a starting index worker is handed (store-backed: the log + the cleared index; at a start, read off the loop)
   // the archive / boot door: ONE sweep at a time, a write during a sweep re-runs it once after — and (lane roster-per-pass)

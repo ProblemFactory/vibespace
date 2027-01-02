@@ -5,6 +5,7 @@
 // boot re-open of daemon pipe sessions, and the B-1525 orphaned remote-keeper
 // re-adoption sweep. Extracted VERBATIM. ORCH tier; runs once at boot.
 const fs = require('fs');
+const CALLED = require('./called.js');   // what a conversation is called: its one writer
 const { readExactSync } = require('../read-exact.js');   // r7700: the hub's one counted reader (the short-read law)
 const os = require('os');
 const path = require('path');
@@ -161,7 +162,7 @@ const storeWriter = () => require('../store-writer.js').storeWriter();
 /** THE KEPT META OF A SESSION (the fields an end's record keeps — one builder: conversation-ops' end and B-882d's exit read it) */
 function keptMetaOfSession(s, id) {
   return { webuiSessionId: id, backend: s.backend || 'claude', backendSessionId: s.backendSessionId || s.claudeSessionId || null,
-    claudeSessionId: s.claudeSessionId || null, name: s.name || '', cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
+    claudeSessionId: s.claudeSessionId || null, name: s.name || '', ...(s._ownName ? { ownName: s._ownName } : {}), cwd: s.cwd || '', mode: s.mode || 'terminal', accountId: s._accountId || null,
     openedMode: s._openedMode || null,   // …beside what it was opened with (r16227 (4): src/resume-line.js openedAs)
     createdAt: s.createdAt || null, host: s.host || null, ...(s._nameExplicit === true ? { nameExplicit: true } : {}),   // THE NAME LADDER: the record says whether its name was GIVEN
     ...(s._spawnModel === undefined ? {} : { spawnModel: s._spawnModel || null, pickedModel: s._pickedModel || null }), ...(s._modelLeft ? { modelLeft: s._modelLeft } : {}), ...(require('../provider-ids.js').isThirdPartyAccount(s._heldPoolMember) ? { heldPoolMember: s._heldPoolMember } : {}),   // rows B-a2bc, B-206b: what model it was on, by the names its live record has them, the one its start left behind, and the provider a pool's run was held on
@@ -448,6 +449,7 @@ function sessionFromMeta(meta, transportFacts) {
     clients: new Map(),
     cwd: meta.cwd || os.homedir(),
     _nameExplicit: meta.nameExplicit === true, // lane peer-card-sender: a name given at creation / by a rename
+    ...CALLED.fromRecord(meta),   // what it is called by itself, where the person's name stands, and the names it had until a moment ago (src/server/called.js)
     _purpose: (/^(sign-in|install:[a-z0-9][a-z0-9-]{0,39})$/.exec(meta.purpose) || [null])[0], // = day-one.js knownPurpose
     createdAt: meta.createdAt || Date.now(),
     claudeSessionId: meta.claudeSessionId || null,
@@ -587,11 +589,11 @@ function idRecapture() {
     s.backendSessionId = threadId || null;
     s.claudeSessionId = null;
     require('./sent-record.js').adoptFor(s);   // B-9a2e part 2: an id report — a send made before the thread was matched follows it
-    if (m && m.name) s.name = m.name;
+    if (m && m.name) CALLED.own(s, m.name);
     if (m && m.cwd) s.cwd = m.cwd;
     delete s._codexPicking; require('./window-standing.js').current().follows(id, s);   // row B-9a0f, step two
     if (s.backendSessionId && s.sockName) {
-      try { const ch = { name: s.name, cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
+      try { const ch = { ...CALLED.facts(s), cwd: s.cwd, backendSessionId: s.backendSessionId, claudeSessionId: null }; if (patchSessionMeta) patchSessionMeta(s.sockName, ch, { durable: true }).catch(() => { }); else writeSessionMeta(s.sockName, { ...(readSessionMeta(s.sockName) || {}), ...ch }, { durable: true }); } catch {}   // r10208: patched OFF the loop (durable); the one-read write for a caller with no patch
     }
     return !!s.backendSessionId;
   };
@@ -1827,15 +1829,15 @@ async function stoppedSessions() {
     if (live.has(k) && e.meta && e.meta.stopReason === STOP_EXITED_AFTER_ERROR) continue;   // B-882d: its COUNT stays until a turn of the live run ends well (consumeKeptOf) — not listed while it runs
     if (live.has(k)) { keptStopped.delete(k); unlinkKept(e.sockFile, keptFile(e.sockFile)); continue; } // resumed: the live session is the record now
     if (typed.has(k)) continue;   // row B-eccc: …not yet, where a typed flag names it and nothing says that its program found it: not listed while that one runs, and there again if it ends so
-    const m = e.meta;
-    rows.push({ backend: m.backend || 'claude', sessionId: e.id, backendSessionId: e.id, cwd: m.cwd || '', name: m.name || '', mode: m.mode || 'terminal', status: 'stopped',
+    const m = e.meta, own = CALLED.ownIn(m);   // (the person's own name stands in their own state: the page lays it over the row)
+    rows.push({ backend: m.backend || 'claude', sessionId: e.id, backendSessionId: e.id, cwd: m.cwd || '', name: own.name, mode: m.mode || 'terminal', status: 'stopped',
       startedAt: m.stoppedAt || m.createdAt || 0, stoppedAt: m.stoppedAt || null, stopReason: m.stopReason || STOP_DEAD_SOCKET, accountId: m.accountId || (accountBoundOf(m.backend) ? 'subscription' : null), kept: e.sockFile,
       ...(m.endedBy && typeof m.endedBy === 'object' ? { endedBy: m.endedBy } : {}), // lane end-obeys-verdict: who ended it on purpose
       ...(m.stopReason === STOP_EXITED_AFTER_ERROR && m.afterError && typeof m.afterError === 'object' ? { afterError: { count: Number.isInteger(m.afterError.count) ? m.afterError.count : null, started: Number(m.afterError.startedAt) > 0, error: String(m.afterError.error || '').slice(0, 300) } } : {}), // B-882d r7701 (3): the row's sentence, from the record
       ...(m.mayRun && typeof m.mayRun === 'object' ? { mayRun: m.mayRun } : {}), // B-0bd4 U2: the may-run mark (pid, why, machine)
       ...(m.stopReason === STOP_EXITED_BY_ITSELF && m.byItself && typeof m.byItself === 'object' ? { byItself: require('../exit-facts.js').byItselfRead(m.byItself) } : {}), // B-882d's wider gap: HOW it ended by itself, read (its code, its signal, or «not known»; when)
       ...(m.host ? { host: m.host } : {}), // its MACHINE: a paired machine's conversation is never listed as a local row (a resume goes there)
-      ...(m.nameExplicit === true && m.name ? { nameExplicit: true, webuiName: m.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
+      ...(own.explicit && own.name ? { nameExplicit: true, webuiName: own.name } : {}), // THE NAME LADDER: a GIVEN name is rung ② (src/session-name.js); a default is not
       ...(k.startsWith('sock:') ? { forkPending: true } : {}) }); // a pending fork's copy: kept and listed here, but `id` is its PARENT's — no sidebar row (routes/sessions)
   }
   return rows;

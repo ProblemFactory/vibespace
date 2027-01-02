@@ -249,15 +249,17 @@ const titleWords = (t) => (typeof t === 'string' ? t.replace(/\s+/g, ' ').trim()
 function titleFromRecord(d) { return d && d.type === 'system' && d.subtype === 'session_title_changed' ? titleWords(d.title) || null : null; }
 /** RAW text (the two windows, joined by a newline; or the scanner's TT lines) → what the program calls the conversation, or null: the newest name a person gave it there, else the NEWEST parseable title that the program made. `first`, `folder`: what the conversation begins with, and where it runs, for a name that VibeSpace made of these is nobody's (src/session-name.js nobodysName).
  *  A line cut at a window edge does not parse and is skipped — the same on every machine. */
-function titleFromText(text, { first = '', folder = '' } = {}) {
-  const s = String(text || ''); if (!TITLE_NEEDLES.some((n) => s.includes(n))) return null;
+const titleFromText = (text, o) => titlesFromText(text, o).title;
+/** …and, where a name that was given stands over it, the one that the program made itself (`own`, else null): a name given in VibeSpace is written down there as Claude Code is started with it, and is no title any more once the person has taken it away (row B-333c; src/server/called.js) */
+function titlesFromText(text, { first = '', folder = '' } = {}) {
+  const s = String(text || ''); if (!TITLE_NEEDLES.some((n) => s.includes(n))) return { title: null, own: null };
   const lines = s.split('\n'); let own = null, given;
   for (let i = lines.length - 1; i >= 0 && (given === undefined || own === null); i--) {
     if (!TITLE_NEEDLES.some((n) => lines[i].includes(n))) continue;
     let d = null; try { d = JSON.parse(lines[i]); } catch { continue; } if (!d) continue;
     if (d.type === 'custom-title') { if (given === undefined) given = titleWords(d.customTitle); } else if (own === null) own = (d.type === 'ai-title' ? titleWords(d.aiTitle) : titleFromRecord(d)) || null;   // (given '': that name was taken away again)
   }
-  return [given, own].find((t) => t && !nobodysName(t, first, folder)) || null;
+  const [title = null, under = null] = [given, own].filter((t) => t && !nobodysName(t, first, folder)); return { title, own: under };
 }
 /** The title lines of a window text (what a device ships as TT lines), newest last: the last 3 that the program made, and the last one that a person gave. */
 function titleLinesOf(text) {
@@ -1531,7 +1533,7 @@ module.exports = {
   pickLockFiles, DISCOVERY_LOCKS_MAX, DISCOVERY_LOCK_FILE_MAX, DISCOVERY_CODEX_OPEN_MAX, DISCOVERY_CHILD_MAX_BYTES, // B-5278 unit 2, part 3
   cwdsToResolve, realCwdsOf, // B-16d7: one list for both roads, the device's bounded resolver
   heldProgramsOf, HELD_MARKS_MAX, chatRunsOf, ownAgentOf, CHAT_RECORDS_MAX, startedToGoOn, startedAsForkOf, // B-fb3d: the programs held for a paired terminal, the chats VibeSpace started there (the snapshot child's reads)
-  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titleFromText, titleLinesOf, codexTitlesOf, codexTitlesIn, CODEX_INDEX, TITLE_NEEDLE, TITLE_NEEDLES, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
+  extractTailIds, nameFromUserRecord, nameFromUserLine, nameFromText, titleFromRecord, titlesFromText, titleFromText, titleLinesOf, codexTitlesOf, codexTitlesIn, CODEX_INDEX, TITLE_NEEDLE, TITLE_NEEDLES, TITLE_HEAD_BYTES, TITLE_TAIL_BYTES, pidLooksClaude, lockStart, interpretDiscoveryLines, synthesizeDiscoveryLines, NAME_MAX,
   // S3 (codex facts + zstd rollouts)
   deriveCodexSessionName, codexAppFront, nameFromCodexUserLine,
   // codex thread classification (2026-09-24): ONE rule for local/daemon/ssh

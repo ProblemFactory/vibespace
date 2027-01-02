@@ -46,6 +46,7 @@
 const { agentSpendWords } = require('../spend-words.js');   // B-ef83 unit 2 (r4696): THE ONE DOOR for a verdict's words to a key holder
 const crypto = require('crypto');
 const { capsOf } = require('../backend-caps');
+const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const SPEC = require('../conversation-spec.js');
 const { birthBindVerdict, birthBindOwed, birthBindWithout, conversationOf, sameConversation, startAskedAt } = require('../task-membership.js'); // PURE (lane open-task-binds): a birth group is a membership
 const { spawnGroupIds } = require('../new-session-spec.js'); // PURE: the Task Groups a start names
@@ -109,24 +110,16 @@ function renameSession(deps, data) {
   const session = activeSessions.get(targetId);
   if (!session) return { ok: false, code: 'not_found' };
 
-  if (trimmedName) session.name = trimmedName;
   if (trimmedName) { const owed = PICKS.handChange(session, { name: trimmedName }); if (owed) session._picks = owed; }   // 主开发 r15027: a rename before its own id is the name that lands
   if (liveForkPending(session)) setCustomName = null;   // row B-34bd: the custom name is filed under the id it shows, its source's: the source would be renamed
-  // lane peer-card-sender (③): an outside rename (an agent, a script) lands where the sidebar's own rename does —
-  // user-state `customNames[<backend>:<id>]`, broadcast to every client — and the name is explicit (②)
+  // THE PERSON'S OWN STATE IS WHERE A NAME IS KEPT (`customNames[<backend>:<id>]`, as the sidebar's own rename keeps it, broadcast to every client), and what it is called follows from there (src/server/called.js): one road, whoever renames
   // r15159: a list that could not take it now: the name stays owed, as any hand change does (src/stated-picks.js); in a terminal, which owes its name, its account and a fork's mode and tools, over the start's name (row B-4480: this one is for the conversation it shows, whoever began it)
-  if (trimmedName) { session._nameExplicit = true; const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateName(session, trimmedName); } } }
-  // Write the new name back into the AGENT's own store when the
-  // harness has somewhere to write it (caps.renameWriteback — codex's
-  // thread name; claude's JSONL has no title field). Never a backend id.
-  if (capsOf(session.backend).renameWriteback && session.mode === 'chat' && session.pty && trimmedName) {
-    session.pty.write(JSON.stringify({ type: 'set-thread-name', name: trimmedName }) + '\n');
-  }
+  if (trimmedName) { const key = getSessionKey(session); if (key && typeof setCustomName === 'function') { try { setCustomName(key, trimmedName); } catch (e) { const cause = errWord(e); console.warn(`[rename] custom name not stored: ${cause}`); if (!PICKS.owes(session) || PICKS.asksWhose(session) && session.mode !== 'chat') session._picks = PICKS.lateName(session, trimmedName); } } }
+  CALLED.settled(session, targetId); if (trimmedName && session.name !== trimmedName) { CALLED.own(session, trimmedName, { explicit: true }); CALLED.back(session); }   // (no id of its own yet, or the list took nothing: it is called so all the same, and kept in its record)
   if (session.sockName) {
     writeSessionMeta(session.sockName, {
       ...(readSessionMeta(session.sockName) || {}), // preserve keys not re-listed (agentToken/taskId/accountId)
-      name: session.name,
-      nameExplicit: session._nameExplicit || undefined,
+      ...CALLED.facts(session),
       cwd: session.cwd,
       backend: session.backend,
       backendSessionId: session.backendSessionId,
@@ -894,7 +887,7 @@ function opsOver(getDeps) {
     const save = D().savePicks; try { return typeof save === 'function' && save([{ key: `${program}:${id}`, config: { account, accountRan: account } }]) !== null; } catch (e) { const cause = errWord(e); console.warn(`[picks] ${id}: the account its last window ran on was not saved with it — ${cause}`); return false; }
   }
   /** …the name that a person gave it, '' = none, or it cannot be read now · …and what its team holds it to, as at a Resume (teamResumes): null = it is of none */
-  const givenName = (key) => { try { const read = D().userState, v = typeof read === 'function' ? PICKS.ofKey((read() || {}).customNames, key) : ''; return typeof v === 'string' ? v.trim() : ''; } catch { return ''; } };
+  const givenName = (key) => CALLED.savedName(key, D().userState) || '';
   const teamHolds = async (key, facts) => (typeof shared.teamStart === 'function' ? shared.teamStart(key, facts) : null);
   function savedWith(key) { const read = D().userState; return typeof read === 'function' ? PICKS.ofKey((read() || {}).sessionConfigs, key) : null; }
   /** A HAND CHANGE of a running conversation (the last one wins): while something is owed it joins that; else it is saved over the pick

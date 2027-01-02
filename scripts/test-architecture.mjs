@@ -9934,7 +9934,7 @@ await section(async () => {
 await section(async () => {
   console.log('\n§115 who writes into a conversation\'s input (row B-437e unit 3b)');
   const WRITES115 = {
-    'server.js': 1, 'src/harnesses/codex-quota.js': 1, 'src/server/claude-signin.js': 2, 'src/server/conversation-deliver.js': 4, 'src/server/conversation-ops.js': 1, 'src/server/goal-sync.js': 1,
+    'server.js': 1, 'src/harnesses/codex-quota.js': 1, 'src/server/claude-signin.js': 2, 'src/server/called.js': 1, 'src/server/conversation-deliver.js': 4, 'src/server/goal-sync.js': 1,
     'src/server/harness-config-sync.js': 1, 'src/server/input-road.js': 3, 'src/server/jobs-wiring.js': 1, 'src/server/mounts-plugins-wiring.js': 1, 'src/server/oat-mint.js': 2, 'src/server/permission-answer.js': 1, 'src/server/permission-rules.js': 1, 'src/server/press-road.js': 3, 'src/server/rewind-files-door.js': 1,
     'src/server/rewind-requests.js': 1, 'src/server/session-stdout.js': 3, 'src/server/undelivered-door.js': 1, 'src/server/usage-pool-engine.js': 5, 'src/server/user-input.js': 1, 'src/ws-handler.js': 8,
   };

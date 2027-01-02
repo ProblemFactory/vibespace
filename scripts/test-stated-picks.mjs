@@ -434,10 +434,10 @@ say('— ⑦ THE NAME\'S ROADS');
   const g = await lost(GIVEN), n = await lost(NOBODY);
   ok(g.hub.name === 'Given before' && g.hub.given === true, 'nothing saved, the conversation\'s kept record holds a name somebody gave: the hub\'s reopen keeps it, given', g);
   ok(n.hub.name === 'Session 7' && n.hub.given === false, '…one the hub made up is kept too, and stays nobody\'s word', n.hub);
-  const RUNG = "(kept && kept.nameExplicit === true ? keptName : '') || ", x1 = world({ reopen: M.load(IR_REL, anchored(read(IR_REL), RUNG, '', 'the reopen reads no kept name'), 'no-kept') }), c1 = await x1.open({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'q3' });
+  const RUNG = "(own.explicit ? own.name : '') || ", x1 = world({ reopen: M.load(IR_REL, anchored(read(IR_REL), RUNG, '', 'the reopen reads no kept name'), 'no-kept') }), c1 = await x1.open({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'q3' });
   const r1 = await x1.resumed(c1, { keptMeta: GIVEN, row: 'its first message' }), x2 = world(), c2 = await x2.open({ type: 'create', backend: 'claude', mode: 'chat', cwd: CWD, reqId: 'q4' }), g2 = await x2.resumed(c2, { keptMeta: GIVEN, row: 'its first message' });
   ok(g2.hub.name === 'Given before' && r1.hub.name === 'its first message', 'the kept name goes before the row\'s first message (RED, a reopen that does not read it: the first message is its name)', { g2: g2.hub, r1: r1.hub });
-  const TAKE = "if (kept && typeof kept.name === 'string' && kept.name.trim()) { data.sessionName", r = await lost(NOBODY, { create: M.load(WC_REL, anchored(read(WC_REL), TAKE, "if (false) { data.sessionName", 'the create asks no record'), 'no-kept-create') });
+  const TAKE = "if (own.name) { data.sessionName", r = await lost(NOBODY, { create: M.load(WC_REL, anchored(read(WC_REL), TAKE, "if (false) { data.sessionName", 'the create asks no record'), 'no-kept-create') });
   ok(r.hub.name !== 'Session 7', 'RED, a create that asks no record: the conversation is renamed by its own resume', r.hub);
 }
 

@@ -59,7 +59,7 @@ const FIELDS = {
     _turnByBackground _turnOpenerFaults _turnOpen _turnLive _turnStartedAt _groupHandover _arFiring _carry _pendingTaskCreates
   `),
   conversation: words(`
-    _nameExplicit _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
+    _nameExplicit _ownName _calledBefore _namesGiven _msgReachability _autoResume _channelTouches _groupCards _artifacts _helperArtifacts _helperAskedAt _helperAskedAtKey _taskRecords _taskList
     _stoppedBy _stopContinuedAt _goOnKey _boundWall _wfRuns _wfToolIds _lastContext _convFacts _nowKept _takenSends
     _jobsEventsSeenTs _preambleSeen _toolsIntroSeen _mgrIntroSeen _teamTold _groupSeenAt _ctxSig _groupSnap _sigStale _listCuts _compactionHeard _marksRestored _seenMarksKey
     _lastRequestAt _lastRequestMember _cacheFact _compactedAt _stampOnRecord _compactedBy _lastRequestOutAt _bornHere _unsaid _forkSourceId _forkRequested _forkAdopted _cliSaidId _lockSaidId _wentOn _transcriptModel
@@ -153,7 +153,7 @@ const CHAT_RECORD = { mainAskedAt: 'stays', costKept: 'anew' };
 
 /** THE RECORD'S NAMES (data/session-meta), each with the live field it keeps. Its side and what becomes of it are THAT FIELD'S: one fact, one side. */
 const RECORD = {
-  name: 'name', form: 'form', interactive: '_interactiveKept', nameExplicit: '_nameExplicit', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
+  name: 'name', form: 'form', interactive: '_interactiveKept', nameExplicit: '_nameExplicit', ownName: '_ownName', calledBefore: '_calledBefore', namesGiven: '_namesGiven', purpose: '_purpose', cwd: 'cwd', spawnModel: '_spawnModel', modelLeft: '_modelLeft', cpuNice: '_cpuNice', autoResume: '_autoResume', agentdPipe: 'agentdPipe', host: 'host',
   hostName: 'hostName', keeperSid: 'keeperSid', dialDeviceId: '_dialDeviceId', bridgePort: '_bridgePort', dialReversePort: '_dialReversePort', agentdSession: '_agentdSession',
   cwdRecreated: '_cwdRecreated', forkRequested: '_forkRequested', forkSourceId: '_forkSourceId', browserPinOwed: '_browserPinOwed', resumeSpawn: '_resumeSpawn', sawFirstId: '_sawFirstId',
   remotePort: '_remotePort', backend: 'backend', backendSessionId: 'backendSessionId', claudeSessionId: 'claudeSessionId', sourceKind: 'sourceKind', agentKind: 'agentKind', agentRole: 'agentRole',
@@ -190,6 +190,7 @@ const RECORD_ONLY = {
 const OLDER = {
   // its own, by its id
   name: ['read', 'the name that a person gave it (the custom names of the user state), else what its last window called it'], _nameExplicit: ['read', 'did a person give it: the custom names of the user state'],
+  _ownName: ['anew', 'null: what it is called by itself is heard of its program from here on, or is what its last window called it'], _calledBefore: ['anew', 'null: a name of the one before it finds that one no more'], _namesGiven: ['anew', 'none: which names a person gave it once is not known here'],
   _autoResume: ['read', "a person's word for it on going on by itself: the per-conversation settings of the user state; none there, the instance's"],
   _savedAtStart: ['read', 'what is saved with it now, by the per-conversation settings of the user state: its Restart compares with that'],
   _openedMode: ['read', 'the kept record of its last window, before a live window that shows it takes that record away; none there, not known'],

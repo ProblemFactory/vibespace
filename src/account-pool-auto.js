@@ -2325,31 +2325,6 @@ function quotaVerdict(cache, nowSec, { tier = 'hot' } = {}) {
   };
 }
 
-/** THE conversation label a pool notice shows — the SAME name the sidebar
- *  shows, resolved server-side. The user's custom rename lives in
- *  user-state.json `customNames`, keyed `<backend>:<backendSessionId>` (the
- *  client's getSessionKey), and is applied only in the sidebar merge; the live
- *  session object carries `.name` = the discovery/first-message name. A notice
- *  that reads `session.name` alone shows the first sentence of the chat instead
- *  of "B2B助手". PURE so test-pool-auto can pin it. customNames may be null.
- *  Precedence mirrors recordUsageAttribution's id (claudeSessionId first) and
- *  the client's legacy fallbacks (bare backend-session-id, then the webui id). */
-function conversationDisplayName(session, customNames, fallbackId = '') {
-  const s = session || {};
-  const cn = customNames || {};
-  const bsid = s.claudeSessionId || s.backendSessionId || null;
-  const keys = [];
-  if (bsid) keys.push(`${s.backend || 'claude'}:${bsid}`, bsid);
-  if (s.sessionKey) keys.unshift(s.sessionKey);
-  if (fallbackId) keys.push(fallbackId);
-  for (const k of keys) {
-    const v = k && Object.hasOwn(cn, k) ? cn[k] : null;
-    if (v && String(v).trim()) return String(v).trim();
-  }
-  if (s.name && String(s.name).trim()) return String(s.name).trim();
-  return fallbackId || '';
-}
-
 // ── THE MEMBER-BOUND POOL's TWO DECISIONS (B-4373 unit A — the coordinator's memo, its unit 1; r6755 / r6758) ──────────────
 // A MEMBER-BOUND pool (backend-caps deriveMemberBound: a pool of a harness whose conversation lives in ONE account's own store) has
 // no link and no default member: a conversation starts on ONE real account and stays there until a person's press moves it. These
@@ -2501,7 +2476,7 @@ module.exports = {
   boundContinueVerdict, // r15151: whether a conversation such a move restarted goes on by itself
   said, enOfSaid, i18nOfSaid, poolBlockedSaid, poolCreditsSaid, unplaceableSaid, poolNoticeKeys, BLOCKED_KEYS, POOL_NOTICE_KEYS, UNPLACEABLE_PLURALS, unplaceablePluralsOf,   // 主开发 r8329 / r8373: the pool's words as templates
   wallDoor, evalGateOpen, EVAL_GATE_MS,
-  quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, conversationDisplayName, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
+  quotaVerdict, nowSecOf, resetLanded, resetAtText, unplaceableText, poolCheckingNotice, namedMembersOf, priorityOrder, priorityRankOf, decidePinnedPlacement, memberBills, soonestUsableMember, poolTiers, decideStart,
   CROSS_PROVIDER_MODES, crossProviderMode, BOUND_MOVE_MODES, boundMoveMode, providerKey, providerLabel, sameProvider, fallbackOnlyOf, resolveModel, servesModel, hotSwitchFor,
   classifyAuthFailure, memberLapsed, lapseCleared, readingFingerprint, serveAfterFailure, SERVE_LAPSED, decideCliRefresh, cliRefreshWhy, nextScheduledReadMs, projectionBucketBought, projectionReadsAfter, PROJECTION_LEAD_SEC, PROJECTION_MOVE_MS, PROJECTION_WINDOW_MS, PROJECTION_MEMORY_MS, PROJECTION_RECORD_MAX_MS, projectCacheAhead, projectionCrossing, SWITCH_THRESHOLD_PCT, THRESH, RESET_GRACE_SEC, rankPoolMembers, UNKNOWN_REMAINING_PCT, PROACTIVE_MARGIN_SEC, MIN_GAIN_PCT, SPARE_MOVE_MARGIN_PCT, cacheTtlSecFor, recordCacheFact, warmCache, conversationInTurn, bucketRemaining, bucketRems, accountRemaining, weeklyDeadline, spareLaneRemaining, decidePoolSwitch, poolBlockedNotice, poolBlockedDetail, poolNoticeCut, NOTICE_NAMES_MAX, poolCreditsNotice, PROVING_HOLD_MS, provingText, provingWindowOf,
   nameKindOf, journalWordOf, journalTextOf, FREE_TEXT_HEAD, lagReasonJournal };   // B-ae8c (主开发 r12001): the journal's word for an account — one spelling, PURE

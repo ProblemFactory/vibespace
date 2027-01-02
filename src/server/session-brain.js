@@ -9,6 +9,7 @@ const path = require('path');
 
 const { mk } = require('./lazy.js');
 const { nobodysName } = require('../session-name.js');   // PURE: the ladder of names
+const CALLED = require('./called.js');   // what a conversation is called: its one writer
 const { titleFromRecord } = require('../discovery-facts.js'); // lane session-title-record: ONE title rule (discovery too)
 const { noteRequestSent, sendsRequest, noteSubRequestSent, sendsSubRequest } = require('../turn-state.js'); // PURE: a request's send instant (lane cache-warmth-tiles r4)
 const { ledgerModelOf } = require('../fast-mode.js'); // PURE: a fast request is priced as one, live too
@@ -283,13 +284,13 @@ function noteVcsState(session, sid, msg) {
 // THE CLI'S OWN TITLE (`system`/`session_title_changed` {title}, claude 2.1.288 — lane session-title-record) → a
 // session FACT `cliTitle`: the name ladder's middle rung (src/session-name.js — the user's rename › a given name ›
 // THIS › the first message). Card-less (known-ignored); the newest title wins; persisted so a restart keeps the name.
-function noteSessionTitle(session, sid, msg) { const title = titleFromRecord(msg); if (!nobodysName(title, session._nameExplicit === true ? '' : session.name, session.cwd)) noteTitle(session, title); }   // (a program says the name back that it was started with)
+function noteSessionTitle(session, sid, msg) { const title = titleFromRecord(msg); const o = CALLED.ownOf(session); if (!nobodysName(title, o.explicit ? '' : o.name, session.cwd)) noteTitle(session, title); }   // (a program says the name back that it was started with)
 /** …AND WHAT THE LIST'S WALK READ OF IT (src/routes/sessions.js, behind each sweep): Claude's own rows in the transcript, Codex's own file of names (主开发 r20078). `first`: what the conversation begins with. WHAT IT IS CALLED EVERYWHERE ELSE IN THE HUB IS ITS LIVE NAME (a message to
  *  another agent, a notice, For you, the figures): where nobody gave that one, it is the program's title from now on. → did anything change; `tell` false: the caller says it once for all */
 function noteTitle(session, title, { first = '', tell = true } = {}) {
-  if (!title) return false; const patch = {}, given = session._nameExplicit === true && !nobodysName(session.name, first, session.cwd);
+  if (!title || CALLED.wasGiven(session, title)) return false; const patch = {}, o = CALLED.ownOf(session), given = o.explicit && !nobodysName(o.name, first, session.cwd);
   if (title !== session._cliTitle) { session._cliTitle = title; patch.cliTitle = title; }
-  if (!given && session.name !== title) { session.name = title; session._nameExplicit = false; patch.name = title; patch.nameExplicit = false; }
+  if (!given && o.name !== title) { CALLED.own(session, title, { explicit: false }); Object.assign(patch, CALLED.facts(session)); }   // (where the person's own name stands, that is what is shown: src/server/called.js)
   if (!Object.keys(patch).length) return false; persistMeta(session, patch); if (tell) try { broadcastActiveSessions?.(); } catch { } return true;
 }
 // A PUBLISHED CHANGE (`system`/`code_change_published` {provider, url, repo,

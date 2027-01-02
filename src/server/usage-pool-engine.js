@@ -12,6 +12,7 @@ const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loa
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const fs = require('fs');
 const path = require('path');
+const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const { AsyncResource } = require('async_hooks');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin, on disk before its answer
 const { wentOnIn } = require('../claude-lock-capture.js'); // row B-8c35: does its program run another conversation than the window holds (src/window-conversation.js; by this road, for a sixtieth module named here makes this file a composition root: scripts/reach-model.mjs ROOT_MIN)
@@ -90,10 +91,8 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // late-bound singletons: created after this module in boot order, used only
   // at runtime — the Proxy re-resolves per property access, never caches
   const accounts = mk(getAccounts);
-  // conversation label for pool notices = the sidebar's name (custom rename in
-  // user-state.json customNames), NOT the first-message name on the live
-  // session object. readUserState() is cached in persistence, read per notice.
-  const convName = (s2, sid) => { let cn = {}; try { cn = (readUserState() || {}).customNames || {}; } catch {} return conversationDisplayName(s2, cn, sid); };
+  // what a pool's notice calls a conversation: as the sidebar does, the person's own name first, never the first sentence said in it
+  const convName = (s2, sid) => CALLED.calledIn(s2, sid, readUserState);
   const hosts = mk(getHosts);
   const sessionMetaStore = mk(getSessionMetaStore); // PROPERTY-ACCESSED only (a mk() Proxy is truthy but never callable)
   const usageHistory = mk(getUsageHistory);
@@ -115,7 +114,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
 // appears — the switch itself never waits on a browser).
 const { orderProviderFields } = require('../sealed-orders.js'); // (lane pool-provider-latents, q-055 M1) the sealed order's provider fields — the device obeys the same file
 const { mayRun, unread, inTurn: inTurnOf } = require('./turn-facts.js');   // PURE: does a turn run there, or may one (not known is not at rest)
-const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, memberBills, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, poolBlockedSaid, poolCreditsSaid, said, enOfSaid, i18nOfSaid, POOL_NOTICE_KEYS: PNK, conversationDisplayName, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
+const { evalGateOpen, EVAL_GATE_MS, decidePoolSwitch, decidePinnedPlacement, soonestUsableMember, memberBills, rankPoolMembers, poolBlockedNotice, poolCheckingNotice, poolBlockedDetail, poolNoticeCut, poolCreditsNotice, poolBlockedSaid, poolCreditsSaid, said, enOfSaid, i18nOfSaid, POOL_NOTICE_KEYS: PNK, bucketRemaining, warmCache, cacheTtlSecFor, recordCacheFact, nowSecOf, crossProviderMode, providerLabel, providerKey, sameProvider, projectCacheAhead, projectionCrossing, PROJECTION_LEAD_SEC, SWITCH_THRESHOLD_PCT: POOL_HARD_PCT } = require('../account-pool-auto.js');
 const { requestInFlight } = require('../turn-state.js'); // PURE: is a request in flight (never a turn paused on the owner) — the prompt cache's in-flight fact (lane cache-warmth-tiles r3)
 const arSignal = require('../auto-resume-signal.js'); // PURE: the limit LANE a snapshot is about + the fresh-window edge
 const FO = require('../five-hour-owner.js'); // PURE: 主开发 r8681 — whose five-hour window it is (the statusline carries its law byte for byte)
