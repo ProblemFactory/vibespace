@@ -105,8 +105,9 @@ console.log('(h) C2: steady stamps across several snapshots — the journal stay
   const lines = () => { try { return fs.readFileSync(st.stamps.log, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
   const last = {}; let n = 0, worst = 0;
   const writes = () => (st.stamps.stats() || {}).writes || 0, writes0 = writes(), atLanding = [], folds = () => st.stamps.stats().journal.folds;   // the fold is the journal's next job behind the landing (row B-e5ba)
+  // (the stretch ends with the second landing seen, not by the clock alone: where the disk was slow one landing filled the 2.4 s and the leg was red though the journal had stayed at 48 lines of 185; half a minute more at most)
   const tEnd = performance.now() + 2400;
-  while (performance.now() < tEnd) {
+  while (performance.now() < tEnd || (atLanding.length < 2 && performance.now() < tEnd + 30000)) {
     const f0 = folds();
     const k = `acct/${KEYS[n % KEYS.length]}`; st.stamps.set(k, { lastPollAt: 1000 + n }); last[k] = 1000 + n; n++;
     worst = Math.max(worst, lines()); await sleep(12);
