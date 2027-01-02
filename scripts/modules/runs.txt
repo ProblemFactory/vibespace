@@ -76,6 +76,8 @@ src/terminal-says.js
 src/terminal-word.js
 src/window-conversation.js
 src/ws-create.js
+src/server/name-ask.js
+src/server/called.js
 data/bin/acp-wrapper.js > src/waits-as-typed.js
 data/bin/agy-wrapper.js > src/waits-as-typed.js
 data/bin/chat-wrapper.js > src/claude-letters.js

@@ -116,12 +116,12 @@ function baseTree() {
     return dst;
   } catch { return null; }
 }
-/** A mutant of roster-pass.js ALONE (it requires the PURE grant model, for what is known of a window's start claude-lock-capture, and for a name that one had a moment ago called.js, nothing else: this tree's own three, by their paths): the patched module beside this tree's own wiring — the memo's
+/** A mutant of roster-pass.js ALONE (it requires the PURE grant model, and for what is known of a window's start claude-lock-capture, nothing else: this tree's own two, by their paths): the patched module beside this tree's own wiring — the memo's
  *  life and the freeze read `RP` directly, a fingerprint mutant hands its `sessionRoster` to this tree's wiring. */
 function rpMutant(name, edits) {
   let src = fs.readFileSync(path.join(HEAD_T, 'src/server/roster-pass.js'), 'utf8');
   for (const [a, b] of edits) { if (!src.includes(a)) throw new Error(`mutant ${name}: anchor not in roster-pass.js: ${a.slice(0, 90)}`); src = src.replace(a, b); }
-  const need = [['../grant-model.js', 'src/grant-model.js'], ['../claude-lock-capture.js', 'src/claude-lock-capture.js'], ['./called.js', 'src/server/called.js']].map(([as, f]) => [`require('${as}')`, `require(${JSON.stringify(path.join(HEAD_T, f))})`]); if (src.split('require(').length !== need.length + 1 || !need.every(([was]) => src.includes(was))) throw new Error(`mutant ${name}: roster-pass.js requires more than the grant model, what is known of a window's start and the names that one had`);
+  const need = [['../grant-model.js', 'src/grant-model.js'], ['../claude-lock-capture.js', 'src/claude-lock-capture.js']].map(([as, f]) => [`require('${as}')`, `require(${JSON.stringify(path.join(HEAD_T, f))})`]); if (src.split('require(').length !== need.length + 1 || !need.every(([was]) => src.includes(was))) throw new Error(`mutant ${name}: roster-pass.js requires more than the grant model and what is known of a window's start`);
   for (const [was, own] of need) src = src.replace(was, () => own);
   const d = path.join(ROOT, 'rp-mutants', name); fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'roster-pass.js'), src);

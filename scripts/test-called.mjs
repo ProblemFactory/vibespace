@@ -169,6 +169,7 @@ console.log('⑦ NOBODY ELSE WRITES A LIVE NAME');
   const dead = ROWS.filter(([f, needle]) => !read(f).includes(needle)); ok(!dead.length, 'each row names a line that is there', dead);
   const told = files.filter((f) => TOLD.test(read(f))); ok(told.every((f) => !/^src\/(?:server|routes)\//.test(f)) && TOLD.test(read(F)), 'a program\'s own list of names is told from there alone', told);
   const SIDE = read('src/lib/sidebar-state.js') + read('src/lib/app.js'); ok(!/rename-session/.test(SIDE), 'the page writes the person\'s own state, and sends no second message for it');
+  const ENG = read('src/server/usage-pool-engine.js'); ok(/serverNotice: \(\.\.\.a\) => serverNotice\(\.\.\.a\), calledIn: \(\.\.\.a\) => require\('\.\/src\/server\/called\.js'\)\.calledIn\(\.\.\.a\),/.test(read('server.js')) && /const convName = \(s2, sid\) => calledIn\(s2, sid, readUserState\);/.test(ENG) && !/called\.js'\)/.test(ENG), 'the pool\'s engine is handed that one rule by server.js, and loads none');
   const SRV = read('server.js'); ok(/called\.js'\)\.wire\(\{/.test(SRV) && /onUserStateWrite: \(st\) => \{ try \{ require\('\.\/src\/server\/called\.js'\)\.follow\(\); \}/.test(SRV) && /const namesFollow = \(\) => \{ try \{ require\('\.\/src\/server\/called\.js'\)\.follow\(\{ back: false \}\); \}/.test(SRV) && (SRV.match(/ namesFollow\(\);/g) || []).length === 2, 'the hub hands it its parts, follows at each landing of that state, and lays the names once at its start and again as what was awaited is back');
 }
 report();

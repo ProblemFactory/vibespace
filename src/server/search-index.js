@@ -768,9 +768,10 @@ function mount(app, ix) {
 // ── server.js's ONE line: the conversations to walk = the sessions sweep (every
 // registered harness's store.discover) + the remote copies the hub holds ──
 let wired = null;
-/** `rowsOf(fields)`: the conversations as the sessions list has them, cut to `fields` (src/routes/sessions.js sessionRows, handed in by server.js) */
-function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, harnessSetting = () => undefined, log = console }) {
+/** `rowsOf(fields)`: the conversations as the sessions list has them, cut to `fields` (src/routes/sessions.js sessionRows, handed in by server.js) · `idOf(session)`: the id that a live session may be addressed by (src/claude-lock-capture.js addressableId, handed in likewise) */
+function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, idOf, harnessSetting = () => undefined, log = console }) {
   if (typeof rowsOf !== 'function') throw new Error('[search] wire: nobody handed in the list of conversations (rowsOf)');
+  if (typeof idOf !== 'function') throw new Error('[search] wire: nobody handed in which conversation a live session is (idOf)');
   const dataDir = path.join(rootDir, 'data');
   const listConversations = async () => {
     const out = [], seen = new Set();
@@ -791,7 +792,7 @@ function wire({ app, rootDir, activeSessions, buffersDir, rowsOf, harnessSetting
   };
   const REC = require('./conversation-record.js'), store = (b) => { try { return require('../harnesses').get(b).store || {}; } catch { return {}; } };
   const copies = require('./idle-copies.js').create({
-    records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && require('../claude-lock-capture.js').addressableId(s) === c.sid),
+    records: REC.installed, asked: (c) => REC.ofEnded({ backend: c.backend, conv: c.sid, cwd: c.cwd, name: c.name || '' }), isFile: (b) => REC.sourceOf(b) === 'file', runs: (c) => c.runs || c.ours || [...activeSessions.values()].some((s) => s && !s.host && idOf(s) === c.sid),
     clearsAfter: (b) => { const f = store(b).clearsAfter; return typeof f === 'function' ? f((key) => harnessSetting(b, key)) : null; }, over: () => !wired || wired.stats().state === 'closed',
   });
   wired = create({ dataDir, buffersDir, copies, activeSessions: () => activeSessions, listConversations, log });

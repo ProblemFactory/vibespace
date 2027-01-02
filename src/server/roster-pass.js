@@ -22,7 +22,8 @@
 
 const { stillReading, markReading } = require('../grant-model.js');   // PURE (row B-96a4)
 const { startWord } = require('../claude-lock-capture.js');
-const CALLED = require('./called.js');   // what a conversation is called, and was until a moment ago
+/** the names a live conversation had within the last day (`_calledBefore`: src/server/called.js writes them), for whoever writes to it by one of them */
+const namesBefore = (s, now = Date.now()) => ((s && s._calledBefore) || []).filter((x) => x.until > now && x.name !== s.name).map((x) => x.name);
 
 /** The live roster of the session map (moved from server.js `liveSessions`, unchanged): every addressable conversation, its
  *  Task Groups, its webui id and reachability — and the FINGERPRINT of what it reads. */
@@ -63,7 +64,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     // (msg-acl's «the same group» reads own groups only, `groupsIn` where there is one, and nothing above ever SHOWS a member — rule ④; a row of who sees the group that leaves out one above leaves the member out: row B-96a4)
     try { const tk = tasks(); inherited = tk && typeof tk.grantGroupsOf === 'function' ? tk.grantGroupsOf(groups).inherited : []; } catch { inherited = null; }   // the restack's cure: a read that throws is UNKNOWN (null ⇒ groupsUnreadable downstream), never «no parents»
     const speaks = speaksInFor(tasks(), cid);
-    const was = CALLED.before(s); return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, ...(speaks.length ? { speaksIn: speaks } : {}), webuiId: id, reachability: s._msgReachability || null, ...(was.length ? { was } : {}), ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
+    const was = namesBefore(s); return { cid, name: s.name || null, groups, ...(into ? { groupsIn: into } : {}), inherited, ...(speaks.length ? { speaksIn: speaks } : {}), webuiId: id, reachability: s._msgReachability || null, ...(was.length ? { was } : {}), ...(unread ? { groupsUnread: true } : {}), ...(stillReading(groups) ? { groupsReading: true } : {}) };
   });
   /** B-43bc — THE DECIDING DOOR FOR THE ROSTER: before a channels delivery judges a member (a wake, a recall note, a reaction
    *  digest), the live conversations (`cids`, or all) whose membership facts were never read are READ — the Task Groups'
@@ -89,7 +90,7 @@ function sessionRoster({ sessions, tasks, addressableId, statusKey }) {
     try { const tk = tasks(); t = tk && typeof tk.rev === 'function' ? tk.rev() : 0; } catch { t = 0; }
     let fp = String(t);
     for (const [id, s, cid] of heads()) {
-      fp += '\n' + JSON.stringify([id, cid, statusKey(s, id), s.name || null, CALLED.before(s), s.cwd == null ? null : s.cwd, startWord(s), s._initialGroupId == null ? null : s._initialGroupId, s._initialGroupIds || null, s._msgReachability || null]);
+      fp += '\n' + JSON.stringify([id, cid, statusKey(s, id), s.name || null, namesBefore(s), s.cwd == null ? null : s.cwd, startWord(s), s._initialGroupId == null ? null : s._initialGroupId, s._initialGroupIds || null, s._msgReachability || null]);
     }
     return fp;
   };
@@ -139,4 +140,4 @@ function createRosterPass(build, { fingerprint = null } = {}) {
   return { read, sessionOf, pass, invalidate, builds: () => builds };
 }
 
-module.exports = { createRosterPass, sessionRoster, groupIdsFor, reachedIn, speaksInFor };
+module.exports = { namesBefore, createRosterPass, sessionRoster, groupIdsFor, reachedIn, speaksInFor };

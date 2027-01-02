@@ -704,6 +704,7 @@ const gapSaid = (gap, held) => (gap && gap.gap && (!gap.gapOwn || held.whole) ? 
 const NOT_LOADED = 'transcript_reader_restarting';
 // r1461 (2): the session store's waiting marks (its one entry point notifies the pages — ws-handler's `history-ready`), lazily
 /** row B-333c: why the machine that holds a conversation's files gave none (src/session-store.js noteHostUnanswered: src/hosts.js, for each program whose copies it fetches), or null */
+const noteUnanswered = (...a) => require('./session-store').noteHostUnanswered(...a), hostUnanswered = (...a) => require('./session-store').hostUnansweredOf(...a), forgetUnanswered = (...a) => require('./session-store').forgetHostUnanswered(...a);   // …as Codex's descriptor gives them on
 const machineSilent = (id, host) => { if (!id || !host) return null; try { return require('./session-store').hostUnansweredOf?.(id, host) || null; } catch { return null; } };
 const noteHistoryMark = (k, id) => { if (!id) return; try { const SS = require('./session-store'); if (typeof SS[k] === 'function') SS[k](id); } catch { } };
 const _notLoadedSaid = new Set();
@@ -1307,6 +1308,7 @@ async function listCodexThreadsAsync({ activeSessions } = {}) {
 function finalWordFor(sm, session) { return sm && sm.notFound && !(session && session._bornHere) ? { historyNotFound: true } : {}; }
 
 module.exports = {
+  noteUnanswered, hostUnanswered, forgetUnanswered,
   finalWordFor,
   CODEX_SESSIONS_DIR,
   CodexSessionMessages,

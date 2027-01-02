@@ -41,6 +41,9 @@ src/shown-clock.js
 src/status-bar-facts.js
 src/tail-facts.js
 src/turn-lines.js
+src/server/idle-copies.js
+src/to-user.js
+src/card-search-text.js
 src/acp-message-manager.js > src/channel-ref.js
 src/acp-message-manager.js > src/group-card.js
 src/agy-backfill.js > src/hub-pool.js

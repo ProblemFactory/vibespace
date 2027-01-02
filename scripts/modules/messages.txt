@@ -26,7 +26,6 @@ wake-*
 src/agent-routes/status.js
 src/attention-model.js
 src/caller-facts.js
-src/card-search-text.js
 src/claude-letters.js
 src/harnesses/asks-heard.js
 src/letters.js
@@ -44,7 +43,6 @@ src/server/hints-seen.js
 src/server/list-answer.js
 src/server/prompt-begins.js
 src/server/undelivered-door.js
-src/to-user.js
 src/tray-words.js
 src/unasked.js
 src/user-channel.js

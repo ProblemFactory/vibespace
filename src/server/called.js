@@ -14,6 +14,7 @@
 const { capsOf } = require('../backend-caps.js');
 const { nobodysName, ownIn } = require('../session-name.js');
 const { addressableId } = require('../claude-lock-capture.js');
+const { namesBefore } = require('./roster-pass.js');   // the names it had within the last day: read there, for the roster
 const PICKS = require('../stated-picks.js'), { ofKey } = PICKS;
 
 const BEFORE_MS = 24 * 3600 * 1000, BEFORE_MOST = 5, GIVEN_MOST = 20, NAME_MOST = 120;
@@ -104,7 +105,5 @@ async function rename({ key = '', id = '', name = null } = {}) {
   if (runs && settled(runs[1], runs[0]) && typeof deps.tell === 'function') deps.tell(); const given = gone ? '' : n, said = { name: runs ? runs[1].name : given || null, given: !!given };
   return (await (typeof deps.landed === 'function' ? deps.landed(at, given) : true)) ? { ok: true, ...said } : { ok: false, code: 'not_saved', ...said };
 }
-/** the names it had within the last day, for whoever writes to it by one of them */
-const before = (s, now = Date.now()) => ((s && s._calledBefore) || []).filter((x) => x.until > now && x.name !== s.name).map((x) => x.name);
 
-module.exports = { wire, savedName, savedNames, calledIn, ownOf, own, put, of, facts, ownIn, remember, settle, settled, wasGiven, rename, back: toProgram, follow, before, plainName, BEFORE_MS };
+module.exports = { wire, savedName, savedNames, calledIn, ownOf, own, put, of, facts, ownIn, remember, settle, settled, wasGiven, rename, back: toProgram, follow, before: namesBefore, plainName, BEFORE_MS };

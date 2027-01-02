@@ -12,7 +12,6 @@ const SFW = require('../settings-file-words.js'); // B-8dcf item two (PURE): loa
 const OF = require('./owner-facts.js'); // lane agent-context-owner-facts (B-7960): a time the owner or an agent reads is in the owner's zone, named
 const fs = require('fs');
 const path = require('path');
-const CALLED = require('./called.js');   // what a conversation is called: its one writer, and the one reader of the names a person gave
 const { AsyncResource } = require('async_hooks');
 const PinRecord = require('../pool-pin-record.js'); // lane lg-group-parents B-526c unit 2: the person's pin, on disk before its answer
 const { wentOnIn } = require('../claude-lock-capture.js'); // row B-8c35: does its program run another conversation than the window holds (src/window-conversation.js; by this road, for a sixtieth module named here makes this file a composition root: scripts/reach-model.mjs ROOT_MIN)
@@ -24,6 +23,7 @@ const crypto = require('crypto');
 const { mk } = require('./lazy.js');
 
 function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, getAutoResume = () => null, getQuotaProbe = () => null, usageDoor = () => null,
+  calledIn = (s, id) => (s && s.name) || id || '',   // what a conversation is called (src/server/called.js, handed in by server.js); a suite's stand-in: by its own name
   // B-87fd, the server-side restart (r5804): the hub's own road — { end: conversation-ops endConversation, line: the resume line }, late
   getRestartRoad = () => null,
   // …and its two waits: the old CLI's exit (its bound) and the moment after it, so its transcript is whole (the page's own 400 ms)
@@ -92,7 +92,7 @@ function create({ app, rootDir, USAGE_CACHE_DIR, activeSessions, wss, WS_OPEN, g
   // at runtime — the Proxy re-resolves per property access, never caches
   const accounts = mk(getAccounts);
   // what a pool's notice calls a conversation: as the sidebar does, the person's own name first, never the first sentence said in it
-  const convName = (s2, sid) => CALLED.calledIn(s2, sid, readUserState);
+  const convName = (s2, sid) => calledIn(s2, sid, readUserState);
   const hosts = mk(getHosts);
   const sessionMetaStore = mk(getSessionMetaStore); // PROPERTY-ACCESSED only (a mk() Proxy is truthy but never callable)
   const usageHistory = mk(getUsageHistory);
