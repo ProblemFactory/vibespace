@@ -582,7 +582,7 @@ function create({ dataDir, homeDir = os.homedir(), workerFile = path.join(__dirn
   const KEPT_FOR = new Set(['no-reader', 'no-transcript', 'serve-backed', 'failed-before', 'cannot-unpack']);
   async function walkKept(c, why, over) {
     const k = await keptOf(c, why); if (!k || k.no) return k; if (k.same) return { read: true }; let read = false;
-    try { const r = await readKept(k, { sid: c.sid, host: '', backend: c.backend }, over); read = !!r.read; return r; } finally { await k.done?.(read); }
+    try { const r = await readKept(k, { sid: c.sid, host: c.host || '', backend: c.backend }, over); read = !!r.read; return r; } finally { await k.done?.(read); }
   }
   async function readKept(k, of, over) {
     const was = await call('keptState', of);

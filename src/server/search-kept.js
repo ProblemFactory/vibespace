@@ -14,7 +14,7 @@ const REC = require('./conversation-record.js');
 const once = new Map(), ONCE_MOST = 5000;   // those that were read and let go → how our own lines of each stood
 /** `c`: { sid, backend, cwd, name, host }; `why`: what the index said of its file → { w, made, page(from), done() } | { same: true }: it was read, and let go, and has nothing new | { no: a word: it is asked for again, 'none': VibeSpace has no line of it } | null: there is nothing to read */
 async function keptOf(c, why = '') {
-  const R = REC.installed(); if (!R || !c || c.host || !c.sid) return null;
+  const R = REC.installed(); if (!R || !c || !c.sid || (c.host && !REC.keepsOf(c.backend))) return null;
   const of = (w, m, done = async () => { }) => ({ w, made: m.made, page: (from = 0) => R.tell(w, m.made, 'said', { from }), done }), says = (m, w, done) => (m.made && !m.no ? of(w, m, done) : m.unheard ? { no: 'none' } : ['nothing-said', 'deleted'].includes(m.no) ? null : { no: m.no || 'failed' });
   /** its record, made or gone on with; where the room for those is taken, one to be read and let go */
   const made = async (w) => {

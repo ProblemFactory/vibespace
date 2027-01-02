@@ -20,12 +20,12 @@ const WAIT_MS = 400, VIEW_MS = 1500, GONE_MS = 5000, VIEWS_MOST = 400, MARK = 'r
 const views = new Map();   // a list's name → { w, made, laid, sid, drawn: what is said at the cards whose rest stood in the file alone }
 const isMark = (rs) => typeof rs === 'string' && rs.startsWith(MARK);
 
-/** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now */
-function may({ backend, host = null, conv }, activeSessions = null) {
-  const file = REC.opensOf(backend); if (host || !conv || !REC.installed() || !(file || REC.keepsOf(backend))) return null;
+/** may it be shown from its record → null: no; else { says }: the program has a history of its own and does not give it now. On another machine (`host`): a program that answers there is asked there first, and only where that gave nothing (`away`) what we have is shown; of any other what we have is all that there is */
+function may({ backend, host = null, conv, away = false }, activeSessions = null) {
+  const file = REC.opensOf(backend), lines = REC.keepsOf(backend); if (!conv || !REC.installed() || !(file || lines) || (host && !lines)) return null;
   for (const [, s] of activeSessions || []) if (s && (s.backend || 'claude') === backend && (s.backendSessionId === conv || s.claudeSessionId === conv)) return null;   // (one that runs is shown by its window's own list)
   if (file) return { says: false, file }; const st = require('../harnesses').get(backend).store, own = typeof st.offBecause === 'function'; let off = null; try { off = own ? st.offBecause() : null; } catch { return null; }
-  return own && !off ? null : { says: own };
+  return own && !(host ? away : off) ? null : { says: own };
 }
 const within = (p, ms) => { let t = null; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms, null); t.unref?.(); })]).finally(() => clearTimeout(t)); };
 /** the hub's own cards of it, each with the row it stands in front of → [{ before, card }] */
@@ -38,8 +38,8 @@ async function laidOf(R, w, made, sid, { says, gone = false, unsure = false }) {
   return out;
 }
 /** the newest screen → { mark, messages, total, chatStatus } | null: as before */
-async function view({ backend, conv, cwd = '', name = '', sid, host = null, opts = {} }, activeSessions, { waitMs = WAIT_MS, viewMs = VIEW_MS } = {}) {
-  const ok = may({ backend, host, conv }, activeSessions); if (!ok || typeof sid !== 'string' || !sid) return null;
+async function view({ backend, conv, cwd = '', name = '', sid, host = null, away = false, opts = {} }, activeSessions, { waitMs = WAIT_MS, viewMs = VIEW_MS } = {}) {
+  const ok = may({ backend, host, conv, away }, activeSessions); if (!ok || typeof sid !== 'string' || !sid) return null;
   const w = ok.file ? REC.ofEnded({ backend, conv, cwd, name }) : { program: backend, conv }; if (!w) return null;
   return (await within(shown({ w, sid, opts, ok, waitMs }), waitMs + viewMs)) || null;   // (one line for all windows: a long search of another one may stand in front)
 }

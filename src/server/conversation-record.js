@@ -255,9 +255,9 @@ function ofFile(session, conv) {
   const { store } = require('../harnesses').get(session.backend); if (typeof store.recordFiles === 'function') return ofList(session, conv, store); const files = () => { const all = store.placesOf(conv, session.cwd).filter((f) => !f.includes(FAR)), { fileStorageHung } = require('../adapters/codex.js'); return all.some((f) => fileStorageHung(f)) ? [] : all; }, [own] = store.placesOf(conv, session.cwd);
   return { files, folder: own ? path.basename(path.dirname(own)) : '', inputs: () => ({ ...require('../transcript-service.js').walkInputs(conv), sent: sentOf(conv) }) };   // (sent: of every conversation this one goes on from too, for a branch's file has their records. What a press handed to a running turn stands in the record as the file has it, `handedBy`: who draws leaves it out where the hub's own cards of that press stand, as the older pages do)
 }
-/** whose record a session's is → { program, conv, window } | null: a terminal, one on another machine, one that has no id yet, a branch that waits, a program that has none */
+/** whose record a session's is → { program, conv, window } | null: a terminal, one of a program with a file of its own that runs on another machine, one that has no id yet, a branch that waits, a program that has none */
 function whoseOf(session, activeSessions) {
-  if (!session || session.host || session.mode !== 'chat' || !sourceOf(session.backend)) return null; const conv = require('../claude-lock-capture.js').addressableId(session); if (!conv) return null;
+  if (!session || session.mode !== 'chat' || !sourceOf(session.backend) || (session.host && !keepsOf(session.backend))) return null; const conv = require('../claude-lock-capture.js').addressableId(session); if (!conv) return null;
   return { program: session.backend, conv, account: session._accountId || null, list: () => (session._historyLoaded ? session._normalizer : null), ...(sourceOf(session.backend) === 'file' ? { cwd: session.cwd || '', name: session.name || '', ...ofFile(session, conv) } : {}), window: () => { for (const [id, s] of activeSessions) if (s === session) return id; return null; } };
 }
 let current = null, sessions = new Map(), root = null;   // (root: the hub's data folder)

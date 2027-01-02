@@ -340,7 +340,7 @@ const NUMBERED = /^[0-9a-z]{8}\.\d+(?:\.\d+)?$/, SAME_MS = 60000, TAKEN_OUT = /\
 const keyOf = (role, who, body) => sumOf(`${role}\n${who || ''}\n${body}`);
 /** the rows of this conversation that stand under the other kind of name, as the first of these cards that looks for one meets them, no farther off than one of them may be; a list's card looks only where a record was ever read */
 function otherNames(sid, host, backend, numbered, msgs) {
-  const by = new Map(), all = []; if (!numbered && !S.cursor.get(keptAs(backend, sid))) return { by, all };
+  const by = new Map(), all = []; if (!numbered && !S.cursor.get(keptAs(backend, sid, host))) return { by, all };
   let from = Infinity, to = -Infinity; for (const m of msgs) { const t = Number(m.ts) || 0; if (t < from) from = t; if (t > to) to = t; }
   for (const r of (numbered ? S.byHash : S.byNumber).iterate(sid, host, from - SAME_MS, to + SAME_MS)) { if (r.alone || (!numbered && !NUMBERED.test(r.mid))) continue; const k = keyOf(r.role, r.who, r.body), x = { id: r.id, ts: r.ts, role: r.role, who: r.who || null, taken: false }, l = by.get(k); all.push(x); if (l) l.push(x); else by.set(k, [x]); }
   return { by, all };
@@ -376,7 +376,7 @@ function insertMessages(sid, host, backend, msgs, named = null) {
     if (r.changes) { S.ftsMsg.run(r.lastInsertRowid, M.segment(body)); n++; if (bare) book.put({ id: Number(r.lastInsertRowid), mid, ts, sum }); }
     if (m.alone === true) S.setAlone.run(sid, host || '', mid);   // also on the row that stood already: an older hub wrote it without the word
   }
-  if (listed) S.putCursor.run(keptAs(backend, sid), sid, host || '', 0, 'm', 0, 'reading');   // (rows that the record had named are a list's now: once no window runs it the record is read again, though not one word came to it)
+  if (listed) S.putCursor.run(keptAs(backend, sid, host), sid, host || '', 0, 'm', 0, 'reading');   // (rows that the record had named are a list's now: once no window runs it the record is read again, though not one word came to it)
   return n;
 }
 
@@ -652,14 +652,14 @@ async function indexConversation({ sid, host = '', backend, cwd = '', live = fal
 // ── A CONVERSATION THAT ITS PROGRAM GIVES NO FILE OF (row B-333c): its messages are handed over by the hub, out of the record that VibeSpace keeps (src/server/search-kept.js), a portion at a time and in their order.
 // Its cursor is of that record and not of a file (`kept:…`): `mtime` = how the record stood (its mark, never a number), `lines` = the place behind the last portion, 'reading' till the last one is in. Each portion is one transaction with
 // its place, so a hub that ends in between goes on there, and no message has a second row.
-const keptAs = (backend, sid) => `kept:${backend || ''}:${sid}`;
+const keptAs = (backend, sid, host = '') => `kept:${backend || ''}:${sid}${host ? `@${host}` : ''}`;
 /** how far it was read → { mark, from, done } */
-function keptState({ sid, host = '', backend = null } = {}) { const c = S.cursor.get(keptAs(backend, sid)); void host; return c && typeof c.mtime === 'string' ? { mark: c.mtime.slice(1), from: Number(c.lines) || 0, done: c.state === 'done' } : { mark: '', from: 0, done: false }; }
+function keptState({ sid, host = '', backend = null } = {}) { const c = S.cursor.get(keptAs(backend, sid, host)); return c && typeof c.mtime === 'string' ? { mark: c.mtime.slice(1), from: Number(c.lines) || 0, done: c.state === 'done' } : { mark: '', from: 0, done: false }; }
 /** one portion: what a message says now is its row, though another release had it otherwise (a secret taken out of a run that ended). `next`: the place behind it, null: that was the last one */
 function indexKept({ sid, host = '', backend = null, mark = '', next = null, msgs = [] } = {}) {
   return tx(() => {
     for (const m of msgs) { const mid = coreMid(m.mid), was = M.bareMid(mid) ? null : S.oneMsg.get(String(sid), host || '', mid); if (was && was.body !== judgeRow(mid, M.textOf(m), groupOfCard(m))) dropRow(was.id); }
-    const rows = insertMessages(String(sid), host, backend, msgs); S.putCursor.run(keptAs(backend, sid), String(sid), host || '', 0, `m${mark}`, Number(next) || 0, next === null ? 'done' : 'reading'); return { rows };
+    const rows = insertMessages(String(sid), host, backend, msgs); S.putCursor.run(keptAs(backend, sid, host), String(sid), host || '', 0, `m${mark}`, Number(next) || 0, next === null ? 'done' : 'reading'); return { rows };
   });
 }
 
