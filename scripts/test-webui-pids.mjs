@@ -5,9 +5,9 @@
 // and a kill 414 ms (probe runs 85955c3ef / 23ae96d62, page hub-loop-stalls/work/g/form-g.md).
 //   ① THE FOLD (PURE): a landed read names its child, the child's children and its wrapper; an unread file names nothing (the release's
 //      catch); a read past the bound keeps its last landed pids; a record with no child names its wrapper and no child fact.
-//   ② OFF THE LOOP, A SLOW READ PLACED (no signal): a side file is a FIFO a worker thread serves 400 ms after a reader waits in it —
-//      the suite's own 10 ms clock sees no gap of 100 ms over the pass, and the pass lands with that session's pids.
-//      RED: the release's function (verbatim) over the same fixture holds the loop 350 ms or more.
+//   ② OFF THE LOOP, A SLOW READ PLACED (no signal): a side file is a FIFO that a worker thread answers once, when the suite's loop says so —
+//      it hears that a reader waits while the pass is out, says so, and the pass lands with that session's pids (r20228: by facts, no clock).
+//      RED: the release's function (verbatim) over the same fixture holds the loop till the worker answers by itself, 350 ms or more.
 //   ③ PASSES NEVER OVERLAP, THE SWAP: calls during a pass ask ONE more (two passes, never two at once); the promise settles after the
 //      pass that began after the calls; the set is the same object and whole until the swap; a session replaced under its id gets
 //      no fact from the old read; the bound ends a pass whose read did not land, keeps the last landed pids and says it once.
@@ -43,12 +43,6 @@ const quiet = { warn() { }, log() { } };
 const deferred = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
 // a bound that HOLDS the loop (a ref'd timer, cleared once the race is decided): an unref'd one beside a top-level await is exit 13
 const within = (p, ms, late = 'late') => { let t = null; const bound = new Promise((r) => { t = setTimeout(() => r(late), ms); }); return Promise.race([p, bound]).finally(() => clearTimeout(t)); };
-/** the suite's own loop clock: a 10 ms interval; every gap of 20 ms or more kept; next() = its next tick */
-const clock = () => {
-  const gaps = []; let last = performance.now(), waiters = [];
-  const t = setInterval(() => { const n = performance.now(); if (n - last - 10 >= 20) gaps.push(Math.round(n - last - 10)); last = n; const w = waiters; waiters = []; for (const f of w) f(); }, 10);
-  return { next: () => new Promise((r) => waiters.push(r)), stop: () => { clearInterval(t); return gaps; } };
-};
 // the release's function, VERBATIM (server.js at 1509228d5) — THE RED of ②
 const RELEASE = "function refreshWebuiPids() {\n  webuiPids.clear();\n  for (const [id, s] of activeSessions) {\n    try {\n      const metaPath = path.join(BUFFERS_DIR, id + '.json');\n      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));\n      if (meta.childPid) {\n        webuiPids.add(meta.childPid);\n        s._childPid = meta.childPid; s._childIdentity = meta.childStart ? require('./src/proc-identity').identityFromToken(meta.childPid, meta.childStart, meta.childBoot) : null; // its birth (B-5ee1); null = a legacy wrapper's meta\n        for (const p of readChildPids(meta.childPid)) webuiPids.add(p);  // claude forks from the node-pty spawn\n      }\n      if (meta.pid) { webuiPids.add(meta.pid); }\n    } catch {}\n  }\n}";   // stale-pins: kept — the release's refreshWebuiPids, verbatim: THE RED of ②
 
@@ -66,12 +60,12 @@ console.log('① the fold (PURE)');
 }
 
 console.log('② off the loop, a slow read placed (a FIFO a worker serves, no signal)');
-// after a serve the server rests 100 ms: an ASYNC reader's last read (its end of file) leaves the loop and comes back — a writer
-// opened again before it would be a second writer, and the reader would get the text twice (seen: 840 ms, an unparsable read)
-const FIFO_SERVER = "const { workerData, parentPort } = require('worker_threads'); const fs = require('fs'); let busy = false, served = 0, rest = 0;"
-  + " const t = setInterval(() => { if (busy || Date.now() < rest) return; let fd; try { fd = fs.openSync(workerData.file, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { return; }"
-  + " busy = true; setTimeout(() => { try { fs.writeSync(fd, workerData.text); } catch { } try { fs.closeSync(fd); } catch { } busy = false; rest = Date.now() + 100; served++; parentPort.postMessage(served); }, workerData.D); }, 5);"
-  + " parentPort.on('message', (m) => { if (m === 'stop') { clearInterval(t); parentPort.close(); } });";
+// ONE ANSWER AN ASKING (r20228): the worker answers the reader it was told of, once, and opens the file for nobody else. (It rested 100 ms after an answer: a reader whose last read came later than that found a second writer, and read the text
+// twice.) It says `waits` as a reader stands in the file, and holds the answer till it is told `go`, or, where nobody can tell it, `hold` ms: who told is the fact that is judged, no clock
+const FIFO_SERVER = "const { workerData, parentPort } = require('worker_threads'); const fs = require('fs'); let fd = null, end = null, look = null;"
+  + " const answer = (told) => { if (fd === null) return; clearTimeout(end); try { fs.writeSync(fd, workerData.text); } catch { } fs.closeSync(fd); fd = null; parentPort.postMessage({ answered: true, told }); };"
+  + " const serve = (hold) => { look = setInterval(() => { try { fd = fs.openSync(workerData.file, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK); } catch { return; } clearInterval(look); parentPort.postMessage({ waits: true }); end = setTimeout(() => answer(false), hold); }, 5); };"
+  + " parentPort.on('message', (m) => { if (m === 'go') answer(true); else if (m === 'stop') { clearInterval(look); clearTimeout(end); parentPort.close(); } else serve(m.hold); });";
 {
   const BUF = path.join(DIR, 'fifo'); fs.mkdirSync(BUF, { recursive: true });
   fs.writeFileSync(path.join(BUF, 'fast.json'), JSON.stringify({ pid: 777011, childPid: 777012 }));
@@ -79,27 +73,21 @@ const FIFO_SERVER = "const { workerData, parentPort } = require('worker_threads'
   const mk = spawnSync('mkfifo', [fifo]);
   if (mk.status !== 0) ok(false, `the FIFO is made (mkfifo: ${String(mk.stderr || mk.error || '').trim().slice(0, 120)})`);
   else {
-    const SLOW_MS = 400;   // the FIFO's hold: the scene's constant, handed to its server and read by the judgements below
-    const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, D: SLOW_MS, text: JSON.stringify({ pid: 777001, childPid: 777002 }) } });
+    const w = new Worker(FIFO_SERVER, { eval: true, workerData: { file: fifo, text: JSON.stringify({ pid: 777001, childPid: 777002 }) } });
+    /** one reader of it → { heard: what stood as the loop heard that a reader waits, told: the answer went because the loop said so } */
+    const asked = (hold, pending) => new Promise((done) => { const out = { heard: null, told: null }; const on = (m) => { if (m.waits) { out.heard = pending(); w.postMessage('go'); } else { w.off('message', on); done({ ...out, told: m.told }); } }; w.on('message', on); w.postMessage({ hold }); });
     const set = new Set(), sessions = new Map([['fast', {}], ['slow', {}]]);
-    const pass = WP.create({ activeSessions: sessions, buffersDir: BUF, set, readChildPids: () => [], log: quiet });
-    const c = clock(), t0 = performance.now();
-    await pass.refresh();
-    const ms = Math.round(performance.now() - t0);
-    await c.next();
-    const gaps = c.stop(), longest = Math.max(0, ...gaps);
+    const pass = WP.create({ activeSessions: sessions, buffersDir: BUF, set, readChildPids: () => [], readMs: 60000, log: quiet });
+    const said = asked(50000, () => pass.pending() && set.size === 0);
+    await pass.refresh(); const free = await said;
     ok(set.has(777001) && set.has(777002) && set.has(777011) && set.has(777012) && sessions.get('slow')._childPid === 777002, 'the pass landed with every session\'s pids, the slow one\'s included', [...set]);
-    ok(ms >= SLOW_MS - 20, `the read really was slow: the pass took ${ms} ms (the FIFO answers ${SLOW_MS} ms after its reader waits)`);
-    ok(longest < SLOW_MS / 4, `OFF THE LOOP: the suite's 10 ms clock saw no gap of a quarter of the read (${SLOW_MS / 4} ms) over the pass (the longest ${longest} ms)`, gaps);
-    // RED: the release's function, the same fixture — its readFileSync waits in the FIFO on the loop
-    const relSet = new Set(), relSessions = new Map([['fast', {}], ['slow', {}]]);
+    ok(free.heard === true && free.told === true, 'OFF THE LOOP: while the read stands in the file the loop hears of it, with the pass still out, and the answer goes at its word', free);
+    // RED: the release's function, the same fixture — its readFileSync waits in the FIFO on the loop: nobody hears, and the answer goes by itself
+    const HOLD = 400, relSet = new Set(), relSessions = new Map([['fast', {}], ['slow', {}]]);
     const rel = new Function('fs', 'path', 'readChildPids', 'activeSessions', 'BUFFERS_DIR', 'webuiPids', 'require', `${RELEASE}\nreturn refreshWebuiPids;`)(fs, path, () => [], relSessions, BUF, relSet, require);
-    const c2 = clock();
-    await c2.next();
-    rel();
-    await c2.next();
-    const gaps2 = c2.stop(), held2 = Math.max(0, ...gaps2);
-    ok(relSet.has(777002) && held2 >= SLOW_MS - 50, `RED (the release's refreshWebuiPids, verbatim): the same slow side file held the loop ${held2} ms`, gaps2);
+    const saidRel = asked(HOLD, () => relSet.size === 0), t0 = performance.now();
+    rel(); const held = Math.round(performance.now() - t0), stuck = await saidRel;
+    ok(relSet.has(777002) && stuck.told === false && stuck.heard === false && held >= HOLD - 50, `RED (the release's refreshWebuiPids, verbatim): the same slow side file held the loop ${held} ms, and nobody heard of it till it was over`, stuck);
     w.postMessage('stop');
   }
 }
